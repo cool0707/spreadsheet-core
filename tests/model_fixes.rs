@@ -108,3 +108,43 @@ fn a_hyperlink_is_taken_away() {
     assert!(cell.hyperlink().is_none());
     assert_eq!(cell.value(), "link");
 }
+
+#[test]
+fn the_summaries_of_groups_are_read_and_set() {
+    let mut book = umya_spreadsheet::new_file();
+    assert!(book.sheet(0).unwrap().outline_properties().is_none());
+    book.sheet_mut(0)
+        .unwrap()
+        .outline_properties_mut()
+        .set_summary_below(false);
+    let file = write(&book);
+    let sheet = part(&file, SHEET);
+    assert!(sheet.contains(r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr>"#), "{sheet}");
+    // Read with what Excel writes besides.
+    let file = edit(&file, |name, text| {
+        if name == SHEET {
+            text.replace(
+                r#"<outlinePr summaryBelow="0"/>"#,
+                r#"<outlinePr applyStyles="1" summaryBelow="0" summaryRight="0"/>"#,
+            )
+        } else {
+            text
+        }
+    });
+    let mut book = read(&file);
+    let pr = book.sheet(0).unwrap().outline_properties().unwrap().clone();
+    assert!(!pr.summary_below() && !pr.summary_right() && pr.apply_styles());
+    assert!(pr.show_outline_symbols());
+    let sheet = part(&write(&book), SHEET);
+    assert!(
+        sheet.contains(r#"<outlinePr applyStyles="1" summaryBelow="0" summaryRight="0"/>"#),
+        "{sheet}"
+    );
+    book.sheet_mut(0)
+        .unwrap()
+        .outline_properties_mut()
+        .set_summary_below(true)
+        .set_summary_right(true);
+    let sheet = part(&write(&book), SHEET);
+    assert!(sheet.contains(r#"summaryBelow="1" summaryRight="1""#), "{sheet}");
+}
