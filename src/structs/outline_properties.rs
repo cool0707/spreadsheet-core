@@ -7,9 +7,9 @@
 /// applied).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OutlineProperties {
-    apply_styles:         Option<bool>,
-    summary_below:        Option<bool>,
-    summary_right:        Option<bool>,
+    apply_styles: Option<bool>,
+    summary_below: Option<bool>,
+    summary_right: Option<bool>,
     show_outline_symbols: Option<bool>,
 }
 

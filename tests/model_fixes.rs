@@ -2,18 +2,9 @@
 //! do: a rule of conditional formatting without `operator` (which Excel
 //! reads as "between"), taking a hyperlink away from a cell, where the
 //! summary rows and columns of a sheet's groups are.
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    ConditionalFormattingOperatorValues,
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{ConditionalFormattingOperatorValues, Workbook, reader, writer};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();
@@ -59,7 +50,10 @@ const SHEET: &str = "xl/worksheets/sheet1.xml";
 #[test]
 fn a_rule_without_operator_compares_between() {
     let mut book = umya_spreadsheet::new_file();
-    book.sheet_mut(0).unwrap().cell_mut("A1").set_value_number(1);
+    book.sheet_mut(0)
+        .unwrap()
+        .cell_mut("A1")
+        .set_value_number(1);
     let file = edit(&write(&book), |name, text| {
         if name != SHEET {
             return text;
@@ -119,7 +113,10 @@ fn the_summaries_of_groups_are_read_and_set() {
         .set_summary_below(false);
     let file = write(&book);
     let sheet = part(&file, SHEET);
-    assert!(sheet.contains(r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr>"#), "{sheet}");
+    assert!(
+        sheet.contains(r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr>"#),
+        "{sheet}"
+    );
     // Read with what Excel writes besides.
     let file = edit(&file, |name, text| {
         if name == SHEET {
@@ -146,14 +143,20 @@ fn the_summaries_of_groups_are_read_and_set() {
         .set_summary_below(true)
         .set_summary_right(true);
     let sheet = part(&write(&book), SHEET);
-    assert!(sheet.contains(r#"summaryBelow="1" summaryRight="1""#), "{sheet}");
+    assert!(
+        sheet.contains(r#"summaryBelow="1" summaryRight="1""#),
+        "{sheet}"
+    );
 }
 
 #[test]
 fn the_settings_of_printing_are_read_and_set() {
     let mut book = umya_spreadsheet::new_file();
     let ws = book.sheet_mut(0).unwrap();
-    ws.page_setup_mut().set_draft(true).set_cell_comments("atEnd").set_errors("NA");
+    ws.page_setup_mut()
+        .set_draft(true)
+        .set_cell_comments("atEnd")
+        .set_errors("NA");
     ws.header_footer_mut()
         .set_different_first(true)
         .set_different_odd_even(true)
@@ -163,7 +166,10 @@ fn the_settings_of_printing_are_read_and_set() {
     ws.header_footer_mut().odd_header_mut().set_value("&Lodd");
     let file = write(&book);
     let sheet = part(&file, SHEET);
-    assert!(sheet.contains(r#"draft="1""#) && sheet.contains(r#"cellComments="atEnd""#), "{sheet}");
+    assert!(
+        sheet.contains(r#"draft="1""#) && sheet.contains(r#"cellComments="atEnd""#),
+        "{sheet}"
+    );
     assert!(sheet.contains(r#"errors="NA""#), "{sheet}");
     assert!(
         sheet.contains(concat!(
@@ -187,12 +193,7 @@ fn the_settings_of_printing_are_read_and_set() {
 
 #[test]
 fn filters_by_a_color_or_an_icon_are_read_and_set() {
-    use umya_spreadsheet::{
-        FilterColumn,
-        FilterCriteria,
-        PatternValues,
-        Style,
-    };
+    use umya_spreadsheet::{FilterColumn, FilterCriteria, PatternValues, Style};
     let mut book = umya_spreadsheet::new_file();
     let mut style = Style::default();
     let fill = style.fill_mut().pattern_fill_mut();
@@ -212,24 +213,39 @@ fn filters_by_a_color_or_an_icon_are_read_and_set() {
     let file = write(&book);
     let sheet = part(&file, SHEET);
     assert!(
-        sheet.contains(&format!(r#"<filterColumn colId="0"><colorFilter dxfId="{id}"/></filterColumn>"#)),
+        sheet.contains(&format!(
+            r#"<filterColumn colId="0"><colorFilter dxfId="{id}"/></filterColumn>"#
+        )),
         "{sheet}"
     );
     assert!(
-        sheet.contains(r#"<filterColumn colId="1"><iconFilter iconSet="3Arrows" iconId="2"/></filterColumn>"#),
+        sheet.contains(
+            r#"<filterColumn colId="1"><iconFilter iconSet="3Arrows" iconId="2"/></filterColumn>"#
+        ),
         "{sheet}"
     );
     let styles = part(&file, "xl/styles.xml");
     assert!(styles.contains(r#"<fgColor rgb="FFFFFF00"/>"#), "{styles}");
     let book = read(&file);
-    let columns = book.sheet(0).unwrap().auto_filter().unwrap().filter_columns();
+    let columns = book
+        .sheet(0)
+        .unwrap()
+        .auto_filter()
+        .unwrap()
+        .filter_columns();
     assert_eq!(
         columns[0].criteria(),
-        Some(&FilterCriteria::Color { dxf_id: Some(id), cell_color: true })
+        Some(&FilterCriteria::Color {
+            dxf_id: Some(id),
+            cell_color: true
+        })
     );
     assert_eq!(
         columns[1].criteria(),
-        Some(&FilterCriteria::Icon { icon_set: "3Arrows".into(), icon_id: Some(2) })
+        Some(&FilterCriteria::Icon {
+            icon_set: "3Arrows".into(),
+            icon_id: Some(2)
+        })
     );
     let style = book.differential_format(id).unwrap();
     let fill = style.fill().unwrap().pattern_fill().unwrap();
