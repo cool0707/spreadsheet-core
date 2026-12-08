@@ -19,6 +19,7 @@ use crate::{
     writer::driver::{
         write_end_tag,
         write_start_tag,
+        write_text_node,
     },
 };
 
@@ -26,13 +27,26 @@ use crate::{
 pub struct HeaderFooter {
     odd_header: OddHeader,
     odd_footer: OddFooter,
-    /// `differentOddEven`, `differentFirst`, `scaleWithDoc`,
-    /// `alignWithMargins`, as read.
-    other_attributes: Vec<(Box<str>, Box<str>)>,
     /// The headers and footers of even pages and of the first page
-    /// (`evenHeader`, `evenFooter`, `firstHeader`, `firstFooter`) that have
-    /// something in them, as read.
-    kept: Vec<Box<str>>,
+    /// (`evenHeader`, `evenFooter`, `firstHeader`, `firstFooter`).
+    even_header: Option<Box<str>>,
+    even_footer: Option<Box<str>>,
+    first_header: Option<Box<str>>,
+    first_footer: Option<Box<str>>,
+    /// `differentOddEven`, `differentFirst`, `scaleWithDoc`,
+    /// `alignWithMargins`; None when the file does not say.
+    different_odd_even: Option<bool>,
+    different_first: Option<bool>,
+    scale_with_doc: Option<bool>,
+    align_with_margins: Option<bool>,
+}
+
+fn flag(value: &str) -> Option<bool> {
+    match value {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    }
 }
 
 impl HeaderFooter {
@@ -96,22 +110,131 @@ impl HeaderFooter {
         self
     }
 
+    /// The header of even pages (with `different_odd_even`), as Excel codes
+    /// it (`&L...&C...&R...`).
+    #[must_use]
+    pub fn even_header(&self) -> &str {
+        self.even_header.as_deref().unwrap_or("")
+    }
+
+    pub fn set_even_header(&mut self, value: impl Into<String>) -> &mut Self {
+        self.even_header = Some(value.into().into_boxed_str()).filter(|v| !v.is_empty());
+        self
+    }
+
+    /// The footer of even pages (with `different_odd_even`).
+    #[must_use]
+    pub fn even_footer(&self) -> &str {
+        self.even_footer.as_deref().unwrap_or("")
+    }
+
+    pub fn set_even_footer(&mut self, value: impl Into<String>) -> &mut Self {
+        self.even_footer = Some(value.into().into_boxed_str()).filter(|v| !v.is_empty());
+        self
+    }
+
+    /// The header of the first page (with `different_first`).
+    #[must_use]
+    pub fn first_header(&self) -> &str {
+        self.first_header.as_deref().unwrap_or("")
+    }
+
+    pub fn set_first_header(&mut self, value: impl Into<String>) -> &mut Self {
+        self.first_header = Some(value.into().into_boxed_str()).filter(|v| !v.is_empty());
+        self
+    }
+
+    /// The footer of the first page (with `different_first`).
+    #[must_use]
+    pub fn first_footer(&self) -> &str {
+        self.first_footer.as_deref().unwrap_or("")
+    }
+
+    pub fn set_first_footer(&mut self, value: impl Into<String>) -> &mut Self {
+        self.first_footer = Some(value.into().into_boxed_str()).filter(|v| !v.is_empty());
+        self
+    }
+
+    /// 奇数/偶数ページ別指定 (`differentOddEven`).
+    #[must_use]
+    pub fn different_odd_even(&self) -> bool {
+        self.different_odd_even.unwrap_or(false)
+    }
+
+    pub fn set_different_odd_even(&mut self, value: bool) -> &mut Self {
+        self.different_odd_even = Some(value);
+        self
+    }
+
+    /// 先頭ページのみ別指定 (`differentFirst`).
+    #[must_use]
+    pub fn different_first(&self) -> bool {
+        self.different_first.unwrap_or(false)
+    }
+
+    pub fn set_different_first(&mut self, value: bool) -> &mut Self {
+        self.different_first = Some(value);
+        self
+    }
+
+    /// ドキュメントに合わせて拡大/縮小 (`scaleWithDoc`; on by default).
+    #[must_use]
+    pub fn scale_with_doc(&self) -> bool {
+        self.scale_with_doc.unwrap_or(true)
+    }
+
+    pub fn set_scale_with_doc(&mut self, value: bool) -> &mut Self {
+        self.scale_with_doc = Some(value);
+        self
+    }
+
+    /// ページ余白に合わせて配置 (`alignWithMargins`; on by default).
+    #[must_use]
+    pub fn align_with_margins(&self) -> bool {
+        self.align_with_margins.unwrap_or(true)
+    }
+
+    pub fn set_align_with_margins(&mut self, value: bool) -> &mut Self {
+        self.align_with_margins = Some(value);
+        self
+    }
+
+    fn options(&self) -> crate::structs::AttrCollection<'static> {
+        let mut out: crate::structs::AttrCollection = Vec::new();
+        let mut add = |name: &'static str, value: Option<bool>| {
+            if let Some(v) = value {
+                out.push((name, if v { "1" } else { "0" }).into());
+            }
+        };
+        add("differentOddEven", self.different_odd_even);
+        add("differentFirst", self.different_first);
+        add("scaleWithDoc", self.scale_with_doc);
+        add("alignWithMargins", self.align_with_margins);
+        out
+    }
+
     #[inline]
     pub(crate) fn has_param(&self) -> bool {
         self.odd_header.has_param()
             || self.odd_footer.has_param()
-            || !self.other_attributes.is_empty()
-            || !self.kept.is_empty()
+            || !self.options().is_empty()
+            || self.even_header.is_some()
+            || self.even_footer.is_some()
+            || self.first_header.is_some()
+            || self.first_footer.is_some()
     }
 
     /// Reads the attributes of `headerFooter` (also when it is empty).
     pub(crate) fn set_options(&mut self, e: &BytesStart) {
         for attr in e.attributes().with_checks(false).flatten() {
-            let key = attr.key.into_inner();
-            if matches!(key, b"differentOddEven" | b"differentFirst" | b"scaleWithDoc" | b"alignWithMargins") {
-                if let Ok(value) = crate::reader::driver::get_attribute_value(&attr) {
-                    self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into()));
-                }
+            let value = crate::reader::driver::unescaped_attribute_value(&attr);
+            let value = flag(&value);
+            match attr.key.into_inner() {
+                b"differentOddEven" => self.different_odd_even = value,
+                b"differentFirst" => self.different_first = value,
+                b"scaleWithDoc" => self.scale_with_doc = value,
+                b"alignWithMargins" => self.align_with_margins = value,
+                _ => {}
             }
         }
     }
@@ -132,9 +255,19 @@ impl HeaderFooter {
                 b"oddFooter" => {
                     self.odd_footer.set_attributes(reader, e);
                 }
-                b"evenHeader" | b"evenFooter" | b"firstHeader" | b"firstFooter" => {
-                    let xml = crate::reader::driver::read_raw_element(reader, e, false);
-                    self.kept.push(xml.into());
+                name @ (b"evenHeader" | b"evenFooter" | b"firstHeader" | b"firstFooter") => {
+                    let name = name.to_vec();
+                    let mut buf = Vec::new();
+                    let text = reader
+                        .read_text_into(e.name(), &mut buf)
+                        .map(|t| crate::helper::utils::unescape_xml_text(&t))
+                        .unwrap_or_default();
+                    match name.as_slice() {
+                        b"evenHeader" => self.set_even_header(text),
+                        b"evenFooter" => self.set_even_footer(text),
+                        b"firstHeader" => self.set_first_header(text),
+                        _ => self.set_first_footer(text),
+                    };
                 }
                 _ => (),
                 }
@@ -151,9 +284,7 @@ impl HeaderFooter {
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         if self.has_param() {
             // headerFooter
-            let attributes: crate::structs::AttrCollection =
-                self.other_attributes.iter().map(|(k, v)| (&**k, &**v).into()).collect();
-            write_start_tag(writer, "headerFooter", attributes, false);
+            write_start_tag(writer, "headerFooter", self.options(), false);
 
             // oddHeader
             self.odd_header().write_to(writer);
@@ -161,9 +292,17 @@ impl HeaderFooter {
             // oddFooter
             self.odd_footer().write_to(writer);
 
-            // evenHeader, evenFooter, firstHeader, firstFooter (as read, in order)
-            for xml in &self.kept {
-                crate::writer::driver::write_text_node_no_escape(writer, &**xml);
+            for (name, text) in [
+                ("evenHeader", &self.even_header),
+                ("evenFooter", &self.even_footer),
+                ("firstHeader", &self.first_header),
+                ("firstFooter", &self.first_footer),
+            ] {
+                if let Some(text) = text {
+                    write_start_tag(writer, name, vec![], false);
+                    write_text_node(writer, &**text);
+                    write_end_tag(writer, name);
+                }
             }
 
             write_end_tag(writer, "headerFooter");

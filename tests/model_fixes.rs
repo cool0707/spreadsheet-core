@@ -148,3 +148,39 @@ fn the_summaries_of_groups_are_read_and_set() {
     let sheet = part(&write(&book), SHEET);
     assert!(sheet.contains(r#"summaryBelow="1" summaryRight="1""#), "{sheet}");
 }
+
+#[test]
+fn the_settings_of_printing_are_read_and_set() {
+    let mut book = umya_spreadsheet::new_file();
+    let ws = book.sheet_mut(0).unwrap();
+    ws.page_setup_mut().set_draft(true).set_cell_comments("atEnd").set_errors("NA");
+    ws.header_footer_mut()
+        .set_different_first(true)
+        .set_different_odd_even(true)
+        .set_scale_with_doc(false)
+        .set_first_header("&C1 & 2")
+        .set_even_footer("&R&P");
+    ws.header_footer_mut().odd_header_mut().set_value("&Lodd");
+    let file = write(&book);
+    let sheet = part(&file, SHEET);
+    assert!(sheet.contains(r#"draft="1""#) && sheet.contains(r#"cellComments="atEnd""#), "{sheet}");
+    assert!(sheet.contains(r#"errors="NA""#), "{sheet}");
+    assert!(
+        sheet.contains(concat!(
+            r#"<headerFooter differentOddEven="1" differentFirst="1" scaleWithDoc="0">"#,
+            r#"<oddHeader>&amp;Lodd</oddHeader><evenFooter>&amp;R&amp;P</evenFooter>"#,
+            r#"<firstHeader>&amp;C1 &amp; 2</firstHeader></headerFooter>"#,
+        )),
+        "{sheet}"
+    );
+    let book = read(&file);
+    let ws = book.sheet(0).unwrap();
+    assert!(ws.page_setup().draft());
+    assert_eq!(ws.page_setup().cell_comments(), "atEnd");
+    assert_eq!(ws.page_setup().errors(), "NA");
+    let hf = ws.header_footer();
+    assert!(hf.different_first() && hf.different_odd_even());
+    assert!(!hf.scale_with_doc() && hf.align_with_margins());
+    assert_eq!((hf.first_header(), hf.even_footer()), ("&C1 & 2", "&R&P"));
+    assert_eq!((hf.even_header(), hf.first_footer()), ("", ""));
+}
