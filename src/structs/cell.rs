@@ -215,6 +215,13 @@ impl Cell {
         self
     }
 
+    /// Takes the hyperlink of the cell away (its value and format stay).
+    #[inline]
+    pub fn remove_hyperlink(&mut self) -> &mut Self {
+        self.hyperlink = None;
+        self
+    }
+
     /// The index of the cell's metadata in the file the cell was read from
     /// (`cm`, 0 without one). It is not written: what the metadata says
     /// about the cell is kept with its formula

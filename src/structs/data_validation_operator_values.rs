@@ -33,7 +33,8 @@ impl EnumTrait for DataValidationOperatorValues {
 impl Default for DataValidationOperatorValues {
     #[inline]
     fn default() -> Self {
-        Self::LessThan
+        // What a rule without `operator` compares by (ECMA-376's default; Excel reads it so).
+        Self::Between
     }
 }
 
