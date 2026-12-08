@@ -39,6 +39,7 @@ pub_mod_use![
     pub(crate) phonetic_run,
     pub phonetic_properties,
     pub ignored_error,
+    pub outline_properties,
     pub file_sharing,
     pub(crate) rows,
     pub(crate) shared_string_item,

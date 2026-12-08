@@ -601,6 +601,37 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_without_operator_compares_between() {
+        // Excel leaves `operator` out for "次の値の間".
+        let dv = read(concat!(
+            r#"<dataValidation type="whole" allowBlank="1" sqref="C2:C11">"#,
+            r#"<formula1>1</formula1><formula2>100</formula2></dataValidation>"#,
+        ));
+        assert_eq!(dv.operator(), &DataValidationOperatorValues::Between);
+        assert!(!write(&dv).contains("operator="));
+    }
+
+    #[test]
+    fn a_rule_of_any_value_is_written_none() {
+        let mut dv = DataValidation::default();
+        dv.set_type(DataValidationValues::None);
+        dv.sequence_of_references_mut().set_sqref("A1");
+        let xml = write(&dv);
+        assert!(xml.contains(r#"type="none""#), "{xml}");
+        assert_eq!(read(&xml).get_type(), &DataValidationValues::None);
+    }
+
+    #[test]
+    fn set_sqref_replaces_the_cells() {
+        let mut dv = DataValidation::default();
+        dv.sequence_of_references_mut().set_sqref("A1:A3 C1");
+        dv.sequence_of_references_mut().set_sqref("B2");
+        assert_eq!(dv.sequence_of_references().get_sqref(), "B2");
+        dv.sequence_of_references_mut().set_sqref("");
+        assert!(dv.sequence_of_references().range_collection().is_empty());
+    }
+
+    #[test]
     fn keeps_error_style_ime_mode_and_drop_down() {
         let dv = read(concat!(
             r#"<dataValidation type="custom" errorStyle="warning" imeMode="hiragana" "#,

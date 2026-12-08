@@ -48,11 +48,13 @@
 | 標準のスタイルのフォント（読む・設定する。保存で最初のフォントとして書く）、セルに書式がないときの書式 | `Workbook::default_font` / `set_default_font` / `normal_style` |
 | ブックが定義するテーブルスタイルと、その差分書式 | `Workbook::table_styles` / `default_table_style` / `differential_format`。差分書式の未指定と「オフ」を区別するのは `Font::bold_value` など |
 | テーブルの見出し行の数・集計行の数式・ほかの属性。名前付きスタイルのオプション（縞模様など）を正しく読む | `Table::header_row_count` / `TableColumn::totals_row_formula` / `other_attributes` |
-| 印刷の設定（`pageSetup` の属性、印刷する枠線・行列番号） | `PageSetup::has_fit_to_width` / `black_and_white` / `page_order` / `first_page_number`、`PrintOptions::grid_lines` / `headings` |
+| 印刷の設定（`pageSetup` の属性、印刷する枠線・行列番号） | `PageSetup::has_fit_to_width` / `black_and_white` / `page_order` / `first_page_number` / `draft` / `cell_comments` / `errors`、`PrintOptions::grid_lines` / `headings` |
+| ヘッダー・フッター: 先頭ページと偶数ページのもの、奇数と偶数で変える・先頭ページだけ変える・文書に合わせて拡大縮小・余白に合わせて配置 | `HeaderFooter::first_header` / `even_footer` など、`different_odd_even` / `different_first` / `scale_with_doc` / `align_with_margins` と、それぞれの `set_` |
+| グループの集計行・集計列の位置（`outlinePr`） | `Worksheet::outline_properties` / `set_outline_properties`（`OutlineProperties::summary_below` / `summary_right` など） |
 | シートの表示（枠線、行列番号、ゼロ値、右から左、数式、枠線の色、アウトライン記号） | `SheetView::show_grid_lines` などと `remove_pane`。`showGridLines` がないときは「表示する」と読む |
 | ブックのウィンドウ（シート見出し・スクロールバー） | `WorkbookView::show_sheet_tabs` |
 | ほかのファイルの場所へのハイパーリンク（アドレスと場所の両方） | `Hyperlink::target_location` |
-| フィルターの条件（値・比較・トップテン）と、条件で言えない絞り込み | `FilterColumn::criteria` / `is_filtered`。日付のグループ・色・アイコンなどは読んだまま書き戻す |
+| フィルターの条件（値・比較・トップテン・色・アイコン）と、条件で言えない絞り込み | `FilterColumn::criteria` / `is_filtered`（`FilterCriteria::Color` / `Icon`）、`set_color` / `set_icon`。色の絞り込みに使う差分書式は `Workbook::add_differential_format` で足す。日付のグループなどは読んだまま書き戻す |
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
 | 「'」を付けて入力した文字列、ピボットのボタン | `Style::quote_prefix` / `pivot_button` |
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
@@ -136,7 +138,9 @@
 - **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address` が前の参照を消さずに足していた
   （範囲でない数式は最後の部分だけが残った）。シートを削除すると、後ろのシートの名前の `localSheetId` がずれて別のシートの名前になり、ブックの名前のうち
   そのシートに持っていたものが消えていた。Excel と同じく、削除したシートの名前は消し、ほかの名前はそのシートへの参照を `#REF!` にする
-- **ハイパーリンク**: `display`
+- **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）
+- **入力規則・条件付き書式**: 演算子のないもの（Excel は書かない）を「次の値より小さい」と読んでいた（Excel と同じく「次の値の間」）。種類「すべての値」（`none`）を
+  別の値で書いていた。`SequenceOfReferences::set_sqref` が前の範囲を消さずに足していた
 - **行・列の挿入と削除、シートのコピー**: Excel と同じように参照を付け替える（`Workbook::edit_lines` / `copy_sheet`）
 
 詳しい中身と理由は xljs の `docs/design/pdf-design.md` 7 章（フォークで直したもの）と `docs/design/save-fidelity.md` にある。

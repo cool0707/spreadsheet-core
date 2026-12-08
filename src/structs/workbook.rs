@@ -505,6 +505,14 @@ impl Workbook {
         self.stylesheet.differential_formats().find_style(id as usize)
     }
 
+    /// Adds the differential format (`dxf`) `style` (what a filter by a
+    /// color filters by, what a conditional format lays over cells) and
+    /// returns its id: that of the same format, when there is one.
+    #[inline]
+    pub fn add_differential_format(&mut self, style: &crate::structs::Style) -> u32 {
+        self.stylesheet.differential_formats_mut().set_style(style)
+    }
+
     /// (This method is crate only.)
     /// Get Stylesheet.
     #[inline]

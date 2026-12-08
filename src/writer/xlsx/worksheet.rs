@@ -148,8 +148,11 @@ fn write_worksheet_properties(
     }
 
     let page_setup = worksheet.page_setup();
-    let outline = worksheet.kept_relationships().xml("outlinePr");
-    if worksheet.tab_color().is_none() && !page_setup.has_fit_to_page() && outline.is_empty() {
+    let outline = worksheet
+        .outline_properties()
+        .map(crate::structs::OutlineProperties::attributes)
+        .filter(|a| !a.is_empty());
+    if worksheet.tab_color().is_none() && !page_setup.has_fit_to_page() && outline.is_none() {
         if !attributes.is_empty() {
             write_start_tag(writer, "sheetPr", attributes, true);
         }
@@ -160,8 +163,8 @@ fn write_worksheet_properties(
     if let Some(v) = worksheet.tab_color() {
         v.write_to_tab_color(writer);
     }
-    for xml in outline {
-        crate::writer::driver::write_text_node_no_escape(writer, xml);
+    if let Some(attributes) = outline {
+        write_start_tag(writer, "outlinePr", attributes, true);
     }
     if page_setup.has_fit_to_page() {
         write_start_tag(

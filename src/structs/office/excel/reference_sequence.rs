@@ -66,12 +66,17 @@ impl ReferenceSequence {
         self
     }
 
+    /// Makes the ranges those of `value` (`A1 B2:C5`), in place of the ones there were.
     pub fn set_sqref<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        value.into().split(' ').for_each(|range_value| {
-            let mut range = Range::default();
-            range.set_range(range_value);
-            self.value.push(range);
-        });
+        self.value = value
+            .into()
+            .split_whitespace()
+            .map(|range_value| {
+                let mut range = Range::default();
+                range.set_range(range_value);
+                range
+            })
+            .collect();
         self
     }
 

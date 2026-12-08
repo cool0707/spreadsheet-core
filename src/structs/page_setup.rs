@@ -307,6 +307,47 @@ impl PageSetup {
         self
     }
 
+    /// 簡易印刷 (`draft`).
+    #[inline]
+    #[must_use]
+    pub fn draft(&self) -> bool {
+        matches!(self.other("draft"), Some("1" | "true"))
+    }
+
+    #[inline]
+    pub fn set_draft(&mut self, value: bool) -> &mut Self {
+        self.set_other("draft", value.then(|| "1".to_string()));
+        self
+    }
+
+    /// How the comments are printed (`cellComments`): `none` (the default),
+    /// `atEnd` or `asDisplayed`.
+    #[inline]
+    #[must_use]
+    pub fn cell_comments(&self) -> &str {
+        self.other("cellComments").unwrap_or("none")
+    }
+
+    #[inline]
+    pub fn set_cell_comments(&mut self, value: &str) -> &mut Self {
+        self.set_other("cellComments", (value != "none").then(|| value.to_string()));
+        self
+    }
+
+    /// How the errors of cells are printed (`errors`): `displayed` (the
+    /// default), `blank`, `dash` or `NA`.
+    #[inline]
+    #[must_use]
+    pub fn errors(&self) -> &str {
+        self.other("errors").unwrap_or("displayed")
+    }
+
+    #[inline]
+    pub fn set_errors(&mut self, value: &str) -> &mut Self {
+        self.set_other("errors", (value != "displayed").then(|| value.to_string()));
+        self
+    }
+
     #[inline]
     pub(crate) fn has_param(&self) -> bool {
         self.paper_size.has_value()

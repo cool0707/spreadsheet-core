@@ -257,10 +257,9 @@ fn read_from_reader<R: io::BufRead>(
                     .set_attributes(&mut reader, e, true);
             }
             // Where the summary rows and columns of the groups are, and how
-            // the outline is styled: kept as read.
+            // the outline is styled.
             b"outlinePr" => {
-                let xml = crate::reader::driver::read_raw_element(&mut reader, e, true);
-                worksheet.kept_relationships_mut().add_xml("outlinePr", xml);
+                worksheet.outline_properties_mut().set_attributes(e);
             }
             b"pageSetUpPr" => {
                 if let Some(v) = get_attribute(e, b"fitToPage") {

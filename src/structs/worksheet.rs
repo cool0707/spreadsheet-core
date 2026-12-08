@@ -95,6 +95,8 @@ pub struct Worksheet {
     full_calc_on_load:                 Option<bool>,
     /// The errors not flagged in cells (`ignoredErrors`).
     ignored_errors:                    Vec<crate::structs::IgnoredError>,
+    /// Where the summaries of the groups are (`sheetPr/outlinePr`).
+    outline_properties:                Option<crate::structs::OutlineProperties>,
     r_id:                              Box<str>,
     sheet_id:                          Box<str>,
     title:                             Box<str>,
@@ -1698,6 +1700,26 @@ impl Worksheet {
 
     pub fn set_full_calc_on_load(&mut self, value: Option<bool>) -> &mut Self {
         self.full_calc_on_load = value;
+        self
+    }
+
+    /// How the outline of the groups is laid out (`sheetPr/outlinePr`):
+    /// where the summary rows and columns are. None when the file does not
+    /// say (the summaries are below and right).
+    #[must_use]
+    pub fn outline_properties(&self) -> Option<&crate::structs::OutlineProperties> {
+        self.outline_properties.as_ref()
+    }
+
+    pub fn outline_properties_mut(&mut self) -> &mut crate::structs::OutlineProperties {
+        self.outline_properties.get_or_insert_with(Default::default)
+    }
+
+    pub fn set_outline_properties(
+        &mut self,
+        value: Option<crate::structs::OutlineProperties>,
+    ) -> &mut Self {
+        self.outline_properties = value;
         self
     }
 
