@@ -61,6 +61,7 @@ pub(crate) fn read(
             return read_from_reader(
                 worksheet,
                 reader,
+                false,
                 raw_data_of_worksheet,
                 shared_string_table,
                 stylesheet,
@@ -68,10 +69,13 @@ pub(crate) fn read(
         }
     }
 
-    let data = io::Cursor::new(raw_data_of_worksheet.worksheet_file().file_data());
+    let source = raw_data_of_worksheet.worksheet_file().file_data();
+    let plain = super::worksheet_namespace::names_are_plain(source);
+    let data = io::Cursor::new(source);
     read_from_reader(
         worksheet,
         data,
+        plain,
         raw_data_of_worksheet,
         shared_string_table,
         stylesheet,
@@ -112,12 +116,13 @@ fn read_sheet_pr(worksheet: &mut Worksheet, e: &quick_xml::events::BytesStart<'_
 fn read_from_reader<R: io::BufRead>(
     worksheet: &mut Worksheet,
     data: R,
+    plain: bool,
     raw_data_of_worksheet: &RawWorksheet,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
 ) -> Result<(), XlsxError> {
     let mut reader = Reader::from_reader(
-        super::worksheet_namespace::WorksheetNamespaceReader::new(data),
+        super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
     );
     reader.config_mut().trim_text(true);
     let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
@@ -374,21 +379,23 @@ pub(crate) fn read_lite(
             )
             .unwrap();
             let reader = io::BufReader::new(source);
-            return read_lite_from_reader(reader, shared_string_table, stylesheet);
+            return read_lite_from_reader(reader, false, shared_string_table, stylesheet);
         }
     }
 
-    let data = io::Cursor::new(raw_data_of_worksheet.worksheet_file().file_data());
-    read_lite_from_reader(data, shared_string_table, stylesheet)
+    let source = raw_data_of_worksheet.worksheet_file().file_data();
+    let plain = super::worksheet_namespace::names_are_plain(source);
+    read_lite_from_reader(io::Cursor::new(source), plain, shared_string_table, stylesheet)
 }
 
 fn read_lite_from_reader<R: io::BufRead>(
     data: R,
+    plain: bool,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
 ) -> Cells {
     let mut reader = Reader::from_reader(
-        super::worksheet_namespace::WorksheetNamespaceReader::new(data),
+        super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
     );
     reader.config_mut().trim_text(true);
 
@@ -448,18 +455,26 @@ where
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )?;
             let reader = io::BufReader::new(source);
-            read_cells_stream_from_reader(reader, shared_string_table, stylesheet, callback);
+            read_cells_stream_from_reader(reader, false, shared_string_table, stylesheet, callback);
             return Ok(());
         }
     }
 
-    let data = io::Cursor::new(raw_data_of_worksheet.worksheet_file().file_data());
-    read_cells_stream_from_reader(data, shared_string_table, stylesheet, callback);
+    let source = raw_data_of_worksheet.worksheet_file().file_data();
+    let plain = super::worksheet_namespace::names_are_plain(source);
+    read_cells_stream_from_reader(
+        io::Cursor::new(source),
+        plain,
+        shared_string_table,
+        stylesheet,
+        callback,
+    );
     Ok(())
 }
 
 fn read_cells_stream_from_reader<R, F>(
     data: R,
+    plain: bool,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
     mut callback: F,
@@ -468,7 +483,7 @@ fn read_cells_stream_from_reader<R, F>(
     F: FnMut(&Cell),
 {
     let mut reader = Reader::from_reader(
-        super::worksheet_namespace::WorksheetNamespaceReader::new(data),
+        super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
     );
     reader.config_mut().trim_text(true);
     let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();

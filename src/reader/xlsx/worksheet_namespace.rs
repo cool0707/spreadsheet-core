@@ -31,16 +31,97 @@ pub(super) struct WorksheetNamespaceReader<R> {
     output:   Vec<u8>,
     position: usize,
     finished: bool,
+    /// The source is read as it is: its names are already those the
+    /// sub-readers know ([`names_are_plain`]).
+    plain:    bool,
+}
+
+/// Whether the worksheet XML `source` already has the names
+/// [`WorksheetNamespaceReader`] gives the sub-readers, so that it has nothing
+/// to rewrite: at most one default namespace is declared, it is
+/// `SpreadsheetML`'s, and no prefix is bound to that namespace (what Excel
+/// and most writers save). Anything else — also anything this cannot tell
+/// for certain — is false, and is read through the namespaces.
+pub(super) fn names_are_plain(source: &[u8]) -> bool {
+    const SPACE: [u8; 4] = [b' ', b'\t', b'\r', b'\n'];
+    let main = SHEET_MAIN_NS.as_bytes();
+    let count = |needle: &[u8]| {
+        let mut n = 0;
+        let mut at = 0;
+        while let Some(i) = find(&source[at..], needle) {
+            n += 1;
+            at += i + needle.len();
+        }
+        n
+    };
+    let skip = |mut rest: &[u8]| -> usize {
+        let mut n = 0;
+        while let [b, tail @ ..] = rest {
+            if !SPACE.contains(b) {
+                break;
+            }
+            rest = tail;
+            n += 1;
+        }
+        n
+    };
+    // The default namespaces declared (`xmlns`, then `=`).
+    let mut defaults = 0;
+    let mut default_is_main = false;
+    let mut at = 0;
+    while let Some(i) = find(&source[at..], b"xmlns") {
+        at += i + 5;
+        let mut rest = &source[at..];
+        rest = &rest[skip(rest)..];
+        let [b'=', tail @ ..] = rest else {
+            continue;
+        };
+        rest = &tail[skip(tail)..];
+        defaults += 1;
+        default_is_main = match rest {
+            [quote @ (b'"' | b'\''), value @ ..] => {
+                value.starts_with(main) && value.get(main.len()) == Some(quote)
+            }
+            _ => false,
+        };
+    }
+    match defaults {
+        0 => count(main) == 0,
+        1 => default_is_main && count(main) == 1,
+        _ => false,
+    }
+}
+
+/// Where `needle` is in `haystack` first.
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    let (&first, rest) = needle.split_first()?;
+    let mut from = 0;
+    while let Some(i) = haystack[from..].iter().position(|&b| b == first) {
+        let at = from + i;
+        if haystack[at + 1..].starts_with(rest) {
+            return Some(at);
+        }
+        from = at + 1;
+    }
+    None
 }
 
 impl<R: BufRead> WorksheetNamespaceReader<R> {
     pub(super) fn new(source: R) -> Self {
+        Self::with_plain_names(source, false)
+    }
+
+    /// `plain`: `source` is read as it is (the caller found that
+    /// [`names_are_plain`]): reading a large sheet through the namespaces
+    /// took a fifth of the time of reading the workbook.
+    pub(super) fn with_plain_names(source: R, plain: bool) -> Self {
         Self {
-            reader:   NsReader::from_reader(source),
-            input:    Vec::new(),
-            output:   Vec::new(),
+            reader: NsReader::from_reader(source),
+            input: Vec::new(),
+            output: Vec::new(),
             position: 0,
             finished: false,
+            plain,
         }
     }
 
@@ -118,6 +199,9 @@ impl<R: BufRead> WorksheetNamespaceReader<R> {
 
 impl<R: BufRead> BufRead for WorksheetNamespaceReader<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.plain {
+            return self.reader.get_mut().fill_buf();
+        }
         while self.position == self.output.len() && !self.finished {
             self.next_event()?;
         }
@@ -125,6 +209,9 @@ impl<R: BufRead> BufRead for WorksheetNamespaceReader<R> {
     }
 
     fn consume(&mut self, amount: usize) {
+        if self.plain {
+            return self.reader.get_mut().consume(amount);
+        }
         self.position = (self.position + amount).min(self.output.len());
     }
 }
@@ -201,5 +288,55 @@ mod tests {
         assert!(reader.reader.get_ref().position() < 256);
         assert!(reader.input.len() < 256);
         assert!(reader.output.len() < 256);
+    }
+
+    #[test]
+    fn plain_names_are_told_from_those_to_resolve() {
+        let main = SHEET_MAIN_NS;
+        // What Excel writes: one default namespace, the sheet's.
+        assert!(names_are_plain(
+            format!(
+                r#"<?xml version="1.0"?><worksheet xmlns="{main}" xmlns:r="urn:r"><sheetData><row r="1"/></sheetData></worksheet>"#
+            )
+            .as_bytes()
+        ));
+        assert!(names_are_plain(
+            format!("<worksheet xmlns = '{main}'/>").as_bytes()
+        ));
+        // No namespace at all: nothing is resolved either way.
+        assert!(names_are_plain(b"<worksheet><sheetData/></worksheet>"));
+        // A prefix for the sheet's namespace, with or without the default one.
+        assert!(!names_are_plain(
+            format!(r#"<s:worksheet xmlns:s="{main}"/>"#).as_bytes()
+        ));
+        assert!(!names_are_plain(
+            format!(r#"<worksheet xmlns="{main}" xmlns:s="{main}"><s:sheetData/></worksheet>"#)
+                .as_bytes()
+        ));
+        // Another default namespace, on the sheet or inside it.
+        assert!(!names_are_plain(br#"<worksheet xmlns="urn:foreign"/>"#));
+        assert!(!names_are_plain(
+            format!(
+                r#"<worksheet xmlns="{main}"><sheetData><row xmlns="urn:foreign"/></sheetData></worksheet>"#
+            )
+            .as_bytes()
+        ));
+    }
+
+    #[test]
+    fn plain_names_are_read_as_they_are() {
+        let xml = format!(
+            r#"<worksheet xmlns="{SHEET_MAIN_NS}"><sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData><x:ext xmlns:x="urn:x"/></worksheet>"#
+        );
+        assert!(names_are_plain(xml.as_bytes()));
+        let (mut plain, mut resolved) = (String::new(), String::new());
+        WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), true)
+            .read_to_string(&mut plain)
+            .unwrap();
+        WorksheetNamespaceReader::new(xml.as_bytes())
+            .read_to_string(&mut resolved)
+            .unwrap();
+        assert_eq!(plain, xml);
+        assert_eq!(resolved, xml);
     }
 }

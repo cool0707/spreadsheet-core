@@ -166,7 +166,7 @@ impl Columns {
             column_raw = column_iter.next();
             if let Some(column) = column_raw {
                 if column.col_num() == max + 1
-                    && column.hash_code() == obj.hash_code()
+                    && column.same_attributes(obj)
                     && column.style() == obj.style()
                 {
                     max += 1;
