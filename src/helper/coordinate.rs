@@ -1,7 +1,5 @@
 use std::iter::successors;
 
-use crate::helper::utils::compile_regex;
-
 /// Converts a 1-based index to a string representation using letters
 /// similar to Excel column naming (e.g., 1 -> "A", 27 -> "AA").
 ///
@@ -197,26 +195,46 @@ pub fn index_from_coordinate<T>(coordinate: T) -> CellIndex
 where
     T: AsRef<str>,
 {
-    let re = compile_regex!(r"^((\$)?([A-Z]{1,3}))?((\$)?([0-9]+))?$");
-
-    re.captures(coordinate.as_ref())
-        .ok()
-        .flatten()
-        .map(|v| {
-            let col = v.get(3).map(|v| alpha_to_index(v.as_str())); // col number: [A-Z]{1,3}
-            let row = v.get(6).and_then(|v| v.as_str().parse::<u32>().ok()); // row number: [0-9]+
-
-            let col_lock_flg = col.map(|_col| {
-                v.get(2).is_some() // col lock flag: (\$)?
-            });
-
-            let row_lock_flg = row.map(|_row| {
-                v.get(5).is_some() // row lock flag: (\$)?
-            });
-
-            (col, row, col_lock_flg, row_lock_flg)
-        })
-        .unwrap_or_default()
+    // (By hand: this is called for every cell of a sheet as it is read, and a
+    // regular expression took a tenth of the time of reading a large workbook.)
+    // `$`? and one to three letters A-Z, then `$`? and digits, each part
+    // optional; anything else is no coordinate.
+    let bytes = coordinate.as_ref().as_bytes();
+    let mut at = 0;
+    let mut col = None;
+    let mut col_lock_flg = None;
+    {
+        let lock = bytes.first() == Some(&b'$');
+        let start = usize::from(lock);
+        let letters = bytes[start.min(bytes.len())..]
+            .iter()
+            .take_while(|b| b.is_ascii_uppercase())
+            .count();
+        if (1..=3).contains(&letters) {
+            let mut index = 0u32;
+            for b in &bytes[start..start + letters] {
+                index = index * 26 + u32::from(b - b'A') + 1;
+            }
+            col = Some(index);
+            col_lock_flg = Some(lock);
+            at = start + letters;
+        }
+    }
+    let mut row = None;
+    let mut row_lock_flg = None;
+    if at < bytes.len() {
+        let lock = bytes[at] == b'$';
+        let digits = &bytes[at + usize::from(lock)..];
+        if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+            return CellIndex::default();
+        }
+        // (A number too large for a row is no row, as before.)
+        row = std::str::from_utf8(digits)
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok());
+        row_lock_flg = row.map(|_| lock);
+    }
+    (col, row, col_lock_flg, row_lock_flg)
 }
 
 /// Converts a column index and row index into an Excel-style coordinate string.

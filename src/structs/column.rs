@@ -287,6 +287,20 @@ impl Column {
         self.hash_code()
     }
 
+    /// Whether the two columns have what [`Column::hash_code`] hashes the same
+    /// (everything but their numbers and styles), without hashing: the writer
+    /// asks this of every column next to another, and a sheet whose file gives
+    /// the columns as one range to the last has 16,384 of them.
+    #[inline]
+    pub(crate) fn same_attributes(&self, other: &Column) -> bool {
+        self.width.value_string() == other.width.value_string()
+            && self.hidden.value_string() == other.hidden.value_string()
+            && self.best_fit.value_string() == other.best_fit.value_string()
+            && self.outline_level.value_string() == other.outline_level.value_string()
+            && self.collapsed.value_string() == other.collapsed.value_string()
+            && self.phonetic.value_string() == other.phonetic.value_string()
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         _reader: &mut Reader<R>,

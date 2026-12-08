@@ -25,10 +25,7 @@ use crate::{
         },
         number_format::to_formatted_string,
     },
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
+    reader::driver::get_attribute_value,
     structs::{
         CellFormula,
         CellMetadata,
@@ -657,25 +654,47 @@ impl Cell {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
 
-        if let Some(v) = get_attribute(e, b"r") {
-            cell_reference = v;
-            self.coordinate.set_coordinate(&cell_reference);
-        }
-
-        if let Some(v) = get_attribute(e, b"s") {
-            if let Ok(id) = v.parse::<usize>() {
-                let style = stylesheet.style(id);
-                self.set_style(style);
+        // (The attributes read in one pass, the first of each name: a sheet has
+        // as many of these elements as cells.)
+        let (mut r, mut s, mut t, mut cm, mut vm, mut ph) =
+            (false, false, false, false, false, false);
+        for attr in e.attributes().with_checks(false).flatten() {
+            let seen = match attr.key.into_inner() {
+                b"r" => &mut r,
+                b"s" => &mut s,
+                b"t" => &mut t,
+                b"cm" => &mut cm,
+                b"vm" => &mut vm,
+                b"ph" => &mut ph,
+                _ => continue,
+            };
+            if std::mem::replace(seen, true) {
+                continue;
+            }
+            let v = get_attribute_value(&attr).unwrap();
+            match attr.key.into_inner() {
+                b"r" => {
+                    cell_reference = v;
+                    self.coordinate.set_coordinate(&cell_reference);
+                }
+                b"s" => {
+                    if let Ok(id) = v.parse::<usize>() {
+                        let style = stylesheet.style(id);
+                        self.set_style(style);
+                    }
+                }
+                b"t" => type_value = v,
+                b"cm" => {
+                    self.cell_meta_index.set_value_string(v);
+                }
+                b"vm" => {
+                    self.value_meta_index.set_value_string(v);
+                }
+                _ => {
+                    self.show_phonetic.set_value_string(v);
+                }
             }
         }
-
-        if let Some(v) = get_attribute(e, b"t") {
-            type_value = v;
-        }
-
-        set_string_from_xml!(self, e, cell_meta_index, "cm");
-        set_string_from_xml!(self, e, value_meta_index, "vm");
-        set_string_from_xml!(self, e, show_phonetic, "ph");
 
         if empty_flag {
             return;
