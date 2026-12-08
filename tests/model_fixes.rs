@@ -184,3 +184,54 @@ fn the_settings_of_printing_are_read_and_set() {
     assert_eq!((hf.first_header(), hf.even_footer()), ("&C1 & 2", "&R&P"));
     assert_eq!((hf.even_header(), hf.first_footer()), ("", ""));
 }
+
+#[test]
+fn filters_by_a_color_or_an_icon_are_read_and_set() {
+    use umya_spreadsheet::{
+        FilterColumn,
+        FilterCriteria,
+        PatternValues,
+        Style,
+    };
+    let mut book = umya_spreadsheet::new_file();
+    let mut style = Style::default();
+    let fill = style.fill_mut().pattern_fill_mut();
+    fill.set_pattern_type(PatternValues::Solid);
+    fill.foreground_color_mut().set_argb_str("FFFFFF00");
+    fill.background_color_mut().set_argb_str("FFFFFFFF");
+    let id = book.add_differential_format(&style);
+    assert_eq!(book.add_differential_format(&style), id);
+    let ws = book.sheet_mut(0).unwrap();
+    ws.set_auto_filter("A1:B5");
+    let mut color = FilterColumn::default();
+    color.set_column_id(0).set_color(Some(id), true);
+    let mut icon = FilterColumn::default();
+    icon.set_column_id(1).set_icon("3Arrows", Some(2));
+    ws.auto_filter_mut().unwrap().add_filter_column(color);
+    ws.auto_filter_mut().unwrap().add_filter_column(icon);
+    let file = write(&book);
+    let sheet = part(&file, SHEET);
+    assert!(
+        sheet.contains(&format!(r#"<filterColumn colId="0"><colorFilter dxfId="{id}"/></filterColumn>"#)),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains(r#"<filterColumn colId="1"><iconFilter iconSet="3Arrows" iconId="2"/></filterColumn>"#),
+        "{sheet}"
+    );
+    let styles = part(&file, "xl/styles.xml");
+    assert!(styles.contains(r#"<fgColor rgb="FFFFFF00"/>"#), "{styles}");
+    let book = read(&file);
+    let columns = book.sheet(0).unwrap().auto_filter().unwrap().filter_columns();
+    assert_eq!(
+        columns[0].criteria(),
+        Some(&FilterCriteria::Color { dxf_id: Some(id), cell_color: true })
+    );
+    assert_eq!(
+        columns[1].criteria(),
+        Some(&FilterCriteria::Icon { icon_set: "3Arrows".into(), icon_id: Some(2) })
+    );
+    let style = book.differential_format(id).unwrap();
+    let fill = style.fill().unwrap().pattern_fill().unwrap();
+    assert_eq!(fill.foreground_color().unwrap().argb_str(), "FFFFFF00");
+}

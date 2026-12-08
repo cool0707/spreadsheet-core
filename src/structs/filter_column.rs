@@ -38,6 +38,14 @@ pub enum FilterCriteria {
     /// The largest (`top`) or smallest values (`top10`): `val` of them, or
     /// that percentage.
     Top10 { top: bool, percent: bool, val: f64 },
+    /// The rows whose cell is filled with a color (`colorFilter`), or whose
+    /// text has it (`cell_color` false): the color is the fill of the
+    /// differential format `dxf_id` (`Workbook::differential_format`).
+    Color { dxf_id: Option<u32>, cell_color: bool },
+    /// The rows whose cell shows an icon of a conditional format
+    /// (`iconFilter`): the set (`3Arrows`) and the icon in it (from 0); no
+    /// icon when None.
+    Icon { icon_set: String, icon_id: Option<u32> },
 }
 
 /// The operator of a `customFilter` as a comparison.
@@ -84,8 +92,8 @@ pub struct FilterColumn {
     criteria: Option<FilterCriteria>,
     /// What is in the `filterColumn` as read, when it filters by something
     /// `criteria` cannot say (dates grouped by year, month, day: `dateGroupItem`;
-    /// a colour, an icon, a dynamic filter such as "this month"): written back
-    /// as it was until the criteria are set.
+    /// a dynamic filter such as "this month"): written back as it was until
+    /// the criteria are set.
     kept: Option<Box<str>>,
 }
 
@@ -122,7 +130,7 @@ impl FilterColumn {
     }
 
     /// What the column shows: `None` when it filters nothing, or by
-    /// something else (colours, icons, dates grouped...).
+    /// something else (dates grouped, dynamic filters...).
     #[inline]
     #[must_use]
     pub fn criteria(&self) -> Option<&FilterCriteria> {
@@ -137,7 +145,7 @@ impl FilterColumn {
     }
 
     /// Whether the column filters the rows: by `criteria`, or by something
-    /// else the file has (dates grouped, a colour, an icon, a dynamic filter).
+    /// else the file has (dates grouped, a dynamic filter).
     #[inline]
     #[must_use]
     pub fn is_filtered(&self) -> bool {
@@ -160,6 +168,21 @@ impl FilterColumn {
     #[inline]
     pub fn set_top10(&mut self, top: bool, percent: bool, val: f64) -> &mut Self {
         self.set_criteria(Some(FilterCriteria::Top10 { top, percent, val }))
+    }
+
+    /// Shows the rows whose cell is filled with (`cell_color`), or whose text
+    /// has, the color of the differential format `dxf_id`
+    /// (`Workbook::add_differential_format`).
+    #[inline]
+    pub fn set_color(&mut self, dxf_id: Option<u32>, cell_color: bool) -> &mut Self {
+        self.set_criteria(Some(FilterCriteria::Color { dxf_id, cell_color }))
+    }
+
+    /// Shows the rows whose cell shows the icon `icon_id` (from 0) of the set
+    /// `icon_set`, or no icon (None).
+    #[inline]
+    pub fn set_icon(&mut self, icon_set: impl Into<String>, icon_id: Option<u32>) -> &mut Self {
+        self.set_criteria(Some(FilterCriteria::Icon { icon_set: icon_set.into(), icon_id }))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -202,6 +225,18 @@ impl FilterColumn {
                             let op = get_attribute(e, b"operator").unwrap_or_default();
                             tests.push((operator_symbol(&op).to_string(), unescaped(get_attribute(e, b"val").unwrap_or_default())));
                         }
+                    }
+                    b"colorFilter" => {
+                        self.criteria = Some(FilterCriteria::Color {
+                            dxf_id: get_attribute(e, b"dxfId").and_then(|v| v.parse().ok()),
+                            cell_color: get_attribute(e, b"cellColor").is_none_or(|v| v == "1" || v == "true"),
+                        });
+                    }
+                    b"iconFilter" => {
+                        self.criteria = Some(FilterCriteria::Icon {
+                            icon_set: get_attribute(e, b"iconSet").unwrap_or_else(|| "3Arrows".to_string()),
+                            icon_id: get_attribute(e, b"iconId").and_then(|v| v.parse().ok()),
+                        });
                     }
                     b"top10" => {
                         let top = get_attribute(e, b"top").is_none_or(|v| v == "1" || v == "true");
@@ -300,6 +335,26 @@ impl FilterColumn {
                 }
                 attributes.push(("val", val.as_str()).into());
                 write_start_tag(writer, "top10", attributes, true);
+            }
+            FilterCriteria::Color { dxf_id, cell_color } => {
+                let id = dxf_id.map(|i| i.to_string());
+                let mut attributes: crate::structs::AttrCollection = Vec::new();
+                if let Some(id) = &id {
+                    attributes.push(("dxfId", id.as_str()).into());
+                }
+                if !*cell_color {
+                    attributes.push(("cellColor", "0").into());
+                }
+                write_start_tag(writer, "colorFilter", attributes, true);
+            }
+            FilterCriteria::Icon { icon_set, icon_id } => {
+                let id = icon_id.map(|i| i.to_string());
+                let mut attributes: crate::structs::AttrCollection =
+                    vec![("iconSet", icon_set.as_str()).into()];
+                if let Some(id) = &id {
+                    attributes.push(("iconId", id.as_str()).into());
+                }
+                write_start_tag(writer, "iconFilter", attributes, true);
             }
         }
         write_end_tag(writer, "filterColumn");
