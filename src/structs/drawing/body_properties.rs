@@ -281,6 +281,15 @@ impl BodyProperties {
         self
     }
 
+    /// The shape sized to its text (`a:spAutoFit`) or not (no autofit
+    /// element): the autofit it had (`a:spAutoFit`, `a:normAutofit`,
+    /// `a:noAutofit`) taken away first.
+    pub fn set_sized_to_text(&mut self, on: bool) -> &mut BodyProperties {
+        self.other_auto_fit = None;
+        self.shape_auto_fit = on.then(ShapeAutoFit::default);
+        self
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

@@ -142,6 +142,12 @@ impl Image {
     }
 
     #[inline]
+    /// The anchor of one cell taken out.
+    pub(crate) fn take_one_cell_anchor(&mut self) -> Option<OneCellAnchor> {
+        self.one_cell_anchor.take().map(|a| *a)
+    }
+
+    #[inline]
     pub fn remove_one_cell_anchor(&mut self) -> &mut Self {
         self.one_cell_anchor = None;
         self

@@ -82,5 +82,8 @@ pub use self::non_visual_group_shape_drawing_properties::*;
 mod kept_anchor;
 pub use self::kept_anchor::*;
 
+mod object_edit;
+pub use self::object_edit::*;
+
 mod client_data;
 pub use self::client_data::*;

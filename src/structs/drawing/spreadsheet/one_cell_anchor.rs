@@ -217,6 +217,27 @@ impl OneCellAnchor {
         self.kept.set(kept, hash);
     }
 
+    /// The anchor of two cells from `from` to `to` with what this one holds
+    /// (and, for the relationships of what is kept as read, the anchor read).
+    pub(crate) fn into_two_cell(self, from: MarkerType, to: MarkerType) -> super::TwoCellAnchor {
+        let mut two = super::TwoCellAnchor::default();
+        two.set_from_marker(from);
+        two.set_to_marker(to);
+        if let Some(v) = self.group_shape {
+            two.set_group_shape(*v);
+        }
+        if let Some(v) = self.shape {
+            two.set_shape(*v);
+        }
+        if let Some(v) = self.picture {
+            two.set_picture(*v);
+        }
+        *two.client_data_mut() = self.client_data;
+        two.place = self.place;
+        two.take_kept_of(&self.kept);
+        two
+    }
+
     /// Writes the anchor from the model only.
     pub(crate) fn forget_kept(&mut self) {
         self.kept = super::KeptShape::default();

@@ -14,6 +14,8 @@
 //! - [`chart`]: the automatic colours of a chart's series and the data of a
 //!   series as the chart part holds it.
 //! - [`package`]: the relationships between the parts.
+//! - [`sizes`]: the sizes of the columns and rows of a sheet in pixels, and the
+//!   markers of anchors at points of it.
 //! - [`controls`]: the form controls and `ActiveX` controls of a sheet, what
 //!   they show and the cells they are linked to.
 
@@ -23,6 +25,7 @@ pub mod color;
 pub mod controls;
 pub mod geometry;
 pub mod package;
+pub mod sizes;
 
 /// EMU in a point.
 pub const EMU_PT: f64 = 12700.0;

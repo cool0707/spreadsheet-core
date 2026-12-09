@@ -96,6 +96,16 @@ impl Outline {
         self
     }
 
+    /// Without a fill of its own (none of `a:noFill`, `a:solidFill`,
+    /// `a:gradFill`, `a:pattFill`): the shape's style fills it.
+    pub fn remove_fill(&mut self) -> &mut Self {
+        self.no_fill = None;
+        self.solid_fill = None;
+        self.gradient_fill = None;
+        self.unknown.remove_children("a:pattFill");
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn cap_type(&self) -> Option<&str> {

@@ -36,6 +36,16 @@ pub struct Paragraph {
 }
 
 impl Paragraph {
+    /// Whether it is written with an `a:pPr`.
+    pub(crate) fn has_properties(&self) -> bool {
+        self.has_properties || !self.paragraph_properties.is_empty()
+    }
+
+    /// Written with an `a:pPr`, empty or not.
+    pub(crate) fn set_has_properties(&mut self, value: bool) {
+        self.has_properties = value;
+    }
+
     #[inline]
     #[must_use]
     pub fn paragraph_properties(&self) -> &ParagraphProperties {

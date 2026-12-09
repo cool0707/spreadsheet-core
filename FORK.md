@@ -32,6 +32,7 @@
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
 | `drawingml::chart` | グラフの自動の色（`colorsN.xml`）、系列の参照、キャッシュの値 | 同上 |
 | `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（`sheet_part`・テーマの色。部品のバイト列 `bytes`、シートの一部の要素 `sheet_element` はプログラムが持ち方に合わせて実装する） | 同上 |
+| `drawingml::sizes` | シートの列の幅・行の高さのピクセル（`Sizes`。既定のフォントの数字の幅から）と、点とアンカーのマーカー（セルとオフセット）の行き来 | 描画のオブジェクトの編集（2.4）、RAS |
 | `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
 | `vba` | `vbaProject.bin` の読み書き: CFB、MS-OVBA の圧縮と展開、`dir` ストリーム、モジュールのソースとコードページ、p-code なしの書き出し、プロジェクトの保護、VBA のストンピングの検出、ユーザーフォームのデザイナ ストレージ。`.xls` の `_VBA_PROJECT_CUR` も読める（`VbaProject::read_storage`） | xljs `src/vba`、RAS `crates/ras-ovba` |
 
@@ -104,6 +105,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
     - `xdr:cNvPr`（`NonVisualDrawingProperties::unknown`: `a:hlinkClick`・`a:hlinkHover`・`a:extLst` の `a16:creationId`・`adec:decorative`。コントロールの写しの `a14:compatExt` は読んだものの `spid` を書き換える）。
     - 文字: 段落（`Paragraph::unknown`: `a:br`・`a:fld` を元の位置に）、`a:pPr`（`ParagraphProperties::unknown`: 行間・箇条書き・タブ。`marL` などの属性）、`a:rPr`（`RunProperties::unknown`: 強調表示・リンク・効果。スキーマの順に書くようにした。`a:ln` の前に `a:solidFill` を書いていた）、`a:lstStyle` の各段（`TextParagraphPropertiesType::unknown`。空の段・`a:extLst` も）。`a:lstStyle` が無かったものには書かない。
     - 色: `a:solidFill` とスタイルの参照（`a:lnRef` など）の、モデルにない種類の色（`a:prstClr`・`a:scrgbClr`・`a:hslClr`）。色の変換（`a:lumMod` など）は読んだ順に書き、モデルにない変換（`a:hueMod`・`a:gamma` など）も持つ（`SchemeColor::unknown`・`RgbColorModelHex::unknown`）。変換は書く順に効くので順を変えると色が変わる。
+    - 効果: `a:glow`・`a:outerShdw` のモデルにない色と属性（`Glow::unknown`・`OuterShadow::unknown`）、`a:prstClr` の `a:alpha` 以外の変換（`PresetColor::unknown`。中身の無い `<a:prstClr/>` を読めず、図形ごとモデルに入らなかった）。
     - 線（`Outline::unknown`: `a:pattFill`・`a:custDash`・`a:extLst`）。スキーマの順に書くようにした（`a:prstDash` を矢印の後に書いていた）。
     - 画像の `a:blip`（`Blip::unknown`: 透明度・グレースケール・明るさ・アート効果 `a14:imgProps`）。読んだものには `a14:useLocalDpi` を足さない。
     - グループ: 中身を描く順の 1 つの列で持つ（`GroupShape::items`、`GroupItem`: 図形・画像・コネクタ・グループ・モデルにないもの）。コネクタと入れ子のグループが落ち、図形と画像の順が変わっていた。`xdr:cNvGrpSpPr`（`a:grpSpLocks` を読んでいなかった）、`xdr:grpSpPr` の塗りと効果も。
@@ -114,6 +116,24 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - まだのもの: コントロールの写しとグラフ（`graphicFrame`）は対象外（ROADMAP の 74 の後の段）。
 - 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。
 - まだ文字列やバイト列のもの: 部品（`KeptPart`。グラフ・ピボット・スライサーなど）、シートとブックの要素（`KeptRelationships::add_xml`、`helper/rewrite.rs` の `KeptAreaXml`）、メモの枠（`vml::Shape` の `KeptVml`）、テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、`read_raw_element` で持つ要素（ふりがな・フィルターの条件）。
+
+### 2.4 描画のオブジェクトの編集
+
+RAS の `patch`（`ras book edit` の図形の編集）の規則を、このクレートのモデルの上に移したもの（ROADMAP の 74 の 3 段目）。
+`WorksheetDrawing::edit_object(&Sizes, Which, &ObjectEdit) -> Result<(), EditError>`。オブジェクトは名前（最初のもの）か id（`cNvPr/@id`。グループの中のものも）で指す。
+失敗したときは何も変えない（変えるアンカーの写しに対して行い、成功したら戻す）。
+
+- 位置と大きさ（`ObjectPlace`: セルの範囲か、セルからのずれと幅・高さ。片方だけなら縦横の比を保つ）: アンカーのマーカー（1 つのセルのアンカーは大きさ、シートのアンカーは位置と大きさ）と `xfrm`（グラフの枠は持たない）。横向き（45〜135 度・225〜315 度）に回した図形のアンカーは、箱を 4 分の 1 回したもの。回して横向きになる・戻るときもアンカーを回す。
+- 文字: 1 行 1 段落。最初の段落の `a:pPr` と最初のランの `a:rPr` を全部の段落が持つ。空の行は `a:endParaRPr`。文字の無い図形は新しい図形の本文（中央揃え）を作る。
+- 塗り（色か無し。ほかの塗りはすべて消す）、線の色と太さ（`a:ln` の塗りは先頭）、回転（`rot`。0 は消す）と反転、調整ハンドル（`a:avLst` の `a:gd`）。グループは回転と反転だけ、コネクタは塗りが無い、グラフは書式を変えない。
+- 効果: 影（`a:outerShdw`）・光彩・反射を設定するか消す。無いものは Excel の最初のプリセットから作る。色を変えると元の透明度を新しい色に移す。効果の一覧はスキーマの順に並べ直す（一覧を書いた木の上で変え、読み直す）。`a:effectDag` のものは変えない。
+- テキスト ボックス（`a:bodyPr`）: 垂直方向の配置、折り返し、余白、はみ出し、図形を文字に合わせる（`a:spAutoFit`。ほかの自動調整は消す）。
+- プロパティ: オブジェクトの位置関係（`editAs`。`twoCell` は書かない。1 つのセルのアンカーは 2 つのセルのアンカーにする）、印刷・ロック（`clientData` に「0」）、テキストのロック（`fLocksText`）、マクロ、表示（`hidden`）、名前。
+- 重なり順: 最前面・前面・背面・最背面。描画のオブジェクトに描く順の番号（`Place`）を付け直す。
+- 削除: アンカーごと。グループの中のものは、それが最後のものだったグループも消す（いちばん上ならアンカーごと）。
+- グループの中のもの: グループの座標（`chOff`・`chExt`）で置き、はみ出したら外のグループを順に大きくし、いちばん上のアンカーも書き直す。位置関係・印刷・ロック・重なり順はグループのもの。
+- 読んだまま持つアンカー（シートのアンカー、`mc:AlternateContent` の中のもの、新しい種類のグラフ、スライサーなど）は、位置と大きさ・重なり順・名前・表示・プロパティ・削除だけ（木の上で変える）。グラフはモデルと読んだまま持つものの両方を同じように変え、読んだまま書く。
+- フォームコントロールと ActiveX コントロールは `EditError::Control`（シートのコントロールとして変える。74 の後の段）。
 
 ## 3. 保存で落ちないようにしたもの
 

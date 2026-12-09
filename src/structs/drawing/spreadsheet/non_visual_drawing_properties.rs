@@ -98,6 +98,11 @@ impl NonVisualDrawingProperties {
 
     #[inline]
     pub fn set_hidden(&mut self, value: bool) -> &mut Self {
+        if !value {
+            // (Shown: written without `hidden`, as Excel writes it.)
+            self.hidden.remove_value();
+            return self;
+        }
         self.hidden.set_value(value);
         self
     }

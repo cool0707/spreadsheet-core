@@ -142,6 +142,16 @@ impl EffectList {
                         obj.set_attributes(reader, e);
                         self.set_soft_edge(obj);
                     }
+                    b"a:glow" => {
+                        let mut obj = Glow::default();
+                        obj.set_attributes(reader, e, true);
+                        self.set_glow(obj);
+                    }
+                    b"a:outerShdw" => {
+                        let mut obj = OuterShadow::default();
+                        obj.set_attributes(reader, e, true);
+                        self.set_outer_shadow(obj);
+                    }
                     _ => unknown.keep(reader, e, true),
                 }
             },
@@ -150,12 +160,12 @@ impl EffectList {
                 match e.name().into_inner() {
                     b"a:glow" => {
                         let mut obj = Glow::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e, false);
                         self.set_glow(obj);
                     }
                     b"a:outerShdw" => {
                         let mut obj = OuterShadow::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e, false);
                         self.set_outer_shadow(obj);
                     }
                     _ => unknown.keep(reader, e, false),

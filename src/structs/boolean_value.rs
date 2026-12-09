@@ -38,6 +38,12 @@ impl BooleanValue {
     }
 
     #[inline]
+    pub(crate) fn remove_value(&mut self) -> &mut Self {
+        self.value = None;
+        self
+    }
+
+    #[inline]
     pub(crate) fn has_value(&self) -> bool {
         self.value.is_some()
     }

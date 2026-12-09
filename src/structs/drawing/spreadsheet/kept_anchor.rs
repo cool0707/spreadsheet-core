@@ -773,6 +773,12 @@ impl KeptAnchor {
         &self.tree
     }
 
+    /// The anchor as it was read, to change it as Excel does (its
+    /// attributes and texts: the nodes its relationships are in stay).
+    pub(crate) fn tree_mut(&mut self) -> &mut Tree {
+        &mut self.tree
+    }
+
     #[cfg(test)]
     pub(crate) fn part(&self, n: usize) -> Option<&KeptPart> {
         self.relationships.get(n)?.part.as_ref()
