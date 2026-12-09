@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn reads_and_writes_as_it_was() {
-    let xml = r#"<xdr:wsDr xmlns:xdr="http://x/d" xmlns:a="http://x/a"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>1</xdr:col></xdr:from><a:t>A &amp; B &lt;c&gt;</a:t><a:e/><!-- note --><![CDATA[x<y]]></xdr:twoCellAnchor></xdr:wsDr>"#;
+    let xml = r#"<xdr:wsDr xmlns:xdr="http://x/d" xmlns:a="http://x/a"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>1</xdr:col></xdr:from><a:t>A &amp; B &lt;c&gt;</a:t><a:e/><a:f x="1"></a:f><!-- note --><![CDATA[x<y]]></xdr:twoCellAnchor></xdr:wsDr>"#;
     let tree = Tree::parse(xml.as_bytes()).unwrap();
     assert_eq!(tree.to_xml(), xml);
 }
@@ -117,7 +117,7 @@ fn vml_line_breaks() {
         tree.to_xml(),
         "<v:textbox><div>one<br/>two<br/>three</div></v:textbox>"
     );
-    // `<br></br>` and `<br/>` too.
+    // `<br></br>` and `<br/>` too; an empty element with its end stays so.
     let tree = Tree::parse_with(
         b"<div>a<br></br>b<br/>c</div>",
         ReadOptions { lenient_br: true },
@@ -151,8 +151,7 @@ fn deep_trees_are_written() {
     let depth = 100_000;
     let xml = format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
     let tree = Tree::parse(xml.as_bytes()).unwrap();
-    // (The innermost written `<a/>`.)
-    assert_eq!(tree.to_xml().len(), 7 * depth - 3);
+    assert_eq!(tree.to_xml(), xml);
 }
 
 /// The speed of reading, writing and editing: `cargo test --release --lib

@@ -88,14 +88,19 @@ impl std::hash::Hasher for Fnv {
 
 type FnvMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Fnv>>;
 
-/// Strings held once each, by number.
+/// Strings held once each, by number. Looked up one by one while they are
+/// few (most trees are a shape or less, with a handful of names), by a map
+/// from then on.
 #[derive(Clone, Debug, Default)]
 struct Interned {
     list:  Vec<Box<str>>,
-    index: FnvMap<Box<str>, u32>,
+    index: Option<Box<FnvMap<Box<str>, u32>>>,
 }
 
 impl Interned {
+    /// More strings than this are looked up by the map.
+    const FEW: usize = 12;
+
     fn with_empty() -> Self {
         let mut i = Self::default();
         i.add("");
@@ -103,17 +108,28 @@ impl Interned {
     }
 
     fn add(&mut self, s: &str) -> u32 {
-        if let Some(&n) = self.index.get(s) {
+        if let Some(n) = self.get(s) {
             return n;
         }
         let n = u32::try_from(self.list.len()).expect("fewer than 2^32 names");
         self.list.push(s.into());
-        self.index.insert(s.into(), n);
+        if let Some(index) = &mut self.index {
+            index.insert(s.into(), n);
+        } else if self.list.len() > Self::FEW {
+            let index = self.list.iter().zip(0..).map(|(s, n)| (s.clone(), n));
+            self.index = Some(Box::new(index.collect()));
+        }
         n
     }
 
     fn get(&self, s: &str) -> Option<u32> {
-        self.index.get(s).copied()
+        match &self.index {
+            Some(index) => index.get(s).copied(),
+            None => (0..)
+                .zip(&self.list)
+                .find(|(_, l)| &***l == s)
+                .map(|(n, _)| n),
+        }
     }
 
     fn str(&self, n: u32) -> &str {
@@ -128,6 +144,8 @@ pub struct Element {
     name:       Name,
     attributes: Vec<Attribute>,
     namespaces: Vec<(PrefixId, NamespaceId)>,
+    /// Read as `<a></a>` with nothing in it: written so again, not `<a/>`.
+    end_tag:    bool,
 }
 
 /// An attribute; its value as it reads (unescaped).
@@ -396,6 +414,11 @@ impl Tree {
                             continue;
                         }
                     }
+                    if current.children(&self.arena).next().is_none() {
+                        if let Some(e) = self.element_mut(current) {
+                            e.end_tag = true;
+                        }
+                    }
                     if open.len() == 1 {
                         if until == Some(current) {
                             return Ok(());
@@ -488,6 +511,7 @@ impl Tree {
             name,
             attributes,
             namespaces,
+            end_tag: false,
         })
     }
 
@@ -742,6 +766,7 @@ impl Tree {
             name,
             attributes: Vec::new(),
             namespaces: Vec::new(),
+            end_tag: false,
         }))
     }
 
@@ -823,6 +848,7 @@ impl Tree {
                         )
                     })
                     .collect(),
+                end_tag:    e.end_tag,
             }),
             v => v.clone(),
         }
@@ -873,7 +899,36 @@ impl Tree {
             extra.retain(|(p, n)| {
                 !declared.contains(&(self.prefix_str(*p), self.namespace_str(*n)))
             });
-            self.serialize_with(top, &extra, &mut out);
+            self.serialize_with(top, &extra, true, &mut out);
+        }
+        String::from_utf8(out).expect("the tree holds strings")
+    }
+
+    /// The XML under the root in one form, for comparing trees read from
+    /// different places: every namespace declared on the top element (those
+    /// its elements declare and those of the context they use), by prefix.
+    /// As [`Self::to_xml`] when a prefix stands for two namespaces in it.
+    #[must_use]
+    pub fn canonical_xml(&self) -> String {
+        let mut out = Vec::new();
+        for top in self.children(self.root) {
+            let mut all = self.context_used(top);
+            let mut hoist = true;
+            for e in self.descendants(top).filter_map(|n| self.element(n)) {
+                for d in &e.namespaces {
+                    match all.iter().find(|a| a.0 == d.0) {
+                        Some(a) if a.1 != d.1 => hoist = false,
+                        Some(_) => {}
+                        None => all.push(*d),
+                    }
+                }
+            }
+            if hoist {
+                all.sort_by_key(|d| self.prefix_str(d.0));
+                self.serialize_with(top, &all, false, &mut out);
+            } else {
+                self.serialize(top, true, &mut out);
+            }
         }
         String::from_utf8(out).expect("the tree holds strings")
     }
@@ -937,11 +992,18 @@ impl Tree {
         } else {
             Vec::new()
         };
-        self.serialize_with(node, &extra, out);
+        self.serialize_with(node, &extra, true, out);
     }
 
-    /// Writes `node` and what is below it, declaring `extra` on it.
-    fn serialize_with(&self, node: NodeId, extra: &[(PrefixId, NamespaceId)], out: &mut Vec<u8>) {
+    /// Writes `node` and what is below it, declaring `extra` on it; `own`:
+    /// and on each element the namespaces it declares.
+    fn serialize_with(
+        &self,
+        node: NodeId,
+        extra: &[(PrefixId, NamespaceId)],
+        own: bool,
+        out: &mut Vec<u8>,
+    ) {
         // Iterative, so that deep trees cannot run out of stack.
         enum Step {
             Open(NodeId),
@@ -961,8 +1023,10 @@ impl Tree {
                         Value::Element(e) => {
                             out.push(b'<');
                             self.push_name(e.name, out);
-                            for (p, uri) in &e.namespaces {
-                                self.push_declaration(*p, *uri, out);
+                            if own {
+                                for (p, uri) in &e.namespaces {
+                                    self.push_declaration(*p, *uri, out);
+                                }
                             }
                             if first {
                                 for (p, uri) in extra {
@@ -976,7 +1040,7 @@ impl Tree {
                                 escape_attribute(&a.value, out);
                                 out.push(b'"');
                             }
-                            if n.children(&self.arena).next().is_none() {
+                            if n.children(&self.arena).next().is_none() && !e.end_tag {
                                 out.extend_from_slice(b"/>");
                             } else {
                                 out.push(b'>');

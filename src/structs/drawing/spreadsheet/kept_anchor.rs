@@ -11,26 +11,29 @@ use std::io::{
 use quick_xml::{
     Reader,
     Writer,
-    events::{
-        BytesText,
-        Event,
-    },
+    events::Event,
 };
 
-use crate::structs::{
-    Chart,
-    WriterManager,
-    XlsxError,
-    drawing::spreadsheet::{
-        OneCellAnchor,
-        TwoCellAnchor,
+use crate::{
+    structs::{
+        Chart,
+        WriterManager,
+        XlsxError,
+        drawing::spreadsheet::{
+            OneCellAnchor,
+            TwoCellAnchor,
+        },
+        kept_parts::{
+            KeptPart,
+            PartStore,
+            Shift,
+        },
+        raw::RawRelationships,
     },
-    kept_parts::{
-        KeptPart,
-        PartStore,
-        Shift,
+    tree::{
+        Node,
+        Tree,
     },
-    raw::RawRelationships,
 };
 
 /// The `uri` of the `a:graphicData` of a chart, of a chart of the newer
@@ -47,12 +50,6 @@ const CHART_URIS: [&[u8]; 6] = [
     b"http://schemas.openxmlformats.org/drawingml/2006/diagram",
 ];
 
-/// What stands for the `n`-th relationship in the XML kept: replaced by the
-/// id it is written with.
-fn placeholder(n: usize) -> String {
-    format!("\u{1}{n}\u{1}")
-}
-
 /// An anchor of a shape read into the model.
 pub(crate) enum ShapeAnchor {
     Two(TwoCellAnchor),
@@ -61,9 +58,9 @@ pub(crate) enum ShapeAnchor {
 
 #[derive(Clone, Debug, Default)]
 pub struct KeptAnchor {
-    /// The element as it was read, declaring the namespaces it uses, with
-    /// the ids of its relationships replaced by placeholders.
-    xml:           String,
+    /// The element as it was read; the namespaces the root of the drawing
+    /// declares are its context.
+    tree:          Tree,
     relationships: Vec<KeptAnchorRelationship>,
 }
 
@@ -71,6 +68,9 @@ pub struct KeptAnchor {
 struct KeptAnchorRelationship {
     /// Its id in the file read.
     id:          String,
+    /// The attributes of the anchor that hold the id: (element, name as
+    /// written).
+    uses:        Vec<(Node, Box<str>)>,
     rel_type:    String,
     target:      String,
     external:    bool,
@@ -183,13 +183,11 @@ pub(crate) fn take_anchors(
     let mut reader = Reader::from_reader(data);
     let mut buf = Vec::new();
     let mut depth = 0usize;
-    // The namespaces declared on the root: (attribute, value).
+    // The namespaces declared on the root: (prefix, URI).
     let mut root_namespaces: Vec<(String, String)> = Vec::new();
-    // The child of the root being read: where it starts, what it holds, the
-    // attributes that refer to relationships.
+    // The child of the root being read: where it starts, what it holds.
     let mut child_start = 0u64;
     let mut kind = ChildKind::default();
-    let mut rel_attributes: Vec<(String, String)> = Vec::new();
     let mut child_is_anchor = false;
     // (start, end, anchor, is a chart).
     let mut taken: Vec<(usize, usize, KeptAnchor, bool)> = Vec::new();
@@ -207,20 +205,12 @@ pub(crate) fn take_anchors(
             Event::Start(e) | Event::Empty(e) => {
                 let empty = matches!(event, Event::Empty(_));
                 if depth == 0 {
-                    for a in e.attributes().flatten() {
-                        let key = String::from_utf8_lossy(a.key.as_ref()).to_string();
-                        if key == "xmlns" || key.starts_with("xmlns:") {
-                            // As written (escaped).
-                            let value = String::from_utf8_lossy(&a.value).to_string();
-                            root_namespaces.push((key, value));
-                        }
-                    }
+                    root_namespaces = crate::tree::declarations(e);
                 } else {
                     let local = e.local_name().into_inner();
                     if depth == 1 {
                         child_start = before;
                         kind = ChildKind::default();
-                        rel_attributes.clear();
                         child_is_anchor = matches!(
                             local,
                             b"twoCellAnchor" | b"oneCellAnchor" | b"absoluteAnchor"
@@ -263,18 +253,6 @@ pub(crate) fn take_anchors(
                             }
                         }
                     }
-                    for a in e.attributes().flatten() {
-                        let key = a.key.as_ref();
-                        // r:id, r:embed, r:link, ... (prefixed attributes whose
-                        // value is the id of a relationship of the drawing).
-                        if key.starts_with(b"xmlns") || !key.contains(&b':') {
-                            continue;
-                        }
-                        let value = String::from_utf8_lossy(&a.value).to_string();
-                        if relationships.iter().any(|r| r.0 == value) {
-                            rel_attributes.push((String::from_utf8_lossy(key).to_string(), value));
-                        }
-                    }
                 }
                 if !empty {
                     depth += 1;
@@ -296,7 +274,6 @@ pub(crate) fn take_anchors(
             if let Some(anchor) = KeptAnchor::new(
                 &data[start..end],
                 &root_namespaces,
-                &rel_attributes,
                 &relationships,
                 store,
                 !kind.chart,
@@ -390,41 +367,37 @@ impl KeptAnchor {
     fn new(
         raw: &[u8],
         root_namespaces: &[(String, String)],
-        rel_attributes: &[(String, String)],
         relationships: &DrawingRelationships,
         store: &PartStore,
         model_images: bool,
     ) -> Option<Self> {
-        let mut xml = std::str::from_utf8(raw).ok()?.to_string();
+        let mut tree = Tree::parse(raw).ok()?;
+        // The namespaces it has from the root, for it to stand alone.
+        tree.set_context(
+            root_namespaces
+                .iter()
+                .map(|(p, u)| (p.as_str(), u.as_str())),
+        );
 
-        // Declare on the element the namespaces it has from the root (that
-        // it does not declare itself), for it to stand alone.
-        let tag_end = xml.find(|c: char| c.is_whitespace() || c == '>' || c == '/')?;
-        let start_tag_end = xml.find('>')?;
-        let start_tag = &xml[..start_tag_end];
-        let mut declarations = String::new();
-        for (key, value) in root_namespaces {
-            let declared =
-                start_tag.contains(&format!("{key}=\"")) || start_tag.contains(&format!("{key}='"));
-            if !declared {
-                declarations.push(' ');
-                declarations.push_str(key);
-                declarations.push_str("=\"");
-                declarations.push_str(value);
-                declarations.push('"');
-            }
-        }
-        xml.insert_str(tag_end, &declarations);
-
-        // The relationships it refers to.
+        // The relationships it refers to: r:id, r:embed, r:link, ...
+        // (prefixed attributes whose value is the id of a relationship of
+        // the drawing).
         let mut list: Vec<KeptAnchorRelationship> = Vec::new();
-        let mut ids: Vec<&str> = Vec::new();
-        for (key, id) in rel_attributes {
-            let n = if let Some(n) = ids.iter().position(|i| i == id) {
-                n
-            } else {
-                let (_, rel_type, target, external, path) =
-                    relationships.iter().find(|r| &r.0 == id)?;
+        for node in tree.descendants(tree.root()) {
+            for (name, id) in tree.attributes(node) {
+                if tree.prefix_str(name.prefix).is_empty() {
+                    continue;
+                }
+                let Some((_, rel_type, target, external, path)) =
+                    relationships.iter().find(|r| r.0 == id)
+                else {
+                    continue;
+                };
+                let key: Box<str> = tree.qname(name).into();
+                if let Some(r) = list.iter_mut().find(|r| r.id == id) {
+                    r.uses.push((node, key));
+                    continue;
+                }
                 let mut model_image = None;
                 let part = if *external {
                     None
@@ -438,7 +411,8 @@ impl KeptAnchor {
                     return None;
                 };
                 list.push(KeptAnchorRelationship {
-                    id: id.clone(),
+                    id: id.to_string(),
+                    uses: vec![(node, key)],
                     rel_type: rel_type.clone(),
                     target: target.clone(),
                     external: *external,
@@ -446,14 +420,6 @@ impl KeptAnchor {
                     model_image,
                     fixed_id: None,
                 });
-                ids.push(id);
-                ids.len() - 1
-            };
-            for quote in ['"', '\''] {
-                xml = xml.replace(
-                    &format!("{key}={quote}{id}{quote}"),
-                    &format!("{key}=\"{}\"", placeholder(n)),
-                );
             }
         }
         // The drawing of a SmartArt diagram: its data names it by the id of
@@ -485,6 +451,7 @@ impl KeptAnchor {
             part.replace_text(&format!(" relId=\"{id}\""), &format!(" relId=\"{fixed}\""));
             drawings.push(KeptAnchorRelationship {
                 id,
+                uses: Vec::new(),
                 rel_type: rel_type.clone(),
                 target: target.clone(),
                 external: false,
@@ -495,7 +462,7 @@ impl KeptAnchor {
         }
         list.extend(drawings);
         Some(KeptAnchor {
-            xml,
+            tree,
             relationships: list,
         })
     }
@@ -510,11 +477,9 @@ impl KeptAnchor {
     /// cells holding a chart of a kind it knows (keeping this anchor for
     /// writing while the model is not changed). `None` for the others, which
     /// are only kept.
+    #[allow(clippy::result_large_err, reason = "the anchor is given back")]
     pub(crate) fn into_model_chart(self, rels: Option<&RawRelationships>) -> Result<Chart, Self> {
-        let mut xml = self.xml.clone();
-        for (n, r) in self.relationships.iter().enumerate() {
-            xml = xml.replace(&placeholder(n), &r.id);
-        }
+        let xml = self.tree.to_xml();
         let mut reader = Reader::from_str(&xml);
         reader.config_mut().trim_text(true);
         let start = match reader.read_event() {
@@ -551,14 +516,12 @@ impl KeptAnchor {
     /// this anchor for writing while the model is not changed). `Err` for
     /// one the model does not read (an absolute anchor, other prefixes),
     /// which is only kept.
+    #[allow(clippy::result_large_err, reason = "the anchor is given back")]
     pub(crate) fn into_model_shape(
         self,
         rels: Option<&RawRelationships>,
     ) -> Result<ShapeAnchor, Self> {
-        let mut xml = self.xml.clone();
-        for (n, r) in self.relationships.iter().enumerate() {
-            xml = xml.replace(&placeholder(n), &r.id);
-        }
+        let xml = self.tree.to_xml();
         let mut reader = Reader::from_str(&xml);
         reader.config_mut().trim_text(true);
         // (The anchor in the `mc:Choice` of an `mc:AlternateContent`: that of a
@@ -638,44 +601,89 @@ impl KeptAnchor {
     /// Writes the anchor; `ids` are the ids its relationships are written
     /// with.
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, ids: &[String]) {
-        let mut xml = self.xml.clone();
-        for (n, id) in ids.iter().enumerate() {
-            xml = xml.replace(&placeholder(n), id);
+        if self.relationships.iter().all(|r| r.uses.is_empty()) {
+            crate::tree::write_tree(&self.tree, writer);
+            return;
         }
-        writer
-            .write_event(Event::Text(BytesText::from_escaped(xml)))
-            .unwrap();
+        let mut tree = self.tree.clone();
+        for (r, id) in self.relationships.iter().zip(ids) {
+            for (node, name) in &r.uses {
+                tree.set_attribute(*node, name, id.as_str());
+            }
+        }
+        crate::tree::write_tree(&tree, writer);
+    }
+
+    /// The cells of the anchor (of each, when an `mc:AlternateContent` holds
+    /// one in its `mc:Choice` and one in its `mc:Fallback`): the elements
+    /// `col` and `row` of `xdr:from` and `xdr:to`.
+    fn marker_nodes(&self) -> Vec<Marker> {
+        let mut list = Vec::new();
+        for node in self.tree.descendants(self.tree.root()) {
+            let to = match self.tree.local_name(node) {
+                Some("from") => false,
+                Some("to") => true,
+                _ => continue,
+            };
+            let part = |name: &str| {
+                self.tree
+                    .child_elements(node)
+                    .find(|&c| self.tree.local_name(c) == Some(name))
+            };
+            let number =
+                |n: Option<Node>| n.and_then(|n| self.tree.text(n).trim().parse::<u32>().ok());
+            let (col, row) = (part("col"), part("row"));
+            list.push(Marker {
+                to,
+                col: col.zip(number(col)),
+                row: row.zip(number(row)),
+            });
+        }
+        list
     }
 
     /// Moves the anchor for rows and columns inserted or removed in its
     /// sheet (the cells of `xdr:from` and `xdr:to`).
     pub(crate) fn move_position(&mut self, shift: &Shift) {
-        if let Some(xml) = move_markers(&self.xml, shift) {
-            self.xml = xml;
+        for marker in self.marker_nodes() {
+            let lines = [
+                (marker.col, shift.root_col, shift.col),
+                (marker.row, shift.root_row, shift.row),
+            ];
+            for (line, root, offset) in lines {
+                let Some((node, num)) = line else { continue };
+                if offset == 0 {
+                    continue;
+                }
+                let new = shift.marker(num, root, offset);
+                if new != num {
+                    self.tree.set_text(node, new.to_string());
+                }
+            }
         }
     }
 
     /// Whether the anchor goes with rows or columns removed: when all of it
     /// is in them.
     pub(crate) fn is_removed(&self, shift: &Shift) -> bool {
-        let markers = markers(&self.xml);
-        let Some(from) = markers.iter().find(|m| m.0 == "from") else {
+        let markers = self.marker_nodes();
+        let cell = |m: &Marker| (m.col.map_or(0, |c| c.1), m.row.map_or(0, |r| r.1));
+        let Some(from) = markers.iter().find(|m| !m.to).map(cell) else {
             return false;
         };
         let gone = |num: u32, root: u32, offset: u32| {
             offset != 0 && root != 0 && num + 1 >= root && num + 1 < root + offset
         };
-        let in_removed = |m: &(String, u32, u32)| {
-            gone(m.1, shift.root_col, shift.col) || gone(m.2, shift.root_row, shift.row)
-        };
-        match markers.iter().find(|m| m.0 == "to") {
+        match markers.iter().find(|m| m.to).map(cell) {
             Some(to) => {
                 // Both corners in the same removed columns or rows.
-                (gone(from.1, shift.root_col, shift.col) && gone(to.1, shift.root_col, shift.col))
-                    || (gone(from.2, shift.root_row, shift.row)
-                        && gone(to.2, shift.root_row, shift.row))
+                (gone(from.0, shift.root_col, shift.col) && gone(to.0, shift.root_col, shift.col))
+                    || (gone(from.1, shift.root_row, shift.row)
+                        && gone(to.1, shift.root_row, shift.row))
             }
-            None => in_removed(from),
+            None => {
+                gone(from.0, shift.root_col, shift.col) || gone(from.1, shift.root_row, shift.row)
+            }
         }
     }
 
@@ -706,9 +714,17 @@ impl KeptAnchor {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn xml(&self) -> &str {
-        &self.xml
+    /// The anchor as it was read (declaring the namespaces it uses; the
+    /// ids of its relationships as they were in the file).
+    #[must_use]
+    pub fn xml(&self) -> String {
+        self.tree.to_xml()
+    }
+
+    /// The anchor as it was read, to read more of it.
+    #[must_use]
+    pub fn tree(&self) -> &Tree {
+        &self.tree
     }
 
     #[cfg(test)]
@@ -717,103 +733,12 @@ impl KeptAnchor {
     }
 }
 
-/// The cells of the `from` and `to` of the anchors in the XML: (name, col,
-/// row), 0-based.
-fn markers(xml: &str) -> Vec<(String, u32, u32)> {
-    let mut list = Vec::new();
-    let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
-    let mut path: Vec<Vec<u8>> = Vec::new();
-    let mut current: Option<(String, u32, u32)> = None;
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) => {
-                let name = e.local_name().into_inner().to_vec();
-                if matches!(name.as_slice(), b"from" | b"to") && current.is_none() {
-                    current = Some((String::from_utf8_lossy(&name).to_string(), 0, 0));
-                }
-                path.push(name);
-            }
-            Ok(Event::Text(t)) => {
-                if let (Some(m), Some(last)) = (&mut current, path.last()) {
-                    let value = String::from_utf8_lossy(&t).trim().parse().unwrap_or(0);
-                    match last.as_slice() {
-                        b"col" => m.1 = value,
-                        b"row" => m.2 = value,
-                        _ => {}
-                    }
-                }
-            }
-            Ok(Event::End(e)) => {
-                path.pop();
-                if matches!(e.local_name().into_inner(), b"from" | b"to") {
-                    if let Some(m) = current.take() {
-                        list.push(m);
-                    }
-                }
-            }
-            Ok(Event::Eof) | Err(_) => break,
-            Ok(_) => {}
-        }
-    }
-    list
-}
-
-/// The XML with the cells of `from` and `to` moved, or `None` when nothing
-/// changed.
-fn move_markers(xml: &str, shift: &Shift) -> Option<String> {
-    let mut reader = Reader::from_str(xml);
-    let mut writer = Writer::new(Cursor::new(Vec::new()));
-    let mut path: Vec<Vec<u8>> = Vec::new();
-    let mut in_marker = false;
-    let mut changed = false;
-    loop {
-        let event = match reader.read_event() {
-            Ok(Event::Eof) => break,
-            Ok(event) => event,
-            Err(_) => return None,
-        };
-        match &event {
-            Event::Start(e) => {
-                let name = e.local_name().into_inner().to_vec();
-                if matches!(name.as_slice(), b"from" | b"to") {
-                    in_marker = true;
-                }
-                path.push(name);
-            }
-            Event::End(e) => {
-                path.pop();
-                if matches!(e.local_name().into_inner(), b"from" | b"to") {
-                    in_marker = false;
-                }
-            }
-            Event::Text(t) if in_marker => {
-                let (root, offset) = match path.last().map(Vec::as_slice) {
-                    Some(b"col") => (shift.root_col, shift.col),
-                    Some(b"row") => (shift.root_row, shift.row),
-                    _ => (0, 0),
-                };
-                if offset != 0 {
-                    if let Ok(num) = String::from_utf8_lossy(t).trim().parse::<u32>() {
-                        let new = shift.marker(num, root, offset);
-                        if new != num {
-                            changed = true;
-                            writer
-                                .write_event(Event::Text(BytesText::new(&new.to_string())))
-                                .ok()?;
-                            continue;
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-        writer.write_event(event).ok()?;
-    }
-    if !changed {
-        return None;
-    }
-    String::from_utf8(writer.into_inner().into_inner()).ok()
+/// A corner of an anchor (`xdr:from`, or `xdr:to`): the elements of its
+/// column and row, with their numbers (0-based).
+struct Marker {
+    to:  bool,
+    col: Option<(Node, u32)>,
+    row: Option<(Node, u32)>,
 }
 
 /// The relationships of a drawing written by this crate that refer to the
