@@ -30,14 +30,16 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct OneCellAnchor {
-    from_marker: MarkerType,
-    extent:      Extent,
-    group_shape: Option<Box<GroupShape>>,
-    shape:       Option<Box<Shape>>,
-    picture:     Option<Box<Picture>>,
-    client_data: ClientData,
+    from_marker:      MarkerType,
+    extent:           Extent,
+    group_shape:      Option<Box<GroupShape>>,
+    shape:            Option<Box<Shape>>,
+    picture:          Option<Box<Picture>>,
+    client_data:      ClientData,
     /// The anchor as it was read, written while the model is not changed.
-    kept:        super::KeptShape,
+    kept:             super::KeptShape,
+    /// Where it was in the drawing read.
+    pub(crate) place: super::Place,
 }
 
 impl OneCellAnchor {

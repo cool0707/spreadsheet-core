@@ -59,6 +59,8 @@ pub struct TwoCellAnchor {
     client_data:          ClientData,
     /// The anchor as it was read, written while the model is not changed.
     kept:                 super::KeptShape,
+    /// Where it was in the drawing read.
+    pub(crate) place:     super::Place,
 }
 
 impl TwoCellAnchor {

@@ -261,3 +261,121 @@ fn the_shapes_of_the_test_workbooks_are_written_from_the_model_as_read() {
     assert!(gaps.anchors > 600);
     assert_eq!(gaps.same, gaps.anchors, "{}", gaps.report());
 }
+
+/// The ids (`cNvPr`) of the anchors of the drawings of a package, in the
+/// order of each drawing (the order they are drawn in).
+fn drawing_order(file: &[u8]) -> Vec<Vec<String>> {
+    parts(file)
+        .iter()
+        .filter(|(k, _)| k.starts_with("xl/drawings/drawing") && k.ends_with(".xml"))
+        .map(|(_, v)| {
+            let Ok(tree) = Tree::parse(v) else {
+                return Vec::new();
+            };
+            let Some(root) = tree.document_element() else {
+                return Vec::new();
+            };
+            tree.child_elements(root)
+                .filter_map(|a| {
+                    let pr = tree.find_local(a, "cNvPr")?;
+                    Some(tree.attribute(pr, "id")?.to_string())
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn the_objects_of_a_drawing_are_written_in_the_order_read() {
+    let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir("./tests/test_files")
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            matches!(
+                p.extension().and_then(|e| e.to_str()),
+                Some("xlsx" | "xlsm")
+            )
+        })
+        .map(|p| (p.display().to_string(), std::fs::read(&p).unwrap()))
+        .collect();
+    files.sort();
+    files.push(("rich_shapes.xml".into(), rich()));
+    let mut checked = 0;
+    for (name, file) in &files {
+        let before = drawing_order(file);
+        if before.iter().all(|d| d.len() < 2) {
+            continue;
+        }
+        for model in [false, true] {
+            let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file), true) else {
+                continue;
+            };
+            if model {
+                for sheet in book.sheet_collection_mut() {
+                    let drawing = sheet.worksheet_drawing_mut();
+                    drawing.forget_kept_shapes();
+                    // The charts changed: written from the model too.
+                    for chart in drawing.chart_collection_mut() {
+                        let from = chart.two_cell_anchor_mut().from_marker_mut();
+                        let off = from.row_off();
+                        from.set_row_off(off + 1);
+                    }
+                }
+            }
+            let mut out = Vec::new();
+            writer::xlsx::write_writer(&book, &mut out).unwrap();
+            charts_refer_to_charts(&out, name);
+            let mut now = drawing_order(&out);
+            // (Those the model drops — a SmartArt diagram whose parts the
+            // file does not have — aside.)
+            let all: Vec<&String> = now.iter().flatten().collect();
+            let mut was: Vec<Vec<String>> = before
+                .iter()
+                .map(|d| d.iter().filter(|id| all.contains(id)).cloned().collect())
+                .collect();
+            // (The drawings may be numbered otherwise.)
+            was.sort();
+            now.sort();
+            assert_eq!(was, now, "{name} (from the model: {model})");
+        }
+        checked += 1;
+    }
+    assert!(checked > 5, "{checked}");
+}
+
+/// Each chart of the drawings of a package refers to a relationship to a
+/// chart.
+fn charts_refer_to_charts(file: &[u8], name: &str) {
+    let parts = parts(file);
+    for (path, data) in &parts {
+        if !(path.starts_with("xl/drawings/drawing") && path.ends_with(".xml")) {
+            continue;
+        }
+        let tree = Tree::parse(data).unwrap();
+        let rels_path = path.replace("xl/drawings/", "xl/drawings/_rels/") + ".rels";
+        let rels = parts.get(&rels_path).map(|r| Tree::parse(r).unwrap());
+        for chart in tree.descendants(tree.root()) {
+            if tree
+                .node_qname(chart)
+                .is_none_or(|q| !q.ends_with(":chart"))
+                || tree.local_name(chart) != Some("chart")
+            {
+                continue;
+            }
+            let id = tree.attribute(chart, "r:id").unwrap();
+            let rels = rels.as_ref().expect("relationships");
+            let root = rels.document_element().unwrap();
+            let rel = rels
+                .child_elements(root)
+                .find(|r| rels.attribute(*r, "Id") == Some(id))
+                .unwrap_or_else(|| panic!("{name}: {path} {id}"));
+            let kind = rels.attribute(rel, "Type").unwrap();
+            assert!(kind.ends_with("/chart"), "{name}: {path} {id} {kind}");
+            let target = rels.attribute(rel, "Target").unwrap();
+            assert!(
+                target.contains("charts/chart"),
+                "{name}: {path} {id} {target}"
+            );
+        }
+    }
+}

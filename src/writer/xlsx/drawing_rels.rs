@@ -58,18 +58,20 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         false,
     );
 
-    for (r_id, chart_no) in (1..).zip(chart_no_list.iter()) {
-        is_write = write_relationship(
-            &mut writer,
-            r_id,
-            CHART_NS,
-            format!("../charts/chart{chart_no}.xml").as_str(),
-            "",
-        );
-    }
-
+    // The charts, in the order the drawing refers to them.
+    let mut charts = chart_no_list.iter();
     for (r_id, (key, value)) in (1..).zip(rel_list.iter()) {
-        if key == "IMAGE" {
+        if key == "CHART" {
+            if let Some(chart_no) = charts.next() {
+                is_write = write_relationship(
+                    &mut writer,
+                    r_id,
+                    CHART_NS,
+                    format!("../charts/chart{chart_no}.xml").as_str(),
+                    "",
+                );
+            }
+        } else if key == "IMAGE" {
             is_write = write_relationship(
                 &mut writer,
                 r_id,

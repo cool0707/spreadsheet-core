@@ -176,6 +176,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - 印刷しない図形、代替テキスト
   - 線の始点の矢印、図形の文字の下線・上付き
   - 反射などの効果、画像とコネクタのマクロ
+  - 図形・画像・グラフの重なり順（描画の中の順。保存でグラフ・画像・図形の種類ごとに並べ直していた）。アンカーは読んだ位置（`Place`。`Debug` に出さない）を持ち、描画はその順に書く。読んでから足したものはその後に、グラフ・画像・図形の順に置く。グラフのリレーションの id は、描画の中でグラフを書いた順に付ける（グラフを先頭に書く前提で 1 から付けていた）
   - 図形・画像のモデルにないもの（色の名前 `a:prstClr`、文字の段落の 2〜9 段目 `a:lvl2pPr`〜、Excel 2010 の互換用の隠した塗り・線・効果
     `a14:hiddenFill` など、グラデーション）。アンカーを読んだまま書く（3 の仕組み）。フォームコントロールと ActiveX コントロールの写し
     （`mc:AlternateContent` の中の `a14:compatExt` のある図形）も同じ。以前は `mc:AlternateContent` と `a14:compatExt` が落ちてただの隠した図形になっていた。
@@ -241,7 +242,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - `tests/workbook_settings.rs`: ふりがな・`fileVersion`・`fileSharing`・`ignoredErrors`・`sheetCalcPr` の設定。
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
   - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
-  - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。
+  - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。重なり順と、グラフの参照するリレーション。
   - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、行・列の挿入と削除、数式の書き換え。
   - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。

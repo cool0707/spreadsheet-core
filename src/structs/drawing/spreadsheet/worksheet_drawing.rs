@@ -17,6 +17,7 @@ use super::{
     KeptAnchor,
     OneCellAnchor,
     Picture,
+    Place,
     Shape,
     TwoCellAnchor,
 };
@@ -42,6 +43,17 @@ use crate::{
         write_start_tag,
     },
 };
+
+/// A thing the drawing writes.
+pub(crate) enum ToWrite<'a> {
+    /// A chart from the model.
+    Chart(&'a Chart),
+    /// An anchor as it was read.
+    Kept(&'a KeptAnchor),
+    Image(&'a Image),
+    Two(&'a TwoCellAnchor),
+    One(&'a OneCellAnchor),
+}
 
 #[derive(Clone, Default, Debug)]
 pub struct WorksheetDrawing {
@@ -350,37 +362,77 @@ impl WorksheetDrawing {
         &mut self.kept_anchor_collection
     }
 
-    /// The anchors written as they were read, in the order `write_to`
-    /// writes them: of the charts not changed, of those the model does not
-    /// have, then of the shapes not changed.
-    pub(crate) fn kept_anchors_to_write(&self) -> impl Iterator<Item = &KeptAnchor> {
-        self.chart_collection
-            .iter()
-            .filter_map(Chart::kept_unchanged)
-            .chain(&self.kept_anchor_collection)
-            .chain(
-                self.image_collection
-                    .iter()
-                    .filter_map(Image::kept_unchanged),
-            )
-            .chain(
-                self.two_cell_anchor_collection
-                    .iter()
-                    .filter_map(TwoCellAnchor::kept_unchanged),
-            )
-            .chain(
-                self.one_cell_anchor_collection
-                    .iter()
-                    .filter_map(OneCellAnchor::kept_unchanged),
-            )
+    /// What the drawing writes, in the order it writes them: the order of
+    /// the drawing read (the order drawn in, the last on top), then what was
+    /// added since (charts, images, shapes of two cells, of one cell).
+    pub(crate) fn to_write(&self) -> Vec<ToWrite<'_>> {
+        let mut list: Vec<(Place, ToWrite<'_>)> = Vec::new();
+        for chart in &self.chart_collection {
+            let place = chart.two_cell_anchor().place;
+            list.push((
+                place,
+                match chart.kept_unchanged() {
+                    Some(kept) => ToWrite::Kept(kept),
+                    None => ToWrite::Chart(chart),
+                },
+            ));
+        }
+        for kept in &self.kept_anchor_collection {
+            list.push((kept.place, ToWrite::Kept(kept)));
+        }
+        for image in &self.image_collection {
+            let place = image
+                .two_cell_anchor()
+                .map(|a| a.place)
+                .or_else(|| image.one_cell_anchor().map(|a| a.place))
+                .unwrap_or_default();
+            list.push((
+                place,
+                match image.kept_unchanged() {
+                    Some(kept) => ToWrite::Kept(kept),
+                    None => ToWrite::Image(image),
+                },
+            ));
+        }
+        for anchor in &self.two_cell_anchor_collection {
+            list.push((
+                anchor.place,
+                match anchor.kept_unchanged() {
+                    Some(kept) => ToWrite::Kept(kept),
+                    None => ToWrite::Two(anchor),
+                },
+            ));
+        }
+        for anchor in &self.one_cell_anchor_collection {
+            list.push((
+                anchor.place,
+                match anchor.kept_unchanged() {
+                    Some(kept) => ToWrite::Kept(kept),
+                    None => ToWrite::One(anchor),
+                },
+            ));
+        }
+        // (Stable: those of no place in the order above.)
+        list.sort_by_key(|(place, _)| place.0.unwrap_or(u32::MAX));
+        list.into_iter().map(|(_, w)| w).collect()
     }
 
-    /// The charts written from the model: those not read from a file, and
-    /// those changed since.
+    /// The anchors written as they were read, in the order `write_to`
+    /// writes them.
+    pub(crate) fn kept_anchors_to_write(&self) -> impl Iterator<Item = &KeptAnchor> {
+        self.to_write().into_iter().filter_map(|w| match w {
+            ToWrite::Kept(kept) => Some(kept),
+            _ => None,
+        })
+    }
+
+    /// The charts written from the model (those not read from a file, and
+    /// those changed since), in the order `write_to` writes them.
     pub(crate) fn charts_to_write(&self) -> impl Iterator<Item = &Chart> {
-        self.chart_collection
-            .iter()
-            .filter(|chart| chart.kept_unchanged().is_none())
+        self.to_write().into_iter().filter_map(|w| match w {
+            ToWrite::Chart(chart) => Some(chart),
+            _ => None,
+        })
     }
 
     #[must_use]
@@ -530,13 +582,31 @@ impl WorksheetDrawing {
         _e: &BytesStart,
         drawing_relationships: Option<&RawRelationships>,
         ole_objects: &mut OleObjects,
+        places: Option<&[u32]>,
     ) {
         let mut ole_index = 0;
         let mut is_alternate_content = false;
+        // The child of the root being read, and where it was in the drawing
+        // (`places`: where the children read were, when some were taken out
+        // before).
+        let mut child: u32 = 0;
+        let mut place = Place(None);
 
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
+                if !is_alternate_content
+                    && matches!(
+                        e.local_name().into_inner(),
+                        b"AlternateContent" | b"oneCellAnchor" | b"twoCellAnchor" | b"absoluteAnchor"
+                    )
+                {
+                    place = Place(match places {
+                        Some(list) => list.get(child as usize).copied(),
+                        None => Some(child),
+                    });
+                    child += 1;
+                }
                 match e.name().into_inner() {
                     b"mc:AlternateContent" => {
                         is_alternate_content = true;
@@ -547,6 +617,7 @@ impl WorksheetDrawing {
                         }
                         let mut obj = OneCellAnchor::default();
                         obj.set_attributes(reader, e, drawing_relationships);
+                        obj.place = place;
                         if obj.is_image() {
                             let mut image = Image::default();
                             image.set_one_cell_anchor(obj);
@@ -571,6 +642,7 @@ impl WorksheetDrawing {
                         }
                         let mut obj = TwoCellAnchor::default();
                         obj.set_attributes(reader, e, drawing_relationships);
+                        obj.place = place;
                         if obj.is_support() {
                             if obj.is_chart() {
                                 let mut chart = Chart::default();
@@ -625,10 +697,6 @@ impl WorksheetDrawing {
             false,
         );
 
-        // xdr:twoCellAnchor
-        for chart in self.charts_to_write() {
-            chart.two_cell_anchor().write_to(writer, rel_list, 0);
-        }
         // The anchors kept as they were read, with ids of their own for
         // their relationships (in the order of `kept_anchors_to_write`).
         let mut kept_no = 0;
@@ -664,32 +732,13 @@ impl WorksheetDrawing {
             }
             anchor.write_to(writer, &ids);
         };
-        let kept_charts = self
-            .chart_collection
-            .iter()
-            .filter_map(Chart::kept_unchanged)
-            .chain(&self.kept_anchor_collection);
-        for anchor in kept_charts {
-            write_kept(writer, rel_list, anchor);
-        }
-        for image in &self.image_collection {
-            match image.kept_unchanged() {
-                Some(anchor) => write_kept(writer, rel_list, anchor),
-                None => image.write_to(writer, rel_list),
-            }
-        }
-        for two_cell_anchor in &self.two_cell_anchor_collection {
-            match two_cell_anchor.kept_unchanged() {
-                Some(anchor) => write_kept(writer, rel_list, anchor),
-                None => two_cell_anchor.write_to(writer, rel_list, 0),
-            }
-        }
-
-        // xdr:oneCellAnchor
-        for one_cell_anchor in &self.one_cell_anchor_collection {
-            match one_cell_anchor.kept_unchanged() {
-                Some(anchor) => write_kept(writer, rel_list, anchor),
-                None => one_cell_anchor.write_to(writer, rel_list),
+        for item in self.to_write() {
+            match item {
+                ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rel_list, 0),
+                ToWrite::Kept(anchor) => write_kept(writer, rel_list, anchor),
+                ToWrite::Image(image) => image.write_to(writer, rel_list),
+                ToWrite::Two(anchor) => anchor.write_to(writer, rel_list, 0),
+                ToWrite::One(anchor) => anchor.write_to(writer, rel_list),
             }
         }
 

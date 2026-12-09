@@ -57,12 +57,28 @@ pub(crate) enum ShapeAnchor {
     One(OneCellAnchor),
 }
 
+/// Where an anchor was in the drawing read: the number of the child of the
+/// root it was (from 0). The drawing writes its anchors in this order (the
+/// order they are drawn in: the last on top); those without one (added
+/// since) after them. Prints nothing in `Debug`, for the model's `Debug` to
+/// tell whether it was changed without it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Place(pub(crate) Option<u32>);
+
+impl std::fmt::Debug for Place {
+    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct KeptAnchor {
     /// The element as it was read; the namespaces the root of the drawing
     /// declares are its context.
-    tree:          Tree,
-    relationships: Vec<KeptAnchorRelationship>,
+    tree:             Tree,
+    /// Where it was in the drawing.
+    pub(crate) place: Place,
+    relationships:    Vec<KeptAnchorRelationship>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -123,6 +139,8 @@ fn drawing_relationships(rels: Option<&RawRelationships>) -> DrawingRelationship
 pub(crate) struct TakenAnchors {
     pub(crate) charts: Vec<KeptAnchor>,
     pub(crate) shapes: Vec<KeptAnchor>,
+    /// Where the children of the root left in the drawing were, in order.
+    pub(crate) rest:   Vec<u32>,
 }
 
 /// What a child of the root of a drawing holds.
@@ -186,8 +204,13 @@ pub(crate) fn take_anchors(
     let mut depth = 0usize;
     // The namespaces declared on the root.
     let mut root_namespaces = Context::default();
-    // The child of the root being read: where it starts, what it holds.
+    // The child of the root being read: where it starts, its number, what
+    // it holds.
     let mut child_start = 0u64;
+    let mut child_no: u32 = 0;
+    let mut children: u32 = 0;
+    // The numbers of those left.
+    let mut rest_places: Vec<u32> = Vec::new();
     let mut kind = ChildKind::default();
     let mut child_is_anchor = false;
     // (start, end, anchor, is a chart).
@@ -211,6 +234,8 @@ pub(crate) fn take_anchors(
                     let local = e.local_name().into_inner();
                     if depth == 1 {
                         child_start = before;
+                        child_no = children;
+                        children += 1;
                         kind = ChildKind::default();
                         child_is_anchor = matches!(
                             local,
@@ -269,17 +294,25 @@ pub(crate) fn take_anchors(
             }
             _ => {}
         }
-        if child_end && (kind.chart || kind.kept_shape()) {
-            let start = usize::try_from(child_start).ok()?;
-            let end = usize::try_from(reader.buffer_position()).ok()?;
-            if let Some(anchor) = KeptAnchor::new(
-                &data[start..end],
-                &root_namespaces,
-                &relationships,
-                store,
-                !kind.chart,
-            ) {
-                taken.push((start, end, anchor, kind.chart));
+        if child_end {
+            let mut kept = false;
+            if kind.chart || kind.kept_shape() {
+                let start = usize::try_from(child_start).ok()?;
+                let end = usize::try_from(reader.buffer_position()).ok()?;
+                if let Some(mut anchor) = KeptAnchor::new(
+                    &data[start..end],
+                    &root_namespaces,
+                    &relationships,
+                    store,
+                    !kind.chart,
+                ) {
+                    anchor.place = Place(Some(child_no));
+                    taken.push((start, end, anchor, kind.chart));
+                    kept = true;
+                }
+            }
+            if !kept {
+                rest_places.push(child_no);
             }
             kind = ChildKind::default();
         }
@@ -292,6 +325,7 @@ pub(crate) fn take_anchors(
     let mut anchors = TakenAnchors {
         charts: Vec::new(),
         shapes: Vec::new(),
+        rest:   rest_places,
     };
     for (start, end, anchor, chart) in taken {
         rest.extend_from_slice(&data[at..start]);
@@ -460,6 +494,7 @@ impl KeptAnchor {
         list.extend(drawings);
         Some(KeptAnchor {
             tree,
+            place: Place::default(),
             relationships: list,
         })
     }
@@ -503,6 +538,8 @@ impl KeptAnchor {
         if !anchor.is_support() || !anchor.is_chart() {
             return Err(self);
         }
+        let mut anchor = anchor;
+        anchor.place = self.place;
         let mut chart = Chart::default();
         chart.set_two_cell_anchor(anchor);
         chart.set_kept(self);
@@ -559,10 +596,12 @@ impl KeptAnchor {
             }));
         match read {
             Ok(Some(ShapeAnchor::Two(mut anchor))) => {
+                anchor.place = self.place;
                 anchor.set_kept(self);
                 Ok(ShapeAnchor::Two(anchor))
             }
             Ok(Some(ShapeAnchor::One(mut anchor))) => {
+                anchor.place = self.place;
                 anchor.set_kept(self);
                 Ok(ShapeAnchor::One(anchor))
             }
