@@ -74,12 +74,12 @@ fn operator_name(symbol: &str) -> Option<&'static str> {
 
 /// The value of an attribute as written (`A&amp;B`): unescaped, since the
 /// writer escapes it again.
-fn unescaped(v: String) -> String {
-    quick_xml::escape::unescape(&v).map_or(v.clone(), |u| u.to_string())
+fn unescaped(v: &str) -> String {
+    quick_xml::escape::unescape(v).map_or_else(|_| v.to_string(), std::borrow::Cow::into_owned)
 }
 
-fn is_true(v: Option<String>) -> bool {
-    matches!(v.as_deref(), Some("1" | "true"))
+fn is_true(v: Option<&str>) -> bool {
+    matches!(v, Some("1" | "true"))
 }
 
 #[derive(Clone, Default, Debug)]
@@ -210,20 +210,20 @@ impl FilterColumn {
             Event::Empty(ref e) | Event::Start(ref e) => {
                 match e.name().into_inner() {
                     b"filters" => {
-                        self.criteria = Some(FilterCriteria::Values { values: Vec::new(), blank: is_true(get_attribute(e, b"blank")) });
+                        self.criteria = Some(FilterCriteria::Values { values: Vec::new(), blank: is_true(get_attribute(e, b"blank").as_deref()) });
                     }
                     b"filter" => {
                         if let (Some(FilterCriteria::Values { values, .. }), Some(v)) = (&mut self.criteria, get_attribute(e, b"val")) {
-                            values.push(unescaped(v));
+                            values.push(unescaped(&v));
                         }
                     }
                     b"customFilters" => {
-                        self.criteria = Some(FilterCriteria::Custom { tests: Vec::new(), and: is_true(get_attribute(e, b"and")) });
+                        self.criteria = Some(FilterCriteria::Custom { tests: Vec::new(), and: is_true(get_attribute(e, b"and").as_deref()) });
                     }
                     b"customFilter" => {
                         if let Some(FilterCriteria::Custom { tests, .. }) = &mut self.criteria {
                             let op = get_attribute(e, b"operator").unwrap_or_default();
-                            tests.push((operator_symbol(&op).to_string(), unescaped(get_attribute(e, b"val").unwrap_or_default())));
+                            tests.push((operator_symbol(&op).to_string(), unescaped(&get_attribute(e, b"val").unwrap_or_default())));
                         }
                     }
                     b"colorFilter" => {
@@ -242,7 +242,7 @@ impl FilterColumn {
                         let top = get_attribute(e, b"top").is_none_or(|v| v == "1" || v == "true");
                         self.criteria = Some(FilterCriteria::Top10 {
                             top,
-                            percent: is_true(get_attribute(e, b"percent")),
+                            percent: is_true(get_attribute(e, b"percent").as_deref()),
                             val: get_attribute(e, b"val").and_then(|v| v.parse().ok()).unwrap_or(10.0),
                         });
                     }

@@ -111,7 +111,13 @@ fn write_relationship(
     p_target: &str,
     p_target_mode: &str,
 ) -> bool {
-    write_relationship_with_id(writer, &format!("rId{r_id}"), p_type, p_target, p_target_mode)
+    write_relationship_with_id(
+        writer,
+        &format!("rId{r_id}"),
+        p_type,
+        p_target,
+        p_target_mode,
+    )
 }
 
 fn write_relationship_with_id(

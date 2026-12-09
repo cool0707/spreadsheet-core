@@ -1,5 +1,7 @@
 #![allow(unused_imports)]
 
+use std::fmt::Write as _;
+
 use md5::Digest as _;
 
 pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
@@ -17,7 +19,11 @@ pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
 /// Whether `s` starts with an escape of a character, `_xHHHH_`.
 fn ooxml_escape_at(s: &str) -> Option<u32> {
     let b = s.as_bytes();
-    if b.len() >= 7 && b.starts_with(b"_x") && b[6] == b'_' && b[2..6].iter().all(u8::is_ascii_hexdigit) {
+    if b.len() >= 7
+        && b.starts_with(b"_x")
+        && b[6] == b'_'
+        && b[2..6].iter().all(u8::is_ascii_hexdigit)
+    {
         u32::from_str_radix(&s[2..6], 16).ok()
     } else {
         None
@@ -28,14 +34,19 @@ fn ooxml_escape_at(s: &str) -> Option<u32> {
 /// cannot hold (U+0001...) as `_xHHHH_`, and text that already looks like
 /// such an escape with its `_` as `_x005F_`.
 pub(crate) fn escape_ooxml_string(s: &str) -> std::borrow::Cow<'_, str> {
-    let bad = |c: char| matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}');
+    let bad = |c: char| {
+        matches!(
+            c,
+            '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'
+        )
+    };
     if !s.contains(bad) && !s.contains("_x") {
         return s.into();
     }
     let mut out = String::with_capacity(s.len() + 8);
     for (i, c) in s.char_indices() {
         if bad(c) {
-            out.push_str(&format!("_x{:04X}_", c as u32));
+            let _ = write!(out, "_x{:04X}_", c as u32);
         } else if c == '_' && ooxml_escape_at(&s[i..]).is_some() {
             out.push_str("_x005F_");
         } else {
@@ -71,7 +82,11 @@ pub(crate) fn unescape_xml_text(e: &quick_xml::events::BytesText<'_>) -> String 
     let decoded = e.decode().unwrap();
     // Line ends as XML reads them (and Excel does): a CR LF or a CR in the
     // file is a LF. A CR written as `&#13;` or `_x000D_` stays.
-    let decoded = if decoded.contains('\r') { decoded.replace("\r\n", "\n").replace('\r', "\n").into() } else { decoded };
+    let decoded = if decoded.contains('\r') {
+        decoded.replace("\r\n", "\n").replace('\r', "\n").into()
+    } else {
+        decoded
+    };
     let mut remaining = decoded.as_ref();
     let mut output = String::with_capacity(remaining.len());
     // read_text_into retains XML markup. CDATA contains literal characters,

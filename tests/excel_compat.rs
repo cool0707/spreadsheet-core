@@ -4,10 +4,11 @@
 //! - `drawing_shapes.xlsx` (xljs `make_shapes.py`): 22 shapes as Excel writes
 //!   them, WordArt with `a:prstTxWarp`, an empty `<a:ln w="0"/>` in a run,
 //!   vertical text (`vert="eaVert"`) and a picture.
-//! - `drawing_picture.xlsx` (openpyxl): a picture with `<a:prstGeom prst="rect"/>`.
+//! - `drawing_picture.xlsx` (openpyxl): a picture with `<a:prstGeom
+//!   prst="rect"/>`.
 //! - `builtin_number_formats.xlsx`: cells styled with the built-in number
-//!   formats 0..81 (row n has id n-1) without their definitions, as Excel
-//!   saves them.
+//!   formats 0..81 (row n has id n-1) without their definitions, as Excel saves
+//!   them.
 use std::{
     collections::BTreeMap,
     io::{
@@ -71,29 +72,53 @@ fn shapes_survive_a_round_trip() {
     let saved = write(&read(&src));
     let after = parts(&saved)["xl/drawings/drawing1.xml"].clone();
 
-    // An empty `<a:ln w="0"/>` used to take in the next shape, up to its `</a:ln>`.
+    // An empty `<a:ln w="0"/>` used to take in the next shape, up to its
+    // `</a:ln>`.
     let mut want = shape_names(&before);
     let mut got = shape_names(&after);
     want.sort();
     got.sort();
     assert_eq!(got, want);
-    for text in ["影付きの文字", "アーチの文字", "WAVE", "円に沿った文字の並び"] {
+    for text in [
+        "影付きの文字",
+        "アーチの文字",
+        "WAVE",
+        "円に沿った文字の並び",
+    ] {
         assert_eq!(count(&after, text), 1, "{text}");
     }
     assert!(!after.contains(r#"prst="""#));
 
     // WordArt keeps its warp and the vertical text box its direction.
-    assert_eq!(count(&after, "<a:prstTxWarp "), count(&before, "<a:prstTxWarp "));
-    for warp in ["textNoShape", "textArchUp", "textWave1", "textInflate", "textCircle"] {
-        assert!(after.contains(&format!(r#"<a:prstTxWarp prst="{warp}">"#)), "{warp}");
+    assert_eq!(
+        count(&after, "<a:prstTxWarp "),
+        count(&before, "<a:prstTxWarp ")
+    );
+    for warp in [
+        "textNoShape",
+        "textArchUp",
+        "textWave1",
+        "textInflate",
+        "textCircle",
+    ] {
+        assert!(
+            after.contains(&format!(r#"<a:prstTxWarp prst="{warp}">"#)),
+            "{warp}"
+        );
     }
-    assert_eq!(count(&after, "<a:noAutofit/>"), count(&before, "<a:noAutofit/>"));
+    assert_eq!(
+        count(&after, "<a:noAutofit/>"),
+        count(&before, "<a:noAutofit/>")
+    );
     assert_eq!(count(&after, r#"vert="eaVert""#), 1);
     // A freeform keeps its path.
     assert_eq!(count(&after, "<a:custGeom>"), 1);
     assert!(after.contains(r#"<a:cubicBezTo><a:pt x="250" y="0"/>"#));
     // Text boxes stay text boxes.
-    assert_eq!(count(&after, r#"<xdr:cNvSpPr txBox="1"/>"#), count(&before, r#"<xdr:cNvSpPr txBox="1"/>"#));
+    assert_eq!(
+        count(&after, r#"<xdr:cNvSpPr txBox="1"/>"#),
+        count(&before, r#"<xdr:cNvSpPr txBox="1"/>"#)
+    );
 
     // Writing again gives the same.
     let again = write(&read(&saved));
@@ -129,7 +154,11 @@ fn number_format_ids(file: &[u8]) -> Vec<u32> {
         .skip(1)
         .map(|c| {
             let tag = &c[..c.find('>').unwrap()];
-            let s = tag.find("s=\"").map_or(0, |a| tag[a + 3..a + 3 + tag[a + 3..].find('"').unwrap()].parse::<usize>().unwrap());
+            let s = tag.find("s=\"").map_or(0, |a| {
+                tag[a + 3..a + 3 + tag[a + 3..].find('"').unwrap()]
+                    .parse::<usize>()
+                    .unwrap()
+            });
             ids[s]
         })
         .collect()
@@ -184,13 +213,15 @@ fn strings_escaped_by_excel_are_read_back() {
     let bytes = write(&book);
     let mut p = parts(&bytes);
     // And a line end as Excel 2021 wrote one: a CR LF in the file is a LF.
-    let shared = p["xl/sharedStrings.xml"].replace("<t>x</t>", "<t>a_x0001_b _x005F_x000D_\r\nc&#13;</t>");
+    let shared =
+        p["xl/sharedStrings.xml"].replace("<t>x</t>", "<t>a_x0001_b _x005F_x000D_\r\nc&#13;</t>");
     p.insert("xl/sharedStrings.xml".into(), shared);
     let mut out = Cursor::new(Vec::new());
     {
         let mut zip = zip::ZipWriter::new(&mut out);
         for (name, data) in &p {
-            zip.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file(name.as_str(), zip::write::SimpleFileOptions::default())
+                .unwrap();
             std::io::Write::write_all(&mut zip, data.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
@@ -218,7 +249,11 @@ fn drawings_keep_what_their_objects_look_like() {
     assert!(picture["xl/drawings/drawing1.xml"].contains(r#"descr="Picture""#));
 
     let mut book = read(&file("drawing_shapes.xlsx"));
-    let anchors = book.sheet_mut(0).unwrap().worksheet_drawing_mut().two_cell_anchor_collection_mut();
+    let anchors = book
+        .sheet_mut(0)
+        .unwrap()
+        .worksheet_drawing_mut()
+        .two_cell_anchor_collection_mut();
     assert!(anchors.iter().any(|a| !a.client_data().prints_with_sheet()));
 }
 
@@ -237,13 +272,31 @@ fn macros_of_pictures_and_what_cells_were_typed_with() {
     .unwrap();
     pic.set_macro("'Book1.xlsm'!Module1.Run");
     let ws = book.sheet_mut(0).unwrap();
-    ws.cell_mut("A1").set_value("001").style_mut().set_quote_prefix(true);
+    ws.cell_mut("A1")
+        .set_value("001")
+        .style_mut()
+        .set_quote_prefix(true);
     let saved = write(&book);
     let p = parts(&saved);
-    assert!(p["xl/drawings/drawing1.xml"].contains(r#"<xdr:pic macro="&apos;Book1.xlsm&apos;!Module1.Run">"#) || p["xl/drawings/drawing1.xml"].contains(r#"<xdr:pic macro="'Book1.xlsm'!Module1.Run">"#), "{}", p["xl/drawings/drawing1.xml"]);
+    assert!(
+        p["xl/drawings/drawing1.xml"]
+            .contains(r#"<xdr:pic macro="&apos;Book1.xlsm&apos;!Module1.Run">"#)
+            || p["xl/drawings/drawing1.xml"]
+                .contains(r#"<xdr:pic macro="'Book1.xlsm'!Module1.Run">"#),
+        "{}",
+        p["xl/drawings/drawing1.xml"]
+    );
     assert!(p["xl/styles.xml"].contains(r#"quotePrefix="1""#));
     let again = read(&saved);
-    assert!(again.sheet(0).unwrap().cell("A1").unwrap().style().quote_prefix());
+    assert!(
+        again
+            .sheet(0)
+            .unwrap()
+            .cell("A1")
+            .unwrap()
+            .style()
+            .quote_prefix()
+    );
     let again = parts(&write(&again));
     assert!(again["xl/drawings/drawing1.xml"].contains("Module1.Run"));
     assert!(!again["xl/drawings/drawing1.xml"].contains("&amp;apos;"));

@@ -65,7 +65,10 @@ impl RunProperties {
     #[inline]
     #[must_use]
     pub fn other_attribute(&self, name: &str) -> Option<&str> {
-        self.other_attributes.iter().find(|(k, _)| &**k == name).map(|(_, v)| &**v)
+        self.other_attributes
+            .iter()
+            .find(|(k, _)| &**k == name)
+            .map(|(_, v)| &**v)
     }
 
     #[inline]
@@ -533,14 +536,25 @@ impl RunProperties {
         }
         for attr in e.attributes().with_checks(false).flatten() {
             let key = attr.key.into_inner();
-            if matches!(key, b"kumimoji" | b"lang" | b"altLang" | b"b" | b"sz" | b"strike" | b"i" | b"cap" | b"spc")
-                || key.contains(&b':')
+            if matches!(
+                key,
+                b"kumimoji"
+                    | b"lang"
+                    | b"altLang"
+                    | b"b"
+                    | b"sz"
+                    | b"strike"
+                    | b"i"
+                    | b"cap"
+                    | b"spc"
+            ) || key.contains(&b':')
                 || key.starts_with(b"xmlns")
             {
                 continue;
             }
             if let Ok(value) = crate::reader::driver::get_attribute_value(&attr) {
-                self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into()));
+                self.other_attributes
+                    .push((String::from_utf8_lossy(key).into(), value.into()));
             }
         }
 

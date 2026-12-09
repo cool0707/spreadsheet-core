@@ -29,14 +29,14 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct NonVisualDrawingProperties {
-    id:     UInt32Value,
-    name:   StringValue,
-    hidden: BooleanValue,
+    id:            UInt32Value,
+    name:          StringValue,
+    hidden:        BooleanValue,
     /// The alternative text (`descr`) and its title.
-    descr:  StringValue,
-    title:  StringValue,
+    descr:         StringValue,
+    title:         StringValue,
     /// The number of the VML shape it is the copy of (`a14:compatExt`): the
-    /// shape in the drawing of a form control or an ActiveX control.
+    /// shape in the drawing of a form control or an `ActiveX` control.
     control_shape: UInt32Value,
 }
 
@@ -126,7 +126,7 @@ impl NonVisualDrawingProperties {
 
     /// The number of the shape of the VML drawing whose copy this shape is
     /// (`a14:compatExt`, `_x0000_s2049` → 2049): a form control's or an
-    /// ActiveX control's, which Excel 2010 and later keep hidden in the
+    /// `ActiveX` control's, which Excel 2010 and later keep hidden in the
     /// drawing. 0 for other shapes.
     #[inline]
     #[must_use]
@@ -145,7 +145,11 @@ impl NonVisualDrawingProperties {
             .set_value_string(get_attribute(e, b"name").unwrap());
         set_string_from_xml!(self, e, hidden, "hidden");
         // As written (escaped): the writer escapes it again.
-        let unescaped = |v: String| quick_xml::escape::unescape(&v).map(std::borrow::Cow::into_owned).unwrap_or(v);
+        let unescaped = |v: String| {
+            quick_xml::escape::unescape(&v)
+                .map(std::borrow::Cow::into_owned)
+                .unwrap_or(v)
+        };
         if let Some(v) = get_attribute(e, b"descr") {
             self.descr.set_value(unescaped(v));
         }
@@ -179,7 +183,11 @@ impl NonVisualDrawingProperties {
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, ole_id: usize) {
         // (A control's copy: its number as read.)
-        let ole_id = if ole_id == 0 { self.control_shape.value() as usize } else { ole_id };
+        let ole_id = if ole_id == 0 {
+            self.control_shape.value() as usize
+        } else {
+            ole_id
+        };
         let with_inner = ole_id > 0;
         // xdr:cNvPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();

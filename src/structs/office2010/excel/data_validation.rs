@@ -53,7 +53,11 @@ impl DataValidation {
         }
     }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
+    pub(crate) fn rewrite_formulas(
+        &mut self,
+        host: Option<&str>,
+        f: &mut crate::helper::rewrite::FormulaFn<'_>,
+    ) {
         if let Some(v) = &mut self.formula1 {
             v.value_mut().rewrite_formulas(host, f);
         }

@@ -180,7 +180,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     write_kept(wb, &mut writer, "pivotCaches");
 
     // smartTagPr ... webPublishObjects (kept as read)
-    for name in ["smartTagPr", "smartTagTypes", "webPublishing", "fileRecoveryPr", "webPublishObjects"] {
+    for name in [
+        "smartTagPr",
+        "smartTagTypes",
+        "webPublishing",
+        "fileRecoveryPr",
+        "webPublishObjects",
+    ] {
         write_kept(wb, &mut writer, name);
     }
 

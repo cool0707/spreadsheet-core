@@ -109,11 +109,15 @@ pub(crate) fn rewrite_xml(data: &[u8], rw: &mut dyn XmlRewrite) -> Option<Vec<u8
                         Some(new) => {
                             changed = true;
                             writer
-                                .write_event(Event::Text(BytesText::from_escaped(partial_escape(&new))))
+                                .write_event(Event::Text(BytesText::from_escaped(partial_escape(
+                                    &new,
+                                ))))
                                 .ok()?;
                         }
                         None if raw.is_empty() => {}
-                        None => writer.write_event(Event::Text(BytesText::from_escaped(raw))).ok()?,
+                        None => writer
+                            .write_event(Event::Text(BytesText::from_escaped(raw)))
+                            .ok()?,
                     }
                 }
             }
@@ -157,9 +161,15 @@ fn attributes(rw: &mut dyn XmlRewrite, e: &BytesStart<'_>) -> Option<BytesStart<
     for a in e.attributes().with_checks(false) {
         let a = a.ok()?;
         let raw = crate::reader::driver::get_attribute_value(&a).ok()?;
-        values.push((a.key.local_name().into_inner().to_vec(), unescape(&raw).ok()?.into_owned()));
+        values.push((
+            a.key.local_name().into_inner().to_vec(),
+            unescape(&raw).ok()?.into_owned(),
+        ));
     }
-    let sheet = values.iter().find(|(k, _)| k == b"sheet").map(|(_, v)| v.clone());
+    let sheet = values
+        .iter()
+        .find(|(k, _)| k == b"sheet")
+        .map(|(_, v)| v.clone());
     let mut changed = false;
     let mut news: Vec<Option<String>> = Vec::with_capacity(values.len());
     for (local, value) in &values {
@@ -168,7 +178,9 @@ fn attributes(rw: &mut dyn XmlRewrite, e: &BytesStart<'_>) -> Option<BytesStart<
         } else if source && local == b"sheet" {
             rw.source_sheet(value)
         } else if source && local == b"ref" {
-            sheet.as_deref().and_then(|sheet| rw.area(Some(sheet), value, false))
+            sheet
+                .as_deref()
+                .and_then(|sheet| rw.area(Some(sheet), value, false))
         } else if location && local == b"ref" {
             rw.area(None, value, false)
         } else if FORMULA_ATTRIBUTES.contains(&local.as_slice()) {
@@ -223,12 +235,12 @@ pub enum LineAxis {
 /// Rows or columns inserted into or removed from a sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineEdit {
-    pub axis:   LineAxis,
+    pub axis:         LineAxis,
     /// The first row or column (1-based) inserted (the ones there move
     /// down or right) or removed.
-    pub at:     u32,
-    pub count:  u32,
-    pub insert: bool,
+    pub at:           u32,
+    pub count:        u32,
+    pub insert:       bool,
     /// The names columns inserted into a table get: this and a number
     /// (`Column1`, `Column2`...).
     pub table_column: String,
@@ -237,7 +249,7 @@ pub struct LineEdit {
     /// with the ones below or to the right of them moving only there, as
     /// Excel's "shift cells down" and the like do. `None`: whole rows or
     /// columns.
-    pub band: Option<(u32, u32)>,
+    pub band:         Option<(u32, u32)>,
 }
 
 pub(crate) const MAX_ROWS: u32 = 1_048_576;
@@ -296,7 +308,8 @@ impl LineEdit {
     /// Whether the edit moves an area that spans `lo..=hi` on the axis it
     /// is not on: all of it lies within the band.
     pub(crate) fn holds(&self, lo: u32, hi: u32) -> bool {
-        self.band.is_none_or(|(a, b)| a <= lo.min(hi) && lo.max(hi) <= b)
+        self.band
+            .is_none_or(|(a, b)| a <= lo.min(hi) && lo.max(hi) <= b)
     }
 
     #[must_use]
@@ -314,6 +327,7 @@ impl LineEdit {
 
     /// The new place of a row or column (`None`: removed, or pushed off the
     /// sheet).
+    #[allow(clippy::cast_possible_truncation, reason = "bounded by max(), a u32")]
     pub(crate) fn index(&self, v: u32) -> Option<u32> {
         if self.insert {
             if v < self.at {
@@ -334,10 +348,20 @@ impl LineEdit {
     /// The new span `lo..=hi` of rows or columns, as Excel moves the
     /// references to it: inserting inside widens it, removing narrows it;
     /// `None` when all of it is removed.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "bounded by max() and the u32 given"
+    )]
     pub(crate) fn span(&self, lo: u32, hi: u32) -> Option<(u32, u32)> {
         let (lo, hi) = (lo.min(hi), lo.max(hi));
         if self.insert {
-            let shift = |v: u32| if v >= self.at { u64::from(v) + u64::from(self.count) } else { u64::from(v) };
+            let shift = |v: u32| {
+                if v >= self.at {
+                    u64::from(v) + u64::from(self.count)
+                } else {
+                    u64::from(v)
+                }
+            };
             let max = u64::from(self.max());
             let (lo, hi) = (shift(lo), shift(hi).min(max));
             (lo <= hi).then_some((lo as u32, hi as u32))
@@ -386,16 +410,30 @@ impl LineEdit {
             _ => ((c0, c1), (r0, r1)),
         };
         let point = |c: Option<u32>, r: Option<u32>| {
-            format!("{}{}", c.map(string_from_column_index).unwrap_or_default(), r.map(|r| r.to_string()).unwrap_or_default())
+            format!(
+                "{}{}",
+                c.map(string_from_column_index).unwrap_or_default(),
+                r.map(|r| r.to_string()).unwrap_or_default()
+            )
         };
-        let (pa, pb) = (point(a.0.map(|_| c0), a.1.map(|_| r0)), point(b.0.map(|_| c1), b.1.map(|_| r1)));
-        Some(if pa == pb && !area.contains(':') { pa } else { format!("{pa}:{pb}") })
+        let (pa, pb) = (
+            point(a.0.map(|_| c0), a.1.map(|_| r0)),
+            point(b.0.map(|_| c1), b.1.map(|_| r1)),
+        );
+        Some(if pa == pb && !area.contains(':') {
+            pa
+        } else {
+            format!("{pa}:{pb}")
+        })
     }
 
     /// Areas separated by spaces (an `sqref`) moved; `None` when all of
     /// them are removed.
     pub(crate) fn areas(&self, sqref: &str) -> Option<String> {
-        let list: Vec<String> = sqref.split_whitespace().filter_map(|a| self.area(a)).collect();
+        let list: Vec<String> = sqref
+            .split_whitespace()
+            .filter_map(|a| self.area(a))
+            .collect();
         (!list.is_empty()).then(|| list.join(" "))
     }
 }
@@ -409,7 +447,11 @@ fn parse_point(s: &str) -> Option<(Option<u32>, Option<u32>)> {
         return None;
     }
     let col = (!l.is_empty()).then(|| column_index_from_string(l));
-    let row = if d.is_empty() { None } else { Some(d.parse::<u32>().ok().filter(|r| *r >= 1)?) };
+    let row = if d.is_empty() {
+        None
+    } else {
+        Some(d.parse::<u32>().ok().filter(|r| *r >= 1)?)
+    };
     Some((col, row))
 }
 
@@ -457,13 +499,21 @@ pub(crate) struct KeptAreaXml<'a> {
 
 impl<'a> KeptAreaXml<'a> {
     pub(crate) fn new(edit: &'a LineEdit) -> Self {
-        Self { edit, filter: None, breaks: None }
+        Self {
+            edit,
+            filter: None,
+            breaks: None,
+        }
     }
 
     /// A cell or area moved; `Some("")` when it is removed and `gone` (it
     /// goes with it), `None` when it is left as it is.
     fn moved(&self, value: &str, sqref: bool, gone: bool) -> Option<String> {
-        let new = if sqref { self.edit.areas(value) } else { self.edit.area(value) };
+        let new = if sqref {
+            self.edit.areas(value)
+        } else {
+            self.edit.area(value)
+        };
         match new {
             Some(new) => Some(new),
             None => gone.then(String::new),
@@ -510,7 +560,9 @@ impl XmlRewrite for KeptAreaXml<'_> {
                 }
                 let column = old_first + value.parse::<u32>().ok()?;
                 match (self.edit.index(column), new_first) {
-                    (Some(column), Some(first)) if column >= first => Some((column - first).to_string()),
+                    (Some(column), Some(first)) if column >= first => {
+                        Some((column - first).to_string())
+                    }
                     _ => Some(String::new()),
                 }
             }
@@ -531,7 +583,11 @@ impl XmlRewrite for KeptAreaXml<'_> {
                 } else {
                     None
                 };
-                Some(new.filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default())
+                Some(
+                    new.filter(|n| *n > 0)
+                        .map(|n| n.to_string())
+                        .unwrap_or_default(),
+                )
             }
             _ => None,
         }
@@ -558,7 +614,9 @@ pub(crate) fn remove_marked(xml: &str) -> Option<String> {
         let mark = format!(" {attr}=\"\"");
         let mut from = 0;
         while let Some(i) = out[from..].find(&open).map(|i| i + from) {
-            let Some(tag_end) = out[i..].find('>').map(|j| i + j) else { break };
+            let Some(tag_end) = out[i..].find('>').map(|j| i + j) else {
+                break;
+            };
             if !out[i..tag_end].contains(&mark) {
                 from = tag_end;
                 continue;
@@ -586,11 +644,17 @@ pub(crate) fn remove_marked(xml: &str) -> Option<String> {
         let close = format!("</{name}>");
         let mut from = 0;
         while let Some(i) = out[from..].find(&open).map(|i| i + from) {
-            let Some(tag_end) = out[i..].find('>').map(|j| i + j) else { break };
+            let Some(tag_end) = out[i..].find('>').map(|j| i + j) else {
+                break;
+            };
             let end = out[tag_end..].find(&close).map_or(tag_end, |j| tag_end + j);
             let inner = &out[tag_end..end];
             let count = inner.matches("<brk ").count();
-            let manual = inner.split("<brk ").skip(1).filter(|b| b[..b.find('>').unwrap_or(0)].contains("man=\"1\"")).count();
+            let manual = inner
+                .split("<brk ")
+                .skip(1)
+                .filter(|b| b[..b.find('>').unwrap_or(0)].contains("man=\"1\""))
+                .count();
             let mut tag = out[i..tag_end].to_string();
             for (attr, n) in [("count", count), ("manualBreakCount", manual)] {
                 let key = format!(" {attr}=\"");
@@ -620,7 +684,9 @@ pub(crate) fn remove_emptied(xml: &str) -> Option<String> {
     for (open, close) in [("<x14:sparkline>", "</x14:sparkline>")] {
         let mut from = 0;
         while let Some(i) = out[from..].find(open).map(|i| i + from) {
-            let Some(j) = out[i..].find(close).map(|j| i + j + close.len()) else { break };
+            let Some(j) = out[i..].find(close).map(|j| i + j + close.len()) else {
+                break;
+            };
             if empty(&out[i..j]) {
                 out.replace_range(i..j, "");
                 changed = true;
@@ -633,8 +699,12 @@ pub(crate) fn remove_emptied(xml: &str) -> Option<String> {
     let mut from = 0;
     while let Some(i) = out[from..].find("<x14:sparklineGroup ").map(|i| i + from) {
         let close = "</x14:sparklineGroup>";
-        let Some(j) = out[i..].find(close).map(|j| i + j + close.len()) else { break };
-        if out[i..j].contains("<x14:sparklines></x14:sparklines>") || out[i..j].contains("<x14:sparklines/>") {
+        let Some(j) = out[i..].find(close).map(|j| i + j + close.len()) else {
+            break;
+        };
+        if out[i..j].contains("<x14:sparklines></x14:sparklines>")
+            || out[i..j].contains("<x14:sparklines/>")
+        {
             out.replace_range(i..j, "");
             changed = true;
         } else {
@@ -673,11 +743,15 @@ mod tests {
     #[test]
     fn xml_areas_and_sources_move() {
         let edit = LineEdit::insert_rows(2, 1);
-        let mut rw = AreaXml { sheet: "元", edit: &edit, own: true };
-        let xml = r#"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>"#;
+        let mut rw = AreaXml {
+            sheet: "元",
+            edit:  &edit,
+            own:   true,
+        };
+        let xml = r"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>";
         assert_eq!(
             String::from_utf8(rewrite_xml(xml.as_bytes(), &mut rw).unwrap()).unwrap(),
-            r#"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B6</xm:sqref></x14:sparkline>"#
+            r"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B6</xm:sqref></x14:sparkline>"
         );
         let xml = r#"<worksheetSource ref="A1:B5" sheet="元"/>"#;
         assert_eq!(

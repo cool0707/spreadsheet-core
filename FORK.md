@@ -16,6 +16,8 @@
 - 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../umya-spreadsheet"'`。`Cargo.lock` が書き換わるのでコミットしない。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
 - 作業ブランチを `excel-compat` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet` を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
+- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、RAS のブックを読み書きするクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミットで。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
+  - 手元で整形するときは `cargo +nightly fmt --all`。`format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。
 
 ## 2. xljs と RAS が共有するもの
 
@@ -23,7 +25,8 @@
 
 | モジュール | 中身 | 使うところ |
 |---|---|---|
-| `xml_tree` | XML の木（`Node`。深さ 256 より下は捨てる）。読み方は 3 つ: `parse`（整形式だけ）、`parse_partial`（読めたところまで）、`parse_lenient`（終了タグを照合しない。終了タグのない `<br>` は改行として読む。VML 用） | xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
+| `xml_tree` | 読むだけの XML の木（`Node`。深さ 256 より下は捨てる）。読み方は 3 つ: `parse`（整形式だけ）、`parse_partial`（読めたところまで）、`parse_lenient`（終了タグを照合しない。終了タグのない `<br>` は改行として読む。VML 用） | xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
+| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`KeptVmlShape::tree` / `KeptAnchor::tree`・`ShapeProperties::unknown` などから読める |
 | `drawingml::geometry` | 図形の形。ECMA-376 の既定の図形とワードアートの文字の変形の定義（`src/drawingml/presets.zip`）、ガイドの式、フリーフォームのパスを評価して SVG のパスにする | xljs の印刷、RAS の `ras book view` |
 | `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照 | 同上 |
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
@@ -60,7 +63,7 @@
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
 | 「'」を付けて入力した文字列、ピボットのボタン | `Style::quote_prefix` / `pivot_button` |
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
-| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `xml`）、`NonVisualDrawingProperties::control_shape_id` |
+| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `anchor` / `formulas` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
 | 行・列の挿入と削除が動かし・狭め・消すシートの範囲（結合・フィルター・条件付き書式・入力規則・テーブル・改ページ・メモ・描画・コントロール・ピボットテーブル・エラーを無視するセル・読んだまま持つ要素）。削除の前に取り、逆の挿入の後に戻すと、削除を元に戻せる（セルと行・列の大きさは呼ぶ側が戻す） | `Worksheet::areas` / `restore_areas`（`SheetAreas`） |
 | ふりがなの設定（種類・配置・フォント）: シートの既定と文字列ごと。ふりがなを表示するセル・行・列 | `Worksheet::phonetic_properties` / `set_phonetic_properties`、`CellValue::phonetic_properties` / `set_phonetic_properties` / `set_phonetic_runs`（`PhoneticProperties`・`PhoneticType`・`PhoneticAlignment`）、`Cell` / `Row` / `Column::set_show_phonetic` |
 | 書き込みのパスワードと読み取り専用の推奨（`fileSharing`） | `Workbook::file_sharing` / `file_sharing_mut`（`FileSharing::set_password`・`check_password`・`set_read_only_recommended`。パスワードは Excel 2013 以降と同じ SHA-512。Excel 2007 の `reservationPassword` も確かめられる） |
@@ -69,6 +72,37 @@
 | シートを開いたときに全部を計算し直すか（`sheetCalcPr`） | `Worksheet::full_calc_on_load` / `set_full_calc_on_load` |
 | 名前の定義: スコープ（ブックかシート）を指定した追加・検索・削除、すべての名前とスコープ、コメント・マクロを名前として登録したもの（`function`・`vbProcedure`・`xlm`・関数の分類・ショートカットキー・説明など） | `Workbook::add_defined_name` / `defined_name` / `defined_name_mut` / `remove_defined_name` / `all_defined_names`、`DefinedName::comment` / `set_comment` / `function` / `set_function` などと `attribute` / `set_attribute`、名前に使えるかは `is_valid_defined_name`。モデルはシートを指す名前をスコープによらずそのシートに持つので、スコープは `localSheetId` で決まる |
 
+### 2.3 木（`tree`）と、構造体が読まないものの欄（`Unknown`）
+
+RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の土台。読んだまま持つものを文字列ではなく木で持ち、位置や参照を木の上で書き換える。
+
+- **`Tree`**: ブックの部品のために作った木。1 回読み、数か所を書き換え、保存のたびに書き、モデルと一緒に複製する。十数ノードの図形（1 つのブックに数千個ある）から、数百万ノードの部品まで持てる。初めは xot（`indextree` のアリーナと、接頭辞・名前空間・ローカル名の登録）の形を取っていたが、その形をやめて作り直した（`indextree` への依存も外した）。
+  - ノード: 1 つの `Vec` に 32 バイトずつ、読んだ順に並べる。親・前の兄弟・次の兄弟・最初の子の番号、ノードの種類か要素名の番号、文字列の位置と長さ、世代を持つ。最後の子は「最初の子の前」にある（兄弟は後ろ向きに輪にしてあるので、最後の子の番号を別に持たない）。
+  - 文字列（名前・属性の値・テキスト）: 1 つの `String` に続けて置き、位置と長さで指す。書き換えた値は、元の場所に収まれば上書きし、収まらなければ末尾に足す。どこからも指されない分が半分を超えたら詰める。
+  - 属性: 1 つの `Vec` に、要素ごとのリストで持つ。名前空間の宣言（`xmlns:a`）も属性の 1 つとして、読んだ位置に持つ。
+  - 名前: 書かれた形（`a:xfrm`）で 1 回ずつ持ち、番号 1 つで比べる。接頭辞は読んだまま持ち、そのまま書く（Excel は `mc:Ignorable="x14ac"` や `mc:Choice Requires="a14"` のように値の中で接頭辞を名指しするので、書くときに付け替えられない）。7 バイトまでの名前（`c`・`v`・`a:xfrm`・`xdr:col` など大半）は、長さと中身を 64 ビットの鍵 1 つにして比べる。名前が 64 個までは表を作らず鍵を順に比べ、超えるとハッシュ表にする。
+  - 木 1 つのメモリの確保は、大きさによらず 4 回（名前が 64 個を超えると 5 回）。読み込みでノードごとの確保はしない。複製はメモリのコピー 4 回。
+  - `Node` は場所の番号と世代。ノードを消すと、その場所の世代が進み、古い `Node` は何も指さなくなる（読めば `None`、書き換えは何もしない）。消した場所を新しいノードが使っても、古い `Node` はそれに届かない。モデルが `Node` を持ったまま（絵の `o:relid` を持つ要素、アンカーの `col`・`row`）利用者が木を書き換えても、別の要素を書き換えることが無い。
+  - 読んだままの木（ノードを足したり動かしたりしていない木。消すことと値の書き換えは含まない）は、名前での検索を配列の走査でする。リンクをたどるより 3 倍速い。
+  - 自分自身や自分の中のノードの下に移す操作は、何もしない。
+  - DTD・実体の宣言・HTML の書き出し・Unicode の正規化は無い。パーサーは quick-xml だけ。
+  - 読み方: 文書（`Tree::parse`）、流し読みの途中の要素 1 つ（`Tree::read_element`）。まわりで宣言された名前空間は `Context` で持つ（`Arc`。同じ場所で読んだ木が共有する）。VML の終了タグの無い `<br>` は `ReadOptions::lenient_br` で空要素として読み、`<br/>` で書く。
+  - 書き方: リンクをたどって書く（再帰もスタックも使わないので、深い木でスタックが尽きない）。単独で書くときは、上（木の中の祖先と `Context`）で宣言された名前空間のうち使っているもの（要素・属性の接頭辞と、`Ignorable`・`Requires` の値）を先頭の要素で宣言する。部品の中に書くときは、部品のルートが宣言するもの（`WrittenScope`）を除く。
+  - 値は読んだ文字（エスケープを解いたもの）で持ち、書くときにエスケープする。中身の無い要素は `<a/>`、終了タグ付きで読んだもの（`<a></a>`）はそのまま書く。
+  - 比べるとき: `Tree::canonical_xml`（名前空間の宣言を先頭の要素に接頭辞の順でまとめた形）。
+  - 確かめ方: 乱数で作った操作（追加・移動・削除・属性とテキストの書き換え・複製）を、素朴に作った木にも同じように行い、書き出した XML・親子と兄弟・検索の結果が一致することを見る（`tree::tests::random_changes`）。
+  - 速度（リリースビルド。`cargo test --release --lib tree::tests::speed -- --ignored --nocapture`。かっこの中は作り直す前の同じ測定）:
+    - 60 万セルのシートの形の 23 MB（186 万ノード、属性 126 万個）: 読み込み 0.17 秒（0.61 秒）、書き出し 0.045 秒（0.10 秒）、複製 0.03 秒、メモリ 87 MB。名前での検索は 60 万要素で 0.01 秒（30 万要素で 0.09 秒）、60 万要素の属性を読む 0.02 秒、6 万要素の属性の設定 0.007 秒（0.012 秒）・追加 0.005 秒（0.02 秒）、3 万要素の削除 0.012 秒（0.05 秒）・移動 0.001 秒（0.004 秒）。quick-xml の流し読みだけで 0.09 秒かかるので、読み込みはその 2 倍弱。
+    - 827 バイトの絵のアンカー 2 万個: 読み込み 0.115 秒（0.36 秒）、複製 0.03 秒（0.21 秒）、書き出し 0.04 秒（0.055 秒）、それぞれ 2 か所を探して書き換える 0.025 秒（0.028 秒）。1 個のメモリは 2.9 KB（40 ノード、属性 16 個、名前 40 個）。
+    - セルのあるシートは木にしない（型付きの構造体のほうが小さく速い）。
+- **`Unknown`**: 型付きの構造体の欄。構造体が読まない子要素を、元の位置（構造体が知っている子要素の何番目の後か）と一緒に木で持ち、書くときに戻す。知らない属性も持てる。
+  - 読むとき: `UnknownReader`。読み込みのループで、子要素をすべて `seen` に見せ、どの腕も読まないものを `keep` に渡す。
+  - 書くとき: 元の位置に戻す `Unknown::writer`（`after`）と、スキーマの順に置く `Unknown::ordered`（`before`）。モデルが子要素を足したり消したりする要素（塗りを付ける、効果を足す）は、Excel がスキーマの順でしか読まないので後者を使う。
+  - 名前空間: 部品を読む側がルートで `NamespaceScope::enter` を、書く側が `WrittenScope::enter` を呼ぶ（描画と VML）。呼ばれていないときは、Office の決まった接頭辞（`a`・`r`・`xdr`・`a14` など）で補い、使う名前空間をその要素で宣言する。
+  - 入れたところ: `xdr:spPr`（`ShapeProperties::unknown`: `a:pattFill`・`a:grpFill`・`a:scene3d`・`a:sp3d`・`a:effectDag`・`a:extLst` の中身・フリーフォームの `a:custGeom`）、`a:effectLst`（`EffectList::unknown`）。図形をモデルから書くと落ちていたもの。モデルで塗りを設定すると、読まない塗り（`a:pattFill`・`a:grpFill`）は消える。`a:gradFill` も書くようにした（読んでいたが書いていなかった）。
+- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。
+- まだ文字列やバイト列のもの: 部品（`KeptPart`。グラフ・ピボット・スライサーなど）、シートとブックの要素（`KeptRelationships::add_xml`、`helper/rewrite.rs` の `KeptAreaXml`）、メモの枠（`vml::Shape` の `KeptVml`）、テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、`read_raw_element` で持つ要素（ふりがな・フィルターの条件）。
+
 ## 3. 保存で落ちないようにしたもの
 
 仕組みは 4 つ:
@@ -76,8 +110,8 @@
 1. **モデルに足す**: 読み書きする値として持つ。
 2. **読んだまま持つ**: 中身を見ずに読んだ XML や部品のまま持ち、保存で書き戻す。
    - 部品: `kept_parts.rs` の `KeptRelationships`（ブック・シート・テーブル・パッケージのリレーションごと）。
-   - 描画のアンカー: `KeptAnchor`。
-   - 要素や属性: `other_attributes` と、要素を読んだまま持つもの。
+   - 描画のアンカー: `KeptAnchor`（木。2.3）。
+   - 要素や属性: `other_attributes` と、要素を読んだまま持つもの。構造体が読まない子要素は `tree::Unknown`（2.3）。
 3. **読んだまま持ち、モデルも読む**: モデルにも読み、モデルが読んだときのままなら読んだものを、モデルで変えたらモデルから書く。
    モデルの `Debug` の表現のハッシュで比べ、読んだものは `Debug` に出さない。
    - グラフ（`Chart::kept_unchanged`）、図形と画像のアンカー（`TwoCellAnchor` / `OneCellAnchor::kept_unchanged`。`KeptShape`）、
@@ -195,6 +229,8 @@
   - `tests/defined_names.rs`: 名前の定義の編集。
   - `tests/workbook_settings.rs`: ふりがな・`fileVersion`・`fileSharing`・`ignoredErrors`・`sheetCalcPr` の設定。
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
+  - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
+  - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、行・列の挿入と削除、数式の書き換え。
   - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。
   - `tests/model_fixes.rs`: モデルの読み方・設定の直し（ハイパーリンクの列の幅など）。

@@ -120,7 +120,7 @@ pub struct Worksheet {
     tab_color:                         Option<Color>,
     code_name:                         StringValue,
     ole_objects:                       OleObjects,
-    /// The form controls and ActiveX controls of its VML drawing, kept as
+    /// The form controls and `ActiveX` controls of its VML drawing, kept as
     /// read.
     vml_controls:                      Vec<crate::structs::vml::KeptVmlShape>,
     defined_names:                     Vec<DefinedName>,
@@ -2886,6 +2886,7 @@ impl Worksheet {
     /// rows and columns, merged cells, the filter, the ranges of data
     /// validations, conditional formats, tables, sparklines and pivot
     /// tables, page breaks, comments and drawings.
+    #[allow(clippy::items_after_statements)]
     pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         use crate::helper::rewrite::LineAxis;
         if edit.count == 0 {
@@ -3031,6 +3032,12 @@ impl Worksheet {
     /// or removed): the cells and comments of the band move, and the ranges
     /// that lie within it. The sizes of the rows and columns, the drawings
     /// and the page breaks stay, and so does what reaches out of the band.
+    #[allow(
+        clippy::items_after_statements,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the moves of the notes are within the sheet"
+    )]
     fn shift_cells_within(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         use crate::helper::rewrite::LineAxis;
         self.cells.shift_within(edit);
@@ -3168,7 +3175,10 @@ impl Worksheet {
         for c in &self.threaded_comments {
             let mut b = [0u8; 16];
             rand::fill(&mut b[..]);
-            let h = b.iter().map(|x| format!("{x:02X}")).collect::<String>();
+            let h = b.iter().fold(String::new(), |mut h, x| {
+                let _ = std::fmt::Write::write_fmt(&mut h, format_args!("{x:02X}"));
+                h
+            });
             let id = format!("{{{}-{}-{}-{}-{}}}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]);
             ids.insert(c.id().to_string(), id);
         }
@@ -3339,11 +3349,11 @@ impl Worksheet {
         !self.ole_objects.ole_object().is_empty()
     }
 
-    /// The form controls and ActiveX controls of the sheet's VML drawing, as
+    /// The form controls and `ActiveX` controls of the sheet's VML drawing, as
     /// they were read (and written back). Excel 2010 and later read the
     /// controls from the sheet's `controls` (kept as read), the parts of
     /// their properties (`xl/ctrlProps`) and their shapes in the drawing;
-    /// Excel 2007 and earlier and LibreOffice from these.
+    /// Excel 2007 and earlier and `LibreOffice` from these.
     #[must_use]
     pub fn vml_controls(&self) -> &[crate::structs::vml::KeptVmlShape] {
         &self.vml_controls

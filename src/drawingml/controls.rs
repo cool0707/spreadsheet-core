@@ -114,7 +114,10 @@ impl ActiveX {
     #[must_use]
     pub fn is_on(&self) -> bool {
         matches!(
-            self.value.as_deref().map(str::to_ascii_lowercase).as_deref(),
+            self.value
+                .as_deref()
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
             Some("1" | "-1" | "true")
         )
     }
@@ -169,7 +172,8 @@ impl Control {
     }
 
     fn number(&self, prop: &str, client: &str) -> Option<i64> {
-        self.property(prop, client).and_then(|v| v.trim().parse().ok())
+        self.property(prop, client)
+            .and_then(|v| v.trim().parse().ok())
     }
 
     /// The cell the control is linked to (`$A$1`, `Sheet1!$B$2`).
@@ -223,7 +227,10 @@ impl Control {
     /// Whether a spin button or scroll bar is horizontal.
     #[must_use]
     pub fn is_horizontal(&self) -> bool {
-        self.props.get("horiz").is_some_and(|h| h == "1" || h == "true") || self.client.contains_key("Horiz")
+        self.props
+            .get("horiz")
+            .is_some_and(|h| h == "1" || h == "true")
+            || self.client.contains_key("Horiz")
     }
 
     /// Whether the control is drawn flat (without 3D shading).
@@ -302,7 +309,11 @@ pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> 
             }
             // The preview of an ActiveX control.
             if ctl.image.is_none() {
-                if let Some((_, part)) = c.find("controlPr").and_then(|p| p.attr("id")).and_then(|r| rels.get(r)) {
+                if let Some((_, part)) = c
+                    .find("controlPr")
+                    .and_then(|p| p.attr("id"))
+                    .and_then(|r| rels.get(r))
+                {
                     ctl.image = Some(part.clone());
                 }
             }
@@ -337,7 +348,11 @@ pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> 
             }
             if let Some(pr) = o.child("objectPr") {
                 if ctl.anchor.is_none() {
-                    if let Some(a) = pr.find("anchor").map(anchor_of).filter(|a| a.from.is_some()) {
+                    if let Some(a) = pr
+                        .find("anchor")
+                        .map(anchor_of)
+                        .filter(|a| a.from.is_some())
+                    {
                         ctl.anchor = Some(a);
                     }
                 }
@@ -371,7 +386,11 @@ pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> 
             if object == "Note" {
                 continue;
             }
-            let Some(id) = sh.attr("spid").or_else(|| sh.attr("id")).and_then(spid_number) else {
+            let Some(id) = sh
+                .attr("spid")
+                .or_else(|| sh.attr("id"))
+                .and_then(spid_number)
+            else {
                 continue;
             };
             let i = at(&mut list, id, "");
@@ -395,7 +414,11 @@ pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> 
             }
             // The picture of an object or an ActiveX control.
             if ctl.image.is_none() {
-                if let Some((_, p)) = sh.child("imagedata").and_then(|d| d.attr("relid")).and_then(|r| vml_rels.get(r)) {
+                if let Some((_, p)) = sh
+                    .child("imagedata")
+                    .and_then(|d| d.attr("relid"))
+                    .and_then(|r| vml_rels.get(r))
+                {
                     ctl.image = Some(p.clone());
                 }
             }
@@ -415,7 +438,11 @@ fn form_kind(vml: &str) -> &str {
 
 /// A VML `x:Anchor` (columns and rows with offsets in pixels) as a drawing
 /// anchor.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::cast_sign_loss)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
 fn vml_anchor(s: &str) -> Option<Anchor> {
     let v: Vec<i64> = s
         .split(',')
@@ -520,9 +547,15 @@ fn mirror_text(tx: &Node, theme: &HashMap<String, String>) -> Option<ControlText
         .and_then(|p| p.child("pPr"))
         .and_then(|p| p.attr("algn"))
         .and_then(align_of);
-    t.valign = tx.child("bodyPr").and_then(|b| b.attr("anchor")).and_then(align_of);
+    t.valign = tx
+        .child("bodyPr")
+        .and_then(|b| b.attr("anchor"))
+        .and_then(align_of);
     if let Some(r) = first {
-        t.size = r.attr("sz").and_then(|v| v.parse::<f64>().ok()).map(|v| v / 100.0);
+        t.size = r
+            .attr("sz")
+            .and_then(|v| v.parse::<f64>().ok())
+            .map(|v| v / 100.0);
         t.bold = matches!(r.attr("b"), Some("1" | "true"));
         t.italic = matches!(r.attr("i"), Some("1" | "true"));
         t.underline = r.attr("u").is_some_and(|u| u != "none");
@@ -560,7 +593,12 @@ fn ole_color(v: u32) -> String {
         }
         .to_string();
     }
-    format!("#{:02x}{:02x}{:02x}", v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff)
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        v & 0xff,
+        (v >> 8) & 0xff,
+        (v >> 16) & 0xff
+    )
 }
 
 /// The class of an ActiveX control by its CLSID, with `MorphData`'s
@@ -632,7 +670,12 @@ type Field = (u8, &'static str, usize);
 /// How a class's record is read: its fields, whether its mask has 64 bits,
 /// the strings and sizes of its `ExtraDataBlock` (mask bit, name), the mask
 /// bits of its pictures.
-type Spec = (&'static [Field], bool, &'static [(u8, &'static str)], &'static [u8]);
+type Spec = (
+    &'static [Field],
+    bool,
+    &'static [(u8, &'static str)],
+    &'static [u8],
+);
 
 const COMMAND_BUTTON: &[Field] = &[
     (0, "ForeColor", 4),
@@ -739,9 +782,17 @@ struct Record {
 /// Reads a record of MS-OFORMS (minor 0, major 2): its `DataBlock`, then the
 /// strings of its `ExtraDataBlock` (`extra`: the strings and sizes in their
 /// order, a size as "#Size").
-fn record(data: &[u8], fields: &[Field], mask64: bool, extra: &[(u8, &'static str)]) -> Option<Record> {
+fn record(
+    data: &[u8],
+    fields: &[Field],
+    mask64: bool,
+    extra: &[(u8, &'static str)],
+) -> Option<Record> {
     let u16_at = |i: usize| data.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
-    let u32_at = |i: usize| data.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let u32_at = |i: usize| {
+        data.get(i..i + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
     if data.len() < 8 || data[0] != 0 || data[1] != 2 {
         return None;
     }
@@ -786,7 +837,10 @@ fn record(data: &[u8], fields: &[Field], mask64: bool, extra: &[(u8, &'static st
         let s = if packed & 0x8000_0000 != 0 {
             raw.iter().map(|b| char::from(*b)).collect()
         } else {
-            let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = raw
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect();
             String::from_utf16_lossy(&units)
         };
         strings.insert(name, s);
@@ -823,9 +877,19 @@ fn skip_pictures(data: &[u8], mut pos: usize, count: usize) -> Option<usize> {
 fn read_stream(ax: &mut ActiveX, data: &[u8]) {
     const SIZE: &str = "#Size";
     let (fields, mask64, extra, pictures): Spec = match ax.class {
-        "CommandButton" => (COMMAND_BUTTON, false, &[(3, "Caption"), (5, SIZE)], &[7, 10]),
+        "CommandButton" => (
+            COMMAND_BUTTON,
+            false,
+            &[(3, "Caption"), (5, SIZE)],
+            &[7, 10],
+        ),
         "Label" => (LABEL, false, &[(3, "Caption"), (5, SIZE)], &[10, 12]),
-        "MorphData" => (MORPH_DATA, true, &[(8, SIZE), (22, "Value"), (23, "Caption"), (32, "GroupName")], &[27, 28]),
+        "MorphData" => (
+            MORPH_DATA,
+            true,
+            &[(8, SIZE), (22, "Value"), (23, "Caption"), (32, "GroupName")],
+            &[27, 28],
+        ),
         "SpinButton" => (SPIN_BUTTON, false, &[(3, SIZE)], &[]),
         "ScrollBar" => (SCROLL_BAR, false, &[(3, SIZE)], &[]),
         _ => return,
@@ -855,7 +919,10 @@ fn read_stream(ax: &mut ActiveX, data: &[u8]) {
     if !matches!(ax.class, "CommandButton" | "Label" | "MorphData") {
         return;
     }
-    let count = pictures.iter().filter(|b| r.mask & (1u64 << **b) != 0).count();
+    let count = pictures
+        .iter()
+        .filter(|b| r.mask & (1u64 << **b) != 0)
+        .count();
     let Some(at) = skip_pictures(data, r.end, count) else {
         return;
     };
@@ -909,7 +976,11 @@ mod tests {
     /// font.
     #[allow(clippy::cast_possible_truncation)]
     fn command_button(caption: &str, font: &str, height: u32) -> Vec<u8> {
-        let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        let utf16 = |s: &str| {
+            s.encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<u8>>()
+        };
         let pad = |v: &mut Vec<u8>| {
             while !v.len().is_multiple_of(4) {
                 v.push(0);
@@ -955,8 +1026,14 @@ mod tests {
         };
         read_stream(&mut ax, &data);
         assert_eq!(ax.caption.as_deref(), Some("実行"));
-        assert_eq!((ax.fore.as_deref(), ax.back.as_deref()), (Some("#000000"), Some("#f0f0f0")));
-        assert_eq!((ax.font.as_deref(), ax.size), (Some("ＭＳ Ｐゴシック"), Some(11.0)));
+        assert_eq!(
+            (ax.fore.as_deref(), ax.back.as_deref()),
+            (Some("#000000"), Some("#f0f0f0"))
+        );
+        assert_eq!(
+            (ax.font.as_deref(), ax.size),
+            (Some("ＭＳ Ｐゴシック"), Some(11.0))
+        );
         assert!(ax.bold);
         assert_eq!(ax.msforms_type(), "CommandButton");
     }
@@ -976,7 +1053,9 @@ mod tests {
     #[test]
     fn form_and_activex_controls_of_a_sheet() {
         let rel = |id: &str, t: &str, target: &str| {
-            format!(r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{t}" Target="{target}"/>"#)
+            format!(
+                r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{t}" Target="{target}"/>"#
+            )
         };
         let mut files = HashMap::new();
         let mut add = |name: &str, data: Vec<u8>| {
@@ -1002,13 +1081,31 @@ mod tests {
         );
         add(
             "xl/drawings/vmlDrawing1.vml",
-            "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><v:shape id=\"_x0000_s1025\" style=\"position:absolute\"><v:textbox><div style='text-align:left'><font face=\"ＭＳ Ｐゴシック\" size=\"220\">確認済み<br></font></div></v:textbox><x:ClientData ObjectType=\"Checkbox\"><x:Anchor>1, 0, 2, 0, 3, 0, 3, 0</x:Anchor><x:FmlaMacro>[0]!Checked</x:FmlaMacro><x:Checked>1</x:Checked></x:ClientData></v:shape><v:shape id=\"_x0000_s1027\"><x:ClientData ObjectType=\"Note\"><x:Row>1</x:Row></x:ClientData></v:shape></xml>".as_bytes().to_vec(),
+            "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" \
+             xmlns:o=\"urn:schemas-microsoft-com:office:office\" \
+             xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><v:shape id=\"_x0000_s1025\" \
+             style=\"position:absolute\"><v:textbox><div style='text-align:left'><font \
+             face=\"ＭＳ Ｐゴシック\" \
+             size=\"220\">確認済み<br></font></div></v:textbox><x:ClientData \
+             ObjectType=\"Checkbox\"><x:Anchor>1, 0, 2, 0, 3, 0, 3, \
+             0</x:Anchor><x:FmlaMacro>[0]!Checked</x:FmlaMacro><x:Checked>1</x:Checked></x:\
+             ClientData></v:shape><v:shape id=\"_x0000_s1027\"><x:ClientData \
+             ObjectType=\"Note\"><x:Row>1</x:Row></x:ClientData></v:shape></xml>"
+                .as_bytes()
+                .to_vec(),
         );
         add(
             "xl/activeX/activeX1.xml",
             br#"<ax:ocx xmlns:ax="http://schemas.microsoft.com/office/2006/activeX" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ax:classid="{D7053240-CE69-11CD-A777-00DD01143C57}" ax:persistence="persistStreamInit" r:id="rId1"/>"#.to_vec(),
         );
-        add("xl/activeX/_rels/activeX1.xml.rels", format!("<Relationships>{}</Relationships>", rel("rId1", "activeXControlBinary", "activeX1.bin")).into_bytes());
+        add(
+            "xl/activeX/_rels/activeX1.xml.rels",
+            format!(
+                "<Relationships>{}</Relationships>",
+                rel("rId1", "activeXControlBinary", "activeX1.bin")
+            )
+            .into_bytes(),
+        );
         let mut bin = vec![0u8; 16];
         bin.extend(command_button("実行", "Meiryo UI", 180));
         add("xl/activeX/activeX1.bin", bin);
@@ -1017,18 +1114,40 @@ mod tests {
         let list = controls(&pkg, "xl/worksheets/sheet1.xml");
         assert_eq!(list.len(), 2, "{list:?}");
         let check = &list[0];
-        assert_eq!((check.shape_id, check.name.as_str(), check.kind.as_str()), (1025, "Check Box 1", "CheckBox"));
+        assert_eq!(
+            (check.shape_id, check.name.as_str(), check.kind.as_str()),
+            (1025, "Check Box 1", "CheckBox")
+        );
         assert_eq!(check.linked_cell(), Some("$D$3"));
         assert_eq!(check.checked(), CheckState::Checked);
         assert_eq!(check.macro_name(), Some("Checked"));
         assert!(check.is_flat());
-        assert_eq!(check.anchor.as_ref().and_then(|a| a.from), Some((1, 0, 2, 0)));
+        assert_eq!(
+            check.anchor.as_ref().and_then(|a| a.from),
+            Some((1, 0, 2, 0))
+        );
         let text = check.text.as_ref().unwrap();
-        assert_eq!((text.text.as_str(), text.font.as_deref(), text.size, text.align), ("確認済み", Some("ＭＳ Ｐゴシック"), Some(11.0), Some("left")));
+        assert_eq!(
+            (
+                text.text.as_str(),
+                text.font.as_deref(),
+                text.size,
+                text.align
+            ),
+            (
+                "確認済み",
+                Some("ＭＳ Ｐゴシック"),
+                Some(11.0),
+                Some("left")
+            )
+        );
         let button = &list[1];
         assert_eq!(button.kind, "ActiveX");
         let ax = button.activex.as_ref().unwrap();
-        assert_eq!((ax.caption.as_deref(), ax.font.as_deref(), ax.size), (Some("実行"), Some("Meiryo UI"), Some(9.0)));
+        assert_eq!(
+            (ax.caption.as_deref(), ax.font.as_deref(), ax.size),
+            (Some("実行"), Some("Meiryo UI"), Some(9.0))
+        );
 
         // The mirror in the drawing: its text, and the name of a control
         // without one.
@@ -1036,7 +1155,13 @@ mod tests {
         let sp = parse_lenient(r#"<xdr:sp xmlns:xdr="x" xmlns:a="a" macro=""><xdr:nvSpPr><xdr:cNvPr id="1025" name="Check Box 1"/></xdr:nvSpPr><xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="l"/><a:r><a:rPr sz="1000" b="1"/><a:t>確認済み</a:t></a:r></a:p></xdr:txBody></xdr:sp>"#.as_bytes()).unwrap();
         check.apply_mirror(&sp, &HashMap::new());
         let text = check.text.unwrap();
-        assert_eq!((text.size, text.bold, text.align), (Some(10.0), true, Some("left")));
-        assert_eq!(check.client.get("FmlaMacro").map(String::as_str), Some("[0]!Checked"));
+        assert_eq!(
+            (text.size, text.bold, text.align),
+            (Some(10.0), true, Some("left"))
+        );
+        assert_eq!(
+            check.client.get("FmlaMacro").map(String::as_str),
+            Some("[0]!Checked")
+        );
     }
 }

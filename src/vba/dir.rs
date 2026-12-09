@@ -443,7 +443,8 @@ fn parse_references(r: &mut Reader<'_>) -> Result<Vec<ReferencePart>, VbaError> 
                 }
                 if next != 0x0030 {
                     return format_err(format!(
-                        "dir stream: REFERENCECONTROL is followed by 0x{next:04X} instead of 0x0030"
+                        "dir stream: REFERENCECONTROL is followed by 0x{next:04X} instead of \
+                         0x0030"
                     ));
                 }
                 let _size_extended = r.u32()?;
@@ -684,11 +685,13 @@ pub(crate) fn default_references() -> Vec<ReferencePart> {
     let mut parts = Vec::new();
     parts.extend(registered(
         "stdole",
-        "*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\System32\\stdole2.tlb#OLE Automation",
+        "*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\System32\\stdole2.tlb#OLE \
+         Automation",
     ));
     parts.extend(registered(
         "Office",
-        "*\\G{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}#2.0#0#C:\\Program Files\\Common Files\\Microsoft Shared\\OFFICE16\\MSO.DLL#Microsoft Office 16.0 Object Library",
+        "*\\G{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}#2.0#0#C:\\Program Files\\Common \
+         Files\\Microsoft Shared\\OFFICE16\\MSO.DLL#Microsoft Office 16.0 Object Library",
     ));
     parts
 }

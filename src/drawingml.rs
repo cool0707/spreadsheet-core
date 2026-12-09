@@ -14,7 +14,7 @@
 //! - [`chart`]: the automatic colours of a chart's series and the data of a
 //!   series as the chart part holds it.
 //! - [`package`]: the relationships between the parts.
-//! - [`controls`]: the form controls and ActiveX controls of a sheet, what
+//! - [`controls`]: the form controls and `ActiveX` controls of a sheet, what
 //!   they show and the cells they are linked to.
 
 pub mod anchor;

@@ -3,9 +3,18 @@
 //! reads as "between"), taking a hyperlink away from a cell, where the
 //! summary rows and columns of a sheet's groups are, the width of the column
 //! of a cell with a hyperlink.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{ConditionalFormattingOperatorValues, Workbook, reader, writer};
+use umya_spreadsheet::{
+    ConditionalFormattingOperatorValues,
+    Workbook,
+    reader,
+    writer,
+};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();
@@ -135,11 +144,19 @@ fn a_hyperlink_gives_its_column_no_width() {
     });
     let book = read(&file);
     let sheet = book.sheet(0).unwrap();
-    assert!(sheet.column_dimensions().is_empty(), "{:?}", sheet.column_dimensions());
+    assert!(
+        sheet.column_dimensions().is_empty(),
+        "{:?}",
+        sheet.column_dimensions()
+    );
     assert!(sheet.cell("C3").unwrap().hyperlink().is_some());
     assert!(sheet.cell("E5").unwrap().hyperlink().is_some());
     let file = write(&book);
-    assert!(!part(&file, SHEET).contains("<col "), "{}", part(&file, SHEET));
+    assert!(
+        !part(&file, SHEET).contains("<col "),
+        "{}",
+        part(&file, SHEET)
+    );
 }
 
 #[test]
@@ -232,7 +249,12 @@ fn the_settings_of_printing_are_read_and_set() {
 
 #[test]
 fn filters_by_a_color_or_an_icon_are_read_and_set() {
-    use umya_spreadsheet::{FilterColumn, FilterCriteria, PatternValues, Style};
+    use umya_spreadsheet::{
+        FilterColumn,
+        FilterCriteria,
+        PatternValues,
+        Style,
+    };
     let mut book = umya_spreadsheet::new_file();
     let mut style = Style::default();
     let fill = style.fill_mut().pattern_fill_mut();
@@ -275,15 +297,15 @@ fn filters_by_a_color_or_an_icon_are_read_and_set() {
     assert_eq!(
         columns[0].criteria(),
         Some(&FilterCriteria::Color {
-            dxf_id: Some(id),
-            cell_color: true
+            dxf_id:     Some(id),
+            cell_color: true,
         })
     );
     assert_eq!(
         columns[1].criteria(),
         Some(&FilterCriteria::Icon {
             icon_set: "3Arrows".into(),
-            icon_id: Some(2)
+            icon_id:  Some(2),
         })
     );
     let style = book.differential_format(id).unwrap();

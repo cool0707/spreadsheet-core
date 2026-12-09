@@ -41,7 +41,8 @@ impl ClientData {
     }
 
     pub(crate) fn set_attributes(&mut self, e: &BytesStart) {
-        let flag = |name: &[u8]| get_attribute(e, name).map(|v| !matches!(v.as_str(), "0" | "false"));
+        let flag =
+            |name: &[u8]| get_attribute(e, name).map(|v| !matches!(v.as_str(), "0" | "false"));
         self.locks_with_sheet = flag(b"fLocksWithSheet");
         self.prints_with_sheet = flag(b"fPrintsWithSheet");
     }

@@ -239,6 +239,7 @@ pub mod helper;
 pub mod reader;
 pub mod structs;
 pub mod traits;
+pub mod tree;
 pub mod vba;
 mod version;
 pub mod writer;

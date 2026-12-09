@@ -337,9 +337,21 @@ impl WorksheetDrawing {
             .iter()
             .filter_map(Chart::kept_unchanged)
             .chain(&self.kept_anchor_collection)
-            .chain(self.image_collection.iter().filter_map(Image::kept_unchanged))
-            .chain(self.two_cell_anchor_collection.iter().filter_map(TwoCellAnchor::kept_unchanged))
-            .chain(self.one_cell_anchor_collection.iter().filter_map(OneCellAnchor::kept_unchanged))
+            .chain(
+                self.image_collection
+                    .iter()
+                    .filter_map(Image::kept_unchanged),
+            )
+            .chain(
+                self.two_cell_anchor_collection
+                    .iter()
+                    .filter_map(TwoCellAnchor::kept_unchanged),
+            )
+            .chain(
+                self.one_cell_anchor_collection
+                    .iter()
+                    .filter_map(OneCellAnchor::kept_unchanged),
+            )
     }
 
     /// The charts written from the model: those not read from a file, and
@@ -578,6 +590,10 @@ impl WorksheetDrawing {
         kept_relationships: &[Vec<(String, String, bool)>],
     ) {
         // xdr:wsDr
+        let _declared = crate::tree::WrittenScope::enter(&[
+            ("xdr", SHEET_DRAWING_NS),
+            ("a", DRAWINGML_MAIN_NS),
+        ]);
         write_start_tag(
             writer,
             "xdr:wsDr",
@@ -601,7 +617,11 @@ impl WorksheetDrawing {
                               anchor: &KeptAnchor| {
             let relationships = kept_relationships.next().map_or(0, Vec::len);
             let mut ids = Vec::with_capacity(relationships);
-            for (image, fixed) in anchor.model_images().zip(anchor.fixed_ids()).take(relationships) {
+            for (image, fixed) in anchor
+                .model_images()
+                .zip(anchor.fixed_ids())
+                .take(relationships)
+            {
                 match (image, fixed) {
                     // A picture the model writes: the relationship it has.
                     (Some(name), _) => {

@@ -31,6 +31,8 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
 
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
+    let _declared =
+        crate::tree::WrittenScope::enter(&[("v", VML_NS), ("o", OFFICE_NS), ("x", EXCEL_NS)]);
     // xml
     write_start_tag(
         &mut writer,
@@ -62,7 +64,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         }
     }
     blocks.sort_unstable();
-    let data = blocks.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let data = blocks
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     write_start_tag(
         &mut writer,
         "o:idmap",
@@ -229,7 +235,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         // The other types of shapes the frames written as read are of.
         let mut written = vec!["_x0000_t202".to_string()];
         for comment in worksheet.comments() {
-            let Some(id) = comment.shape().kept_type().and_then(|t| t.strip_prefix('#')) else {
+            let Some(id) = comment
+                .shape()
+                .kept_type()
+                .and_then(|t| t.strip_prefix('#'))
+            else {
                 continue;
             };
             if written.iter().any(|w| w == id) {
@@ -274,7 +284,10 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             continue;
         }
         let key = format!("id=\"{id}\"");
-        if let Some(xml) = types.iter().find(|xml| xml[..xml.find('>').unwrap_or(0)].contains(&key)) {
+        if let Some(xml) = types
+            .iter()
+            .find(|xml| xml[..xml.find('>').unwrap_or(0)].contains(&key))
+        {
             crate::writer::driver::write_text_node_no_escape(&mut writer, xml.as_str());
         }
         written.push(id);

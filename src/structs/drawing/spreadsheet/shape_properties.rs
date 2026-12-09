@@ -28,15 +28,17 @@ use crate::{
     },
     reader::driver::{
         get_attribute,
-        read_raw_element,
         set_string_from_xml,
         xml_read_loop,
     },
     structs::raw::RawRelationships,
+    tree::{
+        Unknown,
+        UnknownReader,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
-        write_text_node_no_escape,
     },
 };
 
@@ -44,8 +46,6 @@ use crate::{
 pub struct ShapeProperties {
     transform2d:      Option<Box<Transform2D>>,
     preset_geometry:  PresetGeometry,
-    /// `a:custGeom` (the path of a freeform), as read: the model has no part for it.
-    custom_geometry:  Option<Box<str>>,
     blip_fill:        Option<Box<BlipFill>>,
     solid_fill:       Option<Box<SolidFill>>,
     gradient_fill:    Option<Box<GradientFill>>,
@@ -54,6 +54,10 @@ pub struct ShapeProperties {
     no_fill:          Option<NoFill>,
     extension_list:   Option<ExtensionList>,
     black_white_mode: EnumValue<BlackWhiteModeValues>,
+    /// The children the struct does not model (`a:custGeom`, the path of a
+    /// freeform; `a:pattFill`, `a:grpFill`, `a:scene3d`, `a:sp3d`,
+    /// `a:effectDag`, what is in `a:extLst`), as read.
+    unknown:          Unknown,
 }
 impl ShapeProperties {
     #[inline]
@@ -112,6 +116,8 @@ impl ShapeProperties {
 
     #[inline]
     pub fn set_geometry(&mut self, value: PresetGeometry) -> &mut Self {
+        // (In place of the path of a freeform.)
+        self.unknown.remove_children("a:custGeom");
         self.preset_geometry = value;
         self
     }
@@ -142,6 +148,7 @@ impl ShapeProperties {
 
     #[inline]
     pub fn set_blip_fill(&mut self, value: BlipFill) -> &mut Self {
+        self.forget_unknown_fill();
         self.blip_fill = Some(Box::new(value));
         self
     }
@@ -172,6 +179,7 @@ impl ShapeProperties {
 
     #[inline]
     pub fn set_solid_fill(&mut self, value: SolidFill) -> &mut Self {
+        self.forget_unknown_fill();
         self.solid_fill = Some(Box::new(value));
         self
     }
@@ -202,6 +210,7 @@ impl ShapeProperties {
 
     #[inline]
     pub fn set_gradient_fill(&mut self, value: GradientFill) -> &mut Self {
+        self.forget_unknown_fill();
         self.gradient_fill = Some(Box::new(value));
         self
     }
@@ -262,6 +271,7 @@ impl ShapeProperties {
 
     #[inline]
     pub fn set_effect_list(&mut self, value: EffectList) -> &mut Self {
+        self.unknown.remove_children("a:effectDag");
         self.effect_list = Some(Box::new(value));
         self
     }
@@ -292,6 +302,7 @@ impl ShapeProperties {
 
     #[inline]
     pub fn set_no_fill(&mut self, value: NoFill) -> &mut Self {
+        self.forget_unknown_fill();
         self.no_fill = Some(value);
         self
     }
@@ -345,6 +356,22 @@ impl ShapeProperties {
         self
     }
 
+    /// The children the struct does not model, as read.
+    #[must_use]
+    pub fn unknown(&self) -> &Unknown {
+        &self.unknown
+    }
+
+    pub fn unknown_mut(&mut self) -> &mut Unknown {
+        &mut self.unknown
+    }
+
+    /// A fill of the model takes the place of one it does not model.
+    fn forget_unknown_fill(&mut self) {
+        self.unknown.remove_children("a:pattFill");
+        self.unknown.remove_children("a:grpFill");
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -353,9 +380,11 @@ impl ShapeProperties {
     ) {
         set_string_from_xml!(self, e, black_white_mode, "bwMode");
 
+        let mut unknown = UnknownReader::default();
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
+                unknown.seen(e);
                 match e.name().into_inner() {
                     b"a:xfrm" => {
                         let mut obj = Transform2D::default();
@@ -364,9 +393,6 @@ impl ShapeProperties {
                     }
                     b"a:prstGeom" => {
                         self.preset_geometry.set_attributes(reader, e, false);
-                    }
-                    b"a:custGeom" => {
-                        self.custom_geometry = Some(read_raw_element(reader, e, false).into());
                     }
                     b"a:blipFill" => {
                         let mut obj = BlipFill::default();
@@ -394,14 +420,15 @@ impl ShapeProperties {
                         self.set_effect_list(effect_list);
                     }
                     b"a:extLst" => {
-                        let obj = ExtensionList::default();
-                        ExtensionList::set_attributes(reader, e);
-                        self.set_extension_list(obj);
+                        // (What is in it is kept as read.)
+                        self.set_extension_list(ExtensionList::default());
+                        unknown.keep(reader, e, false);
                     }
-                    _ => (),
+                    _ => unknown.keep(reader, e, false),
                 }
             },
             Event::Empty(ref e) => {
+                unknown.seen(e);
                 match e.name().into_inner() {
                     b"a:noFill" => {
                         let obj = NoFill::default();
@@ -417,11 +444,12 @@ impl ShapeProperties {
                     b"a:prstGeom" => {
                         self.preset_geometry.set_attributes(reader, e, true);
                     }
-                    _ => (),
+                    _ => unknown.keep(reader, e, true),
                 }
             },
             Event::End(ref e) => {
                 if matches!(e.name().into_inner(), b"xdr:spPr" | b"spPr") {
+                    self.unknown = unknown.finish();
                     return;
                 }
             },
@@ -440,44 +468,78 @@ impl ShapeProperties {
             attributes.push(("bwMode", self.black_white_mode.hash_string()).into());
         }
         write_start_tag(writer, "xdr:spPr", attributes, false);
+        let mut unknown = self.unknown.ordered(&ORDER);
 
         // a:xfrm
         if let Some(v) = &self.transform2d {
+            unknown.before(writer, "a:xfrm");
             v.write_to(writer);
         }
 
-        // a:prstGeom (optional: an empty prst does not open in Excel)
-        if let Some(raw) = &self.custom_geometry {
-            write_text_node_no_escape(writer, &**raw);
-        } else if !self.preset_geometry.geometry().is_empty() {
+        // a:prstGeom (optional: an empty prst does not open in Excel), unless
+        // it has the path of a freeform (a:custGeom, kept as read)
+        if self.unknown.child("a:custGeom").is_none() && !self.preset_geometry.geometry().is_empty()
+        {
+            unknown.before(writer, "a:prstGeom");
             self.preset_geometry.write_to(writer);
-        }
-
-        // a:blipFill
-        if let Some(v) = &self.blip_fill {
-            v.write_to(writer, rel_list);
-        }
-
-        // a:solidFill
-        if let Some(v) = &self.solid_fill {
-            v.write_to(writer);
         }
 
         // a:noFill
         if self.no_fill.is_some() {
+            unknown.before(writer, "a:noFill");
             NoFill::write_to(writer);
+        }
+
+        // a:solidFill
+        if let Some(v) = &self.solid_fill {
+            unknown.before(writer, "a:solidFill");
+            v.write_to(writer);
+        }
+
+        // a:gradFill
+        if let Some(v) = &self.gradient_fill {
+            unknown.before(writer, "a:gradFill");
+            v.write_to(writer);
+        }
+
+        // a:blipFill
+        if let Some(v) = &self.blip_fill {
+            unknown.before(writer, "a:blipFill");
+            v.write_to(writer, rel_list);
         }
 
         // a:ln
         if let Some(v) = &self.outline {
+            unknown.before(writer, "a:ln");
             v.write_to(writer);
         }
 
         // a:effectLst
         if let Some(v) = &self.effect_list {
+            unknown.before(writer, "a:effectLst");
             v.write_to(writer);
         }
+        unknown.finish(writer);
 
         write_end_tag(writer, "xdr:spPr");
     }
 }
+
+/// The children of `spPr`, in the order of the schema.
+const ORDER: [&str; 15] = [
+    "a:xfrm",
+    "a:custGeom",
+    "a:prstGeom",
+    "a:noFill",
+    "a:solidFill",
+    "a:gradFill",
+    "a:blipFill",
+    "a:pattFill",
+    "a:grpFill",
+    "a:ln",
+    "a:effectLst",
+    "a:effectDag",
+    "a:scene3d",
+    "a:sp3d",
+    "a:extLst",
+];

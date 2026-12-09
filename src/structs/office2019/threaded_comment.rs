@@ -139,7 +139,8 @@ impl ThreadedComment {
         self
     }
 
-    /// The comment this one replies to (its `id`); empty for the first of a thread.
+    /// The comment this one replies to (its `id`); empty for the first of a
+    /// thread.
     #[inline]
     #[must_use]
     pub fn parent_id(&self) -> &str {

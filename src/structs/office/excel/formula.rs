@@ -71,7 +71,10 @@ impl Formula {
         if sheet.is_empty() {
             range
         } else {
-            format!("{}!{range}", crate::helper::sheet_rename::quote_sheet_name(sheet))
+            format!(
+                "{}!{range}",
+                crate::helper::sheet_rename::quote_sheet_name(sheet)
+            )
         }
     }
 
@@ -84,7 +87,11 @@ impl Formula {
         }
     }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
+    pub(crate) fn rewrite_formulas(
+        &mut self,
+        host: Option<&str>,
+        f: &mut crate::helper::rewrite::FormulaFn<'_>,
+    ) {
         if let Some(new) = f(host, &self.formula()) {
             self.text = Some((new, format!("{:?}", self.value)));
         }

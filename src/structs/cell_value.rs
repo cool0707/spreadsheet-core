@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::{
     borrow::Cow,
     str::FromStr,
@@ -484,10 +485,11 @@ impl CellValue {
         };
         let mut raw = String::new();
         for (start, end, reading) in runs {
-            raw.push_str(&format!(
+            let _ = write!(
+                raw,
                 "<rPh sb=\"{start}\" eb=\"{end}\"><t>{}</t></rPh>",
                 quick_xml::escape::escape(crate::helper::utils::escape_ooxml_string(reading).as_ref())
-            ));
+            );
         }
         // The settings the text has (alignment, font) stay; the kind is `kind`.
         let mut props = self.phonetic_properties().unwrap_or_default();

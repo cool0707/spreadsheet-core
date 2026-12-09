@@ -93,7 +93,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         write_start_tag(
             &mut writer,
             "Relationship",
-            vec![("Id", &id).into(), ("Type", &rel_type).into(), ("Target", &target).into()],
+            vec![
+                ("Id", &id).into(),
+                ("Type", &rel_type).into(),
+                ("Target", &target).into(),
+            ],
             true,
         );
     }

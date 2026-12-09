@@ -35,7 +35,12 @@ fn attributes_of(e: &BytesStart) -> Vec<(Box<str>, Box<str>)> {
     e.attributes()
         .with_checks(false)
         .flatten()
-        .map(|a| (String::from_utf8_lossy(a.key.into_inner()).into(), get_attribute_value(&a).unwrap().into()))
+        .map(|a| {
+            (
+                String::from_utf8_lossy(a.key.into_inner()).into(),
+                get_attribute_value(&a).unwrap().into(),
+            )
+        })
         .collect()
 }
 
@@ -114,7 +119,11 @@ impl NonVisualShapeProperties {
         self.non_visual_drawing_properties.write_to(writer, ole_id);
 
         // xdr:cNvSpPr
-        let attrs = self.shape_attributes.iter().map(|(k, v)| (&**k, &**v).into()).collect();
+        let attrs = self
+            .shape_attributes
+            .iter()
+            .map(|(k, v)| (&**k, &**v).into())
+            .collect();
         if let Some(locks) = &self.shape_locks {
             write_start_tag(writer, "xdr:cNvSpPr", attrs, false);
             let locks = locks.iter().map(|(k, v)| (&**k, &**v).into()).collect();

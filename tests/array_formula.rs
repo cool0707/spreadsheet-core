@@ -33,7 +33,11 @@ fn read(bytes: &[u8]) -> Workbook {
 fn part(bytes: &[u8], name: &str) -> Option<String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut xml = String::new();
-    archive.by_name(name).ok()?.read_to_string(&mut xml).unwrap();
+    archive
+        .by_name(name)
+        .ok()?
+        .read_to_string(&mut xml)
+        .unwrap();
     Some(xml)
 }
 
@@ -82,7 +86,10 @@ fn book_with(c1: &str, e1: &str, metadata: Option<&str>) -> Vec<u8> {
     let bytes = write(&book);
     let edit = |name: &str, xml: &mut String| match name {
         SHEET => {
-            for (plain, with) in [(r#"<c r="C1"><v>2</v></c>"#, c1), (r#"<c r="E1"><v>6</v></c>"#, e1)] {
+            for (plain, with) in [
+                (r#"<c r="C1"><v>2</v></c>"#, c1),
+                (r#"<c r="E1"><v>6</v></c>"#, e1),
+            ] {
                 assert!(xml.contains(plain), "{xml}");
                 *xml = xml.replace(plain, with);
             }
@@ -141,10 +148,16 @@ fn array_formula_keeps_its_type_and_range() {
     let saved = write(&book);
     let xml = part(&saved, SHEET).unwrap();
     let c1 = cell_xml(&xml, "C1");
-    assert!(c1.contains(r#"<f t="array" ref="C1:C3">A1:A3*2</f>"#), "{c1}");
+    assert!(
+        c1.contains(r#"<f t="array" ref="C1:C3">A1:A3*2</f>"#),
+        "{c1}"
+    );
     assert!(!c1.contains("cm="), "{c1}");
     let e1 = cell_xml(&xml, "E1");
-    assert!(e1.contains(r#"<f t="array" ref="E1">SUM(A1:A3*1)</f>"#), "{e1}");
+    assert!(
+        e1.contains(r#"<f t="array" ref="E1">SUM(A1:A3*1)</f>"#),
+        "{e1}"
+    );
     // The cells the array fills stay plain values.
     assert_eq!(cell_xml(&xml, "C2"), r#"<c r="C2"><v>4</v></c>"#);
     // No cell refers to cell metadata: there is none.
@@ -153,7 +166,10 @@ fn array_formula_keeps_its_type_and_range() {
     assert!(!part(&saved, TYPES).unwrap().contains("metadata.xml"));
 
     let book = read(&saved);
-    assert_eq!(formula(&book, "C1").formula_type(), &CellFormulaValues::Array);
+    assert_eq!(
+        formula(&book, "C1").formula_type(),
+        &CellFormulaValues::Array
+    );
     assert_eq!(formula(&book, "C1").reference(), "C1:C3");
 }
 
@@ -189,10 +205,22 @@ fn dynamic_array_formula_keeps_its_metadata() {
     assert!(!cell_xml(&xml, "C2").contains("cm="));
 
     let metadata = part(&saved, METADATA).unwrap();
-    assert!(metadata.contains(r#"<metadataTypes count="1"><metadataType name="XLDAPR""#), "{metadata}");
-    assert!(metadata.contains(r#"<futureMetadata name="XLDAPR" count="2">"#), "{metadata}");
-    assert!(metadata.contains(r#"<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/>"#), "{metadata}");
-    assert!(metadata.contains(r#"<xda:dynamicArrayProperties fDynamic="1" fCollapsed="1"/>"#), "{metadata}");
+    assert!(
+        metadata.contains(r#"<metadataTypes count="1"><metadataType name="XLDAPR""#),
+        "{metadata}"
+    );
+    assert!(
+        metadata.contains(r#"<futureMetadata name="XLDAPR" count="2">"#),
+        "{metadata}"
+    );
+    assert!(
+        metadata.contains(r#"<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/>"#),
+        "{metadata}"
+    );
+    assert!(
+        metadata.contains(r#"<xda:dynamicArrayProperties fDynamic="1" fCollapsed="1"/>"#),
+        "{metadata}"
+    );
     assert!(
         metadata.contains(r#"<cellMetadata count="2"><bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk></cellMetadata>"#),
         "{metadata}"
@@ -226,7 +254,10 @@ fn other_cell_metadata_is_not_a_dynamic_array() {
     let book = read(&bytes);
     assert!(!formula(&book, "C1").dynamic_array());
     assert!(!formula(&book, "E1").dynamic_array());
-    assert_eq!(book.sheet(0).unwrap().cell("C1").unwrap().cell_meta_index(), 1);
+    assert_eq!(
+        book.sheet(0).unwrap().cell("C1").unwrap().cell_meta_index(),
+        1
+    );
 
     let saved = write(&book);
     let xml = part(&saved, SHEET).unwrap();
@@ -244,11 +275,14 @@ fn new_dynamic_array_formula() {
     }
     // No range: the formula's own cell, until something calculates it.
     let mut f = CellFormula::default();
-    f.set_text("_xlfn._xlws.SORT(A1:A3,1,-1)").set_dynamic_array(true);
+    f.set_text("_xlfn._xlws.SORT(A1:A3,1,-1)")
+        .set_dynamic_array(true);
     sheet.cell_mut("C1").cell_value_mut().set_formula_obj(f);
     // With the range its result fills.
     let mut f = CellFormula::default();
-    f.set_text("A1:A3*2").set_reference("E1:E3").set_dynamic_array(true);
+    f.set_text("A1:A3*2")
+        .set_reference("E1:E3")
+        .set_dynamic_array(true);
     sheet.cell_mut("E1").cell_value_mut().set_formula_obj(f);
     // An ordinary formula.
     sheet.cell_mut("G1").set_formula("SUM(A1:A3)");
@@ -257,15 +291,24 @@ fn new_dynamic_array_formula() {
     let xml = part(&saved, SHEET).unwrap();
     let c1 = cell_xml(&xml, "C1");
     assert!(c1.starts_with(r#"<c r="C1" cm="1">"#), "{c1}");
-    assert!(c1.contains(r#"<f t="array" ref="C1">_xlfn._xlws.SORT(A1:A3,1,-1)</f>"#), "{c1}");
+    assert!(
+        c1.contains(r#"<f t="array" ref="C1">_xlfn._xlws.SORT(A1:A3,1,-1)</f>"#),
+        "{c1}"
+    );
     let e1 = cell_xml(&xml, "E1");
     assert!(e1.contains(r#"cm="1""#), "{e1}");
-    assert!(e1.contains(r#"<f t="array" ref="E1:E3">A1:A3*2</f>"#), "{e1}");
+    assert!(
+        e1.contains(r#"<f t="array" ref="E1:E3">A1:A3*2</f>"#),
+        "{e1}"
+    );
     let g1 = cell_xml(&xml, "G1");
     assert!(g1.contains("<f>SUM(A1:A3)</f>"), "{g1}");
     assert!(!g1.contains("cm="), "{g1}");
     let metadata = part(&saved, METADATA).unwrap();
-    assert!(metadata.contains(r#"<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>"#), "{metadata}");
+    assert!(
+        metadata.contains(r#"<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>"#),
+        "{metadata}"
+    );
 
     let mut book = read(&saved);
     let f = formula(&book, "C1");
@@ -323,7 +366,10 @@ fn array_range_moves_with_rows_and_columns() {
     assert_eq!(formula(&book, "C1").reference(), "C1:C3");
 
     let xml = part(&write(&book), SHEET).unwrap();
-    assert!(cell_xml(&xml, "C1").contains(r#"<f t="array" ref="C1:C3">A1:A3*2</f>"#), "{xml}");
+    assert!(
+        cell_xml(&xml, "C1").contains(r#"<f t="array" ref="C1:C3">A1:A3*2</f>"#),
+        "{xml}"
+    );
 }
 
 #[test]
@@ -358,6 +404,12 @@ fn sheets_written_as_read_keep_their_metadata_indices() {
     let book = read(&saved);
     assert!(formula(&book, "C1").dynamic_array());
     assert!(formula(&book, "E1").dynamic_array_collapsed());
-    let f = book.sheet(1).unwrap().cell("A1").unwrap().formula_obj().unwrap();
+    let f = book
+        .sheet(1)
+        .unwrap()
+        .cell("A1")
+        .unwrap()
+        .formula_obj()
+        .unwrap();
     assert!(f.dynamic_array() && !f.dynamic_array_collapsed());
 }

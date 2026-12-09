@@ -53,7 +53,9 @@ fn move_rows(formula: &str, sheet: &str, at: u32, by: i64) -> Option<String> {
     while let Some(i) = rest.find(&prefix) {
         out.push_str(&rest[..i + prefix.len()]);
         rest = &rest[i + prefix.len()..];
-        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == ':')).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == ':'))
+            .unwrap_or(rest.len());
         let mut part = String::new();
         let mut digits = String::new();
         for c in rest[..end].chars().chain(std::iter::once(' ')) {
@@ -87,7 +89,12 @@ fn every_formula_goes_through_the_function() {
     })
     .unwrap();
     assert!(hosts.contains(&(Some("参照".to_string()), "SUM(元!$B$2:$B$5)".to_string())));
-    assert!(hosts.iter().any(|(h, f)| h.is_none() && f == "'元'!$B$2:$B$5"), "{hosts:?}");
+    assert!(
+        hosts
+            .iter()
+            .any(|(h, f)| h.is_none() && f == "'元'!$B$2:$B$5"),
+        "{hosts:?}"
+    );
     let all = all_parts(&write(&book));
     for (want, what) in [
         ("<f>元!B2+1</f>", "cell formula above"),
@@ -107,24 +114,41 @@ fn every_formula_goes_through_the_function() {
         assert!(all.contains(want), "{what}: {want}");
     }
     let sheet = book.sheet_by_name("元").unwrap();
-    assert_eq!(sheet.cell("B7").map(|c| c.value().to_string()), open().sheet_by_name("元").unwrap().cell("B5").map(|c| c.value().to_string()));
+    assert_eq!(
+        sheet.cell("B7").map(|c| c.value().to_string()),
+        open()
+            .sheet_by_name("元")
+            .unwrap()
+            .cell("B5")
+            .map(|c| c.value().to_string())
+    );
 }
 
 #[test]
 fn what_is_on_the_sheet_moves() {
     let mut book = open();
-    book.edit_lines("参照", &LineEdit::remove_rows(1, 1), &mut |_, _| None).unwrap();
+    book.edit_lines("参照", &LineEdit::remove_rows(1, 1), &mut |_, _| None)
+        .unwrap();
     let sheet = book.sheet_by_name("参照").unwrap();
     assert_eq!(sheet.cell("A1").unwrap().formula(), "SUM(元!$B$2:$B$5)");
     assert!(sheet.cell("A5").unwrap().hyperlink().is_some());
     assert_eq!(sheet.pivot_table_areas(), vec!["F9:G14".to_string()]);
     let all = all_parts(&write(&book));
-    assert!(all.contains("<xm:sqref>C1:C3</xm:sqref>"), "conditional format");
-    assert!(!all.contains("<xm:sqref>B1</xm:sqref>"), "data validation removed with its cell");
+    assert!(
+        all.contains("<xm:sqref>C1:C3</xm:sqref>"),
+        "conditional format"
+    );
+    assert!(
+        !all.contains("<xm:sqref>B1</xm:sqref>"),
+        "data validation removed with its cell"
+    );
     // The sparkline of the row removed goes; the others move up.
     assert!(!all.contains("<xm:f>元!D2:G2</xm:f>"));
     for row in 1..=3 {
-        assert!(all.contains(&format!("<xm:sqref>D{row}</xm:sqref>")), "sparkline D{row}");
+        assert!(
+            all.contains(&format!("<xm:sqref>D{row}</xm:sqref>")),
+            "sparkline D{row}"
+        );
     }
     assert!(all.contains("<location ref=\"F9:G14\""));
 }
@@ -141,17 +165,30 @@ fn columns_inserted_into_a_table_get_names() {
         table.add_column(umya_spreadsheet::TableColumn::new(h));
     }
     sheet.add_table(table);
-    book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 2).with_table_column("列"), &mut |_, _| None).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &LineEdit::insert_columns(2, 2).with_table_column("列"),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = book.sheet(0).unwrap();
     let t = &sheet.tables()[0];
-    assert_eq!(t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(), ["A", "列1", "列2", "B", "C"]);
+    assert_eq!(
+        t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(),
+        ["A", "列1", "列2", "B", "C"]
+    );
     assert_eq!((t.area().1.col_num(), t.area().1.row_num()), (5, 4));
     assert_eq!(sheet.value("C1"), "列2");
     assert_eq!(sheet.value("D1"), "B");
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 2), &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 2), &mut |_, _| None)
+        .unwrap();
     let t = &book.sheet(0).unwrap().tables()[0];
-    assert_eq!(t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(), ["列2", "B", "C"]);
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 3), &mut |_, _| None).unwrap();
+    assert_eq!(
+        t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(),
+        ["列2", "B", "C"]
+    );
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 3), &mut |_, _| None)
+        .unwrap();
     assert!(book.sheet(0).unwrap().tables().is_empty());
 }
 
@@ -159,7 +196,11 @@ fn columns_inserted_into_a_table_get_names() {
 fn a_copy_refers_to_itself() {
     let mut book = open();
     book.copy_sheet(1, "参照 (2)", 2).unwrap();
-    let names: Vec<_> = book.sheet_collection().iter().map(|s| s.name().to_string()).collect();
+    let names: Vec<_> = book
+        .sheet_collection()
+        .iter()
+        .map(|s| s.name().to_string())
+        .collect();
     assert_eq!(names, ["元", "参照", "参照 (2)"]);
     let copy = book.sheet_by_name("参照 (2)").unwrap();
     // Formulas keep the sheets they name.
@@ -194,9 +235,18 @@ fn copies_of_sheets_with_names_and_tables() {
     let copy = book.sheet(1).unwrap();
     assert_eq!(copy.tables()[0].name(), "Sales_2");
     let local = &copy.defined_names()[0];
-    assert_eq!((local.address(), local.local_sheet_id()), ("'Sheet1 (2)'!$A$1".to_string(), 1));
-    assert_eq!(book.sheet(2).unwrap().defined_names()[0].local_sheet_id(), 2);
-    assert_eq!(book.sheet(0).unwrap().defined_names()[0].local_sheet_id(), 0);
+    assert_eq!(
+        (local.address(), local.local_sheet_id()),
+        ("'Sheet1 (2)'!$A$1".to_string(), 1)
+    );
+    assert_eq!(
+        book.sheet(2).unwrap().defined_names()[0].local_sheet_id(),
+        2
+    );
+    assert_eq!(
+        book.sheet(0).unwrap().defined_names()[0].local_sheet_id(),
+        0
+    );
 }
 
 #[test]
@@ -205,7 +255,9 @@ fn cells_inserted_and_removed_in_a_band() {
     let sheet = book.sheet_mut(0).unwrap();
     for row in 1..=4u32 {
         for col in 1..=3u32 {
-            sheet.cell_mut((col, row)).set_value_number(f64::from(row * 10 + col));
+            sheet
+                .cell_mut((col, row))
+                .set_value_number(f64::from(row * 10 + col));
         }
     }
     sheet.style_mut("B2").font_mut().set_bold(true);
@@ -214,8 +266,14 @@ fn cells_inserted_and_removed_in_a_band() {
     let mut comment = umya_spreadsheet::Comment::default();
     comment.new_comment("B2");
     sheet.add_comments(comment);
-    // Two cells inserted at B2:B3, the cells below them in column B moving down.
-    book.edit_lines("Sheet1", &LineEdit::insert_rows(2, 2).within(2, 2), &mut |_, _| None).unwrap();
+    // Two cells inserted at B2:B3, the cells below them in column B moving
+    // down.
+    book.edit_lines(
+        "Sheet1",
+        &LineEdit::insert_rows(2, 2).within(2, 2),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.value("B1"), "12");
     assert_eq!(sheet.value("B2"), "");
@@ -230,9 +288,20 @@ fn cells_inserted_and_removed_in_a_band() {
     let merged: Vec<String> = sheet.merge_cells().iter().map(|m| m.range()).collect();
     assert_eq!(merged, ["B5:B6", "A3:B3"]);
 
-    // Removed again, the cells moving up; then a cell of row 1 removed, the row moving left.
-    book.edit_lines("Sheet1", &LineEdit::remove_rows(2, 2).within(2, 2), &mut |_, _| None).unwrap();
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 1).within(1, 1), &mut |_, _| None).unwrap();
+    // Removed again, the cells moving up; then a cell of row 1 removed, the row
+    // moving left.
+    book.edit_lines(
+        "Sheet1",
+        &LineEdit::remove_rows(2, 2).within(2, 2),
+        &mut |_, _| None,
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &LineEdit::remove_columns(1, 1).within(1, 1),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.value("B2"), "22");
     assert_eq!(sheet.value("B4"), "42");
@@ -268,24 +337,36 @@ fn the_areas_of_a_sheet_are_given_back() {
     sheet.add_merge_cells("E1:F2");
     let sqrefs = |book: &Workbook| {
         let sheet = book.sheet(0).unwrap();
-        let cf: Vec<String> = sheet.conditional_formatting_collection().iter().map(|c| c.sequence_of_references().get_sqref()).collect();
+        let cf: Vec<String> = sheet
+            .conditional_formatting_collection()
+            .iter()
+            .map(|c| c.sequence_of_references().get_sqref())
+            .collect();
         let dv: Vec<String> = sheet
             .data_validations()
-            .map(|v| v.data_validation_list().iter().map(|d| d.sequence_of_references().get_sqref()).collect())
+            .map(|v| {
+                v.data_validation_list()
+                    .iter()
+                    .map(|d| d.sequence_of_references().get_sqref())
+                    .collect()
+            })
             .unwrap_or_default();
         let merged: Vec<String> = sheet.merge_cells().iter().map(|m| m.range()).collect();
         (cf, dv, merged)
     };
     let before = sqrefs(&book);
     let areas = book.sheet(0).unwrap().areas();
-    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None)
+        .unwrap();
     assert_eq!(sqrefs(&book), (vec!["C1:C2".to_string()], vec![], vec![]));
-    book.edit_lines("Sheet1", &LineEdit::insert_rows(1, 2), &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &LineEdit::insert_rows(1, 2), &mut |_, _| None)
+        .unwrap();
     assert_eq!(sqrefs(&book), (vec!["C3:C4".to_string()], vec![], vec![]));
     let removed = book.sheet_mut(0).unwrap().restore_areas(areas);
     assert_eq!(sqrefs(&book), before);
     // What it had: the removal made again.
-    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None)
+        .unwrap();
     book.sheet_mut(0).unwrap().restore_areas(removed);
     assert_eq!(sqrefs(&book), (vec!["C3:C4".to_string()], vec![], vec![]));
 
@@ -298,11 +379,16 @@ fn the_areas_of_a_sheet_are_given_back() {
     }
     sheet.add_table(table);
     let areas = sheet.areas();
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(2, 2), &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(2, 2), &mut |_, _| None)
+        .unwrap();
     assert_eq!(book.sheet(0).unwrap().tables()[0].columns().len(), 1);
-    book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 2), &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 2), &mut |_, _| None)
+        .unwrap();
     book.sheet_mut(0).unwrap().restore_areas(areas);
     let t = &book.sheet(0).unwrap().tables()[0];
-    assert_eq!(t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(), ["A", "B", "C"]);
+    assert_eq!(
+        t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(),
+        ["A", "B", "C"]
+    );
     assert_eq!((t.area().1.col_num(), t.area().1.row_num()), (3, 4));
 }

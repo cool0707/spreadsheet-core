@@ -135,7 +135,11 @@ fn between_and_number_format() {
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
     let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
     let r = rule(reopened.sheet(0).unwrap(), "A1:A3");
-    let fs: Vec<_> = r.formula_collection().iter().map(|f| f.address_str()).collect();
+    let fs: Vec<_> = r
+        .formula_collection()
+        .iter()
+        .map(|f| f.address_str())
+        .collect();
     assert_eq!(fs, ["1", "5"]);
     let style = r.style().unwrap();
     assert_eq!(style.numbering_format().unwrap().format_code(), "0.0\"pt\"");

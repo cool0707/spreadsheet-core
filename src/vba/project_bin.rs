@@ -207,7 +207,8 @@ impl VbaProject {
             let offset = record.offset as usize;
             if offset > data.len() {
                 return format_err(format!(
-                    "module `{}`: source offset {offset} is beyond the end of its stream ({} bytes)",
+                    "module `{}`: source offset {offset} is beyond the end of its stream ({} \
+                     bytes)",
                     record.name,
                     data.len()
                 ));
@@ -374,7 +375,8 @@ fn validate_module_name(name: &str) -> Result<(), VbaError> {
     };
     if !ok {
         return Err(VbaError::InvalidRequest(format!(
-            "`{name}` is not a valid module name (a letter followed by letters, digits or `_`, at most 31 characters)"
+            "`{name}` is not a valid module name (a letter followed by letters, digits or `_`, at \
+             most 31 characters)"
         )));
     }
     let upper = name.to_ascii_uppercase();
@@ -632,7 +634,8 @@ pub fn build_project(
             Some(existing) if existing.kind == ModuleKind::Document => {}
             Some(existing) => {
                 return Err(VbaError::InvalidRequest(format!(
-                    "code name `{}` is already used by a module that is not a document module ({:?})",
+                    "code name `{}` is already used by a module that is not a document module \
+                     ({:?})",
                     doc.code_name, existing.kind
                 )));
             }
@@ -711,7 +714,8 @@ pub fn build_project(
             let base = match upsert.kind {
                 ModuleKind::Form => {
                     return Err(VbaError::UnsupportedFormat(format!(
-                        "creating the new user form `{}` is not supported (only the code of an existing form can be replaced)",
+                        "creating the new user form `{}` is not supported (only the code of an \
+                         existing form can be replaced)",
                         upsert.name
                     )));
                 }
@@ -985,9 +989,9 @@ pub fn build_project(
             new_nodes.push(Node::stream(designer_path(&form.name, path), data.clone()));
         }
         let old = loaded
-            .map(|p| designer_snapshot(p.tree.nodes.iter(), &form.name))
+            .map(|p| designer_snapshot(&p.tree.nodes, &form.name))
             .unwrap_or_default();
-        if old != designer_snapshot(new_nodes.iter(), &form.name) {
+        if old != designer_snapshot(&new_nodes, &form.name) {
             changed_designers.push(form.name.clone());
         }
         tree.nodes.extend(new_nodes);
@@ -1072,7 +1076,8 @@ fn has_msforms_reference(parts: &[dir::ReferencePart]) -> bool {
 /// The `MSForms` reference Excel adds with the first user form.
 fn msforms_reference() -> Vec<dir::ReferencePart> {
     let name = "MSForms";
-    let libid = "*\\G{0D452EE1-E08F-101A-852E-02608C4D0BB4}#2.0#0#C:\\Windows\\System32\\FM20.DLL#Microsoft Forms 2.0 Object Library";
+    let libid = "*\\G{0D452EE1-E08F-101A-852E-02608C4D0BB4}#2.0#0#C:\\Windows\\System32\\FM20.DLL#\
+                 Microsoft Forms 2.0 Object Library";
     vec![
         dir::ReferencePart::Name {
             name:    name.as_bytes().to_vec(),
@@ -1161,8 +1166,9 @@ fn validate_designer(form: &UserForm) -> Result<(), VbaError> {
 type DesignerEntry = (Vec<String>, Option<Vec<u8>>, [u8; 16]);
 
 /// What a designer storage consists of, for change detection.
-fn designer_snapshot<'a>(nodes: impl Iterator<Item = &'a Node>, form: &str) -> Vec<DesignerEntry> {
+fn designer_snapshot(nodes: &[Node], form: &str) -> Vec<DesignerEntry> {
     let mut entries: Vec<DesignerEntry> = nodes
+        .iter()
         .filter(|n| !n.path.is_empty() && same_name(&n.path[0], form))
         .map(|n| {
             let clsid = match &n.meta {

@@ -11,8 +11,8 @@ use quick_xml::{
 };
 
 use super::{
-    ClientData,
     super::super::EnumValue,
+    ClientData,
     ConnectionShape,
     EditAsValues,
     GraphicFrame,
@@ -364,7 +364,11 @@ impl TwoCellAnchor {
     }
 
     /// Moves the markers of the model, and of the anchor kept alike.
-    fn move_both(&mut self, shift: &crate::structs::kept_parts::Shift, model: impl FnOnce(&mut Self)) {
+    fn move_both(
+        &mut self,
+        shift: &crate::structs::kept_parts::Shift,
+        model: impl FnOnce(&mut Self),
+    ) {
         let unchanged = self.kept_unchanged().is_some();
         model(self);
         if let Some(k) = self.kept.kept_mut() {
@@ -447,7 +451,10 @@ impl TwoCellAnchor {
         // `mc:AlternateContent`.)
         let alternate = self.is_alternate_content()
             || self.shape.as_ref().is_some_and(|s| {
-                s.non_visual_shape_properties().non_visual_drawing_properties().control_shape_id() != 0
+                s.non_visual_shape_properties()
+                    .non_visual_drawing_properties()
+                    .control_shape_id()
+                    != 0
             });
         if alternate {
             // mc:AlternateContent
@@ -509,7 +516,12 @@ impl TwoCellAnchor {
         }
 
         // xdr:clientData
-        write_start_tag(writer, "xdr:clientData", self.client_data.attributes(), true);
+        write_start_tag(
+            writer,
+            "xdr:clientData",
+            self.client_data.attributes(),
+            true,
+        );
 
         write_end_tag(writer, "xdr:twoCellAnchor");
 

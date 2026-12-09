@@ -108,7 +108,8 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
             if let Ok(mut file) = driver::zip_by_name(&mut arv, &path) {
                 let mut data = Vec::new();
                 if io::Read::read_to_end(&mut file, &mut data).is_ok() {
-                    *book.persons_mut() = crate::structs::office2019::person::Person::read_list(&data);
+                    *book.persons_mut() =
+                        crate::structs::office2019::person::Person::read_list(&data);
                 }
             }
         }
@@ -123,14 +124,16 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
     for (id, rel_type, target) in &workbook_rel {
         if crate::structs::KeptRelationships::is_kept_type(rel_type) {
             let path = driver::join_paths("xl", target);
-            book.kept_relationships_mut().add(&store, id, rel_type, &path);
+            book.kept_relationships_mut()
+                .add(&store, id, rel_type, &path);
         }
     }
     if let Some(rels) = crate::structs::read_part(&mut arv, "_rels/.rels") {
         for rel in crate::structs::read_relationships(&rels) {
             if !rel.external && crate::structs::is_package_kept_type(&rel.rel_type) {
                 let path = crate::structs::join_part("", &rel.target);
-                book.package_relationships_mut().add(&store, &rel.id, &rel.rel_type, &path);
+                book.package_relationships_mut()
+                    .add(&store, &rel.id, &rel.rel_type, &path);
             }
         }
     }
@@ -288,7 +291,12 @@ pub(crate) fn raw_to_deserialize_by_worksheet(
                     let kept = chart_parts.kept_relationships_of(&path);
                     if let Some(table) = worksheet.tables_mut().last_mut() {
                         for (id, rel_type, target) in kept {
-                            table.kept_relationships_mut().add(chart_parts, &id, &rel_type, &target);
+                            table.kept_relationships_mut().add(
+                                chart_parts,
+                                &id,
+                                &rel_type,
+                                &target,
+                            );
                         }
                     }
                 }
@@ -302,9 +310,12 @@ pub(crate) fn raw_to_deserialize_by_worksheet(
                     let sheet_path = raw_data_of_worksheet.worksheet_file().file_target();
                     let dir = sheet_path.rsplit_once('/').map_or("", |(d, _)| d);
                     let path = driver::join_paths(dir, relationship.target());
-                    worksheet
-                        .kept_relationships_mut()
-                        .add(chart_parts, relationship.id(), rel_type, &path);
+                    worksheet.kept_relationships_mut().add(
+                        chart_parts,
+                        relationship.id(),
+                        rel_type,
+                        &path,
+                    );
                 }
                 _ => {}
             }
