@@ -3,17 +3,15 @@ use quick_xml::{
     events::Event,
 };
 
-use crate::{
-    structs::{
-        Worksheet,
-        raw::{
-            RawFile,
-            RawRelationships,
-        },
-        vml::{
-            KeptVmlShape,
-            Shape,
-        },
+use crate::structs::{
+    Worksheet,
+    raw::{
+        RawFile,
+        RawRelationships,
+    },
+    vml::{
+        KeptVmlShape,
+        Shape,
     },
 };
 
@@ -42,8 +40,13 @@ pub(crate) fn read(
             // A type of shape without children (`<v:shapetype .../>`).
             Ok(Event::Empty(e)) if e.name().into_inner() == b"v:shapetype" => {
                 let after = usize::try_from(reader.buffer_position()).unwrap_or(0);
-                if let Some(xml) = raw.get(before..after).and_then(|x| std::str::from_utf8(x).ok()) {
-                    worksheet.kept_relationships_mut().add_xml("v:shapetype", xml.trim_start().to_string());
+                if let Some(xml) = raw
+                    .get(before..after)
+                    .and_then(|x| std::str::from_utf8(x).ok())
+                {
+                    worksheet
+                        .kept_relationships_mut()
+                        .add_xml("v:shapetype", xml.trim_start().to_string());
                 }
                 continue;
             }
@@ -57,24 +60,39 @@ pub(crate) fn read(
                 let after = usize::try_from(reader.buffer_position()).unwrap_or(0);
                 if obj.client_data().comment_column_target().is_some() {
                     // The frame of the comment as it was read.
-                    if let Some(xml) = raw.get(before..after).and_then(|x| std::str::from_utf8(x).ok()) {
-                        obj.set_kept(&crate::structs::declare_namespaces(xml.trim_start(), &namespaces));
+                    if let Some(xml) = raw
+                        .get(before..after)
+                        .and_then(|x| std::str::from_utf8(x).ok())
+                    {
+                        obj.set_kept(&crate::structs::declare_namespaces(
+                            xml.trim_start(),
+                            &namespaces,
+                        ));
                     }
                     if let Some(comment) = worksheet.comments_mut().get_mut(comment_index) {
                         comment.set_shape(obj);
                     }
                     comment_index += 1;
                 } else {
-                    let xml = raw.get(before..after).and_then(|x| std::str::from_utf8(x).ok()).map(str::trim_start);
-                    let control = xml
-                        .and_then(|xml| KeptVmlShape::new(&crate::structs::declare_namespaces(xml, &namespaces), drawing_relationships));
+                    let xml = raw
+                        .get(before..after)
+                        .and_then(|x| std::str::from_utf8(x).ok())
+                        .map(str::trim_start);
+                    let control = xml.and_then(|xml| {
+                        KeptVmlShape::new(
+                            &crate::structs::declare_namespaces(xml, &namespaces),
+                            drawing_relationships,
+                        )
+                    });
                     // An embedded object's shape (by its number, which the
                     // sheet's `oleObjects` gives; by its place when they do
                     // not), or a control's, kept as read.
                     let oles = worksheet.ole_objects().ole_object();
                     let numbered = oles.iter().any(|o| o.shape_id_read() != 0);
                     let ole = match &control {
-                        Some(c) if numbered => oles.iter().position(|o| o.shape_id_read() == c.shape_id()),
+                        Some(c) if numbered => {
+                            oles.iter().position(|o| o.shape_id_read() == c.shape_id())
+                        }
                         _ if numbered => None,
                         _ => (ole_index < oles.len()).then_some(ole_index),
                     };
@@ -100,7 +118,9 @@ pub(crate) fn read(
             // shapes than Excel's text box.
             b"v:shapetype" => {
                 let xml = crate::reader::driver::read_raw_element(&mut reader, &e, false);
-                worksheet.kept_relationships_mut().add_xml("v:shapetype", xml);
+                worksheet
+                    .kept_relationships_mut()
+                    .add_xml("v:shapetype", xml);
             }
             _ => {}
         }

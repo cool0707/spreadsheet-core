@@ -37,7 +37,9 @@ impl Person {
         loop {
             // A part that cannot be read leaves the persons read so far.
             match reader.read_event_into(&mut buf) {
-                Ok(Event::Empty(ref e) | Event::Start(ref e)) if e.name().into_inner() == b"person" => {
+                Ok(Event::Empty(ref e) | Event::Start(ref e))
+                    if e.name().into_inner() == b"person" =>
+                {
                     list.push(Person {
                         display_name: attribute(e, b"displayName"),
                         id:           attribute(e, b"id"),

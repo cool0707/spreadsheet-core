@@ -150,7 +150,8 @@ pub(crate) fn encode(codepage: u16, text: &str, what: &str) -> Result<Vec<u8>, V
         let (_, _, bad) = encoding.encode(ch.encode_utf8(&mut buf));
         if bad {
             return Err(VbaError::Encoding(format!(
-                "{what}: character {ch:?} (U+{:04X}) on line {line} cannot be represented in code page {codepage}",
+                "{what}: character {ch:?} (U+{:04X}) on line {line} cannot be represented in code \
+                 page {codepage}",
                 ch as u32
             )));
         }

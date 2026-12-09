@@ -44,7 +44,8 @@ use crate::{
 pub struct ShapeProperties {
     transform2d:      Option<Box<Transform2D>>,
     preset_geometry:  PresetGeometry,
-    /// `a:custGeom` (the path of a freeform), as read: the model has no part for it.
+    /// `a:custGeom` (the path of a freeform), as read: the model has no part
+    /// for it.
     custom_geometry:  Option<Box<str>>,
     blip_fill:        Option<Box<BlipFill>>,
     solid_fill:       Option<Box<SolidFill>>,

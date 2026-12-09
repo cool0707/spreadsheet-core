@@ -4,7 +4,10 @@ fn main() {
     for pair in args.chunks(2) {
         let book = match umya_spreadsheet::reader::xlsx::read(&pair[0]) {
             Ok(b) => b,
-            Err(e) => { eprintln!("{}: {e}", pair[0]); continue; }
+            Err(e) => {
+                eprintln!("{}: {e}", pair[0]);
+                continue;
+            }
         };
         if let Err(e) = umya_spreadsheet::writer::xlsx::write(&book, &pair[1]) {
             eprintln!("{}: {e}", pair[0]);

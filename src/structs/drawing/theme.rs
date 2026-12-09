@@ -77,7 +77,8 @@ impl Theme {
     /// The part as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&[u8]> {
         let kept = self.kept.0.as_deref()?;
-        (kept.1 == crate::structs::drawing::spreadsheet::KeptShape::hash_of(self)).then_some(kept.0.as_slice())
+        (kept.1 == crate::structs::drawing::spreadsheet::KeptShape::hash_of(self))
+            .then_some(kept.0.as_slice())
     }
 
     #[inline]

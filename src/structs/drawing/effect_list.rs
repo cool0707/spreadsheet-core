@@ -142,7 +142,8 @@ impl EffectList {
                     }
                     name @ (b"a:reflection" | b"a:innerShdw" | b"a:blur" | b"a:prstShdw" | b"a:fillOverlay") => {
                         let name: Box<str> = String::from_utf8_lossy(&name[2..]).into();
-                        self.kept.push((name, crate::reader::driver::read_raw_element(reader, e, true).into()));
+                        let xml = crate::reader::driver::read_raw_element(reader, e, true);
+                        self.kept.push((name, xml.into()));
                     }
                     _ => (),
                 }
@@ -151,7 +152,8 @@ impl EffectList {
                 match e.name().into_inner() {
                     name @ (b"a:reflection" | b"a:innerShdw" | b"a:blur" | b"a:prstShdw" | b"a:fillOverlay") => {
                         let name: Box<str> = String::from_utf8_lossy(&name[2..]).into();
-                        self.kept.push((name, crate::reader::driver::read_raw_element(reader, e, false).into()));
+                        let xml = crate::reader::driver::read_raw_element(reader, e, false);
+                        self.kept.push((name, xml.into()));
                     }
                     b"a:glow" => {
                         let mut obj = Glow::default();
@@ -186,7 +188,9 @@ impl EffectList {
             for (name, xml) in &self.kept {
                 if names.contains(&&**name) {
                     writer
-                        .write_event(Event::Text(quick_xml::events::BytesText::from_escaped(&**xml)))
+                        .write_event(Event::Text(quick_xml::events::BytesText::from_escaped(
+                            &**xml,
+                        )))
                         .unwrap();
                 }
             }

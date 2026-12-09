@@ -66,7 +66,11 @@ impl KeptVmlShape {
             rest = &rest[end..];
         }
         out.push_str(rest);
-        Some(Self { xml: out, spid, images })
+        Some(Self {
+            xml: out,
+            spid,
+            images,
+        })
     }
 
     /// Its number in the VML drawing (`_x0000_s2049` → 2049), which the
@@ -127,12 +131,26 @@ impl KeptVmlShape {
         }
         let was = values.clone();
         for (at, col) in [(0, true), (2, false), (4, true), (6, false)] {
-            let (root, offset) = if col { (shift.root_col, shift.col) } else { (shift.root_row, shift.row) };
+            let (root, offset) = if col {
+                (shift.root_col, shift.col)
+            } else {
+                (shift.root_row, shift.row)
+            };
             values[at] = shift.marker(values[at], root, offset);
         }
         // Removed: from where they were removed, without the offsets in them.
-        for (at, (root, offset)) in [(0, (shift.root_col, shift.col)), (2, (shift.root_row, shift.row)), (4, (shift.root_col, shift.col)), (6, (shift.root_row, shift.row))] {
-            if shift.remove && offset > 0 && root > 0 && was[at] + 1 >= root && was[at] + 1 < root + offset {
+        for (at, (root, offset)) in [
+            (0, (shift.root_col, shift.col)),
+            (2, (shift.root_row, shift.row)),
+            (4, (shift.root_col, shift.col)),
+            (6, (shift.root_row, shift.row)),
+        ] {
+            if shift.remove
+                && offset > 0
+                && root > 0
+                && was[at] + 1 >= root
+                && was[at] + 1 < root + offset
+            {
                 values[at + 1] = 0;
             }
         }
@@ -141,9 +159,14 @@ impl KeptVmlShape {
         }
         let new = format!(
             "\n    {}</x:Anchor>",
-            values.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
+            values
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
         );
-        self.xml.replace_range(start..start + len + "</x:Anchor>".len(), &new);
+        self.xml
+            .replace_range(start..start + len + "</x:Anchor>".len(), &new);
     }
 
     /// Rewrites the formulas of the control (the cell it is linked to, the
@@ -169,7 +192,8 @@ impl KeptVmlShape {
             }
             let end = rest.find('<').unwrap_or(rest.len());
             let text = &rest[..end];
-            let formula = quick_xml::escape::unescape(text).map_or_else(|_| text.to_string(), std::borrow::Cow::into_owned);
+            let formula = quick_xml::escape::unescape(text)
+                .map_or_else(|_| text.to_string(), std::borrow::Cow::into_owned);
             match f(formula.trim()) {
                 Some(new) => {
                     out.push_str(&quick_xml::escape::escape(new.as_str()));
@@ -187,7 +211,11 @@ impl KeptVmlShape {
 
     /// Writes the shape, adding its pictures to the relationships of the
     /// drawing.
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, rel_list: &mut Vec<(String, String)>) {
+    pub(crate) fn write_to(
+        &self,
+        writer: &mut Writer<Cursor<Vec<u8>>>,
+        rel_list: &mut Vec<(String, String)>,
+    ) {
         let mut xml = self.xml.clone();
         for (n, image) in self.images.iter().enumerate() {
             xml = xml.replace(&placeholder(n), &format!("rId{}", image.rid(rel_list)));

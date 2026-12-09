@@ -311,7 +311,31 @@ pub(crate) fn project_wm(module_names: &[String], cp: u16) -> Result<Vec<u8>, Vb
 mod tests {
     use super::*;
 
-    const EXCEL: &str = "ID=\"{8D807122-0657-42C8-BC6F-4B5FD08031C9}\"\r\nDocument=ThisWorkbook/&H00000000\r\nDocument=Sheet1/&H00000000\r\nPackage={AC9F2F90-E877-11CE-9F68-00AA00574A4F}\r\nModule=Module1\r\nBaseClass=UserForm1\r\nHelpFile=\"c:\\help.chm\"\r\nName=\"VBAProject\"\r\nHelpContextID=\"0\"\r\nVersionCompatible32=\"393222000\"\r\nCMG=\"DBD966ECE4F0E4F0E4F0E4F0\"\r\nDPB=\"5557E86E18E919E919E9\"\r\nGC=\"CFCD72F0961011111111EE\"\r\n\r\n[Host Extender Info]\r\n&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000\r\n&H00000002={000209F2-0000-0000-C000-000000000046};Word8.0;&H00000000\r\n\r\n[Workspace]\r\nThisWorkbook=0, 0, 0, 0, C\r\nSheet1=0, 0, 0, 0, C\r\nModule1=110, 145, 994, 721, \r\nUserForm1=0, 0, 0, 0, C, 46, 46, 701, 294, Z\r\n";
+    const EXCEL: &str = concat!(
+        "ID=\"{8D807122-0657-42C8-BC6F-4B5FD08031C9}\"\r\n",
+        "Document=ThisWorkbook/&H00000000\r\n",
+        "Document=Sheet1/&H00000000\r\n",
+        "Package={AC9F2F90-E877-11CE-9F68-00AA00574A4F}\r\n",
+        "Module=Module1\r\n",
+        "BaseClass=UserForm1\r\n",
+        "HelpFile=\"c:\\help.chm\"\r\n",
+        "Name=\"VBAProject\"\r\n",
+        "HelpContextID=\"0\"\r\n",
+        "VersionCompatible32=\"393222000\"\r\n",
+        "CMG=\"DBD966ECE4F0E4F0E4F0E4F0\"\r\n",
+        "DPB=\"5557E86E18E919E919E9\"\r\n",
+        "GC=\"CFCD72F0961011111111EE\"\r\n",
+        "\r\n",
+        "[Host Extender Info]\r\n",
+        "&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000\r\n",
+        "&H00000002={000209F2-0000-0000-C000-000000000046};Word8.0;&H00000000\r\n",
+        "\r\n",
+        "[Workspace]\r\n",
+        "ThisWorkbook=0, 0, 0, 0, C\r\n",
+        "Sheet1=0, 0, 0, 0, C\r\n",
+        "Module1=110, 145, 994, 721, \r\n",
+        "UserForm1=0, 0, 0, 0, C, 46, 46, 701, 294, Z\r\n",
+    );
 
     fn mods(list: &[(ModuleKind, &str)]) -> Vec<(ModuleKind, String)> {
         list.iter().map(|(k, n)| (*k, n.to_string())).collect()
@@ -364,9 +388,25 @@ mod tests {
         assert_eq!(lines[6], "HelpFile=\"c:\\help.chm\"");
         assert_eq!(lines[7], "Name=\"Renamed\"");
         assert!(!text.contains("UserForm1"));
-        assert!(text.contains("CMG=\"DBD966ECE4F0E4F0E4F0E4F0\"\r\nDPB=\"5557E86E18E919E919E9\"\r\nGC=\"CFCD72F0961011111111EE\"\r\n\r\n[Host Extender Info]\r\n"));
-        assert!(text.contains("&H00000002={000209F2-0000-0000-C000-000000000046};Word8.0;&H00000000\r\n\r\n[Workspace]\r\n"));
-        assert!(text.ends_with("[Workspace]\r\nThisWorkbook=0, 0, 0, 0, C\r\nSheet1=0, 0, 0, 0, C\r\nModule1=110, 145, 994, 721, \r\nExtra=0, 0, 0, 0, C\r\n"));
+        assert!(text.contains(concat!(
+            "CMG=\"DBD966ECE4F0E4F0E4F0E4F0\"\r\n",
+            "DPB=\"5557E86E18E919E919E9\"\r\n",
+            "GC=\"CFCD72F0961011111111EE\"\r\n",
+            "\r\n",
+            "[Host Extender Info]\r\n",
+        )));
+        assert!(text.contains(concat!(
+            "&H00000002={000209F2-0000-0000-C000-000000000046};Word8.0;&H00000000\r\n",
+            "\r\n",
+            "[Workspace]\r\n",
+        )));
+        assert!(text.ends_with(concat!(
+            "[Workspace]\r\n",
+            "ThisWorkbook=0, 0, 0, 0, C\r\n",
+            "Sheet1=0, 0, 0, 0, C\r\n",
+            "Module1=110, 145, 994, 721, \r\n",
+            "Extra=0, 0, 0, 0, C\r\n",
+        )));
         assert_eq!(ProjectProperties::parse(&text).modules, modules);
     }
 
@@ -398,9 +438,26 @@ mod tests {
         let seed = u8::from_str_radix(&cmg[0..2], 16).unwrap();
         let key_enc = u8::from_str_radix(&cmg[4..6], 16).unwrap();
         assert_eq!(seed ^ key_enc, crypto::project_key(&id));
-        assert!(text.contains("\r\n\r\n[Host Extender Info]\r\n&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000\r\n\r\n[Workspace]\r\nThisWorkbook=0, 0, 0, 0, C\r\n"));
+        assert!(text.contains(concat!(
+            "\r\n",
+            "\r\n",
+            "[Host Extender Info]\r\n",
+            "&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000\r\n",
+            "\r\n",
+            "[Workspace]\r\n",
+            "ThisWorkbook=0, 0, 0, 0, C\r\n",
+        )));
         assert!(text.ends_with("Class1=0, 0, 0, 0, C\r\n"));
-        assert!(text.contains("\r\nDocument=Sheet1/&H00000000\r\nModule=Module1\r\nClass=Class1\r\nName=\"VBAProject\"\r\nHelpContextID=\"0\"\r\nVersionCompatible32=\"393222000\"\r\nCMG=\""));
+        assert!(text.contains(concat!(
+            "\r\n",
+            "Document=Sheet1/&H00000000\r\n",
+            "Module=Module1\r\n",
+            "Class=Class1\r\n",
+            "Name=\"VBAProject\"\r\n",
+            "HelpContextID=\"0\"\r\n",
+            "VersionCompatible32=\"393222000\"\r\n",
+            "CMG=\"",
+        )));
     }
 
     #[test]

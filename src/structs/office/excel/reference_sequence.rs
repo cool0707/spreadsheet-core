@@ -66,7 +66,8 @@ impl ReferenceSequence {
         self
     }
 
-    /// Makes the ranges those of `value` (`A1 B2:C5`), in place of the ones there were.
+    /// Makes the ranges those of `value` (`A1 B2:C5`), in place of the ones
+    /// there were.
     pub fn set_sqref<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.value = value
             .into()

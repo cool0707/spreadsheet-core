@@ -204,14 +204,18 @@ fn build(r: &mut Reader<&[u8]>, top: Node, strict: bool) -> Option<Node> {
     loop {
         let ev = r.read_event_into(&mut buf);
         match ev {
-            Ok(Event::Start(ref e)) if lenient && e.local_name().as_ref().eq_ignore_ascii_case(b"br") => {
+            Ok(Event::Start(ref e))
+                if lenient && e.local_name().as_ref().eq_ignore_ascii_case(b"br") =>
+            {
                 if skipped == 0 && stack.len() < MAX_DEPTH {
                     let n = element(e);
                     stack.last_mut()?.children.push(n);
                 }
                 breaks += 1;
             }
-            Ok(Event::End(ref e)) if breaks > 0 && e.local_name().as_ref().eq_ignore_ascii_case(b"br") => {
+            Ok(Event::End(ref e))
+                if breaks > 0 && e.local_name().as_ref().eq_ignore_ascii_case(b"br") =>
+            {
                 breaks -= 1;
             }
             Ok(Event::Start(ref e)) => {

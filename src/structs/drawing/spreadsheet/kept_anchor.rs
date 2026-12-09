@@ -70,18 +70,18 @@ pub struct KeptAnchor {
 #[derive(Clone, Debug, Default)]
 struct KeptAnchorRelationship {
     /// Its id in the file read.
-    id:       String,
-    rel_type: String,
-    target:   String,
-    external: bool,
-    part:     Option<KeptPart>,
+    id:          String,
+    rel_type:    String,
+    target:      String,
+    external:    bool,
+    part:        Option<KeptPart>,
     /// A picture the model writes (the anchor is read into the model as
     /// well): the name of its file (`image1.png`).
     model_image: Option<String>,
     /// The id it is written with, when it is not one of the anchor's XML but
     /// of a part it refers to: the drawing of a `SmartArt` diagram, which its
     /// data names (`dsp:dataModelExt/@relId`).
-    fixed_id: Option<String>,
+    fixed_id:    Option<String>,
 }
 
 /// The relationships of a drawing, as read: id -> (type, target, external,
@@ -127,17 +127,17 @@ pub(crate) struct TakenAnchors {
 /// What a child of the root of a drawing holds.
 #[derive(Default)]
 struct ChildKind {
-    chart: bool,
+    chart:     bool,
     /// An anchor (two cells, one cell, absolute) with a shape or a picture
     /// in it.
-    shape: bool,
+    shape:     bool,
     /// A frame, an embedded object (`a14:compatExt` of one) or a part of
     /// ink: left to the model.
-    other: bool,
+    other:     bool,
     /// The shape of a form control or an ActiveX control (`a14:compatExt`
     /// of a shape the sheet's `oleObjects` does not have): the hidden copy
     /// Excel 2010 and later keep of it, inside an `mc:AlternateContent`.
-    control: bool,
+    control:   bool,
     /// The child is an `mc:AlternateContent` (around an anchor).
     alternate: bool,
 }
@@ -164,9 +164,17 @@ pub(crate) fn take_anchors(
     let has_chart = CHART_URIS
         .iter()
         .any(|uri| data.windows(uri.len()).any(|w| w == *uri));
-    let has_shape = [b"sp>".as_slice(), b"sp ", b"grpSp>", b"cxnSp>", b"cxnSp ", b"pic>", b"pic "]
-        .iter()
-        .any(|tag| data.windows(tag.len()).any(|w| w == *tag));
+    let has_shape = [
+        b"sp>".as_slice(),
+        b"sp ",
+        b"grpSp>",
+        b"cxnSp>",
+        b"cxnSp ",
+        b"pic>",
+        b"pic ",
+    ]
+    .iter()
+    .any(|tag| data.windows(tag.len()).any(|w| w == *tag));
     if !has_chart && !has_shape {
         return None;
     }
@@ -212,8 +220,10 @@ pub(crate) fn take_anchors(
                         child_start = before;
                         kind = ChildKind::default();
                         rel_attributes.clear();
-                        child_is_anchor =
-                            matches!(local, b"twoCellAnchor" | b"oneCellAnchor" | b"absoluteAnchor");
+                        child_is_anchor = matches!(
+                            local,
+                            b"twoCellAnchor" | b"oneCellAnchor" | b"absoluteAnchor"
+                        );
                         kind.alternate = local == b"AlternateContent";
                     }
                     let shape_depth = if kind.alternate { 4 } else { 2 };
@@ -237,7 +247,9 @@ pub(crate) fn take_anchors(
                                     .and_then(|n| n.parse::<u32>().ok())
                             });
                         match spid {
-                            Some(id) if ole_shapes.is_some_and(|o| !o.contains(&id)) => kind.control = true,
+                            Some(id) if ole_shapes.is_some_and(|o| !o.contains(&id)) => {
+                                kind.control = true
+                            }
                             _ => kind.other = true,
                         }
                     }
@@ -298,7 +310,10 @@ pub(crate) fn take_anchors(
     }
     let mut rest = Vec::with_capacity(data.len());
     let mut at = 0;
-    let mut anchors = TakenAnchors { charts: Vec::new(), shapes: Vec::new() };
+    let mut anchors = TakenAnchors {
+        charts: Vec::new(),
+        shapes: Vec::new(),
+    };
     for (start, end, anchor, chart) in taken {
         rest.extend_from_slice(&data[at..start]);
         at = end;
@@ -449,14 +464,23 @@ impl KeptAnchor {
             }
             let Some(part) = &mut r.part else { continue };
             let text = part.text();
-            let Some(i) = text.find(" relId=\"") else { continue };
-            let rest = &text[i + " relId=\"".len()..];
-            let id = rest[..rest.find('"').unwrap_or(0)].to_string();
-            let Some((_, rel_type, target, false, path)) = relationships.iter().find(|r| r.0 == id) else {
+            let Some(i) = text.find(" relId=\"") else {
                 continue;
             };
-            let Some(drawing) = store.part(path) else { continue };
-            let fixed = if id.starts_with("rIdDgm") { id.clone() } else { format!("rIdDgm{}", id.trim_start_matches("rId")) };
+            let rest = &text[i + " relId=\"".len()..];
+            let id = rest[..rest.find('"').unwrap_or(0)].to_string();
+            let Some((_, rel_type, target, false, path)) = relationships.iter().find(|r| r.0 == id)
+            else {
+                continue;
+            };
+            let Some(drawing) = store.part(path) else {
+                continue;
+            };
+            let fixed = if id.starts_with("rIdDgm") {
+                id.clone()
+            } else {
+                format!("rIdDgm{}", id.trim_start_matches("rId"))
+            };
             part.replace_text(&format!(" relId=\"{id}\""), &format!(" relId=\"{fixed}\""));
             drawings.push(KeptAnchorRelationship {
                 id,
@@ -526,7 +550,10 @@ impl KeptAnchor {
     /// this anchor for writing while the model is not changed). `Err` for
     /// one the model does not read (an absolute anchor, other prefixes),
     /// which is only kept.
-    pub(crate) fn into_model_shape(self, rels: Option<&RawRelationships>) -> Result<ShapeAnchor, Self> {
+    pub(crate) fn into_model_shape(
+        self,
+        rels: Option<&RawRelationships>,
+    ) -> Result<ShapeAnchor, Self> {
         let mut xml = self.xml.clone();
         for (n, r) in self.relationships.iter().enumerate() {
             xml = xml.replace(&placeholder(n), &r.id);
@@ -537,7 +564,8 @@ impl KeptAnchor {
         // control.)
         let start = loop {
             match reader.read_event() {
-                Ok(Event::Start(e)) if matches!(e.name().into_inner(), b"mc:AlternateContent" | b"mc:Choice") => {}
+                Ok(Event::Start(e))
+                    if matches!(e.name().into_inner(), b"mc:AlternateContent" | b"mc:Choice") => {}
                 Ok(Event::Start(e)) => break e.into_owned(),
                 _ => return Err(self),
             }
@@ -547,19 +575,20 @@ impl KeptAnchor {
             return Err(self);
         }
         let local = start.local_name().into_inner().to_vec();
-        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match local.as_slice() {
-            b"twoCellAnchor" => {
-                let mut anchor = TwoCellAnchor::default();
-                anchor.set_attributes(&mut reader, &start, rels);
-                Some(ShapeAnchor::Two(anchor))
-            }
-            b"oneCellAnchor" => {
-                let mut anchor = OneCellAnchor::default();
-                anchor.set_attributes(&mut reader, &start, rels);
-                Some(ShapeAnchor::One(anchor))
-            }
-            _ => None,
-        }));
+        let read =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match local.as_slice() {
+                b"twoCellAnchor" => {
+                    let mut anchor = TwoCellAnchor::default();
+                    anchor.set_attributes(&mut reader, &start, rels);
+                    Some(ShapeAnchor::Two(anchor))
+                }
+                b"oneCellAnchor" => {
+                    let mut anchor = OneCellAnchor::default();
+                    anchor.set_attributes(&mut reader, &start, rels);
+                    Some(ShapeAnchor::One(anchor))
+                }
+                _ => None,
+            }));
         match read {
             Ok(Some(ShapeAnchor::Two(mut anchor))) => {
                 anchor.set_kept(self);

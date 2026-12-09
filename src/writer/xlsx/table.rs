@@ -111,8 +111,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
                     write_end_tag(&mut writer, "calculatedColumnFormula");
                 }
                 if let Some((v, array)) = col.totals_row_formula() {
-                    let attributes: crate::structs::AttrCollection =
-                        if array { vec![("array", "1").into()] } else { vec![] };
+                    let attributes: crate::structs::AttrCollection = if array {
+                        vec![("array", "1").into()]
+                    } else {
+                        vec![]
+                    };
                     write_start_tag(&mut writer, "totalsRowFormula", attributes, false);
                     write_text_node(&mut writer, v);
                     write_end_tag(&mut writer, "totalsRowFormula");
@@ -163,9 +166,12 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         // The parts kept as read (the query table).
         let kept = table.kept_relationships().write_parts(writer_mng)?;
         if !kept.is_empty() {
-            let list: Vec<(&str, &str, &str, bool)> =
-                kept.iter().map(|(id, t, target)| (id.as_str(), t.as_str(), target.as_str(), false)).collect();
-            let path = crate::structs::relationships_path(&format!("xl/tables/table{table_no}.xml"));
+            let list: Vec<(&str, &str, &str, bool)> = kept
+                .iter()
+                .map(|(id, t, target)| (id.as_str(), t.as_str(), target.as_str(), false))
+                .collect();
+            let path =
+                crate::structs::relationships_path(&format!("xl/tables/table{table_no}.xml"));
             crate::structs::write_relationships_part(writer_mng, &path, &list)?;
         }
         table_no_list.push(table_no.to_string());

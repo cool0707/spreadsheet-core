@@ -306,7 +306,12 @@ fn write_worksheet_features(
 ) {
     if let Some(full) = worksheet.full_calc_on_load() {
         let value = if full { "1" } else { "0" };
-        write_start_tag(writer, "sheetCalcPr", vec![("fullCalcOnLoad", value).into()], true);
+        write_start_tag(
+            writer,
+            "sheetCalcPr",
+            vec![("fullCalcOnLoad", value).into()],
+            true,
+        );
     }
     if let Some(v) = worksheet.sheet_protection() {
         v.write_to(writer);
@@ -593,13 +598,19 @@ fn write_drawings(writer: &mut InternalWriter, worksheet: &Worksheet, mut r_id: 
 fn write_tables_and_objects(writer: &mut InternalWriter, worksheet: &Worksheet, mut r_id: i32) {
     // In the order of the schema: oleObjects, controls, tableParts (the ids
     // as before: the tables first).
-    let tables = if worksheet.has_table() { worksheet.tables().len() } else { 0 };
+    let tables = if worksheet.has_table() {
+        worksheet.tables().len()
+    } else {
+        0
+    };
     write_kept(writer, worksheet, "legacyDrawingHF");
     write_kept(writer, worksheet, "picture");
     let ole_id = 1000 + 25;
-    worksheet
-        .ole_objects()
-        .write_to(writer, num_traits::cast(r_id + i32::try_from(tables).unwrap()).unwrap(), ole_id);
+    worksheet.ole_objects().write_to(
+        writer,
+        num_traits::cast(r_id + i32::try_from(tables).unwrap()).unwrap(),
+        ole_id,
+    );
 
     // controls (form controls, kept as read)
     write_kept(writer, worksheet, "controls");

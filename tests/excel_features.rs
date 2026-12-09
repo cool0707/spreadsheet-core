@@ -46,7 +46,10 @@ fn parts(file: &[u8]) -> BTreeMap<String, String> {
         let mut f = archive.by_index(i).unwrap();
         let mut data = Vec::new();
         f.read_to_end(&mut data).unwrap();
-        map.insert(f.name().to_string(), String::from_utf8_lossy(&data).into_owned());
+        map.insert(
+            f.name().to_string(),
+            String::from_utf8_lossy(&data).into_owned(),
+        );
     }
     map
 }
@@ -67,7 +70,10 @@ fn kind(name: &str) -> String {
 }
 
 fn all_text(p: &BTreeMap<String, String>, prefix: &str) -> String {
-    p.iter().filter(|(n, _)| n.starts_with(prefix)).map(|(_, d)| d.as_str()).collect()
+    p.iter()
+        .filter(|(n, _)| n.starts_with(prefix))
+        .map(|(_, d)| d.as_str())
+        .collect()
 }
 
 /// The values of `attr="..."` in the text.
@@ -83,7 +89,11 @@ fn values<'a>(text: &'a str, attr: &str) -> Vec<&'a str> {
 
 fn rels_of(name: &str) -> String {
     let (dir, file) = name.rsplit_once('/').unwrap_or(("", name));
-    if dir.is_empty() { format!("_rels/{file}.rels") } else { format!("{dir}/_rels/{file}.rels") }
+    if dir.is_empty() {
+        format!("_rels/{file}.rels")
+    } else {
+        format!("{dir}/_rels/{file}.rels")
+    }
 }
 
 #[test]
@@ -118,8 +128,15 @@ fn what_excel_made_survives_a_round_trip() {
     ] {
         assert!(kinds(&after).contains(kind_needed), "{kind_needed}");
     }
-    // One pivot cache, though the workbook and the pivot table both refer to it.
-    assert_eq!(after.keys().filter(|n| kind(n) == "xl/pivotCache/pivotCacheDefinition#.xml").count(), 1);
+    // One pivot cache, though the workbook and the pivot table both refer to
+    // it.
+    assert_eq!(
+        after
+            .keys()
+            .filter(|n| kind(n) == "xl/pivotCache/pivotCacheDefinition#.xml")
+            .count(),
+        1
+    );
 
     let sheets = all_text(&after, "xl/worksheets/sheet");
     let workbook = &after["xl/workbook.xml"];
@@ -136,8 +153,16 @@ fn what_excel_made_survives_a_round_trip() {
         ("slicer caches", workbook, "slicerCaches"),
         ("timeline caches", workbook, "<x15:timelineCacheRefs"),
         ("furigana", &after["xl/sharedStrings.xml"], "<rPh"),
-        ("a table style of its own", &after["xl/styles.xml"], r#"<tableStyle name="独自の表""#),
-        ("the timeline style", &after["xl/styles.xml"], "<x15:timelineStyles"),
+        (
+            "a table style of its own",
+            &after["xl/styles.xml"],
+            r#"<tableStyle name="独自の表""#,
+        ),
+        (
+            "the timeline style",
+            &after["xl/styles.xml"],
+            "<x15:timelineStyles",
+        ),
     ] {
         assert!(text.contains(needle), "{what}: {needle}");
     }
@@ -152,10 +177,15 @@ fn what_excel_made_survives_a_round_trip() {
         if ids.is_empty() {
             continue;
         }
-        let rels = after.get(&rels_of(name)).unwrap_or_else(|| panic!("no relationships for {name}"));
+        let rels = after
+            .get(&rels_of(name))
+            .unwrap_or_else(|| panic!("no relationships for {name}"));
         let have = values(rels, "Id");
         for id in ids {
-            assert!(have.contains(&id), "{name}: r:id=\"{id}\" has no relationship");
+            assert!(
+                have.contains(&id),
+                "{name}: r:id=\"{id}\" has no relationship"
+            );
         }
     }
 
@@ -164,15 +194,20 @@ fn what_excel_made_survives_a_round_trip() {
         if !name.ends_with(".xml") {
             continue;
         }
-        let declared: BTreeSet<&str> = data.match_indices("xmlns:").map(|(i, _)| {
-            let rest = &data[i + 6..];
-            &rest[..rest.find('=').unwrap()]
-        }).collect();
+        let declared: BTreeSet<&str> = data
+            .match_indices("xmlns:")
+            .map(|(i, _)| {
+                let rest = &data[i + 6..];
+                &rest[..rest.find('=').unwrap()]
+            })
+            .collect();
         let mut used = BTreeSet::new();
         for (i, _) in data.match_indices('<') {
             let rest = &data[i + 1..];
             let tag = rest.trim_start_matches('/');
-            let end = tag.find(|c: char| c.is_whitespace() || c == '>' || c == '/').unwrap_or(tag.len());
+            let end = tag
+                .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                .unwrap_or(tag.len());
             let tag = &tag[..end];
             if let Some((prefix, _)) = tag.split_once(':') {
                 if !prefix.starts_with('?') && !prefix.starts_with('!') {
@@ -190,7 +225,10 @@ fn what_excel_made_survives_a_round_trip() {
             }
         }
         for prefix in used {
-            assert!(prefix == "xml" || declared.contains(prefix.as_str()), "{name}: {prefix}: is not declared");
+            assert!(
+                prefix == "xml" || declared.contains(prefix.as_str()),
+                "{name}: {prefix}: is not declared"
+            );
         }
     }
 
@@ -204,12 +242,21 @@ fn rows_and_columns_keep_their_groups() {
     let mut book = umya_spreadsheet::new_file();
     let sheet = book.sheet_mut(0).unwrap();
     sheet.cell_mut("A3").set_value("x");
-    sheet.row_dimension_mut(2).set_outline_level(1).set_hidden(true);
-    sheet.row_dimension_mut(3).set_outline_level(2).set_collapsed(true);
+    sheet
+        .row_dimension_mut(2)
+        .set_outline_level(1)
+        .set_hidden(true);
+    sheet
+        .row_dimension_mut(3)
+        .set_outline_level(2)
+        .set_collapsed(true);
     sheet.column_dimension_mut("B").set_outline_level(1);
     let bytes = write(&book);
     let xml = &parts(&bytes)["xl/worksheets/sheet1.xml"];
-    assert!(xml.contains(r#"<row r="2" hidden="1" outlineLevel="1""#), "{xml}");
+    assert!(
+        xml.contains(r#"<row r="2" hidden="1" outlineLevel="1""#),
+        "{xml}"
+    );
     assert!(xml.contains(r#"outlineLevel="2" collapsed="1""#));
     assert!(xml.contains(r#"outlineLevel="1"/>"#) || xml.contains(r#"outlineLevel="1" "#));
     let book = read(&bytes);
@@ -230,14 +277,23 @@ fn furigana_can_be_set_and_read() {
     );
     sheet.cell_mut("A1").set_show_phonetic(true);
     sheet.cell_mut("A2").set_value("大阪");
-    sheet.cell_mut("A2").cell_value_mut().set_phonetic_runs(&[(0, 2, "オオサカ".to_string())], None);
+    sheet
+        .cell_mut("A2")
+        .cell_value_mut()
+        .set_phonetic_runs(&[(0, 2, "オオサカ".to_string())], None);
     // The text changed afterwards: the furigana are not of it.
     sheet.cell_mut("A3").set_value("名古屋");
-    sheet.cell_mut("A3").cell_value_mut().set_phonetic_runs(&[(0, 3, "ナゴヤ".to_string())], None);
+    sheet
+        .cell_mut("A3")
+        .cell_value_mut()
+        .set_phonetic_runs(&[(0, 3, "ナゴヤ".to_string())], None);
     sheet.cell_mut("A3").set_value("京都");
     // A number takes none.
     sheet.cell_mut("A4").set_value_number(5);
-    sheet.cell_mut("A4").cell_value_mut().set_phonetic_runs(&[(0, 1, "ゴ".to_string())], None);
+    sheet
+        .cell_mut("A4")
+        .cell_value_mut()
+        .set_phonetic_runs(&[(0, 1, "ゴ".to_string())], None);
 
     let bytes = write(&book);
     let shared = &parts(&bytes)["xl/sharedStrings.xml"];
@@ -247,38 +303,75 @@ fn furigana_can_be_set_and_read() {
     let book = read(&bytes);
     let sheet = book.sheet(0).unwrap();
     let a1 = sheet.cell("A1").unwrap();
-    assert_eq!(a1.cell_value().phonetic_runs(), [(0, 2, "とうきょう".to_string()), (2, 3, "と".to_string())]);
+    assert_eq!(
+        a1.cell_value().phonetic_runs(),
+        [(0, 2, "とうきょう".to_string()), (2, 3, "と".to_string())]
+    );
     assert_eq!(a1.cell_value().phonetic_type().as_deref(), Some("Hiragana"));
     assert!(a1.show_phonetic());
     let a2 = sheet.cell("A2").unwrap();
-    assert_eq!(a2.cell_value().phonetic_runs(), [(0, 2, "オオサカ".to_string())]);
-    assert_eq!(a2.cell_value().phonetic_type().as_deref(), Some("fullwidthKatakana"));
-    assert!(sheet.cell("A3").unwrap().cell_value().phonetic_runs().is_empty());
-    assert!(sheet.cell("A4").unwrap().cell_value().phonetic_runs().is_empty());
+    assert_eq!(
+        a2.cell_value().phonetic_runs(),
+        [(0, 2, "オオサカ".to_string())]
+    );
+    assert_eq!(
+        a2.cell_value().phonetic_type().as_deref(),
+        Some("fullwidthKatakana")
+    );
+    assert!(
+        sheet
+            .cell("A3")
+            .unwrap()
+            .cell_value()
+            .phonetic_runs()
+            .is_empty()
+    );
+    assert!(
+        sheet
+            .cell("A4")
+            .unwrap()
+            .cell_value()
+            .phonetic_runs()
+            .is_empty()
+    );
 
     // As Excel wrote them.
     let book = read(&file("excel_features.xlsx"));
     let cell = book.sheet_by_name("その他").unwrap().cell("E1").unwrap();
-    assert_eq!(cell.cell_value().phonetic_runs(), [(0, 2, "トウキョウ".to_string())]);
+    assert_eq!(
+        cell.cell_value().phonetic_runs(),
+        [(0, 2, "トウキョウ".to_string())]
+    );
 }
 
 /// The ActiveX controls of a sheet (`xl/activeX`, the `control` of the
 /// sheet's `controls`) were dropped while the sheet kept referring to them:
-/// the `r:id` of the control pointed at no relationship. `activeX_controls.xlsm`
-/// is RAS's test workbook (`crates/ras-workbook/src/view/tests.rs`): form
-/// controls, an ActiveX CommandButton, a chart and a picture.
+/// the `r:id` of the control pointed at no relationship.
+/// `activeX_controls.xlsm` is RAS's test workbook
+/// (`crates/ras-workbook/src/view/tests.rs`): form controls, an ActiveX
+/// CommandButton, a chart and a picture.
 #[test]
 fn activex_controls_survive_a_round_trip() {
     let before = parts(&file("activex_controls.xlsm"));
     let after = parts(&write(&read(&file("activex_controls.xlsm"))));
     for part in ["xl/activeX/activeX1.xml", "xl/activeX/activeX1.bin"] {
-        assert!(after.contains_key(part), "{part}: {:?}", after.keys().collect::<Vec<_>>());
+        assert!(
+            after.contains_key(part),
+            "{part}: {:?}",
+            after.keys().collect::<Vec<_>>()
+        );
     }
-    assert_eq!(after["xl/activeX/activeX1.bin"], before["xl/activeX/activeX1.bin"]);
+    assert_eq!(
+        after["xl/activeX/activeX1.bin"],
+        before["xl/activeX/activeX1.bin"]
+    );
     let sheet = &after["xl/worksheets/sheet1.xml"];
     let rels = &after[&rels_of("xl/worksheets/sheet1.xml")];
     for id in values(sheet, "r:id") {
-        assert!(rels.contains(&format!("Id=\"{id}\"")), "{id} is not a relationship of the sheet");
+        assert!(
+            rels.contains(&format!("Id=\"{id}\"")),
+            "{id} is not a relationship of the sheet"
+        );
     }
     assert!(sheet.contains(r#"name="CommandButton1""#));
 }
@@ -325,7 +418,10 @@ fn the_picture_of_an_activex_control_goes_with_it() {
     let sheet = &after["xl/worksheets/sheet1.xml"];
     let rels = &after[&rels_of("xl/worksheets/sheet1.xml")];
     for id in values(sheet, "r:id") {
-        assert!(rels.contains(&format!("Id=\"{id}\"")), "{id} is not a relationship of the sheet");
+        assert!(
+            rels.contains(&format!("Id=\"{id}\"")),
+            "{id} is not a relationship of the sheet"
+        );
     }
     assert!(after.values().any(|d| d == "EMF of the control"));
 }
@@ -349,27 +445,48 @@ fn smartart_survives_a_round_trip() {
         out.write_all(&data).unwrap();
     }
     let dgm = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
-    for (part, root) in [("layout1.xml", "layoutDef"), ("quickStyle1.xml", "styleDef"), ("colors1.xml", "colorsDef")] {
-        out.start_file(format!("xl/diagrams/{part}"), options).unwrap();
+    for (part, root) in [
+        ("layout1.xml", "layoutDef"),
+        ("quickStyle1.xml", "styleDef"),
+        ("colors1.xml", "colorsDef"),
+    ] {
+        out.start_file(format!("xl/diagrams/{part}"), options)
+            .unwrap();
         write!(out, r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><dgm:{root} xmlns:dgm="{dgm}" uniqueId="{part}"/>"#).unwrap();
     }
     let edited = out.finish().unwrap().into_inner();
 
     let after = parts(&write(&read(&edited)));
-    for part in ["xl/diagrams/data1.xml", "xl/diagrams/layout1.xml", "xl/diagrams/quickStyle1.xml", "xl/diagrams/colors1.xml"] {
-        assert!(after.contains_key(part), "{part}: {:?}", after.keys().collect::<Vec<_>>());
+    for part in [
+        "xl/diagrams/data1.xml",
+        "xl/diagrams/layout1.xml",
+        "xl/diagrams/quickStyle1.xml",
+        "xl/diagrams/colors1.xml",
+    ] {
+        assert!(
+            after.contains_key(part),
+            "{part}: {:?}",
+            after.keys().collect::<Vec<_>>()
+        );
     }
     let drawing = &after["xl/drawings/drawing1.xml"];
     let rels = &after[&rels_of("xl/drawings/drawing1.xml")];
     assert!(drawing.contains("drawingml/2006/diagram"));
     for attr in ["r:dm", "r:lo", "r:qs", "r:cs"] {
         for id in values(drawing, attr) {
-            assert!(rels.contains(&format!("Id=\"{id}\"")), "{attr}={id} is not a relationship of the drawing");
+            assert!(
+                rels.contains(&format!("Id=\"{id}\"")),
+                "{attr}={id} is not a relationship of the drawing"
+            );
         }
     }
     // The drawing of the diagram (what Excel draws until it lays the diagram
     // out again) goes with it, under the id its data names.
-    assert!(after.contains_key("xl/diagrams/drawing1.xml"), "{:?}", after.keys().collect::<Vec<_>>());
+    assert!(
+        after.contains_key("xl/diagrams/drawing1.xml"),
+        "{:?}",
+        after.keys().collect::<Vec<_>>()
+    );
     let rel_id = values(&after["xl/diagrams/data1.xml"], "relId")[0].to_string();
     assert!(
         rels.contains(&format!(r#"Id="{rel_id}" Type="http://schemas.microsoft.com/office/2007/relationships/diagramDrawing" Target="/xl/diagrams/drawing1.xml""#)),
@@ -379,6 +496,9 @@ fn smartart_survives_a_round_trip() {
     assert!(after.keys().any(|k| k.starts_with("xl/charts/chart")));
     // And again.
     let again = parts(&write(&read(&write(&read(&edited)))));
-    assert_eq!(values(&again["xl/diagrams/data1.xml"], "relId"), [rel_id.as_str()]);
+    assert_eq!(
+        values(&again["xl/diagrams/data1.xml"], "relId"),
+        [rel_id.as_str()]
+    );
     assert!(again[&rels_of("xl/drawings/drawing1.xml")].contains(&format!("Id=\"{rel_id}\"")));
 }

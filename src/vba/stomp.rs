@@ -85,7 +85,8 @@ mod tests {
 
     #[test]
     fn counts_code_lines() {
-        let src = "Attribute VB_Name = \"M\"\r\nSub A()\r\nAttribute A.VB_ProcData.VB_Invoke_Func = \" \\n14\"\r\n'\r\n\r\n    x = 1 + _\r\n        2\r\nEnd Sub\r\n";
+        let src = "Attribute VB_Name = \"M\"\r\nSub A()\r\nAttribute A.VB_ProcData.VB_Invoke_Func \
+                   = \" \\n14\"\r\n'\r\n\r\n    x = 1 + _\r\n        2\r\nEnd Sub\r\n";
         assert_eq!(source_line_counts(src), (5, 6));
         assert_eq!(source_line_counts("Attribute VB_Name = \"M\"\r\n"), (0, 0));
         assert_eq!(source_line_counts("Attribute VB_Name = \"M\"\n\n"), (1, 1));

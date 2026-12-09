@@ -9,9 +9,9 @@ use crate::{
         PartStore,
         Worksheet,
         drawing::spreadsheet::{
-            WorksheetDrawing,
             ShapeAnchor,
             TakenAnchors,
+            WorksheetDrawing,
             take_anchors,
         },
         raw::{
@@ -38,14 +38,21 @@ pub(crate) fn read(
         .iter()
         .map(|o| Some(o.shape_id_read()).filter(|id| *id != 0))
         .collect();
-    let (data, kept) =
-        match take_anchors(drawing_file.file_data(), drawing_relationships, chart_parts, ole_shapes.as_deref()) {
-            Some((data, kept)) => (std::borrow::Cow::Owned(data), kept),
-            None => (
-                std::borrow::Cow::Borrowed(drawing_file.file_data()),
-                TakenAnchors { charts: Vec::new(), shapes: Vec::new() },
-            ),
-        };
+    let (data, kept) = match take_anchors(
+        drawing_file.file_data(),
+        drawing_relationships,
+        chart_parts,
+        ole_shapes.as_deref(),
+    ) {
+        Some((data, kept)) => (std::borrow::Cow::Owned(data), kept),
+        None => (
+            std::borrow::Cow::Borrowed(drawing_file.file_data()),
+            TakenAnchors {
+                charts: Vec::new(),
+                shapes: Vec::new(),
+            },
+        ),
+    };
     let data = std::io::Cursor::new(data.as_ref());
     let mut reader = Reader::from_reader(data);
     reader.config_mut().trim_text(true);

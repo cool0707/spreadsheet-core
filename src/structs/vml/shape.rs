@@ -632,14 +632,21 @@ fn set_attribute(xml: &str, name: &str, value: &str) -> String {
 /// The XML with the element `name` (`x:Anchor`, the first one) replaced by
 /// `new`.
 fn replace_element(xml: &str, name: &str, new: &str) -> String {
-    let Some(start) = xml.find(&format!("<{name}>")).or_else(|| xml.find(&format!("<{name} "))) else {
+    let Some(start) = xml
+        .find(&format!("<{name}>"))
+        .or_else(|| xml.find(&format!("<{name} ")))
+    else {
         return xml.to_string();
     };
     let close = format!("</{name}>");
     let Some(len) = xml[start..].find(&close) else {
         return xml.to_string();
     };
-    format!("{}{new}{}", &xml[..start], &xml[start + len + close.len()..])
+    format!(
+        "{}{new}{}",
+        &xml[..start],
+        &xml[start + len + close.len()..]
+    )
 }
 
 impl AdjustmentCoordinate for Shape {

@@ -85,17 +85,32 @@ fn pictures_in_cells_come_back_from_a_save() {
 
     let saved = write(&book);
     let xml = part(&saved, SHEET).unwrap();
-    assert!(xml.contains(r#"<c r="B2" t="e" vm="1"><v>#VALUE!</v></c>"#), "{xml}");
-    assert!(xml.contains(r#"<c r="D3" t="e" vm="2"><f>B3</f><v>#VALUE!</v></c>"#), "{xml}");
-    assert!(xml.contains(r#"<c r="B4" t="e" s="1" vm="3"><v>#VALUE!</v></c>"#), "{xml}");
+    assert!(
+        xml.contains(r#"<c r="B2" t="e" vm="1"><v>#VALUE!</v></c>"#),
+        "{xml}"
+    );
+    assert!(
+        xml.contains(r#"<c r="D3" t="e" vm="2"><f>B3</f><v>#VALUE!</v></c>"#),
+        "{xml}"
+    );
+    assert!(
+        xml.contains(r#"<c r="B4" t="e" s="1" vm="3"><v>#VALUE!</v></c>"#),
+        "{xml}"
+    );
     let xml = part(&saved, "xl/worksheets/sheet2.xml").unwrap();
     assert!(xml.contains(r#"<c r="A2" t="e" vm="2">"#), "{xml}");
 
     // The value metadata refers to the rich values it did.
     let metadata = part(&saved, METADATA).unwrap();
-    assert!(metadata.contains(r#"<metadataTypes count="1"><metadataType name="XLRICHVALUE""#), "{metadata}");
+    assert!(
+        metadata.contains(r#"<metadataTypes count="1"><metadataType name="XLRICHVALUE""#),
+        "{metadata}"
+    );
     for i in 0..3 {
-        assert!(metadata.contains(&format!(r#"<xlrd:rvb i="{i}"/>"#)), "{metadata}");
+        assert!(
+            metadata.contains(&format!(r#"<xlrd:rvb i="{i}"/>"#)),
+            "{metadata}"
+        );
     }
     assert!(
         metadata.contains(r#"<valueMetadata count="3"><bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk><bk><rc t="1" v="2"/></bk></valueMetadata>"#),
@@ -119,26 +134,70 @@ fn pictures_in_cells_come_back_from_a_save() {
     // The workbook refers to them, and their content types are declared.
     let rels = part(&saved, RELS).unwrap();
     for (rel_type, target) in [
-        ("http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata", "metadata.xml"),
-        ("http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "richData/richValueRel.xml"),
-        ("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue", "richData/rdrichvalue.xml"),
-        ("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueStructure", "richData/rdrichvaluestructure.xml"),
-        ("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueTypes", "richData/rdRichValueTypes.xml"),
+        (
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata",
+            "metadata.xml",
+        ),
+        (
+            "http://schemas.microsoft.com/office/2022/10/relationships/richValueRel",
+            "richData/richValueRel.xml",
+        ),
+        (
+            "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue",
+            "richData/rdrichvalue.xml",
+        ),
+        (
+            "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueStructure",
+            "richData/rdrichvaluestructure.xml",
+        ),
+        (
+            "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueTypes",
+            "richData/rdRichValueTypes.xml",
+        ),
     ] {
-        assert!(rels.contains(&format!(r#"Type="{rel_type}" Target="{target}"/>"#)), "{rels}");
+        assert!(
+            rels.contains(&format!(r#"Type="{rel_type}" Target="{target}"/>"#)),
+            "{rels}"
+        );
     }
     let types = part(&saved, TYPES).unwrap();
     for (name, content_type) in [
-        ("/xl/metadata.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"),
-        ("/xl/richData/rdrichvalue.xml", "application/vnd.ms-excel.rdrichvalue+xml"),
-        ("/xl/richData/rdrichvaluestructure.xml", "application/vnd.ms-excel.rdrichvaluestructure+xml"),
-        ("/xl/richData/richValueRel.xml", "application/vnd.ms-excel.richvaluerel+xml"),
-        ("/xl/richData/rdRichValueTypes.xml", "application/vnd.ms-excel.rdrichvaluetypes+xml"),
+        (
+            "/xl/metadata.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml",
+        ),
+        (
+            "/xl/richData/rdrichvalue.xml",
+            "application/vnd.ms-excel.rdrichvalue+xml",
+        ),
+        (
+            "/xl/richData/rdrichvaluestructure.xml",
+            "application/vnd.ms-excel.rdrichvaluestructure+xml",
+        ),
+        (
+            "/xl/richData/richValueRel.xml",
+            "application/vnd.ms-excel.richvaluerel+xml",
+        ),
+        (
+            "/xl/richData/rdRichValueTypes.xml",
+            "application/vnd.ms-excel.rdrichvaluetypes+xml",
+        ),
     ] {
-        assert!(types.contains(&format!(r#"<Override PartName="{name}" ContentType="{content_type}"/>"#)), "{types}");
+        assert!(
+            types.contains(&format!(
+                r#"<Override PartName="{name}" ContentType="{content_type}"/>"#
+            )),
+            "{types}"
+        );
     }
-    assert!(types.contains(r#"<Default Extension="png" ContentType="image/png"/>"#), "{types}");
-    assert!(types.contains(r#"<Default Extension="jpeg" ContentType="image/jpeg"/>"#), "{types}");
+    assert!(
+        types.contains(r#"<Default Extension="png" ContentType="image/png"/>"#),
+        "{types}"
+    );
+    assert!(
+        types.contains(r#"<Default Extension="jpeg" ContentType="image/jpeg"/>"#),
+        "{types}"
+    );
 
     // And once more.
     let again = write(&read(&saved));
@@ -176,7 +235,10 @@ fn a_value_written_over_a_picture_takes_its_place() {
     let xml = part(&saved, SHEET).unwrap();
     assert!(xml.contains(r#"<c r="B2" t="s"><v>"#), "{xml}");
     assert!(xml.contains(r#"<c r="B3"><v>3</v></c>"#), "{xml}");
-    assert!(xml.contains(r#"<c r="B4" t="e" s="1"><v>#VALUE!</v></c>"#), "{xml}");
+    assert!(
+        xml.contains(r#"<c r="B4" t="e" s="1"><v>#VALUE!</v></c>"#),
+        "{xml}"
+    );
     // The formulas still show what they did.
     assert!(xml.contains(r#"<c r="D2" t="e" vm="1"><f>B2</f>"#), "{xml}");
     assert!(part(&saved, METADATA).is_some());
@@ -185,14 +247,27 @@ fn a_value_written_over_a_picture_takes_its_place() {
 #[test]
 fn rich_values_no_cell_refers_to_are_not_written() {
     let mut book = read(&file());
-    for (sheet, cell) in [(0, "B2"), (0, "B3"), (0, "B4"), (0, "D2"), (0, "D3"), (1, "A2")] {
+    for (sheet, cell) in [
+        (0, "B2"),
+        (0, "B3"),
+        (0, "B4"),
+        (0, "D2"),
+        (0, "D3"),
+        (1, "A2"),
+    ] {
         book.sheet_mut(sheet).unwrap().cell_mut(cell).set_value("");
     }
     let saved = write(&book);
     assert!(!part(&saved, SHEET).unwrap().contains("vm="));
     let names = names(&saved);
-    assert!(!names.iter().any(|name| name.starts_with("xl/richData/")), "{names:?}");
-    assert!(!names.iter().any(|name| name.starts_with("xl/media/")), "{names:?}");
+    assert!(
+        !names.iter().any(|name| name.starts_with("xl/richData/")),
+        "{names:?}"
+    );
+    assert!(
+        !names.iter().any(|name| name.starts_with("xl/media/")),
+        "{names:?}"
+    );
     assert!(!names.iter().any(|name| name == METADATA), "{names:?}");
     assert!(!part(&saved, RELS).unwrap().contains("richData"));
     assert!(!part(&saved, TYPES).unwrap().contains("richData"));
@@ -202,11 +277,17 @@ fn rich_values_no_cell_refers_to_are_not_written() {
 fn a_vm_that_refers_to_nothing_is_not_written() {
     let mut book = read(&file());
     let sheet = book.sheet_mut(0).unwrap();
-    sheet.cell_mut("A2").set_error("#VALUE!").set_value_meta_index(9);
+    sheet
+        .cell_mut("A2")
+        .set_error("#VALUE!")
+        .set_value_meta_index(9);
     // Not an error: the cell holds a value of its own.
     sheet.cell_mut("A3").set_value_meta_index(1);
     let xml = part(&write(&book), SHEET).unwrap();
-    assert!(xml.contains(r#"<c r="A2" t="e"><v>#VALUE!</v></c>"#), "{xml}");
+    assert!(
+        xml.contains(r#"<c r="A2" t="e"><v>#VALUE!</v></c>"#),
+        "{xml}"
+    );
     assert!(xml.contains(r#"<c r="A3" t="s"><v>"#), "{xml}");
 
     // A workbook without rich values.
@@ -236,13 +317,27 @@ fn value_metadata_and_dynamic_arrays_share_the_metadata() {
     assert!(xml.contains(r#"<c r="F2" cm="1">"#), "{xml}");
     assert!(xml.contains(r#"<c r="B3" t="e" vm="2">"#), "{xml}");
     let metadata = part(&saved, METADATA).unwrap();
-    assert!(metadata.contains(r#"<metadataTypes count="2"><metadataType name="XLDAPR""#), "{metadata}");
-    assert!(metadata.contains(r#"<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>"#), "{metadata}");
+    assert!(
+        metadata.contains(r#"<metadataTypes count="2"><metadataType name="XLDAPR""#),
+        "{metadata}"
+    );
+    assert!(
+        metadata.contains(r#"<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>"#),
+        "{metadata}"
+    );
     assert!(metadata.contains(r#"<valueMetadata count="3"><bk><rc t="2" v="0"/></bk><bk><rc t="2" v="1"/></bk><bk><rc t="2" v="2"/></bk></valueMetadata>"#), "{metadata}");
 
     let book = read(&saved);
     assert_eq!(vm(&book, 0, "B3"), 2);
-    assert!(book.sheet(0).unwrap().cell("F2").unwrap().formula_obj().unwrap().dynamic_array());
+    assert!(
+        book.sheet(0)
+            .unwrap()
+            .cell("F2")
+            .unwrap()
+            .formula_obj()
+            .unwrap()
+            .dynamic_array()
+    );
     assert_eq!(part(&write(&book), METADATA), Some(metadata));
 }
 
@@ -252,8 +347,16 @@ fn sheets_written_as_read_keep_their_pictures() {
     let original = file();
     let book = reader::xlsx::read_reader(Cursor::new(&original), false).unwrap();
     let saved = write(&book);
-    assert!(part(&saved, SHEET).unwrap().contains(r#"<c r="B2" t="e" vm="1">"#));
-    assert!(part(&saved, METADATA).unwrap().contains(r#"<valueMetadata count="3">"#));
+    assert!(
+        part(&saved, SHEET)
+            .unwrap()
+            .contains(r#"<c r="B2" t="e" vm="1">"#)
+    );
+    assert!(
+        part(&saved, METADATA)
+            .unwrap()
+            .contains(r#"<valueMetadata count="3">"#)
+    );
     for name in RICH_PARTS {
         assert_eq!(bytes(&saved, name), bytes(&original, name), "{name}");
     }

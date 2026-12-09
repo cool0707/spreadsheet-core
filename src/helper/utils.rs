@@ -17,7 +17,11 @@ pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
 /// Whether `s` starts with an escape of a character, `_xHHHH_`.
 fn ooxml_escape_at(s: &str) -> Option<u32> {
     let b = s.as_bytes();
-    if b.len() >= 7 && b.starts_with(b"_x") && b[6] == b'_' && b[2..6].iter().all(u8::is_ascii_hexdigit) {
+    if b.len() >= 7
+        && b.starts_with(b"_x")
+        && b[6] == b'_'
+        && b[2..6].iter().all(u8::is_ascii_hexdigit)
+    {
         u32::from_str_radix(&s[2..6], 16).ok()
     } else {
         None
@@ -71,7 +75,11 @@ pub(crate) fn unescape_xml_text(e: &quick_xml::events::BytesText<'_>) -> String 
     let decoded = e.decode().unwrap();
     // Line ends as XML reads them (and Excel does): a CR LF or a CR in the
     // file is a LF. A CR written as `&#13;` or `_x000D_` stays.
-    let decoded = if decoded.contains('\r') { decoded.replace("\r\n", "\n").replace('\r', "\n").into() } else { decoded };
+    let decoded = if decoded.contains('\r') {
+        decoded.replace("\r\n", "\n").replace('\r', "\n").into()
+    } else {
+        decoded
+    };
     let mut remaining = decoded.as_ref();
     let mut output = String::with_capacity(remaining.len());
     // read_text_into retains XML markup. CDATA contains literal characters,

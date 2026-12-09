@@ -50,7 +50,8 @@ pub struct BodyProperties {
     preset_text_warp:      Option<(Box<str>, AdjustValueList)>,
     /// `a:noAutofit` / `a:normAutofit` (with its attributes), as read.
     other_auto_fit:        Option<(Box<str>, Vec<(Box<str>, Box<str>)>)>,
-    /// The attributes not modelled above (`vert`, `upright`, `numCol`...), as read.
+    /// The attributes not modelled above (`vert`, `upright`, `numCol`...), as
+    /// read.
     other_attributes:      Vec<(Box<str>, Box<str>)>,
 }
 
@@ -347,7 +348,10 @@ impl BodyProperties {
                             .attributes()
                             .with_checks(false)
                             .flatten()
-                            .map(|a| (String::from_utf8_lossy(a.key.into_inner()).into(), get_attribute_value(&a).unwrap().into()))
+                            .map(|a| {
+                                let key = String::from_utf8_lossy(a.key.into_inner()).into();
+                                (key, get_attribute_value(&a).unwrap().into())
+                            })
                             .collect();
                         self.other_auto_fit = Some((name, attrs));
                     }
@@ -379,8 +383,9 @@ impl BodyProperties {
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        let empty_flag =
-            &(self.shape_auto_fit.is_none() && self.other_auto_fit.is_none() && self.preset_text_warp.is_none());
+        let empty_flag = &(self.shape_auto_fit.is_none()
+            && self.other_auto_fit.is_none()
+            && self.preset_text_warp.is_none());
 
         // a:bodyPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -438,7 +443,12 @@ impl BodyProperties {
         if !*empty_flag {
             // a:prstTxWarp
             if let Some((prst, list)) = &self.preset_text_warp {
-                write_start_tag(writer, "a:prstTxWarp", vec![("prst", &**prst).into()], false);
+                write_start_tag(
+                    writer,
+                    "a:prstTxWarp",
+                    vec![("prst", &**prst).into()],
+                    false,
+                );
                 list.write_to(writer);
                 write_end_tag(writer, "a:prstTxWarp");
             }

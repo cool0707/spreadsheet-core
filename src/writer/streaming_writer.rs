@@ -92,12 +92,12 @@ pub struct StreamingWriter<W: io::Write + io::Seek> {
     // NOTE: workbook here is only to reference
     work_book:      Workbook,
 
-    available:  Vec<Worksheet>,
-    stylesheet: Stylesheet,
+    available:     Vec<Worksheet>,
+    stylesheet:    Stylesheet,
     // The cell metadata the cells written so far refer to.
     cell_metadata: CellMetadata,
-    has_macros: bool,
-    sheet_no:   i32,
+    has_macros:    bool,
+    sheet_no:      i32,
 }
 
 impl<W: io::Write + io::Seek> StreamingWriter<W> {

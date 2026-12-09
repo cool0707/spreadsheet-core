@@ -49,7 +49,9 @@ impl PictureLocks {
             let value = get_attribute_value(&attr).unwrap();
             match attr.key.into_inner() {
                 b"noChangeAspect" => self.no_change_aspect = value == "1" || value == "true",
-                key => self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into())),
+                key => self
+                    .other_attributes
+                    .push((String::from_utf8_lossy(key).into(), value.into())),
             }
         }
     }

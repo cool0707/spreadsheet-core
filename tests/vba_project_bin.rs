@@ -22,11 +22,30 @@ const XLSXWRITER: &str = "xlsxwriter_vbaProject.bin";
 const MAC: &str = "rust_xlsxwriter_mac_vbaProject.bin";
 const WORD_FORMS: &str = "oletools_oleform-PR314_vbaProject.bin";
 
-const THIS_WORKBOOK_HEADER: &str = "Attribute VB_Name = \"ThisWorkbook\"\r\nAttribute VB_Base = \"0{00020819-0000-0000-C000-000000000046}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = True\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = True\r\n";
+const THIS_WORKBOOK_HEADER: &str = concat!(
+    "Attribute VB_Name = \"ThisWorkbook\"\r\n",
+    "Attribute VB_Base = \"0{00020819-0000-0000-C000-000000000046}\"\r\n",
+    "Attribute VB_GlobalNameSpace = False\r\n",
+    "Attribute VB_Creatable = False\r\n",
+    "Attribute VB_PredeclaredId = True\r\n",
+    "Attribute VB_Exposed = True\r\n",
+    "Attribute VB_TemplateDerived = False\r\n",
+    "Attribute VB_Customizable = True\r\n",
+);
 
 fn sheet_header(name: &str) -> String {
     format!(
-        "Attribute VB_Name = \"{name}\"\r\nAttribute VB_Base = \"0{{00020820-0000-0000-C000-000000000046}}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = True\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = True\r\n"
+        concat!(
+            "Attribute VB_Name = \"{name}\"\r\n",
+            "Attribute VB_Base = \"0{{00020820-0000-0000-C000-000000000046}}\"\r\n",
+            "Attribute VB_GlobalNameSpace = False\r\n",
+            "Attribute VB_Creatable = False\r\n",
+            "Attribute VB_PredeclaredId = True\r\n",
+            "Attribute VB_Exposed = True\r\n",
+            "Attribute VB_TemplateDerived = False\r\n",
+            "Attribute VB_Customizable = True\r\n",
+        ),
+        name = name
     )
 }
 
@@ -81,7 +100,12 @@ fn reads_a_project_saved_by_excel() {
     );
     assert_eq!(
         source_of(&info, "Module1"),
-        "Attribute VB_Name = \"Module1\"\r\nSub say_hello()\r\n    MsgBox (\"Hello from Python!\")\r\nEnd Sub\r\n"
+        concat!(
+            "Attribute VB_Name = \"Module1\"\r\n",
+            "Sub say_hello()\r\n",
+            "    MsgBox (\"Hello from Python!\")\r\n",
+            "End Sub\r\n",
+        )
     );
     assert_eq!(source_of(&info, "ThisWorkbook"), THIS_WORKBOOK_HEADER);
     assert_eq!(source_of(&info, "Sheet2"), sheet_header("Sheet2"));
@@ -97,7 +121,12 @@ fn reads_a_project_saved_by_excel_for_mac() {
     // Excel for Mac stores LF line endings; the text is returned as stored.
     assert_eq!(
         source_of(&info, "Module1"),
-        "Attribute VB_Name = \"Module1\"\nSub say_hello()\n    MsgBox (\"Hello from Rust!\")\nEnd Sub\n"
+        concat!(
+            "Attribute VB_Name = \"Module1\"\n",
+            "Sub say_hello()\n",
+            "    MsgBox (\"Hello from Rust!\")\n",
+            "End Sub\n",
+        )
     );
     assert_eq!(info.modules[2].kind, ModuleKind::Standard);
     assert_eq!(info.modules[0].kind, ModuleKind::Document);
@@ -179,7 +208,14 @@ fn malformed_input_is_an_error_not_a_panic() {
 // Creating a new project
 // ---------------------------------------------------------------------------
 
-const JP_MODULE: &str = "Option Explicit\r\n\r\n' 日本語のコメント（全角カッコ）\r\nPublic Sub あいさつ()\r\n    MsgBox \"こんにちは、世界！ ｶﾀｶﾅ 表示 ―～\"\r\nEnd Sub\r\n";
+const JP_MODULE: &str = concat!(
+    "Option Explicit\r\n",
+    "\r\n",
+    "' 日本語のコメント（全角カッコ）\r\n",
+    "Public Sub あいさつ()\r\n",
+    "    MsgBox \"こんにちは、世界！ ｶﾀｶﾅ 表示 ―～\"\r\n",
+    "End Sub\r\n",
+);
 
 fn new_japanese_project() -> Vec<u8> {
     let edit = ProjectEdit {
@@ -218,7 +254,18 @@ fn new_project_reads_back() {
     );
     assert_eq!(
         source_of(&info, "Greeter"),
-        "Attribute VB_Name = \"Greeter\"\r\nAttribute VB_Base = \"0{FCFB3D2A-A0FA-1068-A738-08002B3371B5}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = False\r\nOption Explicit\r\nPublic Name As String\r\n"
+        concat!(
+            "Attribute VB_Name = \"Greeter\"\r\n",
+            "Attribute VB_Base = \"0{FCFB3D2A-A0FA-1068-A738-08002B3371B5}\"\r\n",
+            "Attribute VB_GlobalNameSpace = False\r\n",
+            "Attribute VB_Creatable = False\r\n",
+            "Attribute VB_PredeclaredId = False\r\n",
+            "Attribute VB_Exposed = False\r\n",
+            "Attribute VB_TemplateDerived = False\r\n",
+            "Attribute VB_Customizable = False\r\n",
+            "Option Explicit\r\n",
+            "Public Name As String\r\n",
+        )
     );
 }
 
@@ -387,7 +434,18 @@ fn source_is_normalised_on_write() {
             ),
             class(
                 "Exported",
-                "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Exported\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n",
+                concat!(
+                    "VERSION 1.0 CLASS\r\n",
+                    "BEGIN\r\n",
+                    "  MultiUse = -1  'True\r\n",
+                    "END\r\n",
+                    "Attribute VB_Name = \"Exported\"\r\n",
+                    "Attribute VB_GlobalNameSpace = False\r\n",
+                    "Attribute VB_Creatable = False\r\n",
+                    "Attribute VB_PredeclaredId = True\r\n",
+                    "Attribute VB_Exposed = False\r\n",
+                    "Option Explicit\r\n",
+                ),
             ),
         ],
         codepage: Some(1252),
@@ -408,7 +466,17 @@ fn source_is_normalised_on_write() {
     // Excel writes it.
     assert_eq!(
         source_of(&info, "Exported"),
-        "Attribute VB_Name = \"Exported\"\r\nAttribute VB_Base = \"0{FCFB3D2A-A0FA-1068-A738-08002B3371B5}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = False\r\nOption Explicit\r\n"
+        concat!(
+            "Attribute VB_Name = \"Exported\"\r\n",
+            "Attribute VB_Base = \"0{FCFB3D2A-A0FA-1068-A738-08002B3371B5}\"\r\n",
+            "Attribute VB_GlobalNameSpace = False\r\n",
+            "Attribute VB_Creatable = False\r\n",
+            "Attribute VB_PredeclaredId = True\r\n",
+            "Attribute VB_Exposed = False\r\n",
+            "Attribute VB_TemplateDerived = False\r\n",
+            "Attribute VB_Customizable = False\r\n",
+            "Option Explicit\r\n",
+        )
     );
 }
 
@@ -416,7 +484,14 @@ fn source_is_normalised_on_write() {
 fn large_module_round_trips() {
     let mut body = String::from("Option Explicit\r\n");
     for i in 0..3000 {
-        body.push_str(&format!("Public Function 関数{i}(ByVal x As Long) As Long\r\n    関数{i} = x * {i} ' 計算\r\nEnd Function\r\n"));
+        body.push_str(&format!(
+            concat!(
+                "Public Function 関数{i}(ByVal x As Long) As Long\r\n",
+                "    関数{i} = x * {i} ' 計算\r\n",
+                "End Function\r\n",
+            ),
+            i = i
+        ));
     }
     assert!(body.len() > 200_000);
     let edit = ProjectEdit {
@@ -585,7 +660,32 @@ fn project_stream_properties_are_preserved() {
     let text = String::from_utf8(cfb_stream(&rewritten, "/PROJECT").unwrap()).unwrap();
     assert_eq!(
         text,
-        "ID=\"{8D807122-0657-42C8-BC6F-4B5FD08031C9}\"\r\nDocument=ThisWorkbook/&H00000000\r\nDocument=Sheet1/&H00000000\r\nDocument=ThisWorkbook1/&H00000000\r\nDocument=Sheet2/&H00000000\r\nModule=Added\r\nClass=Thing\r\nName=\"VBAProject\"\r\nHelpContextID=\"0\"\r\nVersionCompatible32=\"393222000\"\r\nCMG=\"DBD966ECE4F0E4F0E4F0E4F0\"\r\nDPB=\"5557E86E18E919E919E9\"\r\nGC=\"CFCD72F0961011111111EE\"\r\n\r\n[Host Extender Info]\r\n&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000\r\n\r\n[Workspace]\r\nThisWorkbook=0, 0, 0, 0, C\r\nSheet1=0, 0, 0, 0, C\r\nThisWorkbook1=0, 0, 0, 0, C\r\nSheet2=0, 0, 0, 0, C\r\nAdded=0, 0, 0, 0, C\r\nThing=0, 0, 0, 0, C\r\n"
+        concat!(
+            "ID=\"{8D807122-0657-42C8-BC6F-4B5FD08031C9}\"\r\n",
+            "Document=ThisWorkbook/&H00000000\r\n",
+            "Document=Sheet1/&H00000000\r\n",
+            "Document=ThisWorkbook1/&H00000000\r\n",
+            "Document=Sheet2/&H00000000\r\n",
+            "Module=Added\r\n",
+            "Class=Thing\r\n",
+            "Name=\"VBAProject\"\r\n",
+            "HelpContextID=\"0\"\r\n",
+            "VersionCompatible32=\"393222000\"\r\n",
+            "CMG=\"DBD966ECE4F0E4F0E4F0E4F0\"\r\n",
+            "DPB=\"5557E86E18E919E919E9\"\r\n",
+            "GC=\"CFCD72F0961011111111EE\"\r\n",
+            "\r\n",
+            "[Host Extender Info]\r\n",
+            "&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000\r\n",
+            "\r\n",
+            "[Workspace]\r\n",
+            "ThisWorkbook=0, 0, 0, 0, C\r\n",
+            "Sheet1=0, 0, 0, 0, C\r\n",
+            "ThisWorkbook1=0, 0, 0, 0, C\r\n",
+            "Sheet2=0, 0, 0, 0, C\r\n",
+            "Added=0, 0, 0, 0, C\r\n",
+            "Thing=0, 0, 0, 0, C\r\n",
+        )
     );
     let info = read_project_bin(&rewritten).unwrap();
     assert_eq!(
@@ -693,9 +793,21 @@ fn user_forms_and_other_storages_are_preserved_byte_for_byte() {
 
     // PROJECT: BaseClass lines and designer window records survive.
     let text = String::from_utf8(cfb_stream(&rewritten, "/PROJECT").unwrap()).unwrap();
-    assert!(text.starts_with("ID=\"{9C293C51-EECF-41EF-AB5E-B5F515179A31}\"\r\nDocument=ThisDocument/&H00000000\r\nBaseClass=UserFormTEST1\r\nBaseClass=UserFormTest2\r\nModule=NewMacros\r\nClass=Fresh\r\nName=\"Renamed\"\r\n"));
+    assert!(text.starts_with(concat!(
+        "ID=\"{9C293C51-EECF-41EF-AB5E-B5F515179A31}\"\r\n",
+        "Document=ThisDocument/&H00000000\r\n",
+        "BaseClass=UserFormTEST1\r\n",
+        "BaseClass=UserFormTest2\r\n",
+        "Module=NewMacros\r\n",
+        "Class=Fresh\r\n",
+        "Name=\"Renamed\"\r\n",
+    )));
     assert!(text.contains("UserFormTEST1=260, 260, 1391, 890, C, 104, 104, 1209, 759, \r\n"));
-    assert!(text.contains("CMG=\"3E3C332FFFF361F761F761F761F7\"\r\nDPB=\"A4A6A9D5693A6A3A6A3A\"\r\nGC=\"0A0807736C746C7493\"\r\n"));
+    assert!(text.contains(concat!(
+        "CMG=\"3E3C332FFFF361F761F761F761F7\"\r\n",
+        "DPB=\"A4A6A9D5693A6A3A6A3A\"\r\n",
+        "GC=\"0A0807736C746C7493\"\r\n",
+    )));
 
     // All four reference record kinds survive and the ovba crate can still
     // parse the dir stream.

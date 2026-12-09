@@ -44,10 +44,7 @@ fn replace_workbook_xml(bytes: Vec<u8>, edit: impl Fn(&mut String)) -> Vec<u8> {
             bytes = xml.into_bytes();
         }
         output
-            .start_file(
-                part.name(),
-                zip::write::SimpleFileOptions::default(),
-            )
+            .start_file(part.name(), zip::write::SimpleFileOptions::default())
             .unwrap();
         output.write_all(&bytes).unwrap();
     }

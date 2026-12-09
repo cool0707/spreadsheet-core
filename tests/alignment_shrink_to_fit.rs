@@ -24,7 +24,9 @@ fn styles_xml(bytes: &[u8]) -> String {
 fn shrink_to_fit_survives_round_trip() {
     let mut book = umya_spreadsheet::new_file();
     let sheet = book.sheet_mut(0).unwrap();
-    sheet.cell_mut("A1").set_value("A long label in a narrow cell");
+    sheet
+        .cell_mut("A1")
+        .set_value("A long label in a narrow cell");
     sheet
         .style_mut("A1")
         .alignment_mut()

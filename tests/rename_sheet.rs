@@ -65,7 +65,10 @@ fn references_follow_a_renamed_sheet() {
     assert!(all.contains("location=\"元!A1\""));
     assert!(all.contains("INDIRECT(&quot;元!B2&quot;)") || all.contains("INDIRECT(\"元!B2\")"));
     for (name, xml) in &parts {
-        let stripped = xml.replace("location=\"元!A1\"", "").replace("元!B2&quot;", "").replace("元!B2\"", "");
+        let stripped = xml
+            .replace("location=\"元!A1\"", "")
+            .replace("元!B2&quot;", "")
+            .replace("元!B2\"", "");
         assert!(!stripped.contains("元!"), "{name} still refers to 元");
     }
 }
@@ -75,10 +78,15 @@ fn renaming_a_sheet_of_a_new_workbook_renames_formulas() {
     let mut book = umya_spreadsheet::new_file();
     book.new_sheet("Data").unwrap();
     let sheet = book.sheet_by_name_mut("Sheet1").unwrap();
-    sheet.cell_mut("A1").set_formula("SUM(Data!A1:A3)+'Data'!B1+DataX!A1");
+    sheet
+        .cell_mut("A1")
+        .set_formula("SUM(Data!A1:A3)+'Data'!B1+DataX!A1");
     sheet.add_defined_name("Area", "Data!$A$1:$A$3").unwrap();
     book.set_sheet_name(1, "1月").unwrap();
     let sheet = book.sheet_by_name("Sheet1").unwrap();
-    assert_eq!(sheet.cell("A1").unwrap().formula(), "SUM('1月'!A1:A3)+'1月'!B1+DataX!A1");
+    assert_eq!(
+        sheet.cell("A1").unwrap().formula(),
+        "SUM('1月'!A1:A3)+'1月'!B1+DataX!A1"
+    );
     assert_eq!(sheet.defined_names()[0].address(), "'1月'!$A$1:$A$3");
 }

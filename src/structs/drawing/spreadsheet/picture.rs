@@ -141,7 +141,9 @@ impl Picture {
     ) {
         // As written (escaped): the writer escapes it again.
         self.r#macro = crate::reader::driver::get_attribute(e, b"macro").map(|v| {
-            quick_xml::escape::unescape(&v).map_or_else(|_| v.clone(), std::borrow::Cow::into_owned).into_boxed_str()
+            quick_xml::escape::unescape(&v)
+                .map_or_else(|_| v.clone(), std::borrow::Cow::into_owned)
+                .into_boxed_str()
         });
         xml_read_loop!(
             reader,

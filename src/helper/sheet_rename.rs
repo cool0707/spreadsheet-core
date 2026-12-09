@@ -82,7 +82,10 @@ impl SheetRename {
                         name.push(chars[i]);
                         i += 1;
                     }
-                    match (chars.get(i) == Some(&'!')).then(|| self.prefix(&name, true)).flatten() {
+                    match (chars.get(i) == Some(&'!'))
+                        .then(|| self.prefix(&name, true))
+                        .flatten()
+                    {
                         Some(new) => {
                             out.push_str(&new);
                             changed = true;
@@ -162,13 +165,23 @@ impl SheetRename {
             // `A1:Sheet1` (the end of a range) when unquoted, or the sheets
             // of a 3-D reference.
             if !quoted && looks_like_reference(first) {
-                return self.matches(last).then(|| format!("{first}:{}", quote_sheet_name(&self.new)));
+                return self
+                    .matches(last)
+                    .then(|| format!("{first}:{}", quote_sheet_name(&self.new)));
             }
             if !self.matches(first) && !self.matches(last) {
                 return None;
             }
-            let first = if self.matches(first) { self.new.as_str() } else { first };
-            let last = if self.matches(last) { self.new.as_str() } else { last };
+            let first = if self.matches(first) {
+                self.new.as_str()
+            } else {
+                first
+            };
+            let last = if self.matches(last) {
+                self.new.as_str()
+            } else {
+                last
+            };
             let both = format!("{first}:{last}");
             return Some(if needs_quoting(first) || needs_quoting(last) {
                 format!("'{}'", both.replace('\'', "''"))
@@ -183,7 +196,8 @@ impl SheetRename {
     /// the `f` elements, in the formulas of form controls and in the `sheet`
     /// of `worksheetSource`; `None` when nothing changed.
     pub(crate) fn xml(&self, data: &[u8]) -> Option<Vec<u8>> {
-        // Leave the XML that does not have the name (as it is, or escaped) as it is.
+        // Leave the XML that does not have the name (as it is, or escaped) as
+        // it is.
         let mentioned = [
             self.old_lower.clone(),
             partial_escape(&self.old_lower).into_owned(),
@@ -215,8 +229,27 @@ fn is_delimiter(c: char) -> bool {
     c.is_whitespace()
         || matches!(
             c,
-            '(' | ')' | '+' | '-' | '*' | '/' | '^' | '&' | '=' | '<' | '>' | ',' | ';' | '{' | '}' | '"' | '\'' | '!'
-                | '%' | '#' | '@' | ':'
+            '(' | ')'
+                | '+'
+                | '-'
+                | '*'
+                | '/'
+                | '^'
+                | '&'
+                | '='
+                | '<'
+                | '>'
+                | ','
+                | ';'
+                | '{'
+                | '}'
+                | '"'
+                | '\''
+                | '!'
+                | '%'
+                | '#'
+                | '@'
+                | ':'
         )
 }
 
@@ -237,19 +270,29 @@ pub(crate) fn needs_quoting(name: &str) -> bool {
     if !(first.is_alphabetic() || first == '_') {
         return true;
     }
-    if name.chars().any(|c| !(c.is_alphanumeric() || c == '_' || c == '.')) {
+    if name
+        .chars()
+        .any(|c| !(c.is_alphanumeric() || c == '_' || c == '.'))
+    {
         return true;
     }
     // What would be read as a reference (`A1`, `R1C1`, `R`, `C2`) or a value.
     let upper = name.to_ascii_uppercase();
     if upper.is_ascii() {
         let letters = upper.bytes().take_while(u8::is_ascii_alphabetic).count();
-        if letters <= 3 && letters < upper.len() && upper[letters..].bytes().all(|b| b.is_ascii_digit()) {
+        if letters <= 3
+            && letters < upper.len()
+            && upper[letters..].bytes().all(|b| b.is_ascii_digit())
+        {
             return true;
         }
         let r1c1 = |s: &str| {
-            let s = s.strip_prefix('R').map_or(s, |r| r.trim_start_matches(|c: char| c.is_ascii_digit()));
-            let s = s.strip_prefix('C').map_or(s, |c| c.trim_start_matches(|c: char| c.is_ascii_digit()));
+            let s = s
+                .strip_prefix('R')
+                .map_or(s, |r| r.trim_start_matches(|c: char| c.is_ascii_digit()));
+            let s = s
+                .strip_prefix('C')
+                .map_or(s, |c| c.trim_start_matches(|c: char| c.is_ascii_digit()));
             s.is_empty()
         };
         if r1c1(&upper) || upper == "TRUE" || upper == "FALSE" {
@@ -271,7 +314,9 @@ pub(crate) fn quote_sheet_name(name: &str) -> String {
 fn contains_ignore_ascii_case(data: &[u8], needle: &[u8]) -> bool {
     needle.is_empty()
         || data.len() >= needle.len()
-            && data.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
+            && data
+                .windows(needle.len())
+                .any(|w| w.eq_ignore_ascii_case(needle))
 }
 
 #[cfg(test)]
@@ -284,23 +329,59 @@ mod tests {
 
     #[test]
     fn references_to_the_sheet_are_renamed() {
-        assert_eq!(rename("=元!B2+1", "元", "元データ").as_deref(), Some("=元データ!B2+1"));
-        assert_eq!(rename("SUM(元!$B$2:$B$5)", "元", "元データ").as_deref(), Some("SUM(元データ!$B$2:$B$5)"));
-        assert_eq!(rename("元!$1:$1", "元", "元データ").as_deref(), Some("元データ!$1:$1"));
-        assert_eq!(rename("'売上 表'!A1*2", "売上 表", "売上").as_deref(), Some("売上!A1*2"));
-        assert_eq!(rename("Sheet1!A1", "sheet1", "新 表").as_deref(), Some("'新 表'!A1"));
-        assert_eq!(rename("Sheet1!A1", "Sheet1", "It's").as_deref(), Some("'It''s'!A1"));
+        assert_eq!(
+            rename("=元!B2+1", "元", "元データ").as_deref(),
+            Some("=元データ!B2+1")
+        );
+        assert_eq!(
+            rename("SUM(元!$B$2:$B$5)", "元", "元データ").as_deref(),
+            Some("SUM(元データ!$B$2:$B$5)")
+        );
+        assert_eq!(
+            rename("元!$1:$1", "元", "元データ").as_deref(),
+            Some("元データ!$1:$1")
+        );
+        assert_eq!(
+            rename("'売上 表'!A1*2", "売上 表", "売上").as_deref(),
+            Some("売上!A1*2")
+        );
+        assert_eq!(
+            rename("Sheet1!A1", "sheet1", "新 表").as_deref(),
+            Some("'新 表'!A1")
+        );
+        assert_eq!(
+            rename("Sheet1!A1", "Sheet1", "It's").as_deref(),
+            Some("'It''s'!A1")
+        );
         assert_eq!(rename("'It''s'!A1", "It's", "X").as_deref(), Some("X!A1"));
-        assert_eq!(rename("(Sheet1!$A$1,Sheet1!$C$1)", "Sheet1", "S").as_deref(), Some("(S!$A$1,S!$C$1)"));
-        assert_eq!(rename("Sheet1!A1:Sheet1!B2", "Sheet1", "S").as_deref(), Some("S!A1:S!B2"));
-        assert_eq!(rename("Sheet1!A1#", "Sheet1", "S").as_deref(), Some("S!A1#"));
+        assert_eq!(
+            rename("(Sheet1!$A$1,Sheet1!$C$1)", "Sheet1", "S").as_deref(),
+            Some("(S!$A$1,S!$C$1)")
+        );
+        assert_eq!(
+            rename("Sheet1!A1:Sheet1!B2", "Sheet1", "S").as_deref(),
+            Some("S!A1:S!B2")
+        );
+        assert_eq!(
+            rename("Sheet1!A1#", "Sheet1", "S").as_deref(),
+            Some("S!A1#")
+        );
     }
 
     #[test]
     fn three_d_references_are_renamed() {
-        assert_eq!(rename("SUM(Sheet1:Sheet3!A1)", "Sheet3", "End").as_deref(), Some("SUM(Sheet1:End!A1)"));
-        assert_eq!(rename("SUM(Sheet1:Sheet3!A1)", "Sheet1", "a b").as_deref(), Some("SUM('a b:Sheet3'!A1)"));
-        assert_eq!(rename("SUM('a b:Sheet3'!A1)", "a b", "Start").as_deref(), Some("SUM(Start:Sheet3!A1)"));
+        assert_eq!(
+            rename("SUM(Sheet1:Sheet3!A1)", "Sheet3", "End").as_deref(),
+            Some("SUM(Sheet1:End!A1)")
+        );
+        assert_eq!(
+            rename("SUM(Sheet1:Sheet3!A1)", "Sheet1", "a b").as_deref(),
+            Some("SUM('a b:Sheet3'!A1)")
+        );
+        assert_eq!(
+            rename("SUM('a b:Sheet3'!A1)", "a b", "Start").as_deref(),
+            Some("SUM(Start:Sheet3!A1)")
+        );
     }
 
     #[test]
@@ -310,8 +391,14 @@ mod tests {
         assert_eq!(rename("INDIRECT(\"Sheet1!A1\")", "Sheet1", "S"), None);
         assert_eq!(rename("[1]Sheet1!A1", "Sheet1", "S"), None);
         assert_eq!(rename("'[Book.xlsx]Sheet1'!A1", "Sheet1", "S"), None);
-        assert_eq!(rename("#REF!+REF!A1", "REF", "S").as_deref(), Some("#REF!+S!A1"));
-        assert_eq!(rename("表[[#This Row],[金額]]+Sheet1!A1", "Sheet1", "S").as_deref(), Some("表[[#This Row],[金額]]+S!A1"));
+        assert_eq!(
+            rename("#REF!+REF!A1", "REF", "S").as_deref(),
+            Some("#REF!+S!A1")
+        );
+        assert_eq!(
+            rename("表[[#This Row],[金額]]+Sheet1!A1", "Sheet1", "S").as_deref(),
+            Some("表[[#This Row],[金額]]+S!A1")
+        );
         assert_eq!(rename("Sheet1", "Sheet1", "S"), None);
     }
 
@@ -320,7 +407,20 @@ mod tests {
         for name in ["元データ", "Sheet1x", "_a", "a.b", "集計2026"] {
             assert!(!needs_quoting(name), "{name}");
         }
-        for name in ["a b", "1月", "A1", "xfd10", "R1C1", "R", "C", "TRUE", "a-b", "（集計）", "a,b", ""] {
+        for name in [
+            "a b",
+            "1月",
+            "A1",
+            "xfd10",
+            "R1C1",
+            "R",
+            "C",
+            "TRUE",
+            "a-b",
+            "（集計）",
+            "a,b",
+            "",
+        ] {
             assert!(needs_quoting(name), "{name}");
         }
     }
@@ -345,10 +445,18 @@ mod tests {
         );
         let r2 = SheetRename::new("A&B", "C");
         assert_eq!(
-            String::from_utf8(r2.xml(br#"<worksheetSource ref="A1:B5" sheet="A&amp;B"/>"#).unwrap()).unwrap(),
+            String::from_utf8(
+                r2.xml(br#"<worksheetSource ref="A1:B5" sheet="A&amp;B"/>"#)
+                    .unwrap()
+            )
+            .unwrap(),
             r#"<worksheetSource ref="A1:B5" sheet="C"/>"#
         );
         assert!(r.xml(br#"<c:f>Other!A1</c:f>"#).is_none());
-        assert!(SheetRename::new("Sheet1", "S").xml(br#"<xm:f>SHEET1!A1</xm:f>"#).is_some());
+        assert!(
+            SheetRename::new("Sheet1", "S")
+                .xml(br#"<xm:f>SHEET1!A1</xm:f>"#)
+                .is_some()
+        );
     }
 }

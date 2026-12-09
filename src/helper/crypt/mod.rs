@@ -57,7 +57,13 @@ pub(crate) fn hash_password(password: &str) -> (String, String, String, u32) {
 
 /// Whether `password` is the one hashed (SHA-512; the other algorithms are
 /// not checked).
-pub(crate) fn check_password(password: &str, algorithm: &str, hash: &str, salt: &str, spin_count: u32) -> bool {
+pub(crate) fn check_password(
+    password: &str,
+    algorithm: &str,
+    hash: &str,
+    salt: &str,
+    spin_count: u32,
+) -> bool {
     if !algorithm.eq_ignore_ascii_case(constants::KEY_HASH_ALGORITHM) {
         return false;
     }
@@ -637,7 +643,11 @@ mod excel_hashes {
     #[test]
     fn a_password_excel_hashed() {
         let (hash, salt) = ("oEel/MXQ7ogqdYEfdCMWm3A47Xs66hnxE2RA70nta8PLtoFSlDr3yldy42MGdjw26yKVjCTQ8sdLdCWEQRdSVw==", "N8DvRKm4um4fiNmvLew+bg==");
-        assert!(super::check_password("password", "SHA-512", hash, salt, 100_000));
-        assert!(!super::check_password("Password", "SHA-512", hash, salt, 100_000));
+        assert!(super::check_password(
+            "password", "SHA-512", hash, salt, 100_000
+        ));
+        assert!(!super::check_password(
+            "Password", "SHA-512", hash, salt, 100_000
+        ));
     }
 }

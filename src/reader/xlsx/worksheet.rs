@@ -327,7 +327,8 @@ fn read_from_reader<R: io::BufRead>(
             }
             // How the furigana of the sheet are shown.
             b"phoneticPr" => {
-                worksheet.set_phonetic_properties(Some(crate::structs::PhoneticProperties::read(e)));
+                let properties = crate::structs::PhoneticProperties::read(e);
+                worksheet.set_phonetic_properties(Some(properties));
             }
             b"sheetCalcPr" => {
                 let full = get_attribute(e, b"fullCalcOnLoad").map(|v| v == "1" || v == "true");
@@ -385,7 +386,12 @@ pub(crate) fn read_lite(
 
     let source = raw_data_of_worksheet.worksheet_file().file_data();
     let plain = super::worksheet_namespace::names_are_plain(source);
-    read_lite_from_reader(io::Cursor::new(source), plain, shared_string_table, stylesheet)
+    read_lite_from_reader(
+        io::Cursor::new(source),
+        plain,
+        shared_string_table,
+        stylesheet,
+    )
 }
 
 fn read_lite_from_reader<R: io::BufRead>(
@@ -566,7 +572,12 @@ fn get_hyperlink(
     let mut hyperlink = Hyperlink::default();
 
     let coordinate = get_attribute(e, b"ref").unwrap_or_default();
-    let coordinate = coordinate.split(':').next().unwrap_or_default().trim().to_string();
+    let coordinate = coordinate
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     if coordinate.is_empty() {
         return None;
     }

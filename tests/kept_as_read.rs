@@ -44,7 +44,10 @@ fn parts(file: &[u8]) -> BTreeMap<String, String> {
         let mut f = archive.by_index(i).unwrap();
         let mut data = Vec::new();
         f.read_to_end(&mut data).unwrap();
-        out.insert(f.name().to_string(), String::from_utf8_lossy(&data).into_owned());
+        out.insert(
+            f.name().to_string(),
+            String::from_utf8_lossy(&data).into_owned(),
+        );
     }
     out
 }
@@ -95,13 +98,17 @@ fn ids_resolve(p: &BTreeMap<String, String>, name: &str, attrs: &[&str]) {
     let rels = p.get(&rels_of(name)).cloned().unwrap_or_default();
     for attr in attrs {
         for id in values(&p[name], attr) {
-            assert!(rels.contains(&format!("Id=\"{id}\"")), "{name}: {attr}={id} is not a relationship: {rels}");
+            assert!(
+                rels.contains(&format!("Id=\"{id}\"")),
+                "{name}: {attr}={id} is not a relationship: {rels}"
+            );
         }
     }
 }
 
 fn index(text: &str, what: &str) -> usize {
-    text.find(what).unwrap_or_else(|| panic!("no {what} in {text}"))
+    text.find(what)
+        .unwrap_or_else(|| panic!("no {what} in {text}"))
 }
 
 #[test]
@@ -112,11 +119,17 @@ fn connections_and_query_tables_of_external_data() {
     assert!(after["xl/_rels/workbook.xml.rels"].contains("relationships/connections"));
     assert!(after["[Content_Types].xml"].contains(r#"PartName="/xl/connections.xml""#));
     // The table goes on to its query table.
-    let table = after.keys().find(|k| k.starts_with("xl/tables/table")).unwrap().clone();
+    let table = after
+        .keys()
+        .find(|k| k.starts_with("xl/tables/table"))
+        .unwrap()
+        .clone();
     assert!(after[&table].contains(r#"tableType="queryTable""#));
     let rels = &after[&rels_of(&table)];
     assert!(rels.contains("relationships/queryTable"), "{rels}");
-    let target = values(rels, "Target")[0].trim_start_matches('/').to_string();
+    let target = values(rels, "Target")[0]
+        .trim_start_matches('/')
+        .to_string();
     assert!(after[&target].contains("<queryTable "), "{target}");
     assert!(after["[Content_Types].xml"].contains(&format!(r#"PartName="/{target}""#)));
 }
@@ -125,7 +138,10 @@ fn connections_and_query_tables_of_external_data() {
 fn the_sensitivity_label_of_the_package() {
     let before = parts(&file("issue_281.xlsx"));
     let after = parts(&round_trip(&file("issue_281.xlsx")));
-    assert_eq!(after["docMetadata/LabelInfo.xml"], before["docMetadata/LabelInfo.xml"]);
+    assert_eq!(
+        after["docMetadata/LabelInfo.xml"],
+        before["docMetadata/LabelInfo.xml"]
+    );
     assert!(after["_rels/.rels"].contains(r#"Type="http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels" Target="/docMetadata/LabelInfo.xml""#));
     assert!(after["[Content_Types].xml"].contains(r#"PartName="/docMetadata/LabelInfo.xml""#));
 }
@@ -135,13 +151,15 @@ fn the_ribbon_and_its_pictures() {
     let ui = r#"<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui"><ribbon><tabs><tab id="t" label="業務"><group id="g" label="g"><button id="b" image="icon" onAction="Run"/></group></tab></tabs></ribbon></customUI>"#;
     let source = edit(
         &file("aaa.xlsm"),
-        |name, text| match name {
+        |name, text| {
+            match name {
             "_rels/.rels" => text.replace(
                 "</Relationships>",
                 r#"<Relationship Id="rIdUI" Type="http://schemas.microsoft.com/office/2007/relationships/ui/extensibility" Target="customUI/customUI14.xml"/></Relationships>"#,
             ),
             "[Content_Types].xml" => text.replace("</Types>", r#"<Default Extension="png" ContentType="image/png"/></Types>"#),
             _ => text,
+        }
         },
         &[
             ("customUI/customUI14.xml", ui),
@@ -158,7 +176,12 @@ fn the_ribbon_and_its_pictures() {
     assert!(after["customUI/_rels/customUI14.xml.rels"].contains(r#"Id="icon""#));
     assert_eq!(after["customUI/images/icon.png"], "PNG");
     // The workbook and its properties are not written twice.
-    assert_eq!(after["_rels/.rels"].matches("relationships/officeDocument\"").count(), 1);
+    assert_eq!(
+        after["_rels/.rels"]
+            .matches("relationships/officeDocument\"")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -169,19 +192,33 @@ fn custom_views_with_their_printer_settings() {
     assert!(workbook.contains("<customWorkbookView "), "{workbook}");
     assert!(index(workbook, "<calcPr") < index(workbook, "<customWorkbookViews"));
     let sheet = &after["xl/worksheets/sheet1.xml"];
-    let views = before["xl/worksheets/sheet1.xml"].matches("<customSheetView ").count();
+    let views = before["xl/worksheets/sheet1.xml"]
+        .matches("<customSheetView ")
+        .count();
     assert!(views > 1);
     assert_eq!(sheet.matches("<customSheetView ").count(), views, "{sheet}");
     assert!(index(sheet, "</sheetData>") < index(sheet, "<customSheetViews"));
     // (Each view has page margins of its own.)
     assert!(index(sheet, "</customSheetViews>") < sheet.rfind("<pageMargins").unwrap());
     ids_resolve(&after, "xl/worksheets/sheet1.xml", &["r:id"]);
-    assert_eq!(after.keys().filter(|k| k.starts_with("xl/printerSettings/")).count(), 3);
+    assert_eq!(
+        after
+            .keys()
+            .filter(|k| k.starts_with("xl/printerSettings/"))
+            .count(),
+        3
+    );
     // Read again, the ids written (`rIdKept2`...) stay those of their parts.
     let again = parts(&round_trip(&round_trip(&file("issue_296.xlsx"))));
     ids_resolve(&again, "xl/worksheets/sheet1.xml", &["r:id"]);
-    assert_eq!(again["xl/worksheets/sheet1.xml"], after["xl/worksheets/sheet1.xml"]);
-    assert_eq!(again["xl/worksheets/_rels/sheet1.xml.rels"], after["xl/worksheets/_rels/sheet1.xml.rels"]);
+    assert_eq!(
+        again["xl/worksheets/sheet1.xml"],
+        after["xl/worksheets/sheet1.xml"]
+    );
+    assert_eq!(
+        again["xl/worksheets/_rels/sheet1.xml.rels"],
+        after["xl/worksheets/_rels/sheet1.xml.rels"]
+    );
 }
 
 #[test]
@@ -243,12 +280,19 @@ fn where_the_summary_rows_of_groups_are() {
                 return text;
             }
             assert!(!text.contains("<sheetPr"));
-            text.replacen("<dimension", r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr><dimension"#, 1)
+            text.replacen(
+                "<dimension",
+                r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr><dimension"#,
+                1,
+            )
         },
         &[],
     );
     let after = parts(&round_trip(&source));
-    assert!(after["xl/worksheets/sheet1.xml"].contains(r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr>"#));
+    assert!(
+        after["xl/worksheets/sheet1.xml"]
+            .contains(r#"<sheetPr><outlinePr summaryBelow="0"/></sheetPr>"#)
+    );
 }
 
 #[test]
@@ -259,11 +303,22 @@ fn attributes_of_the_workbook_and_its_names() {
     let book = read(&file("issue_200.xlsx"));
     assert_eq!(book.workbook_pr_attribute("showObjects"), Some("all"));
     let after = parts(&write(&book));
-    assert!(after["xl/workbook.xml"].contains(r#"showObjects="all""#), "{}", after["xl/workbook.xml"]);
+    assert!(
+        after["xl/workbook.xml"].contains(r#"showObjects="all""#),
+        "{}",
+        after["xl/workbook.xml"]
+    );
 
     let after = parts(&round_trip(&file("libre.xlsm")));
     let workbook = &after["xl/workbook.xml"];
-    assert_eq!(values(workbook, "vbProcedure").len(), values(&parts(&file("libre.xlsm"))["xl/workbook.xml"], "vbProcedure").len());
+    assert_eq!(
+        values(workbook, "vbProcedure").len(),
+        values(
+            &parts(&file("libre.xlsm"))["xl/workbook.xml"],
+            "vbProcedure"
+        )
+        .len()
+    );
     assert!(workbook.contains(r#"function="false""#));
 
     // A macro registered as a name.
@@ -276,7 +331,10 @@ fn attributes_of_the_workbook_and_its_names() {
         &write(&book),
         |name, text| {
             if name == "xl/workbook.xml" {
-                text.replace(r#"<definedName name="Run""#, r#"<definedName name="Run" function="1" vbProcedure="1" comment="A &amp; B""#)
+                text.replace(
+                    r#"<definedName name="Run""#,
+                    r#"<definedName name="Run" function="1" vbProcedure="1" comment="A &amp; B""#,
+                )
             } else {
                 text
             }
@@ -285,7 +343,10 @@ fn attributes_of_the_workbook_and_its_names() {
     );
     let after = parts(&round_trip(&source));
     let workbook = &after["xl/workbook.xml"];
-    assert!(workbook.contains(r#"function="1""#) && workbook.contains(r#"vbProcedure="1""#), "{workbook}");
+    assert!(
+        workbook.contains(r#"function="1""#) && workbook.contains(r#"vbProcedure="1""#),
+        "{workbook}"
+    );
     assert!(workbook.contains(r#"comment="A &amp; B""#), "{workbook}");
 }
 
@@ -294,9 +355,19 @@ fn the_text_of_a_link() {
     let mut book = umya_spreadsheet::new_file();
     let ws = book.sheet_mut(0).unwrap();
     ws.cell_mut("A1").set_value("site");
-    ws.cell_mut("A1").hyperlink_mut().set_url("https://example.com/").set_display("サイト");
+    ws.cell_mut("A1")
+        .hyperlink_mut()
+        .set_url("https://example.com/")
+        .set_display("サイト");
     let book = read(&write(&book));
-    let link = book.sheet(0).unwrap().cell("A1").unwrap().hyperlink().unwrap().clone();
+    let link = book
+        .sheet(0)
+        .unwrap()
+        .cell("A1")
+        .unwrap()
+        .hyperlink()
+        .unwrap()
+        .clone();
     assert_eq!(link.display(), "サイト");
     assert!(parts(&write(&book))["xl/worksheets/sheet1.xml"].contains(r#"display="サイト""#));
 }
@@ -322,8 +393,16 @@ fn shapes_are_written_as_they_were_read() {
             before["xl/drawings/drawing1.xml"].matches(what).count(),
             "{name}: {drawing}"
         );
-        assert_eq!(anchors(drawing), anchors(&before["xl/drawings/drawing1.xml"]), "{name}");
-        ids_resolve(&after, "xl/drawings/drawing1.xml", &["r:embed", "r:id", "r:link"]);
+        assert_eq!(
+            anchors(drawing),
+            anchors(&before["xl/drawings/drawing1.xml"]),
+            "{name}"
+        );
+        ids_resolve(
+            &after,
+            "xl/drawings/drawing1.xml",
+            &["r:embed", "r:id", "r:link"],
+        );
         // And again.
         let again = parts(&round_trip(&round_trip(&file(name))));
         assert_eq!(again["xl/drawings/drawing1.xml"], *drawing, "{name}");
@@ -339,14 +418,26 @@ fn shapes_move_with_rows_and_change_with_the_model() {
     let drawing = &after["xl/drawings/drawing1.xml"];
     // Still as read, two rows down.
     assert!(drawing.contains(r#"<a:prstClr val="black">"#), "{drawing}");
-    assert!(drawing.contains("<xdr:from><xdr:col>2</xdr:col><xdr:colOff>139064</xdr:colOff><xdr:row>2</xdr:row>"), "{drawing}");
+    assert!(
+        drawing.contains(
+            "<xdr:from><xdr:col>2</xdr:col><xdr:colOff>139064</xdr:colOff><xdr:row>2</xdr:row>"
+        ),
+        "{drawing}"
+    );
 
     // Changed: written from the model.
     let mut book = read(&file("issue_288.xlsx"));
-    let anchor = &mut book.sheet_mut(0).unwrap().worksheet_drawing_mut().two_cell_anchor_collection_mut()[0];
+    let anchor = &mut book
+        .sheet_mut(0)
+        .unwrap()
+        .worksheet_drawing_mut()
+        .two_cell_anchor_collection_mut()[0];
     anchor.from_marker_mut().set_col(5);
     let drawing = parts(&write(&book))["xl/drawings/drawing1.xml"].clone();
-    assert!(drawing.contains("<xdr:from><xdr:col>5</xdr:col>"), "{drawing}");
+    assert!(
+        drawing.contains("<xdr:from><xdr:col>5</xdr:col>"),
+        "{drawing}"
+    );
 }
 
 #[test]
@@ -355,11 +446,20 @@ fn pictures_are_written_as_they_were_read() {
     let after = parts(&round_trip(&file("issue_190.xlsx")));
     let drawing = &after["xl/drawings/drawing1.xml"];
     assert!(drawing.contains("<a14:hiddenFill"), "{drawing}");
-    assert!(drawing.contains("<a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\"/>"), "{drawing}");
+    assert!(
+        drawing.contains("<a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\"/>"),
+        "{drawing}"
+    );
     ids_resolve(&after, "xl/drawings/drawing1.xml", &["r:embed", "r:id"]);
     let rels = &after[&rels_of("xl/drawings/drawing1.xml")];
-    for target in values(rels, "Target").into_iter().filter(|t| t.contains("media")) {
-        let path = format!("xl/{}", target.trim_start_matches("../").trim_start_matches("/xl/"));
+    for target in values(rels, "Target")
+        .into_iter()
+        .filter(|t| t.contains("media"))
+    {
+        let path = format!(
+            "xl/{}",
+            target.trim_start_matches("../").trim_start_matches("/xl/")
+        );
         assert!(after.contains_key(&path), "{path}");
     }
     assert_eq!(
@@ -390,7 +490,10 @@ fn the_frames_of_comments_are_written_as_they_were_read() {
     assert!(vml.contains(r#"startarrow="block""#), "{vml}");
     assert!(vml.contains("<x:TextHAlign>Left</x:TextHAlign>"), "{vml}");
     // Each with an id of its own.
-    let ids = values(vml, "id").into_iter().filter(|i| i.starts_with("_x0000_s")).collect::<Vec<_>>();
+    let ids = values(vml, "id")
+        .into_iter()
+        .filter(|i| i.starts_with("_x0000_s"))
+        .collect::<Vec<_>>();
     let mut unique = ids.clone();
     unique.sort_unstable();
     unique.dedup();
@@ -438,7 +541,10 @@ fn embedded_documents_of_other_applications() {
     let source = out.finish().unwrap().into_inner();
 
     let after = parts(&round_trip(&source));
-    let doc = after.keys().find(|k| k.starts_with("xl/embeddings/") && k.ends_with(".docx")).cloned();
+    let doc = after
+        .keys()
+        .find(|k| k.starts_with("xl/embeddings/") && k.ends_with(".docx"))
+        .cloned();
     let doc = doc.unwrap_or_else(|| panic!("{:?}", after.keys().collect::<Vec<_>>()));
     assert_eq!(after[&doc], "DOCX");
     assert!(after["[Content_Types].xml"].contains(&format!(
@@ -467,7 +573,9 @@ fn the_pictures_of_headers_and_footers() {
     let rel = r#"<Relationship Id="rIdHF" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawingHF1.vml"/>"#;
     let written = write(&book);
     let has_rels = parts(&written).contains_key("xl/worksheets/_rels/sheet1.xml.rels");
-    let sheet_rels = format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rel}</Relationships>"#);
+    let sheet_rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rel}</Relationships>"#
+    );
     let mut add = vec![
         ("xl/drawings/vmlDrawingHF1.vml", vml),
         (
@@ -481,7 +589,8 @@ fn the_pictures_of_headers_and_footers() {
     }
     let source = edit(
         &written,
-        |name, text| match name {
+        |name, text| {
+            match name {
             "xl/worksheets/sheet1.xml" => text.replace("</worksheet>", r#"<legacyDrawingHF r:id="rIdHF"/></worksheet>"#),
             "xl/worksheets/_rels/sheet1.xml.rels" => text.replace("</Relationships>", &format!("{rel}</Relationships>")),
             "[Content_Types].xml" => text.replace(
@@ -489,15 +598,24 @@ fn the_pictures_of_headers_and_footers() {
                 r#"<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Default Extension="png" ContentType="image/png"/></Types>"#,
             ),
             _ => text,
+        }
         },
         &add,
     );
     let after = parts(&round_trip(&source));
     let sheet = "xl/worksheets/sheet1.xml";
-    assert!(after[sheet].contains("<legacyDrawingHF r:id="), "{}", after[sheet]);
+    assert!(
+        after[sheet].contains("<legacyDrawingHF r:id="),
+        "{}",
+        after[sheet]
+    );
     assert!(index(&after[sheet], "<headerFooter") < index(&after[sheet], "<legacyDrawingHF"));
     ids_resolve(&after, sheet, &["r:id"]);
-    let vml = after.iter().find(|(k, v)| k.ends_with(".vml") && v.contains("o:title=\"logo\"")).map(|(k, _)| k.clone()).unwrap();
+    let vml = after
+        .iter()
+        .find(|(k, v)| k.ends_with(".vml") && v.contains("o:title=\"logo\""))
+        .map(|(k, _)| k.clone())
+        .unwrap();
     assert!(after[&rels_of(&vml)].contains("relationships/image"));
     assert!(after.values().any(|v| v == "PNG of the logo"));
     // Not read as the frames of comments.
@@ -554,11 +672,14 @@ fn kept_areas_move_with_inserted_rows_and_columns() {
     let edit_rows = umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(3, 2);
     let edit_cols = umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(3, 1);
     let mut book = read(&with_areas());
-    book.edit_lines("Sheet1", &edit_rows, &mut |_, _| None).unwrap();
-    book.edit_lines("Sheet1", &edit_cols, &mut |_, _| None).unwrap();
+    book.edit_lines("Sheet1", &edit_rows, &mut |_, _| None)
+        .unwrap();
+    book.edit_lines("Sheet1", &edit_cols, &mut |_, _| None)
+        .unwrap();
     let sheet = sheet_after(&book);
     for what in [
-        // B2:C5 E5 → rows 3.. down 2 → B2:C7 E7 → column C.. right 1 → B2:D7 F7.
+        // B2:C5 E5 → rows 3.. down 2 → B2:C7 E7 → column C.. right 1 → B2:D7
+        // F7.
         r#"<protectedRange sqref="B2:D7 F7" name="入力欄"/>"#,
         r#"<protectedRange sqref="E6" name="消える"/>"#,
         r#"topLeftCell="B6""#,
@@ -580,7 +701,12 @@ fn kept_areas_move_with_inserted_rows_and_columns() {
     let mut book = read(&with_areas());
     book.insert_new_row("Sheet1", 3, 2);
     book.insert_new_column_by_index("Sheet1", 3, 1);
-    assert_eq!(sheet_after(&book).matches(r#"<protectedRange sqref="B2:D7 F7""#).count(), 1);
+    assert_eq!(
+        sheet_after(&book)
+            .matches(r#"<protectedRange sqref="B2:D7 F7""#)
+            .count(),
+        1
+    );
     assert!(sheet_after(&book).contains(r#"<autoFilter ref="B5:G22"><filterColumn colId="2">"#));
 }
 
@@ -588,8 +714,18 @@ fn kept_areas_move_with_inserted_rows_and_columns() {
 fn kept_areas_go_with_removed_rows_and_columns() {
     let mut book = read(&with_areas());
     // Row 4 and column D removed.
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1), &mut |_, _| None).unwrap();
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(4, 1), &mut |_, _| None).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1),
+        &mut |_, _| None,
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(4, 1),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = sheet_after(&book);
     for what in [
         r#"<protectedRange sqref="B2:C4 D4" name="入力欄"/>"#,
@@ -607,20 +743,40 @@ fn kept_areas_go_with_removed_rows_and_columns() {
 
     // A break in the rows removed goes with them; the count follows.
     let mut book = read(&with_areas());
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(3, 3), &mut |_, _| None).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(3, 3),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = sheet_after(&book);
     assert!(sheet.contains(r#"<rowBreaks count="1" manualBreakCount="1"><brk id="7" max="16383" man="1"/></rowBreaks>"#), "{sheet}");
 
     // The filter of the column removed goes with it.
     let mut book = read(&with_areas());
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(3, 1), &mut |_, _| None).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(3, 1),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = sheet_after(&book);
-    assert!(sheet.contains(r#"<autoFilter ref="B3:E20"><filterColumn colId="2"><filters><filter val="b"/>"#), "{sheet}");
+    assert!(
+        sheet.contains(
+            r#"<autoFilter ref="B3:E20"><filterColumn colId="2"><filters><filter val="b"/>"#
+        ),
+        "{sheet}"
+    );
     assert_eq!(sheet.matches("<filterColumn ").count(), 1, "{sheet}");
 
     // Elements left with nothing are taken away.
     let mut book = read(&with_areas());
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(1, 20), &mut |_, _| None).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(1, 20),
+        &mut |_, _| None,
+    )
+    .unwrap();
     let sheet = sheet_after(&book);
     for gone in ["<protectedRanges", "<ignoredErrors", "<cellWatches"] {
         assert!(!sheet.contains(gone), "{gone}: {sheet}");

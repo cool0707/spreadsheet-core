@@ -355,13 +355,15 @@ mod tests {
         let s = prepare_module_source(
             ModuleKind::Standard,
             "Mod",
-            "Attribute VB_Name = \"Other\"\r\nAttribute VB_Description = \"d\"\r\nOption Explicit\r\n",
+            "Attribute VB_Name = \"Other\"\r\nAttribute VB_Description = \"d\"\r\nOption \
+             Explicit\r\n",
             None,
             "",
         );
         assert_eq!(
             s,
-            "Attribute VB_Name = \"Mod\"\r\nAttribute VB_Description = \"d\"\r\nOption Explicit\r\n"
+            "Attribute VB_Name = \"Mod\"\r\nAttribute VB_Description = \"d\"\r\nOption \
+             Explicit\r\n"
         );
     }
 
@@ -373,35 +375,47 @@ mod tests {
         assert_eq!(
             s,
             format!(
-                "Attribute VB_Name = \"C\"\r\n{base}Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\n{tail}Public X As Long\r\n"
+                "Attribute VB_Name = \"C\"\r\n{base}Attribute VB_GlobalNameSpace = \
+                 False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = \
+                 False\r\nAttribute VB_Exposed = False\r\n{tail}Public X As Long\r\n"
             )
         );
         // Given values win; missing ones are filled in.
         let s = prepare_module_source(
             ModuleKind::Class,
             "C",
-            "Attribute VB_PredeclaredId = True\nAttribute VB_Description = \"x\"\nOption Explicit\n",
+            "Attribute VB_PredeclaredId = True\nAttribute VB_Description = \"x\"\nOption \
+             Explicit\n",
             None,
             "",
         );
         assert_eq!(
             s,
             format!(
-                "Attribute VB_Name = \"C\"\r\n{base}Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\n{tail}Attribute VB_Description = \"x\"\r\nOption Explicit\r\n"
+                "Attribute VB_Name = \"C\"\r\n{base}Attribute VB_GlobalNameSpace = \
+                 False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = \
+                 True\r\nAttribute VB_Exposed = False\r\n{tail}Attribute VB_Description = \
+                 \"x\"\r\nOption Explicit\r\n"
             )
         );
         // The header of an exported .cls has no VB_Base: it is completed in
         // Excel's order.
-        let exported = "Attribute VB_Name = \"C\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n";
+        let exported = "Attribute VB_Name = \"C\"\r\nAttribute VB_GlobalNameSpace = \
+                        False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = \
+                        False\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n";
         assert_eq!(
             prepare_module_source(ModuleKind::Class, "C", exported, None, ""),
             format!(
-                "Attribute VB_Name = \"C\"\r\n{base}Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\n{tail}Option Explicit\r\n"
+                "Attribute VB_Name = \"C\"\r\n{base}Attribute VB_GlobalNameSpace = \
+                 False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = \
+                 False\r\nAttribute VB_Exposed = False\r\n{tail}Option Explicit\r\n"
             )
         );
         // A complete header is kept verbatim (order included).
         let full = format!(
-            "Attribute VB_Name = \"C\"\r\nAttribute VB_Exposed = True\r\n{base}Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\n{tail}Option Explicit\r\n"
+            "Attribute VB_Name = \"C\"\r\nAttribute VB_Exposed = True\r\n{base}Attribute \
+             VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute \
+             VB_PredeclaredId = True\r\n{tail}Option Explicit\r\n"
         );
         assert_eq!(
             prepare_module_source(ModuleKind::Class, "C", &full, None, ""),
@@ -411,14 +425,22 @@ mod tests {
 
     #[test]
     fn export_preamble_is_dropped() {
-        let cls = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"C\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = False\r\nAttribute VB_Exposed = False\r\nOption Explicit\r\n";
+        let cls = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute \
+                   VB_Name = \"C\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute \
+                   VB_Creatable = False\r\nAttribute VB_PredeclaredId = False\r\nAttribute \
+                   VB_Exposed = False\r\nOption Explicit\r\n";
         let s = prepare_module_source(ModuleKind::Class, "C", cls, None, "");
         assert!(s.starts_with("Attribute VB_Name = \"C\"\r\n"));
         assert!(s.ends_with("Attribute VB_Customizable = False\r\nOption Explicit\r\n"));
         assert!(!s.contains("VERSION"));
 
-        let frm = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} F \r\n   Caption = \"F\"\r\n   OleObjectBlob = \"F.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"F\"\r\nSub X()\r\nEnd Sub\r\n";
-        let prev = "Attribute VB_Name = \"F\"\r\nAttribute VB_Base = \"0{A}{B}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = False\r\n";
+        let frm = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} F \r\n   Caption \
+                   = \"F\"\r\n   OleObjectBlob = \"F.frx\":0000\r\nEnd\r\nAttribute VB_Name = \
+                   \"F\"\r\nSub X()\r\nEnd Sub\r\n";
+        let prev = "Attribute VB_Name = \"F\"\r\nAttribute VB_Base = \"0{A}{B}\"\r\nAttribute \
+                    VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute \
+                    VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nAttribute \
+                    VB_TemplateDerived = False\r\nAttribute VB_Customizable = False\r\n";
         let s = prepare_module_source(ModuleKind::Form, "F", frm, Some(prev), "");
         assert_eq!(s, format!("{prev}Sub X()\r\nEnd Sub\r\n"));
     }
@@ -428,7 +450,11 @@ mod tests {
         let s = document_source("ThisWorkbook", DocumentKind::Workbook);
         assert_eq!(
             s,
-            "Attribute VB_Name = \"ThisWorkbook\"\r\nAttribute VB_Base = \"0{00020819-0000-0000-C000-000000000046}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = True\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = True\r\n"
+            "Attribute VB_Name = \"ThisWorkbook\"\r\nAttribute VB_Base = \
+             \"0{00020819-0000-0000-C000-000000000046}\"\r\nAttribute VB_GlobalNameSpace = \
+             False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = \
+             True\r\nAttribute VB_Exposed = True\r\nAttribute VB_TemplateDerived = \
+             False\r\nAttribute VB_Customizable = True\r\n"
         );
         // Code without a header inherits the previous header completely.
         let prev =
@@ -452,7 +478,8 @@ mod tests {
 
     #[test]
     fn member_attributes_are_not_header() {
-        let src = "Attribute VB_Name = \"M\"\r\nSub A()\r\nAttribute A.VB_Description = \"x\"\r\nEnd Sub\r\n";
+        let src = "Attribute VB_Name = \"M\"\r\nSub A()\r\nAttribute A.VB_Description = \
+                   \"x\"\r\nEnd Sub\r\n";
         assert_eq!(
             prepare_module_source(ModuleKind::Standard, "M", src, None, ""),
             src

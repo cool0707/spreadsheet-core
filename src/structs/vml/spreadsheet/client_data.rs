@@ -458,8 +458,12 @@ impl ClientData {
         }
         (
             xml(|w| self.anchor.write_to(w)),
-            self.comment_row_target.as_ref().map(|v| xml(|w| v.write_to(w))),
-            self.comment_column_target.as_ref().map(|v| xml(|w| v.write_to(w))),
+            self.comment_row_target
+                .as_ref()
+                .map(|v| xml(|w| v.write_to(w))),
+            self.comment_column_target
+                .as_ref()
+                .map(|v| xml(|w| v.write_to(w))),
         )
     }
 
