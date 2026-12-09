@@ -923,6 +923,19 @@ impl Controls {
 }
 
 impl Worksheet {
+    /// The number of the shape (1025 of `_x0000_s1025`) of the control
+    /// named `name`: of the sheet's controls, else of the mirrors in its
+    /// drawing.
+    #[must_use]
+    pub fn control_named(&self, name: &str) -> Option<u32> {
+        self.sheet_controls()
+            .list()
+            .iter()
+            .find(|c| c.name() == Some(name))
+            .map(SheetControl::shape_id)
+            .or_else(|| self.worksheet_drawing().mirror_named(name))
+    }
+
     /// The control whose shape is `id` (1025 of `_x0000_s1025`) changed as
     /// Excel changes it (see [`ControlEdit`]): moved and sized on the sheet
     /// whose columns and rows are `sizes`, given a text and its settings,

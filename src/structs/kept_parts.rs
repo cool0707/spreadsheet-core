@@ -317,6 +317,16 @@ struct KeptRelationship {
 }
 
 impl KeptPart {
+    /// Its name and the names of the parts it refers to, as read.
+    pub(crate) fn each_path(&self, f: &mut dyn FnMut(&str)) {
+        f(&self.path);
+        for r in &self.relationships {
+            if let Some(part) = &r.part {
+                part.each_path(f);
+            }
+        }
+    }
+
     /// Writes the part and the parts it refers to, each under its own name
     /// when that is free and under the next free one like it when not, and
     /// returns the name it was written under.
@@ -484,6 +494,13 @@ pub(crate) struct KeptRelationships {
 }
 
 impl KeptRelationships {
+    /// The names of the parts kept, as read.
+    pub(crate) fn each_path(&self, f: &mut dyn FnMut(&str)) {
+        for (_, _, part) in &self.list {
+            part.each_path(f);
+        }
+    }
+
     /// Whether the model leaves relationships of this type out (they are
     /// kept instead).
     pub(crate) fn is_kept_type(rel_type: &str) -> bool {

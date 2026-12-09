@@ -172,6 +172,13 @@ impl Chart {
         self
     }
 
+    /// The anchor as it was read (with the changes `adjust_both` made to
+    /// it too), and whether the model is otherwise as it was then.
+    pub(crate) fn kept_anchor(&self) -> Option<(&KeptAnchor, bool)> {
+        let unchanged = self.kept_unchanged().is_some();
+        self.kept.as_deref().map(|k| (&k.0, unchanged))
+    }
+
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
         let kept = self.kept.as_deref()?;

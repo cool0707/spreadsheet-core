@@ -61,6 +61,18 @@ use crate::{
     },
 };
 
+mod add;
+pub use self::add::{
+    AddError,
+    AddObject,
+    CHART_SIZE,
+    CopyOf,
+    NewObject,
+    ObjectName,
+    picture_info,
+    shape_size,
+};
+
 /// EMU in a pixel (at 96 dpi).
 pub const EMU_PX: f64 = 9525.0;
 
@@ -1043,8 +1055,15 @@ fn anchor_only(edit: &ObjectEdit) -> bool {
     edit.text.is_none() && !edit.styled() && !edit.text_boxed()
 }
 
-/// An anchor as read changed (each of an `mc:AlternateContent`).
-fn edit_read(tree: &mut Tree, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), EditError> {
+/// An anchor as read changed (each of an `mc:AlternateContent`). `used`:
+/// the nodes its relationships are in (a shape holding one is changed in
+/// its anchor alone).
+fn edit_read(
+    tree: &mut Tree,
+    sizes: &Sizes,
+    edit: &ObjectEdit,
+    used: &[Node],
+) -> Result<(), EditError> {
     for anchor in read_anchors(tree) {
         let mut a = Read { tree, anchor };
         if edit.placement.is_some() && a.tree.local_name(anchor) != Some("twoCellAnchor") {
@@ -1053,11 +1072,105 @@ fn edit_read(tree: &mut Tree, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), Ed
         if let Some(p) = &edit.place {
             place(&mut a, sizes, p)?;
         }
+        if !anchor_only(edit) {
+            let old_rot = a.rot();
+            edit_read_object(a.tree, anchor, used, edit)?;
+            // Turned to or from sideways: the anchor turns with it.
+            if let Some(deg) = edit.rotation {
+                if sideways(old_rot) != sideways(deg) {
+                    if let Some(b) = a.bx(sizes) {
+                        a.set_bx(sizes, turn_box(turn_box(b, old_rot), deg));
+                    }
+                }
+            }
+        }
         properties(&mut a, edit)?;
         if let Some(name) = &edit.rename {
             a.set_name(name);
         }
     }
+    Ok(())
+}
+
+/// The text and format of the shape or connector of an anchor as read
+/// changed as the model changes them: it is read into the model, changed,
+/// and written back in its place.
+fn edit_read_object(
+    tree: &mut Tree,
+    anchor: Node,
+    used: &[Node],
+    edit: &ObjectEdit,
+) -> Result<(), EditError> {
+    use crate::helper::const_str::{
+        DRAWINGML_MAIN_NS,
+        SHEET_DRAWING_NS,
+    };
+    let obj = (Read { tree, anchor })
+        .object()
+        .ok_or(EditError::NoFormat)?;
+    let local = tree.local_name(obj).unwrap_or_default().to_string();
+    if !matches!(local.as_str(), "sp" | "cxnSp") {
+        return Err(match local.as_str() {
+            _ if edit.text.is_some() => EditError::NoText,
+            "grpSp" => EditError::Group,
+            "graphicFrame" => EditError::Chart,
+            _ => EditError::KeptOnly,
+        });
+    }
+    // (What refers to a relationship of the anchor stays as read.)
+    if tree.descendants(obj).any(|n| used.contains(&n)) {
+        return Err(EditError::KeptOnly);
+    }
+    let marker = |tag: &str| {
+        format!(
+            "<xdr:{tag}><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:\
+             rowOff>0</xdr:rowOff></xdr:{tag}>"
+        )
+    };
+    let xml = format!(
+        "<xdr:twoCellAnchor \
+         xmlns:xdr=\"{SHEET_DRAWING_NS}\">{}{}{}<xdr:clientData/></xdr:twoCellAnchor>",
+        marker("from"),
+        marker("to"),
+        tree.node_xml(obj, true)
+    );
+    let read = Tree::parse(xml.as_bytes()).map_err(|_| EditError::KeptOnly)?;
+    let Ok(super::ShapeAnchor::Two(mut a)) = super::KeptAnchor::made(read).into_model_shape(None)
+    else {
+        return Err(EditError::KeptOnly);
+    };
+    let mut o = two_obj(&mut a).ok_or(EditError::KeptOnly)?;
+    if let Some(text) = &edit.text {
+        let Obj::Shape(sp) = &mut o else {
+            return Err(EditError::NoText);
+        };
+        set_text(sp, text);
+    }
+    style(&mut o, edit)?;
+    text_box(&mut o, edit)?;
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    {
+        let _declared = crate::tree::WrittenScope::enter(&[
+            ("xdr", SHEET_DRAWING_NS),
+            ("a", DRAWINGML_MAIN_NS),
+        ]);
+        let mut rels = Vec::new();
+        match &o {
+            Obj::Shape(sp) => sp.write_to(&mut writer, &mut rels, 0),
+            Obj::Connector(c) => c.write_to(&mut writer, &mut rels),
+            _ => return Err(EditError::KeptOnly),
+        }
+    }
+    let out = writer.into_inner().into_inner();
+    let mut written = Tree::parse(&out).map_err(|_| EditError::KeptOnly)?;
+    written.set_context(crate::tree::Context::new([
+        ("xdr", SHEET_DRAWING_NS),
+        ("a", DRAWINGML_MAIN_NS),
+    ]));
+    let top = written.document_element().ok_or(EditError::KeptOnly)?;
+    let node = tree.import(&written, top).ok_or(EditError::KeptOnly)?;
+    tree.insert_before(obj, node);
+    tree.remove(obj);
     Ok(())
 }
 
@@ -2049,11 +2162,9 @@ impl WorksheetDrawing {
         }
         match slot {
             Slot::Kept(i) => {
-                if !anchor_only(edit) {
-                    return Err(EditError::KeptOnly);
-                }
                 let mut kept = self.kept_anchor_collection()[i].clone();
-                edit_read(kept.tree_mut(), sizes, edit)?;
+                let used = kept.used_nodes();
+                edit_read(kept.tree_mut(), sizes, edit, &used)?;
                 self.kept_anchor_collection_mut()[i] = kept;
             }
             Slot::Chart(i) => {
@@ -2076,7 +2187,7 @@ impl WorksheetDrawing {
                     |k| {
                         let mut r = result.borrow_mut();
                         if r.is_ok() {
-                            *r = edit_read(k.tree_mut(), sizes, edit);
+                            *r = edit_read(k.tree_mut(), sizes, edit, &[]);
                         }
                     },
                 );
@@ -2505,6 +2616,41 @@ impl WorksheetDrawing {
                 })
             })
             .map_or(ControlMirror::None, ControlMirror::Model)
+    }
+
+    /// The number of the shape of the control whose mirror in the drawing
+    /// is named `name` (1025 of `_x0000_s1025`).
+    pub(crate) fn mirror_named(&self, name: &str) -> Option<u32> {
+        for kept in self.kept_anchor_collection() {
+            let tree = kept.tree();
+            for anchor in read_anchors(tree) {
+                let named = tree
+                    .descendants(anchor)
+                    .find(|&n| tree.local_name(n) == Some("cNvPr"))
+                    .and_then(|n| tree.attribute(n, "name"))
+                    == Some(name);
+                if !named {
+                    continue;
+                }
+                let spid = tree
+                    .descendants(anchor)
+                    .find(|&n| tree.local_name(n) == Some("compatExt"))
+                    .and_then(|n| tree.attribute(n, "spid"));
+                if let Some(id) = spid
+                    .and_then(|s| s.strip_prefix("_x0000_s"))
+                    .and_then(|n| n.parse().ok())
+                {
+                    return Some(id);
+                }
+            }
+        }
+        self.two_cell_anchor_collection().iter().find_map(|a| {
+            let nv = a
+                .shape()?
+                .non_visual_shape_properties()
+                .non_visual_drawing_properties();
+            (nv.control_shape_id() != 0 && nv.name() == name).then(|| nv.control_shape_id())
+        })
     }
 
     /// The names of the objects of the drawing (and of those in groups).

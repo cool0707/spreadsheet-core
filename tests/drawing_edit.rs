@@ -403,7 +403,7 @@ fn a_chart_is_moved_and_written_as_read() {
 }
 
 #[test]
-fn an_object_kept_as_read_is_moved_but_not_formatted() {
+fn an_object_kept_as_read_is_moved_and_formatted() {
     let mut book = book();
     let e = ObjectEdit {
         place: Some(ObjectPlace::At {
@@ -425,14 +425,22 @@ fn an_object_kept_as_read_is_moved_but_not_formatted() {
     );
     assert!(a.contains(r#"<a:off x="609600" y="190500"/>"#), "{a}");
     assert!(a.contains(r#"hidden="1""#), "{a}");
+    // Its text and format, as the model changes them.
     let e = ObjectEdit {
-        text: Some("x".into()),
+        text: Some("x\ny".into()),
+        fill: Some(Some("FF0000".into())),
         ..Default::default()
     };
-    assert_eq!(
-        edit(&mut book, Which::Name("Abs 8"), &e),
-        Err(EditError::KeptOnly)
+    edit(&mut book, Which::Name("Abs 8"), &e).unwrap();
+    let a = anchor_of(&book, "Abs 8");
+    assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
+    assert!(
+        a.contains("<a:t>x</a:t>") && a.contains("<a:t>y</a:t>"),
+        "{a}"
     );
+    assert!(a.contains(r#"<a:srgbClr val="FF0000"/>"#), "{a}");
+    assert!(a.contains(r#"<xdr:pos x="609600" y="190500"/>"#), "{a}");
+    assert!(a.contains(r#"hidden="1""#), "{a}");
 }
 
 #[test]

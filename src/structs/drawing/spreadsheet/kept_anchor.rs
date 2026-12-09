@@ -504,6 +504,75 @@ impl KeptAnchor {
         })
     }
 
+    /// An anchor made here: `tree`, whose context declares the namespaces
+    /// it uses (those of the root of the drawing), with no relationships.
+    pub(crate) fn made(tree: Tree) -> Self {
+        KeptAnchor {
+            tree,
+            place: Place::default(),
+            relationships: Vec::new(),
+        }
+    }
+
+    /// An anchor made here with a relationship of the type `rel_type` to
+    /// `part`, whose id is the attribute `attr` of `node`.
+    pub(crate) fn made_with_part(
+        tree: Tree,
+        node: Node,
+        attr: &str,
+        rel_type: &str,
+        part: KeptPart,
+    ) -> Self {
+        let id = tree.attribute(node, attr).unwrap_or("rId1").to_string();
+        KeptAnchor {
+            tree,
+            place: Place::default(),
+            relationships: vec![KeptAnchorRelationship {
+                id,
+                uses: vec![(node, attr.into())],
+                rel_type: rel_type.to_string(),
+                target: String::new(),
+                external: false,
+                part: Some(part),
+                model_image: None,
+                fixed_id: None,
+            }],
+        }
+    }
+
+    /// The nodes the ids of its relationships are in.
+    pub(crate) fn used_nodes(&self) -> Vec<Node> {
+        self.relationships
+            .iter()
+            .flat_map(|r| r.uses.iter().map(|u| u.0))
+            .collect()
+    }
+
+    /// The names of the parts it refers to, as read.
+    pub(crate) fn each_part_path(&self, f: &mut dyn FnMut(&str)) {
+        for r in &self.relationships {
+            if let Some(part) = &r.part {
+                part.each_path(f);
+            }
+        }
+    }
+
+    /// The part of the chart it holds (of the relationship of a chart's
+    /// type; not of the newer kinds).
+    pub(crate) fn chart_part(&self) -> Option<&KeptPart> {
+        self.relationships
+            .iter()
+            .find(|r| r.rel_type.ends_with("/chart"))
+            .and_then(|r| r.part.as_ref())
+    }
+
+    pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
+        self.relationships
+            .iter_mut()
+            .find(|r| r.rel_type.ends_with("/chart"))
+            .and_then(|r| r.part.as_mut())
+    }
+
     /// For each relationship, the id it is written with when it has one of
     /// its own.
     /// The ids of its relationships as read.
