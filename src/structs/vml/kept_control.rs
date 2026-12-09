@@ -16,6 +16,7 @@ use crate::{
         raw::RawRelationships,
     },
     tree::{
+        Context,
         Node,
         ReadOptions,
         Tree,
@@ -45,16 +46,16 @@ pub struct KeptVmlShape {
 
 impl KeptVmlShape {
     /// The shape `xml` (`<v:shape ...>...</v:shape>`) read from a VML drawing
-    /// whose root declares `namespaces` (prefix, URI) and whose
+    /// whose root declares `namespaces` and whose
     /// relationships are `rels`. `None` for one without a number (`o:spid`,
     /// or an `id` that is one), or that is not XML.
     pub(crate) fn new(
         xml: &str,
-        namespaces: &[(String, String)],
+        namespaces: &Context,
         rels: Option<&RawRelationships>,
     ) -> Option<Self> {
         let mut tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true }).ok()?;
-        tree.set_context(namespaces.iter().map(|(p, u)| (p.as_str(), u.as_str())));
+        tree.set_context(namespaces.clone());
         let shape = tree.document_element()?;
         let spid = ["o:spid", "id"]
             .iter()

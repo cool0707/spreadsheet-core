@@ -32,7 +32,7 @@ pub(crate) fn read(
     // (`xmlns:w10`...), for the shapes kept to declare those they use.
     let mut namespaces: Vec<(String, String)> = Vec::new();
     // All of them, (prefix, URI): for the shapes kept as trees.
-    let mut context: Vec<(String, String)> = Vec::new();
+    let mut context = crate::tree::Context::default();
 
     loop {
         let before = usize::try_from(reader.buffer_position()).unwrap_or(0);

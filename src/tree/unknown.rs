@@ -65,13 +65,19 @@ use quick_xml::{
     events::BytesStart,
 };
 
-use super::Tree;
+use super::{
+    Context,
+    Tree,
+};
 
 thread_local! {
-    /// The namespaces declared around what is being read: (prefix, URI).
-    static READ: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// The namespaces declared around what is being read, for each scope
+    /// entered: the last is the one in force.
+    static READ: RefCell<Vec<Context>> = const { RefCell::new(Vec::new()) };
     /// The namespaces the part being written declares on its root.
-    static WRITTEN: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    static WRITTEN: RefCell<Context> = const { RefCell::new(Context(None)) };
+    /// `WELL_KNOWN`, shared by the trees read with it.
+    static OFFICE: Context = Context::new(WELL_KNOWN);
 }
 
 /// The prefixes Office writes, for a tree read without the namespaces
@@ -135,45 +141,45 @@ const WELL_KNOWN: [(&str, &str); 17] = [
 /// While it lives, the trees read ([`UnknownReader::keep`],
 /// [`read_element`]) take the namespaces given as declared around them.
 /// The reader of a part makes one from the root of the part.
-pub(crate) struct NamespaceScope {
-    before: usize,
-}
+pub(crate) struct NamespaceScope(());
 
 impl NamespaceScope {
-    /// The namespaces `start` declares, added to those around it.
+    /// The namespaces `start` declares, over those around it.
     pub(crate) fn enter(start: &BytesStart<'_>) -> Self {
-        Self::enter_with(declarations(start))
+        Self::enter_with(&declarations(start))
     }
 
-    pub(crate) fn enter_with(list: Vec<(String, String)>) -> Self {
+    /// The namespaces of `context`, over those around it.
+    pub(crate) fn enter_with(context: &Context) -> Self {
         READ.with_borrow_mut(|read| {
-            let before = read.len();
-            read.extend(list);
-            Self { before }
-        })
+            let scope = match read.last() {
+                Some(around) => around.with(context.iter()),
+                None => context.clone(),
+            };
+            read.push(scope);
+        });
+        Self(())
     }
 }
 
 impl Drop for NamespaceScope {
     fn drop(&mut self) {
-        READ.with_borrow_mut(|read| read.truncate(self.before));
+        READ.with_borrow_mut(|read| {
+            read.pop();
+        });
     }
 }
 
 /// While it lives, the trees written do not declare the namespaces given
 /// (the part's root declares them).
 pub(crate) struct WrittenScope {
-    before: Vec<(String, String)>,
+    before: Context,
 }
 
 impl WrittenScope {
     pub(crate) fn enter(declared: &[(&str, &str)]) -> Self {
-        let list = declared
-            .iter()
-            .map(|(p, u)| ((*p).to_string(), (*u).to_string()))
-            .collect();
         Self {
-            before: WRITTEN.replace(list),
+            before: WRITTEN.replace(Context::new(declared.iter().copied())),
         }
     }
 }
@@ -184,14 +190,14 @@ impl Drop for WrittenScope {
     }
 }
 
-/// The namespaces a start tag declares: (prefix, URI).
-pub(crate) fn declarations(start: &BytesStart<'_>) -> Vec<(String, String)> {
-    start
+/// The namespaces a start tag declares.
+pub(crate) fn declarations(start: &BytesStart<'_>) -> Context {
+    let list: Vec<(&str, std::borrow::Cow<'_, str>)> = start
         .attributes()
         .with_checks(false)
         .flatten()
         .filter_map(|a| {
-            let key = a.key.as_ref();
+            let key = a.key.into_inner();
             let prefix = if key == b"xmlns" {
                 ""
             } else {
@@ -200,9 +206,10 @@ pub(crate) fn declarations(start: &BytesStart<'_>) -> Vec<(String, String)> {
             let uri = a
                 .normalized_value(quick_xml::XmlVersion::Implicit1_0)
                 .ok()?;
-            Some((prefix.to_string(), uri.into_owned()))
+            Some((prefix, uri))
         })
-        .collect()
+        .collect();
+    Context::new(list.iter().map(|(prefix, uri)| (*prefix, &**uri)))
 }
 
 /// Reads the element `start` (just read by `reader`) into a tree, with the
@@ -213,30 +220,16 @@ pub(crate) fn read_element<R: io::BufRead>(
     start: &BytesStart<'_>,
     empty: bool,
 ) -> Option<Tree> {
-    let context = READ.with_borrow(|read| {
-        if read.is_empty() {
-            WELL_KNOWN
-                .iter()
-                .map(|(p, u)| ((*p).to_string(), (*u).to_string()))
-                .collect()
-        } else {
-            read.clone()
-        }
-    });
+    let context = READ
+        .with_borrow(|read| read.last().filter(|c| !c.is_empty()).cloned())
+        .unwrap_or_else(|| OFFICE.with(Clone::clone));
     Tree::read_element(reader, start, empty, &context).ok()
 }
 
 /// Writes a tree inside the part being written: its top elements declare
 /// the namespaces they use that the part does not ([`WrittenScope`]).
 pub(crate) fn write_tree<W: io::Write>(tree: &Tree, writer: &mut Writer<W>) {
-    WRITTEN.with_borrow(|written| {
-        let written: Vec<(&str, &str)> = written
-            .iter()
-            .map(|(p, u)| (p.as_str(), u.as_str()))
-            .collect();
-        let xml = tree.to_xml_within(&written);
-        io::Write::write_all(writer.get_mut(), xml.as_bytes()).unwrap();
-    });
+    WRITTEN.with_borrow(|written| tree.write_within(writer, written).unwrap());
 }
 
 /// A child kept: after the `n`-th (from 0) child named `name` that the
@@ -531,7 +524,7 @@ impl Unknown {
                 .tree
                 .document_element()
                 .and_then(|e| c.tree.node_qname(e))
-                .and_then(|n| place(&n));
+                .and_then(place);
             let key = match (own, &c.after) {
                 (Some(at), _) => at * 2,
                 (None, after) => {

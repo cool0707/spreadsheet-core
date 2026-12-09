@@ -16,6 +16,7 @@ use std::{
 use umya_spreadsheet::{
     reader,
     tree::{
+        Context,
         ReadOptions,
         Tree,
     },
@@ -44,18 +45,15 @@ fn children(
 ) -> Vec<String> {
     let tree = Tree::parse_with(xml, options).unwrap();
     let root = tree.document_element().unwrap();
-    let context: Vec<(String, String)> = tree
-        .declarations(root)
-        .map(|(p, u)| (p.to_string(), u.to_string()))
-        .collect();
+    let context = Context::new(tree.declarations(root));
     let mut list = Vec::new();
     for child in tree.child_elements(root) {
         if !keep(&tree, child) {
             continue;
         }
         let mut one = Tree::new();
-        one.set_context(context.iter().map(|(p, u)| (p.as_str(), u.as_str())));
-        let copy = one.import(&tree, child);
+        one.set_context(context.clone());
+        let copy = one.import(&tree, child).unwrap();
         let top = one.root();
         one.append(top, copy);
         for node in one.descendants(top).collect::<Vec<_>>() {

@@ -31,6 +31,7 @@ use crate::{
         raw::RawRelationships,
     },
     tree::{
+        Context,
         Node,
         Tree,
     },
@@ -183,8 +184,8 @@ pub(crate) fn take_anchors(
     let mut reader = Reader::from_reader(data);
     let mut buf = Vec::new();
     let mut depth = 0usize;
-    // The namespaces declared on the root: (prefix, URI).
-    let mut root_namespaces: Vec<(String, String)> = Vec::new();
+    // The namespaces declared on the root.
+    let mut root_namespaces = Context::default();
     // The child of the root being read: where it starts, what it holds.
     let mut child_start = 0u64;
     let mut kind = ChildKind::default();
@@ -366,18 +367,14 @@ impl KeptShape {
 impl KeptAnchor {
     fn new(
         raw: &[u8],
-        root_namespaces: &[(String, String)],
+        root_namespaces: &Context,
         relationships: &DrawingRelationships,
         store: &PartStore,
         model_images: bool,
     ) -> Option<Self> {
         let mut tree = Tree::parse(raw).ok()?;
         // The namespaces it has from the root, for it to stand alone.
-        tree.set_context(
-            root_namespaces
-                .iter()
-                .map(|(p, u)| (p.as_str(), u.as_str())),
-        );
+        tree.set_context(root_namespaces.clone());
 
         // The relationships it refers to: r:id, r:embed, r:link, ...
         // (prefixed attributes whose value is the id of a relationship of
@@ -385,7 +382,7 @@ impl KeptAnchor {
         let mut list: Vec<KeptAnchorRelationship> = Vec::new();
         for node in tree.descendants(tree.root()) {
             for (name, id) in tree.attributes(node) {
-                if tree.prefix_str(name.prefix).is_empty() {
+                if tree.prefix(name).is_empty() {
                     continue;
                 }
                 let Some((_, rel_type, target, external, path)) =

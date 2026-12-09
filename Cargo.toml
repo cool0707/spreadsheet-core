@@ -24,7 +24,6 @@ fancy-regex = "0.18"
 hmac = "0.13"
 html5gum = "0.8"
 imagesize = "0.14"
-indextree = { version = "4.9", default-features = false, features = ["std"] }
 jiff = { version = "0.2", default-features = false }
 md-5 = "0.11"
 num-traits = "0.2.19"
