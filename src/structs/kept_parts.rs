@@ -411,9 +411,44 @@ impl KeptPart {
         }
     }
 
-    #[cfg(test)]
+    /// A part of the content `data` named `path` (in the package), written
+    /// under that name when it is free.
+    pub(crate) fn new(path: &str, content_type: &str, data: Vec<u8>) -> Self {
+        Self {
+            path: path.to_string(),
+            content_type: content_type.to_string(),
+            data,
+            relationships: Vec::new(),
+        }
+    }
+
     pub(crate) fn data(&self) -> &[u8] {
         &self.data
+    }
+
+    pub(crate) fn set_data(&mut self, data: Vec<u8>) {
+        self.data = data;
+    }
+
+    /// Its name in the file read.
+    pub(crate) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The part it refers to by a relationship of the type ending in
+    /// `rel_type` (`activeXControlBinary`).
+    pub(crate) fn related(&self, rel_type: &str) -> Option<&KeptPart> {
+        self.relationships
+            .iter()
+            .find(|r| r.rel_type.rsplit('/').next() == Some(rel_type))
+            .and_then(|r| r.part.as_deref())
+    }
+
+    pub(crate) fn related_mut(&mut self, rel_type: &str) -> Option<&mut KeptPart> {
+        self.relationships
+            .iter_mut()
+            .find(|r| r.rel_type.rsplit('/').next() == Some(rel_type))
+            .and_then(|r| r.part.as_deref_mut())
     }
 
     /// The content as text.
@@ -469,6 +504,11 @@ impl KeptRelationships {
         }
     }
 
+    /// Takes the relationship `id` away (with its part).
+    pub(crate) fn remove(&mut self, id: &str) {
+        self.list.retain(|(read, _, _)| read != id);
+    }
+
     /// Remembers the namespaces the root element `e` declares, but the
     /// default one (the kept elements are in the same).
     pub(crate) fn set_namespaces(&mut self, e: &quick_xml::events::BytesStart<'_>) {
@@ -479,6 +519,11 @@ impl KeptRelationships {
     pub(crate) fn refers_to(&self, id: &str) -> bool {
         let attr = format!("r:id=\"{id}\"");
         self.xml.iter().any(|(_, xml)| xml.contains(&attr))
+    }
+
+    /// The namespaces the root of the part read declared: (`xmlns:x`, URI).
+    pub(crate) fn namespaces(&self) -> &[(String, String)] {
+        &self.namespaces
     }
 
     pub(crate) fn add_xml(&mut self, name: &str, xml: String) {
@@ -545,51 +590,6 @@ impl KeptRelationships {
         });
     }
 
-    /// Moves the anchors of the sheet's `controls` (form controls and
-    /// `ActiveX` controls: the `col` and `row`, 0-based, of their `from` and
-    /// `to`) with rows or columns inserted or removed, as the drawing's are.
-    pub(crate) fn move_controls(&mut self, shift: &Shift) {
-        for (name, xml) in &mut self.xml {
-            if name != "controls" {
-                continue;
-            }
-            let mut out = String::with_capacity(xml.len());
-            let mut rest = xml.as_str();
-            let mut changed = false;
-            // `<xdr:col>3</xdr:col>`, `<xdr:row>0</xdr:row>`, with or without a prefix.
-            while let Some(i) = rest.find('<') {
-                out.push_str(&rest[..i]);
-                rest = &rest[i..];
-                let close = rest.find('>').map_or(rest.len(), |e| e + 1);
-                let tag = &rest[..close];
-                let local = tag[1..tag.len().saturating_sub(1)].rsplit(':').next().unwrap_or("");
-                let is_col = local == "col";
-                if !(is_col || local == "row") || tag.starts_with("</") {
-                    out.push_str(tag);
-                    rest = &rest[close..];
-                    continue;
-                }
-                let body = &rest[close..];
-                let end = body.find('<').unwrap_or(body.len());
-                if let Ok(v) = body[..end].trim().parse::<u32>() {
-                    let (root, offset) = if is_col { (shift.root_col, shift.col) } else { (shift.root_row, shift.row) };
-                    let new = shift.marker(v, root, offset);
-                    changed |= new != v;
-                    out.push_str(tag);
-                    out.push_str(&new.to_string());
-                } else {
-                    out.push_str(tag);
-                    out.push_str(&body[..end]);
-                }
-                rest = &body[end..];
-            }
-            out.push_str(rest);
-            if changed {
-                *xml = out;
-            }
-        }
-    }
-
     /// The areas of the pivot tables kept (the `ref` of their `location`).
     pub(crate) fn pivot_locations(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -612,6 +612,13 @@ impl KeptRelationships {
     /// The id a relationship kept is written with.
     fn new_id(n: usize) -> String {
         format!("rIdKept{}", n + 1)
+    }
+
+    /// An element the model writes (`xml`), declaring the namespaces of the
+    /// root read it uses, with the ids of the relationships kept as they are
+    /// written.
+    pub(crate) fn finish_xml(&self, xml: &str) -> String {
+        self.with_new_ids(&self.with_namespaces(xml))
     }
 
     /// The elements kept with this name, with the ids they are written with.

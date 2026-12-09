@@ -230,6 +230,34 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         );
     }
 
+    // the parts of the controls (their properties, an ActiveX control's part)
+    for (id, part) in worksheet.sheet_controls().parts() {
+        let (rel_type, target) = match part {
+            crate::structs::ControlPart::Form(props, path) => {
+                let kept = crate::structs::KeptPart::new(
+                    path,
+                    crate::structs::sheet_controls_ctrl_prop_type(),
+                    props.to_xml().into_bytes(),
+                );
+                (
+                    crate::structs::sheet_controls_ctrl_prop_rel(),
+                    kept.write(writer_mng)?,
+                )
+            }
+            crate::structs::ControlPart::ActiveX(activex) => (
+                crate::structs::sheet_controls_control_rel(),
+                activex.kept().write(writer_mng)?,
+            ),
+        };
+        is_write = write_relationship(
+            &mut writer,
+            id.trim_start_matches("rId"),
+            rel_type,
+            &format!("/{target}"),
+            "",
+        );
+    }
+
     write_end_tag(&mut writer, "Relationships");
 
     if is_write {

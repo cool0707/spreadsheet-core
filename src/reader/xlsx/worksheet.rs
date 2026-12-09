@@ -189,8 +189,16 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.kept_relationships_mut().set_namespaces(e);
             }
             b"controls" => {
-                let xml = crate::reader::driver::read_raw_element(&mut reader, e, false);
-                worksheet.kept_relationships_mut().add_xml("controls", xml);
+                let context = crate::tree::Context::new(
+                    worksheet
+                        .kept_relationships()
+                        .namespaces()
+                        .iter()
+                        .map(|(k, v)| (k.strip_prefix("xmlns:").unwrap_or(k), v.as_str())),
+                );
+                if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
+                    *worksheet.sheet_controls_mut() = crate::structs::SheetControls::read(&tree);
+                }
             }
             name if KEPT_ELEMENTS.contains(&name) => {
                 let xml = crate::reader::driver::read_raw_element(&mut reader, e, false);

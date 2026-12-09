@@ -612,8 +612,13 @@ fn write_tables_and_objects(writer: &mut InternalWriter, worksheet: &Worksheet, 
         ole_id,
     );
 
-    // controls (form controls, kept as read)
-    write_kept(writer, worksheet, "controls");
+    // controls (form controls and ActiveX controls)
+    if let Some(xml) = worksheet.sheet_controls().to_xml() {
+        crate::writer::driver::write_text_node_no_escape(
+            writer,
+            worksheet.kept_relationships().finish_xml(&xml),
+        );
+    }
     write_kept(writer, worksheet, "webPublishItems");
 
     if worksheet.has_table() {
