@@ -2143,6 +2143,7 @@ mod unknown;
 pub use unknown::Unknown;
 pub(crate) use unknown::{
     NamespaceScope,
+    RelationshipIds,
     UnknownReader,
     WrittenScope,
     declarations,

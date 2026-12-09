@@ -110,7 +110,8 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
     - コネクタ: `xdr:cNvPr` に子があると読んでいなかった（id と名前が落ちた）。`a:cxnSpLocks`。
     - 図形の属性: `textlink`（`Shape::text_link`）・`fLocksText`（`Shape::locks_text`）。読んだものに無い `macro`・`textlink`・`xdr:style`・`a:avLst` は書かない（新しく作ったものには Excel のように書く）。
     - 属性の値の改行とタブは文字参照（`&#xA;`）で書く（そのまま書くと読む側で空白になる。画像の代替テキストの改行が消えていた）。
-  - まだのもの: 図形の中のリンク（`a:hlinkClick` の `r:id`）のリレーションはモデルが書かないので、読んだまま持つアンカー（`KeptShape`）を使い続ける。コントロールの写しとグラフ（`graphicFrame`）は対象外（ROADMAP の 74 の後の段）。
+  - リレーション: モデルが読まない木の中の `r:id` など（図形のリンク `a:hlinkClick`、グループの中のグラフ）は、読んだときのアンカー（`KeptShape`）のリレーションを指す。図形を変えてモデルから書くときも、そのリレーション（と部品）を新しい id で書き、木を書くときに属性の id をそれに置き換える（`tree::RelationshipIds`）。以前は変えた図形のリンクが消えていた。
+  - まだのもの: コントロールの写しとグラフ（`graphicFrame`）は対象外（ROADMAP の 74 の後の段）。
 - 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。
 - まだ文字列やバイト列のもの: 部品（`KeptPart`。グラフ・ピボット・スライサーなど）、シートとブックの要素（`KeptRelationships::add_xml`、`helper/rewrite.rs` の `KeptAreaXml`）、メモの枠（`vml::Shape` の `KeptVml`）、テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、`read_raw_element` で持つ要素（ふりがな・フィルターの条件）。
 

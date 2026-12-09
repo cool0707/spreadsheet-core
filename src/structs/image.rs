@@ -403,6 +403,14 @@ impl Image {
         self.one_cell_anchor().and_then(|a| a.kept_unchanged())
     }
 
+    /// The anchor as it was read, when the model was changed since.
+    pub(crate) fn kept_changed(&self) -> Option<&crate::structs::drawing::spreadsheet::KeptAnchor> {
+        if let Some(anchor) = self.two_cell_anchor() {
+            return anchor.kept_changed();
+        }
+        self.one_cell_anchor().and_then(|a| a.kept_changed())
+    }
+
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,

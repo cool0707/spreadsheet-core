@@ -385,6 +385,11 @@ impl KeptShape {
         (kept.1 == hash).then_some(&kept.0)
     }
 
+    /// The anchor as it was read, whether the model was changed or not.
+    pub(crate) fn anchor(&self) -> Option<&KeptAnchor> {
+        self.0.as_deref().map(|k| &k.0)
+    }
+
     pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
         self.0.as_deref_mut().map(|k| &mut k.0)
     }
@@ -501,6 +506,11 @@ impl KeptAnchor {
 
     /// For each relationship, the id it is written with when it has one of
     /// its own.
+    /// The ids of its relationships as read.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &str> {
+        self.relationships.iter().map(|r| r.id.as_str())
+    }
+
     pub(crate) fn fixed_ids(&self) -> impl Iterator<Item = Option<&str>> {
         self.relationships.iter().map(|r| r.fixed_id.as_deref())
     }

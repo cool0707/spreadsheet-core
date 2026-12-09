@@ -50,9 +50,22 @@ pub(crate) enum ToWrite<'a> {
     Chart(&'a Chart),
     /// An anchor as it was read.
     Kept(&'a KeptAnchor),
-    Image(&'a Image),
-    Two(&'a TwoCellAnchor),
-    One(&'a OneCellAnchor),
+    /// Anchors from the model, with the anchor read when it was changed
+    /// since (whose relationships what the model keeps as read refers to).
+    Image(&'a Image, Option<&'a KeptAnchor>),
+    Two(&'a TwoCellAnchor, Option<&'a KeptAnchor>),
+    One(&'a OneCellAnchor, Option<&'a KeptAnchor>),
+}
+
+impl<'a> ToWrite<'a> {
+    /// The anchor read whose relationships are written with it.
+    fn kept(&self) -> Option<&'a KeptAnchor> {
+        match *self {
+            Self::Kept(kept) => Some(kept),
+            Self::Image(_, kept) | Self::Two(_, kept) | Self::One(_, kept) => kept,
+            Self::Chart(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -390,7 +403,7 @@ impl WorksheetDrawing {
                 place,
                 match image.kept_unchanged() {
                     Some(kept) => ToWrite::Kept(kept),
-                    None => ToWrite::Image(image),
+                    None => ToWrite::Image(image, image.kept_changed()),
                 },
             ));
         }
@@ -399,7 +412,7 @@ impl WorksheetDrawing {
                 anchor.place,
                 match anchor.kept_unchanged() {
                     Some(kept) => ToWrite::Kept(kept),
-                    None => ToWrite::Two(anchor),
+                    None => ToWrite::Two(anchor, anchor.kept_changed()),
                 },
             ));
         }
@@ -408,7 +421,7 @@ impl WorksheetDrawing {
                 anchor.place,
                 match anchor.kept_unchanged() {
                     Some(kept) => ToWrite::Kept(kept),
-                    None => ToWrite::One(anchor),
+                    None => ToWrite::One(anchor, anchor.kept_changed()),
                 },
             ));
         }
@@ -417,13 +430,11 @@ impl WorksheetDrawing {
         list.into_iter().map(|(_, w)| w).collect()
     }
 
-    /// The anchors written as they were read, in the order `write_to`
-    /// writes them.
+    /// The anchors read whose relationships are written (those written as
+    /// they were read, and those read of the anchors the model writes), in
+    /// the order `write_to` writes them.
     pub(crate) fn kept_anchors_to_write(&self) -> impl Iterator<Item = &KeptAnchor> {
-        self.to_write().into_iter().filter_map(|w| match w {
-            ToWrite::Kept(kept) => Some(kept),
-            _ => None,
-        })
+        self.to_write().into_iter().filter_map(|w| w.kept())
     }
 
     /// The charts written from the model (those not read from a file, and
@@ -701,9 +712,8 @@ impl WorksheetDrawing {
         // their relationships (in the order of `kept_anchors_to_write`).
         let mut kept_no = 0;
         let mut kept_relationships = kept_relationships.iter();
-        let mut write_kept = |writer: &mut Writer<Cursor<Vec<u8>>>,
-                              rel_list: &mut Vec<(String, String)>,
-                              anchor: &KeptAnchor| {
+        // The ids of the relationships of an anchor read, as written.
+        let mut ids_of = |rel_list: &mut Vec<(String, String)>, anchor: &KeptAnchor| {
             let relationships = kept_relationships.next().map_or(0, Vec::len);
             let mut ids = Vec::with_capacity(relationships);
             for (image, fixed) in anchor
@@ -730,15 +740,33 @@ impl WorksheetDrawing {
                 }
                 kept_no += 1;
             }
-            anchor.write_to(writer, &ids);
+            ids
         };
         for item in self.to_write() {
+            // What the model keeps as read refers to the relationships of the
+            // anchor read, written with ids of their own.
+            let _ids = item
+                .kept()
+                .filter(|_| !matches!(item, ToWrite::Kept(_)))
+                .map(|kept| {
+                    let ids = ids_of(rel_list, kept);
+                    crate::tree::RelationshipIds::enter(
+                        kept.ids()
+                            .zip(ids)
+                            .filter(|(old, new)| old != new)
+                            .map(|(old, new)| (old.into(), new))
+                            .collect(),
+                    )
+                });
             match item {
                 ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rel_list, 0),
-                ToWrite::Kept(anchor) => write_kept(writer, rel_list, anchor),
-                ToWrite::Image(image) => image.write_to(writer, rel_list),
-                ToWrite::Two(anchor) => anchor.write_to(writer, rel_list, 0),
-                ToWrite::One(anchor) => anchor.write_to(writer, rel_list),
+                ToWrite::Kept(anchor) => {
+                    let ids = ids_of(rel_list, anchor);
+                    anchor.write_to(writer, &ids);
+                }
+                ToWrite::Image(image, _) => image.write_to(writer, rel_list),
+                ToWrite::Two(anchor, _) => anchor.write_to(writer, rel_list, 0),
+                ToWrite::One(anchor, _) => anchor.write_to(writer, rel_list),
             }
         }
 

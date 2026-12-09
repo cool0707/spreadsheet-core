@@ -360,6 +360,15 @@ impl TwoCellAnchor {
         self.kept = super::KeptShape::default();
     }
 
+    /// The anchor as it was read, when the model was changed since: what
+    /// it held that the model does not read refers to its relationships.
+    pub(crate) fn kept_changed(&self) -> Option<&super::KeptAnchor> {
+        self.kept_unchanged()
+            .is_none()
+            .then(|| self.kept.anchor())
+            .flatten()
+    }
+
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
         self.kept.unchanged(super::KeptShape::hash_of(self))

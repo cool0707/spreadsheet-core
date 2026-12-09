@@ -379,3 +379,67 @@ fn charts_refer_to_charts(file: &[u8], name: &str) {
         }
     }
 }
+
+/// The relationship (type, target) the drawing of the first sheet of a
+/// package gives the id `id`.
+fn relationship(file: &[u8], id: &str) -> Option<(String, String)> {
+    let parts = parts(file);
+    let rels = Tree::parse(parts.get("xl/drawings/_rels/drawing1.xml.rels")?).ok()?;
+    let root = rels.document_element()?;
+    let rel = rels
+        .child_elements(root)
+        .find(|r| rels.attribute(*r, "Id") == Some(id))?;
+    Some((
+        rels.attribute(rel, "Type")?.to_string(),
+        rels.attribute(rel, "Target")?.to_string(),
+    ))
+}
+
+/// The value of the attribute `attr` of the first element named `name` of
+/// the first drawing.
+fn first_attribute(file: &[u8], name: &str, attr: &str) -> Option<String> {
+    let parts = parts(file);
+    let tree = Tree::parse(parts.get("xl/drawings/drawing1.xml")?).ok()?;
+    let node = tree.find(tree.root(), name)?;
+    tree.attribute(node, attr).map(str::to_string)
+}
+
+#[test]
+fn a_shape_written_from_the_model_keeps_its_links() {
+    const LINK: &str =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
+    let drawing = std::fs::read_to_string("./tests/test_files/drawings/rich_shapes.xml")
+        .unwrap()
+        .replacen(r#"r:id="""#, r#"r:id="rId3""#, 1);
+    let rels = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId3" Type="{LINK}" Target="https://example.com/" TargetMode="External"/></Relationships>"#
+    );
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    let file = replaced(
+        &file,
+        "xl/drawings/_rels/drawing1.xml.rels",
+        rels.as_bytes(),
+    );
+    for model in [false, true] {
+        let mut book = reader::xlsx::read_reader(Cursor::new(&file), true).unwrap();
+        if model {
+            // Moved: written from the model.
+            let sheet = book.sheet_mut(0).unwrap();
+            let anchor = &mut sheet
+                .worksheet_drawing_mut()
+                .two_cell_anchor_collection_mut()[0];
+            let col = anchor.from_marker().col();
+            anchor.from_marker_mut().set_col(col + 1);
+        }
+        let mut out = Vec::new();
+        writer::xlsx::write_writer(&book, &mut out).unwrap();
+        let id = first_attribute(&out, "a:hlinkClick", "r:id").expect("a link");
+        assert_eq!(
+            relationship(&out, &id),
+            Some((LINK.to_string(), "https://example.com/".to_string())),
+            "from the model: {model}"
+        );
+    }
+}
