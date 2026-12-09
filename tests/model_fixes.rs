@@ -1,7 +1,8 @@
 //! What the model read or set differently from Excel, and what it could not
 //! do: a rule of conditional formatting without `operator` (which Excel
 //! reads as "between"), taking a hyperlink away from a cell, where the
-//! summary rows and columns of a sheet's groups are.
+//! summary rows and columns of a sheet's groups are, the width of the column
+//! of a cell with a hyperlink.
 use std::io::{Cursor, Read, Write};
 
 use umya_spreadsheet::{ConditionalFormattingOperatorValues, Workbook, reader, writer};
@@ -101,6 +102,44 @@ fn a_hyperlink_is_taken_away() {
     let cell = book.sheet(0).unwrap().cell("B2").unwrap();
     assert!(cell.hyperlink().is_none());
     assert_eq!(cell.value(), "link");
+}
+
+/// Reading a hyperlink does not give its column a width of its own: a column
+/// the file has no `col` for keeps the sheet's default width.
+#[test]
+fn a_hyperlink_gives_its_column_no_width() {
+    let mut book = umya_spreadsheet::new_file();
+    let cell = book.sheet_mut(0).unwrap().cell_mut("C3");
+    cell.set_value("link");
+    cell.hyperlink_mut().set_url("https://example.com/");
+    // (The cell made above gave its column a width: the file has none.)
+    let file = edit(&write(&book), |name, text| {
+        if name != SHEET {
+            return text;
+        }
+        match (text.find("<cols>"), text.find("</cols>")) {
+            (Some(a), Some(b)) => format!("{}{}", &text[..a], &text[b + "</cols>".len()..]),
+            _ => text,
+        }
+    });
+    assert!(!part(&file, SHEET).contains("<col "));
+    // A hyperlink on a cell the data has, and one on a cell it has not.
+    let file = edit(&file, |name, text| {
+        if name != SHEET {
+            return text;
+        }
+        text.replace(
+            "</hyperlinks>",
+            "<hyperlink ref=\"E5\" location=\"Sheet1!A1\"/></hyperlinks>",
+        )
+    });
+    let book = read(&file);
+    let sheet = book.sheet(0).unwrap();
+    assert!(sheet.column_dimensions().is_empty(), "{:?}", sheet.column_dimensions());
+    assert!(sheet.cell("C3").unwrap().hyperlink().is_some());
+    assert!(sheet.cell("E5").unwrap().hyperlink().is_some());
+    let file = write(&book);
+    assert!(!part(&file, SHEET).contains("<col "), "{}", part(&file, SHEET));
 }
 
 #[test]

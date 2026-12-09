@@ -120,6 +120,9 @@ pub struct Worksheet {
     tab_color:                         Option<Color>,
     code_name:                         StringValue,
     ole_objects:                       OleObjects,
+    /// The form controls and ActiveX controls of its VML drawing, kept as
+    /// read.
+    vml_controls:                      Vec<crate::structs::vml::KeptVmlShape>,
     defined_names:                     Vec<DefinedName>,
     print_options:                     PrintOptions,
     column_breaks:                     ColumnBreaks,
@@ -406,6 +409,20 @@ impl Worksheet {
         let col_dimension = self.column_dimension_by_number_mut(col).clone();
         self.cells
             .get_mut((col, row), &row_dimension, &col_dimension)
+    }
+
+    /// The cell at `coordinate` for what a reader finds of it outside the
+    /// sheet's data (a hyperlink): made, when the sheet has none, without
+    /// giving its row or its column dimensions of their own, which
+    /// [`Self::cell_mut`] does (a column not in the file would get a width).
+    pub(crate) fn cell_mut_as_read<T>(&mut self, coordinate: T) -> &mut Cell
+    where
+        T: Into<CellCoordinates>,
+    {
+        let CellCoordinates { col, row } = coordinate.into();
+        let row_dimension = self.rows.row_dimension(row).cloned().unwrap_or_default();
+        let col_dimension = self.columns.column(col).cloned().unwrap_or_default();
+        self.cells.get_mut((col, row), &row_dimension, &col_dimension)
     }
 
     #[deprecated(since = "3.0.0", note = "Use cell_mut()")]
@@ -1763,8 +1780,18 @@ impl Worksheet {
 
     /// Moves the elements kept as read for rows or columns inserted or
     /// removed as `adjustment_*_coordinate` gives them.
+    /// Moves the controls of the VML drawing and the anchors of the sheet's
+    /// `controls` (their shapes in the drawing move with it).
+    fn move_controls(&mut self, shift: &crate::structs::kept_parts::Shift) {
+        for control in &mut self.vml_controls {
+            control.move_position(shift);
+        }
+        self.kept_relationships.move_controls(shift);
+    }
+
     fn shift_kept_elements(&mut self, root_col: u32, cols: u32, root_row: u32, rows: u32, insert: bool) {
         use crate::helper::rewrite::LineEdit;
+        self.move_controls(&crate::structs::kept_parts::Shift { root_col, col: cols, root_row, row: rows, remove: !insert });
         if cols != 0 && root_col != 0 {
             let edit = if insert { LineEdit::insert_columns(root_col, cols) } else { LineEdit::remove_columns(root_col, cols) };
             self.kept_relationships.shift_elements(&edit);
@@ -2713,6 +2740,13 @@ impl Worksheet {
                 }
             }
         }
+        for control in &self.vml_controls {
+            for media_object in control.images() {
+                if !list.iter().any(|v| v.image_name() == media_object.image_name()) {
+                    list.push(media_object);
+                }
+            }
+        }
         for comment in self.comments() {
             if let Some(fill) = comment.shape().fill() {
                 if let Some(media_object) = fill.image() {
@@ -2816,6 +2850,9 @@ impl Worksheet {
             let host = defined_name.has_local_sheet_id().then_some(title.as_str());
             defined_name.rewrite_formulas(host, f);
         }
+        for control in &mut self.vml_controls {
+            control.rewrite_formulas(&mut |formula| f(host, formula));
+        }
         if let Some(v) = &mut self.data_validations {
             for dv in v.data_validation_list_mut() {
                 dv.rewrite_formulas(host, f);
@@ -2905,6 +2942,7 @@ impl Worksheet {
                 comment.adjustment_remove_coordinate(rc, oc, rr, or);
             }
         }
+        self.move_controls(&crate::structs::kept_parts::Shift { root_col: rc, col: oc, root_row: rr, row: or, remove: !edit.insert });
         // Ranges: moved, narrowed or removed.
         fn ranges(list: &mut Vec<Range>, edit: &crate::helper::rewrite::LineEdit) {
             list.retain_mut(|r| match edit.area(&r.range()) {
@@ -3119,6 +3157,9 @@ impl Worksheet {
         let mut rw = NotSources(&rename);
         self.worksheet_drawing.rewrite_xml(&mut rw);
         self.kept_relationships.rewrite_xml(&mut rw);
+        for control in &mut self.vml_controls {
+            control.rewrite_formulas(&mut |f| rename.formula(f));
+        }
         self.code_name.remove_value();
         for view in self.sheet_views.sheet_view_list_mut() {
             view.set_tab_selected(false);
@@ -3204,6 +3245,9 @@ impl Worksheet {
         }
         self.worksheet_drawing.rename_sheet(rename);
         self.kept_relationships.rename_sheet(rename);
+        for control in &mut self.vml_controls {
+            control.rewrite_formulas(&mut |f| rename.formula(f));
+        }
     }
 
     /// The relationships to parts the model has nothing for, kept with those
@@ -3295,11 +3339,27 @@ impl Worksheet {
         !self.ole_objects.ole_object().is_empty()
     }
 
+    /// The form controls and ActiveX controls of the sheet's VML drawing, as
+    /// they were read (and written back). Excel 2010 and later read the
+    /// controls from the sheet's `controls` (kept as read), the parts of
+    /// their properties (`xl/ctrlProps`) and their shapes in the drawing;
+    /// Excel 2007 and earlier and LibreOffice from these.
+    #[must_use]
+    pub fn vml_controls(&self) -> &[crate::structs::vml::KeptVmlShape] {
+        &self.vml_controls
+    }
+
+    /// The controls of the VML drawing, to take some away (with their
+    /// other parts, which are the caller's to take away as well).
+    pub fn vml_controls_mut(&mut self) -> &mut Vec<crate::structs::vml::KeptVmlShape> {
+        &mut self.vml_controls
+    }
+
     /// (This method is crate only.)
     /// Has Legacy Drawing.
     #[inline]
     pub(crate) fn has_legacy_drawing(&self) -> bool {
-        self.has_comments() || self.has_ole_objects()
+        self.has_comments() || self.has_ole_objects() || !self.vml_controls.is_empty()
     }
 
     /// Moving a section of the sheet
@@ -3506,6 +3566,107 @@ impl Worksheet {
     }
 
 }
+/// What of a sheet inserting and removing rows and columns moves, narrows or
+/// takes away besides its cells and the sizes of its rows and columns: the
+/// merged cells, the filter, the conditional formats, the data validations,
+/// the tables, the page breaks, the notes, the drawings and the controls, the
+/// pivot tables, the errors not flagged and the elements kept as read. Taken
+/// with [`Worksheet::areas`] before such an edit and given back with
+/// [`Worksheet::restore_areas`] after the opposite one, it undoes the edit
+/// for them: removing rows narrows a range (or takes it away) that inserting
+/// them again does not widen back.
+#[derive(Clone, Debug, Default)]
+pub struct SheetAreas {
+    merge_cells:           MergeCells,
+    auto_filter:           Option<AutoFilter>,
+    conditional_formats:   Vec<ConditionalFormatting>,
+    conditional_formats_2010: Vec<ConditionalFormatting>,
+    data_validations:      Option<DataValidations>,
+    data_validations_2010: Option<DataValidations2010>,
+    tables:                Vec<Table>,
+    row_breaks:            RowBreaks,
+    column_breaks:         ColumnBreaks,
+    comments:              Vec<Comment>,
+    threaded_comments:     Vec<ThreadedComment>,
+    worksheet_drawing:     WorksheetDrawing,
+    vml_controls:          Vec<crate::structs::vml::KeptVmlShape>,
+    pivot_tables:          Vec<PivotTable>,
+    ignored_errors:        Vec<crate::structs::IgnoredError>,
+    kept_relationships:    crate::structs::KeptRelationships,
+}
+
+impl SheetAreas {
+    /// The conditional formats as they were.
+    #[must_use]
+    pub fn conditional_formats(&self) -> &[ConditionalFormatting] {
+        &self.conditional_formats
+    }
+
+    /// The data validations as they were.
+    #[must_use]
+    pub fn data_validations(&self) -> Option<&DataValidations> {
+        self.data_validations.as_ref()
+    }
+
+    /// The tables as they were.
+    #[must_use]
+    pub fn tables(&self) -> &[Table] {
+        &self.tables
+    }
+}
+
+impl Worksheet {
+    /// What inserting and removing rows and columns changes of the sheet
+    /// besides its cells and the sizes of its rows and columns (see
+    /// [`SheetAreas`]), to give back with [`Self::restore_areas`].
+    #[must_use]
+    pub fn areas(&self) -> SheetAreas {
+        SheetAreas {
+            merge_cells:           self.merge_cells.clone(),
+            auto_filter:           self.auto_filter.clone(),
+            conditional_formats:   self.conditional_formatting_collection.clone(),
+            conditional_formats_2010: self.conditional_formatting_2010_collection.clone(),
+            data_validations:      self.data_validations.clone(),
+            data_validations_2010: self.data_validations_2010.clone(),
+            tables:                self.tables.clone(),
+            row_breaks:            self.row_breaks.clone(),
+            column_breaks:         self.column_breaks.clone(),
+            comments:              self.comments.clone(),
+            threaded_comments:     self.threaded_comments.clone(),
+            worksheet_drawing:     self.worksheet_drawing.clone(),
+            vml_controls:          self.vml_controls.clone(),
+            pivot_tables:          self.pivot_tables.clone(),
+            ignored_errors:        self.ignored_errors.clone(),
+            kept_relationships:    self.kept_relationships.clone(),
+        }
+    }
+
+    /// Gives the sheet back what [`Self::areas`] took of it (an insertion or
+    /// a removal of rows or columns undone: after the opposite edit, which
+    /// puts the cells back where they were). Returns what it had, to make
+    /// the edit again with.
+    pub fn restore_areas(&mut self, areas: SheetAreas) -> SheetAreas {
+        let now = self.areas();
+        self.merge_cells = areas.merge_cells;
+        self.auto_filter = areas.auto_filter;
+        self.conditional_formatting_collection = areas.conditional_formats;
+        self.conditional_formatting_2010_collection = areas.conditional_formats_2010;
+        self.data_validations = areas.data_validations;
+        self.data_validations_2010 = areas.data_validations_2010;
+        self.tables = areas.tables;
+        self.row_breaks = areas.row_breaks;
+        self.column_breaks = areas.column_breaks;
+        self.comments = areas.comments;
+        self.threaded_comments = areas.threaded_comments;
+        self.worksheet_drawing = areas.worksheet_drawing;
+        self.vml_controls = areas.vml_controls;
+        self.pivot_tables = areas.pivot_tables;
+        self.ignored_errors = areas.ignored_errors;
+        self.kept_relationships = areas.kept_relationships;
+        now
+    }
+}
+
 impl AdjustmentCoordinate for Worksheet {
     fn adjustment_insert_coordinate(
         &mut self,

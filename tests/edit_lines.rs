@@ -242,3 +242,67 @@ fn cells_inserted_and_removed_in_a_band() {
     assert_eq!(sheet.value("C1"), "");
     assert_eq!(sheet.value("A2"), "21");
 }
+
+/// Removing rows narrows ranges (or takes them away) that inserting them
+/// again does not widen back: the areas taken before the removal and given
+/// back after the insertion undo it.
+#[test]
+fn the_areas_of_a_sheet_are_given_back() {
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book.sheet_mut(0).unwrap();
+    let mut cf = umya_spreadsheet::ConditionalFormatting::default();
+    cf.sequence_of_references_mut().set_sqref("C1:C4");
+    let mut rule = umya_spreadsheet::ConditionalFormattingRule::default();
+    rule.set_type(umya_spreadsheet::ConditionalFormatValues::Expression);
+    let mut f = umya_spreadsheet::Formula::default();
+    f.set_string_value("C1>1");
+    rule.set_formula(f);
+    cf.add_conditional_collection(rule);
+    sheet.add_conditional_formatting_collection(cf);
+    let mut dv = umya_spreadsheet::DataValidation::default();
+    dv.sequence_of_references_mut().set_sqref("B1");
+    dv.set_type(umya_spreadsheet::DataValidationValues::Whole);
+    let mut dvs = umya_spreadsheet::DataValidations::default();
+    dvs.add_data_validation_list(dv);
+    sheet.set_data_validations(dvs);
+    sheet.add_merge_cells("E1:F2");
+    let sqrefs = |book: &Workbook| {
+        let sheet = book.sheet(0).unwrap();
+        let cf: Vec<String> = sheet.conditional_formatting_collection().iter().map(|c| c.sequence_of_references().get_sqref()).collect();
+        let dv: Vec<String> = sheet
+            .data_validations()
+            .map(|v| v.data_validation_list().iter().map(|d| d.sequence_of_references().get_sqref()).collect())
+            .unwrap_or_default();
+        let merged: Vec<String> = sheet.merge_cells().iter().map(|m| m.range()).collect();
+        (cf, dv, merged)
+    };
+    let before = sqrefs(&book);
+    let areas = book.sheet(0).unwrap().areas();
+    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None).unwrap();
+    assert_eq!(sqrefs(&book), (vec!["C1:C2".to_string()], vec![], vec![]));
+    book.edit_lines("Sheet1", &LineEdit::insert_rows(1, 2), &mut |_, _| None).unwrap();
+    assert_eq!(sqrefs(&book), (vec!["C3:C4".to_string()], vec![], vec![]));
+    let removed = book.sheet_mut(0).unwrap().restore_areas(areas);
+    assert_eq!(sqrefs(&book), before);
+    // What it had: the removal made again.
+    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None).unwrap();
+    book.sheet_mut(0).unwrap().restore_areas(removed);
+    assert_eq!(sqrefs(&book), (vec!["C3:C4".to_string()], vec![], vec![]));
+
+    // The columns of a table taken away come back with it.
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book.sheet_mut(0).unwrap();
+    let mut table = umya_spreadsheet::Table::new("T", ((1, 1), (3, 4)));
+    for h in ["A", "B", "C"] {
+        table.add_column(umya_spreadsheet::TableColumn::new(h));
+    }
+    sheet.add_table(table);
+    let areas = sheet.areas();
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(2, 2), &mut |_, _| None).unwrap();
+    assert_eq!(book.sheet(0).unwrap().tables()[0].columns().len(), 1);
+    book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 2), &mut |_, _| None).unwrap();
+    book.sheet_mut(0).unwrap().restore_areas(areas);
+    let t = &book.sheet(0).unwrap().tables()[0];
+    assert_eq!(t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(), ["A", "B", "C"]);
+    assert_eq!((t.area().1.col_num(), t.area().1.row_num()), (3, 4));
+}

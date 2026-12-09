@@ -314,7 +314,7 @@ fn read_from_reader<R: io::BufRead>(
                     e,
                     raw_data_of_worksheet.worksheet_relationships()
                 ) {
-                    worksheet.cell_mut(coor).set_hyperlink(hyperlink);
+                    worksheet.cell_mut_as_read(coor).set_hyperlink(hyperlink);
                 }
             }
             b"headerFooter" => {

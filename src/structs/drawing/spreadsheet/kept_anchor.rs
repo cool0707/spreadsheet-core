@@ -131,14 +131,20 @@ struct ChildKind {
     /// An anchor (two cells, one cell, absolute) with a shape or a picture
     /// in it.
     shape: bool,
-    /// A frame, a form control (`a14:compatExt`) or a part of ink: left to
-    /// the model.
+    /// A frame, an embedded object (`a14:compatExt` of one) or a part of
+    /// ink: left to the model.
     other: bool,
+    /// The shape of a form control or an ActiveX control (`a14:compatExt`
+    /// of a shape the sheet's `oleObjects` does not have): the hidden copy
+    /// Excel 2010 and later keep of it, inside an `mc:AlternateContent`.
+    control: bool,
+    /// The child is an `mc:AlternateContent` (around an anchor).
+    alternate: bool,
 }
 
 impl ChildKind {
     fn kept_shape(&self) -> bool {
-        self.shape && !self.other && !self.chart
+        self.shape && !self.other && !self.chart && (!self.alternate || self.control)
     }
 }
 
@@ -146,11 +152,14 @@ impl ChildKind {
 /// (`xl/drawings/drawing1.xml`): returns the drawing without them, for the
 /// rest to be read into the model, and the anchors. `None` when there is
 /// none of them in it. An anchor that refers to a part the file does not
-/// have is left to the model.
+/// have is left to the model, and so are the shapes of the embedded objects
+/// (whose numbers are `ole_shapes`; `None`: not known, every shape with an
+/// `a14:compatExt` is left to the model), which the model reads with them.
 pub(crate) fn take_anchors(
     data: &[u8],
     rels: Option<&RawRelationships>,
     store: &PartStore,
+    ole_shapes: Option<&[u32]>,
 ) -> Option<(Vec<u8>, TakenAnchors)> {
     let has_chart = CHART_URIS
         .iter()
@@ -205,12 +214,32 @@ pub(crate) fn take_anchors(
                         rel_attributes.clear();
                         child_is_anchor =
                             matches!(local, b"twoCellAnchor" | b"oneCellAnchor" | b"absoluteAnchor");
+                        kind.alternate = local == b"AlternateContent";
                     }
-                    if depth == 2 && child_is_anchor && matches!(local, b"sp" | b"grpSp" | b"cxnSp" | b"pic") {
+                    let shape_depth = if kind.alternate { 4 } else { 2 };
+                    if depth == shape_depth
+                        && (child_is_anchor || kind.alternate)
+                        && matches!(local, b"sp" | b"grpSp" | b"cxnSp" | b"pic")
+                    {
                         kind.shape = true;
                     }
-                    if matches!(local, b"graphicFrame" | b"compatExt" | b"contentPart") {
+                    if matches!(local, b"graphicFrame" | b"contentPart") {
                         kind.other = true;
+                    }
+                    if local == b"compatExt" {
+                        let spid = e
+                            .attributes()
+                            .flatten()
+                            .find(|a| a.key.as_ref() == b"spid")
+                            .and_then(|a| {
+                                String::from_utf8_lossy(&a.value)
+                                    .strip_prefix("_x0000_s")
+                                    .and_then(|n| n.parse::<u32>().ok())
+                            });
+                        match spid {
+                            Some(id) if ole_shapes.is_some_and(|o| !o.contains(&id)) => kind.control = true,
+                            _ => kind.other = true,
+                        }
                     }
                     if local == b"graphicData" {
                         if let Some(uri) =
@@ -504,9 +533,14 @@ impl KeptAnchor {
         }
         let mut reader = Reader::from_str(&xml);
         reader.config_mut().trim_text(true);
-        let start = match reader.read_event() {
-            Ok(Event::Start(e)) => e.into_owned(),
-            _ => return Err(self),
+        // (The anchor in the `mc:Choice` of an `mc:AlternateContent`: that of a
+        // control.)
+        let start = loop {
+            match reader.read_event() {
+                Ok(Event::Start(e)) if matches!(e.name().into_inner(), b"mc:AlternateContent" | b"mc:Choice") => {}
+                Ok(Event::Start(e)) => break e.into_owned(),
+                _ => return Err(self),
+            }
         };
         let prefix = start.name().prefix().map(|p| p.into_inner().to_vec());
         if !matches!(prefix.as_deref(), None | Some(b"xdr")) {

@@ -40,6 +40,9 @@ pub struct OleObject {
     embedded_object_properties: EmbeddedObjectProperties,
     two_cell_anchor:            TwoCellAnchor,
     shape:                      Shape,
+    /// The number of its shape (`shapeId`) in the file read: what tells its
+    /// shapes in the drawings from those of the controls of the sheet.
+    shape_id_read:              u32,
 }
 
 impl OleObject {
@@ -220,6 +223,11 @@ impl OleObject {
     }
 
     #[inline]
+    /// The number of its shape in the file read (0 for a new one).
+    pub(crate) fn shape_id_read(&self) -> u32 {
+        self.shape_id_read
+    }
+
     pub(crate) fn is_bin(&self) -> bool {
         &*self.object_extension == "bin"
     }
@@ -256,6 +264,9 @@ impl OleObject {
                         alternate_content = "Fallback";
                     }
                     b"oleObject" => {
+                        if let Some(id) = get_attribute(e, b"shapeId").and_then(|v| v.parse().ok()) {
+                            self.shape_id_read = id;
+                        }
                         if alternate_content == "Choice" {
                             self.prog_id
                                 .set_value_string(get_attribute(e, b"progId").unwrap());
