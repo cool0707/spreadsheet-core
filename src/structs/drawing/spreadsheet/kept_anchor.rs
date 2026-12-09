@@ -563,14 +563,21 @@ impl KeptAnchor {
         reader.config_mut().trim_text(true);
         // (The anchor in the `mc:Choice` of an `mc:AlternateContent`: that of a
         // control.)
+        // The namespaces the elements around the shape declare, for what the
+        // model keeps as read.
+        let mut scopes = Vec::new();
         let start = loop {
             match reader.read_event() {
                 Ok(Event::Start(e))
-                    if matches!(e.name().into_inner(), b"mc:AlternateContent" | b"mc:Choice") => {}
+                    if matches!(e.name().into_inner(), b"mc:AlternateContent" | b"mc:Choice") =>
+                {
+                    scopes.push(crate::tree::NamespaceScope::enter(&e));
+                }
                 Ok(Event::Start(e)) => break e.into_owned(),
                 _ => return Err(self),
             }
         };
+        scopes.push(crate::tree::NamespaceScope::enter(&start));
         let prefix = start.name().prefix().map(|p| p.into_inner().to_vec());
         if !matches!(prefix.as_deref(), None | Some(b"xdr")) {
             return Err(self);

@@ -862,6 +862,22 @@ impl Tree {
         String::from_utf8(out).expect("the tree holds strings")
     }
 
+    /// The XML under the root, for inside an element that declares the
+    /// namespaces `declared` (prefix, URI): the top elements declare the
+    /// others they use.
+    #[must_use]
+    pub fn to_xml_within(&self, declared: &[(&str, &str)]) -> String {
+        let mut out = Vec::new();
+        for top in self.children(self.root) {
+            let mut extra = self.context_used(top);
+            extra.retain(|(p, n)| {
+                !declared.contains(&(self.prefix_str(*p), self.namespace_str(*n)))
+            });
+            self.serialize_with(top, &extra, &mut out);
+        }
+        String::from_utf8(out).expect("the tree holds strings")
+    }
+
     /// The XML of `node` and what is below it.
     #[must_use]
     pub fn node_xml(&self, node: NodeId, standalone: bool) -> String {
@@ -916,16 +932,21 @@ impl Tree {
     }
 
     fn serialize(&self, node: NodeId, standalone: bool, out: &mut Vec<u8>) {
-        // Iterative, so that deep trees cannot run out of stack.
-        enum Step {
-            Open(NodeId),
-            Close(NodeId),
-        }
         let extra = if standalone {
             self.context_used(node)
         } else {
             Vec::new()
         };
+        self.serialize_with(node, &extra, out);
+    }
+
+    /// Writes `node` and what is below it, declaring `extra` on it.
+    fn serialize_with(&self, node: NodeId, extra: &[(PrefixId, NamespaceId)], out: &mut Vec<u8>) {
+        // Iterative, so that deep trees cannot run out of stack.
+        enum Step {
+            Open(NodeId),
+            Close(NodeId),
+        }
         let mut stack = vec![Step::Open(node)];
         let mut first = true;
         while let Some(step) = stack.pop() {
@@ -944,7 +965,7 @@ impl Tree {
                                 self.push_declaration(*p, *uri, out);
                             }
                             if first {
-                                for (p, uri) in &extra {
+                                for (p, uri) in extra {
                                     self.push_declaration(*p, *uri, out);
                                 }
                             }
@@ -1062,6 +1083,15 @@ fn escape_attribute(s: &str, out: &mut Vec<u8>) {
     }
     out.extend_from_slice(&s.as_bytes()[from..]);
 }
+
+mod unknown;
+
+pub use unknown::Unknown;
+pub(crate) use unknown::{
+    NamespaceScope,
+    UnknownReader,
+    WrittenScope,
+};
 
 #[cfg(test)]
 mod tests;

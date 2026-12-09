@@ -61,6 +61,7 @@ pub(crate) fn read(
         reader,
         Event::Start(ref e) => {
             if matches!(e.name().into_inner(), b"xdr:wsDr" | b"wsDr") {
+                let _namespaces = crate::tree::NamespaceScope::enter(e);
                 let mut obj = WorksheetDrawing::default();
                 obj.set_attributes(
                     &mut reader,

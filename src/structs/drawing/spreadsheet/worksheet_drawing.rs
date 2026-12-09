@@ -590,6 +590,10 @@ impl WorksheetDrawing {
         kept_relationships: &[Vec<(String, String, bool)>],
     ) {
         // xdr:wsDr
+        let _declared = crate::tree::WrittenScope::enter(&[
+            ("xdr", SHEET_DRAWING_NS),
+            ("a", DRAWINGML_MAIN_NS),
+        ]);
         write_start_tag(
             writer,
             "xdr:wsDr",
