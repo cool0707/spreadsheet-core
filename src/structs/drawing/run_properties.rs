@@ -57,11 +57,53 @@ pub struct RunProperties {
     /// The attributes not modelled above, as read (`u` underline,
     /// `baseline` superscript and subscript, `kern`, `dirty`, `err`...).
     other_attributes:     Vec<(Box<str>, Box<str>)>,
+    /// The children not read (`a:highlight`, `a:hlinkClick`, `a:uFill`,
+    /// `a:sym`...) and the attributes with a prefix.
+    unknown:              crate::tree::Unknown,
 }
+
+/// The children of `a:rPr`, in the order of the schema.
+const ORDER: [&str; 22] = [
+    "a:ln",
+    "a:noFill",
+    "a:solidFill",
+    "a:gradFill",
+    "a:blipFill",
+    "a:pattFill",
+    "a:grpFill",
+    "a:effectLst",
+    "a:effectDag",
+    "a:highlight",
+    "a:uLnTx",
+    "a:uLn",
+    "a:uFillTx",
+    "a:uFill",
+    "a:latin",
+    "a:ea",
+    "a:cs",
+    "a:sym",
+    "a:hlinkClick",
+    "a:hlinkMouseOver",
+    "a:rtl",
+    "a:extLst",
+];
 
 impl RunProperties {
     /// An attribute not modelled otherwise (`u`, `baseline`, `kern`...), as
     /// written in the file.
+    /// What it has that is not read (children such as `a:highlight` and
+    /// `a:hlinkClick`, attributes with a prefix).
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     #[inline]
     #[must_use]
     pub fn other_attribute(&self, name: &str) -> Option<&str> {
@@ -557,15 +599,27 @@ impl RunProperties {
                     .push((String::from_utf8_lossy(key).into(), value.into()));
             }
         }
+        // (Those with a prefix.)
+        let unprefixed: Vec<Vec<u8>> = e
+            .attributes()
+            .with_checks(false)
+            .flatten()
+            .map(|a| a.key.into_inner().to_vec())
+            .filter(|k| !k.contains(&b':'))
+            .collect();
+        let unprefixed: Vec<&[u8]> = unprefixed.iter().map(Vec::as_slice).collect();
+        self.unknown.read_attributes(e, &unprefixed);
 
         if empty_flag {
             return;
         }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                 b"a:solidFill" => {
                     let mut obj = SolidFill::default();
@@ -607,13 +661,13 @@ impl RunProperties {
                     NoFill::set_attributes(reader, e, is_empty);
                     self.set_no_fill(obj);
                 }
-                _ => (),
+                _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
-                match e.name().into_inner() {
-                    b"a:rPr" | b"a:endParaRPr" | b"a:defRPr" => return,
-                    _ => (),
+                if matches!(e.name().into_inner(), b"a:rPr" | b"a:endParaRPr" | b"a:defRPr") {
+                    unknown.finish_into(&mut self.unknown);
+                    return;
                 }
             },
             Event::Eof => panic!(
@@ -671,58 +725,72 @@ impl RunProperties {
         for (k, v) in &self.other_attributes {
             attributes.push((&**k, &**v).into());
         }
-        if self.solid_fill.is_some()
-            || self.outline.is_some()
-            || self.latin_font.is_some()
-            || self.east_asian_font.is_some()
-            || self.gradient_fill.is_some()
-            || self.effect_list.is_some()
+        self.unknown.write_attributes(&mut attributes);
+        if self.solid_fill.is_none()
+            && self.outline.is_none()
+            && self.latin_font.is_none()
+            && self.east_asian_font.is_none()
+            && self.complex_script_font.is_none()
+            && self.gradient_fill.is_none()
+            && self.no_fill.is_none()
+            && self.effect_list.is_none()
+            && self.unknown.children().next().is_none()
         {
-            write_start_tag(writer, tag_name, attributes, false);
-
-            // a:solidFill
-            if let Some(v) = &self.solid_fill {
-                v.write_to(writer);
-            }
-
-            // a:ln
-            if let Some(v) = &self.outline {
-                v.write_to(writer);
-            }
-
-            // a:latin
-            if let Some(v) = &self.latin_font {
-                v.write_to_latin(writer);
-            }
-
-            // a:ea
-            if let Some(v) = &self.east_asian_font {
-                v.write_to_ea(writer);
-            }
-
-            // a:cs
-            if let Some(v) = &self.complex_script_font {
-                v.write_to_cs(writer);
-            }
-
-            // a:gradFill
-            if let Some(v) = &self.gradient_fill {
-                v.write_to(writer);
-            }
-
-            // a:noFill
-            if self.no_fill.is_some() {
-                NoFill::write_to(writer);
-            }
-
-            // a:effectLst
-            if let Some(v) = &self.effect_list {
-                v.write_to(writer);
-            }
-
-            write_end_tag(writer, tag_name);
-        } else {
             write_start_tag(writer, tag_name, attributes, true);
+            return;
         }
+        write_start_tag(writer, tag_name, attributes, false);
+        let mut unknown = self.unknown.ordered(&ORDER);
+
+        // a:ln
+        if let Some(v) = &self.outline {
+            unknown.before(writer, "a:ln");
+            v.write_to(writer);
+        }
+
+        // a:noFill
+        if self.no_fill.is_some() {
+            unknown.before(writer, "a:noFill");
+            NoFill::write_to(writer);
+        }
+
+        // a:solidFill
+        if let Some(v) = &self.solid_fill {
+            unknown.before(writer, "a:solidFill");
+            v.write_to(writer);
+        }
+
+        // a:gradFill
+        if let Some(v) = &self.gradient_fill {
+            unknown.before(writer, "a:gradFill");
+            v.write_to(writer);
+        }
+
+        // a:effectLst
+        if let Some(v) = &self.effect_list {
+            unknown.before(writer, "a:effectLst");
+            v.write_to(writer);
+        }
+
+        // a:latin
+        if let Some(v) = &self.latin_font {
+            unknown.before(writer, "a:latin");
+            v.write_to_latin(writer);
+        }
+
+        // a:ea
+        if let Some(v) = &self.east_asian_font {
+            unknown.before(writer, "a:ea");
+            v.write_to_ea(writer);
+        }
+
+        // a:cs
+        if let Some(v) = &self.complex_script_font {
+            unknown.before(writer, "a:cs");
+            v.write_to_cs(writer);
+        }
+        unknown.finish(writer);
+
+        write_end_tag(writer, tag_name);
     }
 }

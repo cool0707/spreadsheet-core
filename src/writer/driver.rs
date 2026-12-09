@@ -30,12 +30,24 @@ pub(crate) fn write_start_tag<'a, S>(
     let len = tag_name.len();
     let mut elem = BytesStart::from_content(tag_name, len);
 
-    elem.extend_attributes(
-        attributes
-            .into_iter()
-            .map(Into::into)
-            .collect::<Vec<(&str, Cow<'_, str>)>>(),
-    );
+    for (key, value) in attributes
+        .into_iter()
+        .map(Into::<(&str, Cow<'_, str>)>::into)
+    {
+        if value.contains(['\t', '\n', '\r']) {
+            // (Written as they are, a reader would read them as spaces.)
+            let escaped = quick_xml::escape::escape(&*value)
+                .replace('\t', "&#x9;")
+                .replace('\n', "&#xA;")
+                .replace('\r', "&#xD;");
+            elem.push_attribute(quick_xml::events::attributes::Attribute {
+                key:   quick_xml::name::QName(key.as_bytes()),
+                value: Cow::Owned(escaped.into_bytes()),
+            });
+        } else {
+            elem.push_attribute((key, &*value));
+        }
+    }
 
     if empty_flag {
         writer.write_event(Event::Empty(elem)).unwrap();

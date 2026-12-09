@@ -41,7 +41,30 @@ pub struct TextParagraphPropertiesType {
     space_before:           Option<SpaceBefore>,
     space_after:            Option<SpaceAfter>,
     default_run_properties: Option<Box<RunProperties>>,
+    /// What it has that is not read: attributes (`marL`, `indent`,
+    /// `defTabSz`, …) and children (`a:lnSpc`, bullets, `a:tabLst`, …).
+    unknown:                crate::tree::Unknown,
 }
+
+const ORDER: [&str; 17] = [
+    "a:lnSpc",
+    "a:spcBef",
+    "a:spcAft",
+    "a:buClrTx",
+    "a:buClr",
+    "a:buSzTx",
+    "a:buSzPct",
+    "a:buSzPts",
+    "a:buFontTx",
+    "a:buFont",
+    "a:buNone",
+    "a:buAutoNum",
+    "a:buChar",
+    "a:buBlip",
+    "a:tabLst",
+    "a:defRPr",
+    "a:extLst",
+];
 impl TextParagraphPropertiesType {
     #[inline]
     #[must_use]
@@ -190,19 +213,39 @@ impl TextParagraphPropertiesType {
         self
     }
 
+    /// What it has that is not read.
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
+        empty: bool,
     ) {
         set_string_from_xml!(self, e, right_to_left, "rtl");
         set_string_from_xml!(self, e, alignment, "algn");
         set_string_from_xml!(self, e, font_alignment, "fontAlgn");
+        self.unknown
+            .read_attributes(e, &[b"rtl", b"algn", b"fontAlgn"]);
+        if empty {
+            return;
+        }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                 b"a:spcBef" => {
                     let mut obj = SpaceBefore::default();
@@ -219,7 +262,7 @@ impl TextParagraphPropertiesType {
                     obj.set_attributes(reader, e, is_empty);
                     self.set_default_run_properties(obj);
                 }
-                _ => (),
+                _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
@@ -233,7 +276,10 @@ impl TextParagraphPropertiesType {
                     b"a:lvl6pPr" |
                     b"a:lvl7pPr" |
                     b"a:lvl8pPr" |
-                    b"a:lvl9pPr" => return,
+                    b"a:lvl9pPr" => {
+                        unknown.finish_into(&mut self.unknown);
+                        return;
+                    }
                     _ =>()
                 }
             },
@@ -303,22 +349,35 @@ impl TextParagraphPropertiesType {
         if self.font_alignment.has_value() {
             attributes.push(("fontAlgn", self.font_alignment.value_string()).into());
         }
-        write_start_tag(writer, tag_name, attributes, false);
+        self.unknown.write_attributes(&mut attributes);
+        let empty = self.space_before.is_none()
+            && self.space_after.is_none()
+            && self.default_run_properties.is_none()
+            && self.unknown.children().next().is_none();
+        write_start_tag(writer, tag_name, attributes, empty);
+        if empty {
+            return;
+        }
+        let mut unknown = self.unknown.ordered(&ORDER);
 
         // a:spcBef
         if let Some(v) = &self.space_before {
+            unknown.before(writer, "a:spcBef");
             v.write_to(writer);
         }
 
         // a:spcAft
         if let Some(v) = &self.space_after {
+            unknown.before(writer, "a:spcAft");
             v.write_to(writer);
         }
 
         // a:defRPr
         if let Some(v) = &self.default_run_properties {
+            unknown.before(writer, "a:defRPr");
             v.write_to_def_rpr(writer);
         }
+        unknown.finish(writer);
 
         write_end_tag(writer, tag_name);
     }

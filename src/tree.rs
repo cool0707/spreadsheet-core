@@ -2146,6 +2146,7 @@ pub(crate) use unknown::{
     UnknownReader,
     WrittenScope,
     declarations,
+    read_element as read_kept,
     write_tree,
 };
 

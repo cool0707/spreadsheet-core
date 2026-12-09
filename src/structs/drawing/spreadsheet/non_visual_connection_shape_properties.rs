@@ -117,15 +117,25 @@ impl NonVisualConnectionShapeProperties {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
-                if e.name().into_inner() == b"xdr:cNvCxnSpPr" {
-                    self.non_visual_connector_shape_drawing_properties
-                        .set_attributes(reader, e);
+                match e.name().into_inner() {
+                    b"xdr:cNvCxnSpPr" => self
+                        .non_visual_connector_shape_drawing_properties
+                        .set_attributes(reader, e, false),
+                    b"xdr:cNvPr" => self
+                        .non_visual_drawing_properties
+                        .set_attributes(reader, e, false),
+                    _ => (),
                 }
             },
             Event::Empty(ref e) => {
-                if e.name().into_inner() == b"xdr:cNvPr" {
-                    self.non_visual_drawing_properties
-                        .set_attributes(reader, e, true);
+                match e.name().into_inner() {
+                    b"xdr:cNvCxnSpPr" => self
+                        .non_visual_connector_shape_drawing_properties
+                        .set_attributes(reader, e, true),
+                    b"xdr:cNvPr" => self
+                        .non_visual_drawing_properties
+                        .set_attributes(reader, e, true),
+                    _ => (),
                 }
             },
             Event::End(ref e) => {

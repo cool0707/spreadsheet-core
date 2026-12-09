@@ -28,6 +28,9 @@ pub struct SolidFill {
     scheme_color:        Option<Box<SchemeColor>>,
     rgb_color_model_hex: Option<Box<RgbColorModelHex>>,
     system_color:        Option<Box<SystemColor>>,
+    /// A color of another kind (`a:prstClr`, `a:scrgbClr`, `a:hslClr`),
+    /// as read.
+    unknown:             crate::tree::Unknown,
 }
 
 impl SolidFill {
@@ -118,15 +121,29 @@ impl SolidFill {
         self.system_color = Some(Box::new(value));
     }
 
+    /// A color of another kind, as read.
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
     ) {
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                 b"a:schemeClr" => {
                     let mut scheme_color = SchemeColor::default();
@@ -143,11 +160,12 @@ impl SolidFill {
                     obj.set_attributes(reader, e, is_empty);
                     self.set_system_color(obj);
                 }
-                _ => (),
+                _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:solidFill" {
+                    unknown.finish_into(&mut self.unknown);
                     return;
                 }
             },
@@ -170,6 +188,10 @@ impl SolidFill {
         // a:sysClr
         if let Some(v) = &self.system_color {
             v.write_to(writer);
+        }
+
+        for tree in self.unknown.children() {
+            crate::tree::write_tree(tree, writer);
         }
 
         write_end_tag(writer, "a:solidFill");

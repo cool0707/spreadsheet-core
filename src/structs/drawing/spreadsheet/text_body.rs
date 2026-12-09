@@ -27,6 +27,9 @@ pub struct TextBody {
     body_properties: BodyProperties,
     list_style:      ListStyle,
     paragraph:       Vec<Paragraph>,
+    /// Read from a file without `a:lstStyle`: it is written only if it has
+    /// something. (A new one is written with it, as Excel does.)
+    no_list_style:   bool,
 }
 
 impl TextBody {
@@ -122,6 +125,7 @@ impl TextBody {
         reader: &mut Reader<R>,
         _e: &BytesStart,
     ) {
+        self.no_list_style = true;
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -140,15 +144,21 @@ impl TextBody {
                         let mut obj = ListStyle::default();
                         obj.set_attributes(reader, e);
                         self.set_list_style(obj);
+                        self.no_list_style = false;
                     }
                     _ => (),
                 }
             },
             Event::Empty(ref e) => {
-                if e.name().into_inner() == b"a:bodyPr" {
-                    let mut body_properties = BodyProperties::default();
-                    body_properties.set_attributes(reader, e, true);
-                    self.set_body_properties(body_properties);
+                match e.name().into_inner() {
+                    b"a:bodyPr" => {
+                        let mut body_properties = BodyProperties::default();
+                        body_properties.set_attributes(reader, e, true);
+                        self.set_body_properties(body_properties);
+                    }
+                    b"a:lstStyle" => self.no_list_style = false,
+                    b"a:p" => self.add_paragraph(Paragraph::default()),
+                    _ => (),
                 }
             },
             Event::End(ref e) => {
@@ -168,7 +178,9 @@ impl TextBody {
         self.body_properties.write_to(writer);
 
         // a:lstStyle
-        self.list_style.write_to(writer);
+        if !self.no_list_style || !self.list_style.is_empty() {
+            self.list_style.write_to(writer);
+        }
 
         for content in &self.paragraph {
             content.write_to(writer);

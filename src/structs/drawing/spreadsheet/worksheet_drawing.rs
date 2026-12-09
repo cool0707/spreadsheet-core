@@ -325,6 +325,27 @@ impl WorksheetDrawing {
     }
 
     #[inline]
+    /// Lets go of the anchors of shapes and pictures kept as read, so that
+    /// they are written from the model: for testing what the model leaves
+    /// out.
+    #[doc(hidden)]
+    pub fn forget_kept_shapes(&mut self) {
+        for image in &mut self.image_collection {
+            if let Some(a) = image.two_cell_anchor_mut() {
+                a.forget_kept();
+            }
+            if let Some(a) = image.one_cell_anchor_mut() {
+                a.forget_kept();
+            }
+        }
+        for a in &mut self.two_cell_anchor_collection {
+            a.forget_kept();
+        }
+        for a in &mut self.one_cell_anchor_collection {
+            a.forget_kept();
+        }
+    }
+
     pub(crate) fn kept_anchor_collection_mut(&mut self) -> &mut Vec<KeptAnchor> {
         &mut self.kept_anchor_collection
     }

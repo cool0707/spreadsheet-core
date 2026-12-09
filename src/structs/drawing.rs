@@ -12,6 +12,7 @@ pub use self::solid_fill::*;
 mod scheme_color;
 pub use self::scheme_color::*;
 
+mod color_transforms;
 mod rgb_color_model_hex;
 pub use self::rgb_color_model_hex::*;
 

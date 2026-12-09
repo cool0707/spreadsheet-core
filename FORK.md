@@ -99,7 +99,18 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - 読むとき: `UnknownReader`。読み込みのループで、子要素をすべて `seen` に見せ、どの腕も読まないものを `keep` に渡す。
   - 書くとき: 元の位置に戻す `Unknown::writer`（`after`）と、スキーマの順に置く `Unknown::ordered`（`before`）。モデルが子要素を足したり消したりする要素（塗りを付ける、効果を足す）は、Excel がスキーマの順でしか読まないので後者を使う。
   - 名前空間: 部品を読む側がルートで `NamespaceScope::enter` を、書く側が `WrittenScope::enter` を呼ぶ（描画と VML）。呼ばれていないときは、Office の決まった接頭辞（`a`・`r`・`xdr`・`a14` など）で補い、使う名前空間をその要素で宣言する。
-  - 入れたところ: `xdr:spPr`（`ShapeProperties::unknown`: `a:pattFill`・`a:grpFill`・`a:scene3d`・`a:sp3d`・`a:effectDag`・`a:extLst` の中身・フリーフォームの `a:custGeom`）、`a:effectLst`（`EffectList::unknown`）。図形をモデルから書くと落ちていたもの。モデルで塗りを設定すると、読まない塗り（`a:pattFill`・`a:grpFill`）は消える。`a:gradFill` も書くようにした（読んでいたが書いていなかった）。
+  - 入れたところ（描画の図形と画像。ROADMAP の 74 の 1 段目）: テストのブックの図形・画像・グループのアンカー 631 個と、Excel 2021 の形で図形が持てるものを書いた描画（`tests/test_files/drawings/rich_shapes.xml`）が、モデルから書いても読んだとおりになる（`tests/drawing_model_gaps.rs`。読んだまま持つアンカーを捨てて、モデルから書いて比べる）。
+    - `xdr:spPr`（`ShapeProperties::unknown`: `a:pattFill`・`a:grpFill`・`a:scene3d`・`a:sp3d`・`a:effectDag`・`a:extLst`・`a:custGeom`）、`a:effectLst`（`EffectList::unknown`）。モデルで塗りを設定すると、読まない塗り（`a:pattFill`・`a:grpFill`）は消える。
+    - `xdr:cNvPr`（`NonVisualDrawingProperties::unknown`: `a:hlinkClick`・`a:hlinkHover`・`a:extLst` の `a16:creationId`・`adec:decorative`。コントロールの写しの `a14:compatExt` は読んだものの `spid` を書き換える）。
+    - 文字: 段落（`Paragraph::unknown`: `a:br`・`a:fld` を元の位置に）、`a:pPr`（`ParagraphProperties::unknown`: 行間・箇条書き・タブ。`marL` などの属性）、`a:rPr`（`RunProperties::unknown`: 強調表示・リンク・効果。スキーマの順に書くようにした。`a:ln` の前に `a:solidFill` を書いていた）、`a:lstStyle` の各段（`TextParagraphPropertiesType::unknown`。空の段・`a:extLst` も）。`a:lstStyle` が無かったものには書かない。
+    - 色: `a:solidFill` とスタイルの参照（`a:lnRef` など）の、モデルにない種類の色（`a:prstClr`・`a:scrgbClr`・`a:hslClr`）。色の変換（`a:lumMod` など）は読んだ順に書き、モデルにない変換（`a:hueMod`・`a:gamma` など）も持つ（`SchemeColor::unknown`・`RgbColorModelHex::unknown`）。変換は書く順に効くので順を変えると色が変わる。
+    - 線（`Outline::unknown`: `a:pattFill`・`a:custDash`・`a:extLst`）。スキーマの順に書くようにした（`a:prstDash` を矢印の後に書いていた）。
+    - 画像の `a:blip`（`Blip::unknown`: 透明度・グレースケール・明るさ・アート効果 `a14:imgProps`）。読んだものには `a14:useLocalDpi` を足さない。
+    - グループ: 中身を描く順の 1 つの列で持つ（`GroupShape::items`、`GroupItem`: 図形・画像・コネクタ・グループ・モデルにないもの）。コネクタと入れ子のグループが落ち、図形と画像の順が変わっていた。`xdr:cNvGrpSpPr`（`a:grpSpLocks` を読んでいなかった）、`xdr:grpSpPr` の塗りと効果も。
+    - コネクタ: `xdr:cNvPr` に子があると読んでいなかった（id と名前が落ちた）。`a:cxnSpLocks`。
+    - 図形の属性: `textlink`（`Shape::text_link`）・`fLocksText`（`Shape::locks_text`）。読んだものに無い `macro`・`textlink`・`xdr:style`・`a:avLst` は書かない（新しく作ったものには Excel のように書く）。
+    - 属性の値の改行とタブは文字参照（`&#xA;`）で書く（そのまま書くと読む側で空白になる。画像の代替テキストの改行が消えていた）。
+  - まだのもの: 図形の中のリンク（`a:hlinkClick` の `r:id`）のリレーションはモデルが書かないので、読んだまま持つアンカー（`KeptShape`）を使い続ける。コントロールの写しとグラフ（`graphicFrame`）は対象外（ROADMAP の 74 の後の段）。
 - 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。
 - まだ文字列やバイト列のもの: 部品（`KeptPart`。グラフ・ピボット・スライサーなど）、シートとブックの要素（`KeptRelationships::add_xml`、`helper/rewrite.rs` の `KeptAreaXml`）、メモの枠（`vml::Shape` の `KeptVml`）、テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、`read_raw_element` で持つ要素（ふりがな・フィルターの条件）。
 
@@ -230,6 +241,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - `tests/workbook_settings.rs`: ふりがな・`fileVersion`・`fileSharing`・`ignoredErrors`・`sheetCalcPr` の設定。
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
   - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
+  - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。
   - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、行・列の挿入と削除、数式の書き換え。
   - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。

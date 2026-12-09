@@ -26,6 +26,9 @@ use crate::{
 pub struct PresetGeometry {
     geometry:          Box<str>,
     adjust_value_list: AdjustValueList,
+    /// Read from a file without `a:avLst`: it is written only if it has
+    /// values. (A new one is written with it, as Excel does.)
+    no_list:           bool,
 }
 
 impl PresetGeometry {
@@ -274,6 +277,7 @@ impl PresetGeometry {
         empty_flag: bool,
     ) {
         self.set_geometry(get_attribute(e, b"prst").unwrap());
+        self.no_list = true;
 
         if empty_flag {
             return;
@@ -283,7 +287,13 @@ impl PresetGeometry {
             reader,
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"a:avLst" {
+                    self.no_list = false;
                     self.adjust_value_list_mut().set_attributes(reader, e);
+                }
+            },
+            Event::Empty(ref e) => {
+                if e.name().into_inner() == b"a:avLst" {
+                    self.no_list = false;
                 }
             },
             Event::End(ref e) => {
@@ -305,7 +315,9 @@ impl PresetGeometry {
         );
 
         // a:avLst
-        self.adjust_value_list.write_to(writer);
+        if !self.no_list || !self.adjust_value_list.shape_guide_collection().is_empty() {
+            self.adjust_value_list.write_to(writer);
+        }
 
         write_end_tag(writer, "a:prstGeom");
     }

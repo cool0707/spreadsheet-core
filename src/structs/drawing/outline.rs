@@ -56,7 +56,25 @@ pub struct Outline {
     round:              Option<Round>,
     alignment:          EnumValue<PenAlignmentValues>,
     system_color:       Option<Box<SystemColor>>,
+    /// What it has that is not read (`a:pattFill`, `a:custDash`,
+    /// `a:extLst`, other attributes).
+    unknown:            crate::tree::Unknown,
 }
+
+const ORDER: [&str; 12] = [
+    "a:noFill",
+    "a:solidFill",
+    "a:gradFill",
+    "a:pattFill",
+    "a:prstDash",
+    "a:custDash",
+    "a:round",
+    "a:bevel",
+    "a:miter",
+    "a:headEnd",
+    "a:tailEnd",
+    "a:extLst",
+];
 
 impl Outline {
     #[inline]
@@ -416,6 +434,18 @@ impl Outline {
         self.system_color = Some(Box::new(value));
     }
 
+    /// What it has that is not read.
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -435,6 +465,8 @@ impl Outline {
         }
 
         set_string_from_xml!(self, e, alignment, "algn");
+        self.unknown
+            .read_attributes(e, &[b"w", b"cap", b"cmpd", b"algn"]);
 
         // `<a:ln w="0"/>`: reading on would take in what follows, up to the
         // next shape's `</a:ln>`.
@@ -442,10 +474,12 @@ impl Outline {
             return;
         }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                     b"a:solidFill" => {
                         let mut solid_fill = SolidFill::default();
@@ -498,11 +532,12 @@ impl Outline {
                         obj.set_attributes(reader, e, is_empty);
                         self.set_system_color(obj);
                     }
-                    _ => (),
+                    _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
                 if  e.name().into_inner() == b"a:ln" {
+                    unknown.finish_into(&mut self.unknown);
                     return;
                 }
             },
@@ -526,52 +561,64 @@ impl Outline {
         if self.alignment.has_value() {
             attributes.push(("algn", (self.alignment.value_string())).into());
         }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "a:ln", attributes, false);
+        let mut unknown = self.unknown.ordered(&ORDER);
+
+        // a:noFill
+        if self.no_fill.is_some() {
+            unknown.before(writer, "a:noFill");
+            NoFill::write_to(writer);
+        }
 
         // a:solidFill
         if let Some(v) = &self.solid_fill {
+            unknown.before(writer, "a:solidFill");
             v.write_to(writer);
         }
 
         // a:gradFill
         if let Some(v) = &self.gradient_fill {
+            unknown.before(writer, "a:gradFill");
+            v.write_to(writer);
+        }
+
+        // a:prstDash
+        if let Some(v) = &self.preset_dash {
+            unknown.before(writer, "a:prstDash");
             v.write_to(writer);
         }
 
         // a:round
         if self.round.is_some() {
+            unknown.before(writer, "a:round");
             Round::write_to(writer);
+        }
+
+        // a:bevel
+        if self.bevel.is_some() {
+            unknown.before(writer, "a:bevel");
+            Bevel::write_to(writer);
+        }
+
+        // a:miter
+        if let Some(v) = &self.miter {
+            unknown.before(writer, "a:miter");
+            v.write_to(writer);
         }
 
         // a:headEnd
         if let Some(v) = &self.head_end {
+            unknown.before(writer, "a:headEnd");
             v.write_tag(writer, "a:headEnd");
         }
 
         // a:tailEnd
         if let Some(v) = &self.tail_end {
+            unknown.before(writer, "a:tailEnd");
             v.write_to(writer);
         }
-
-        // a:noFill
-        if self.no_fill.is_some() {
-            NoFill::write_to(writer);
-        }
-
-        // a:bevel
-        if self.bevel.is_some() {
-            Bevel::write_to(writer);
-        }
-
-        // a:prstDash
-        if let Some(v) = &self.preset_dash {
-            v.write_to(writer);
-        }
-
-        // a:miter
-        if let Some(v) = &self.miter {
-            v.write_to(writer);
-        }
+        unknown.finish(writer);
 
         write_end_tag(writer, "a:ln");
     }

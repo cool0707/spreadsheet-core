@@ -369,14 +369,7 @@ impl Image {
                 }
             }
             if let Some(v) = anchor.group_shape() {
-                for pic in v.picture_collection() {
-                    result.push(pic.blip_fill().blip().image());
-                }
-                for shp in v.shape_collection() {
-                    if let Some(bf) = shp.shape_properties().blip_fill() {
-                        result.push(bf.blip().image());
-                    }
-                }
+                v.images(&mut result);
             }
         }
         if let Some(anchor) = self.one_cell_anchor() {
@@ -389,14 +382,7 @@ impl Image {
                 }
             }
             if let Some(v) = anchor.group_shape() {
-                for pic in v.picture_collection() {
-                    result.push(pic.blip_fill().blip().image());
-                }
-                for shp in v.shape_collection() {
-                    if let Some(bf) = shp.shape_properties().blip_fill() {
-                        result.push(bf.blip().image());
-                    }
-                }
+                v.images(&mut result);
             }
         }
         result

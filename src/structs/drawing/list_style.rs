@@ -28,6 +28,8 @@ use crate::{
 #[derive(Clone, Default, Debug)]
 pub struct ListStyle {
     effect_list:                    Option<Box<EffectList>>,
+    /// What it has that is not read (`a:extLst`).
+    unknown:                        crate::tree::Unknown,
     text_paragraph_properties_type: HashMap<Box<str>, Box<TextParagraphPropertiesType>>,
 }
 
@@ -457,69 +459,37 @@ impl ListStyle {
         reader: &mut Reader<R>,
         _e: &BytesStart,
     ) {
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
-            Event::Start(ref e) => {
-                match e.name().into_inner() {
-                    b"a:effectLst" => {
-                        let obj = EffectList::default();
-                        self.set_effect_list(obj);
-                    }
-                    b"a:defPPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_default_paragraph_properties(obj);
-                    }
-                    b"a:lvl1pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level1_paragraph_properties(obj);
-                    }
-                    b"a:lvl2pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level2_paragraph_properties(obj);
-                    }
-                    b"a:lvl3pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level3_paragraph_properties(obj);
-                    }
-                    b"a:lvl4pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level4_paragraph_properties(obj);
-                    }
-                    b"a:lvl5pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level5_paragraph_properties(obj);
-                    }
-                    b"a:lvl6pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level6_paragraph_properties(obj);
-                    }
-                    b"a:lvl7pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level7_paragraph_properties(obj);
-                    }
-                    b"a:lvl8pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level8_paragraph_properties(obj);
-                    }
-                    b"a:lvl9pPr" => {
-                        let mut obj = TextParagraphPropertiesType::default();
-                        obj.set_attributes(reader, e);
-                        self.set_level9_paragraph_properties(obj);
-                    }
-                    _ => (),
+            ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
+                let empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
+                let key = match e.name().into_inner() {
+                    b"a:defPPr" => Some("def"),
+                    b"a:lvl1pPr" => Some("lv1"),
+                    b"a:lvl2pPr" => Some("lv2"),
+                    b"a:lvl3pPr" => Some("lv3"),
+                    b"a:lvl4pPr" => Some("lv4"),
+                    b"a:lvl5pPr" => Some("lv5"),
+                    b"a:lvl6pPr" => Some("lv6"),
+                    b"a:lvl7pPr" => Some("lv7"),
+                    b"a:lvl8pPr" => Some("lv8"),
+                    b"a:lvl9pPr" => Some("lv9"),
+                    _ => None,
+                };
+                if let Some(key) = key {
+                    let mut obj = TextParagraphPropertiesType::default();
+                    obj.set_attributes(reader, e, empty);
+                    self.text_paragraph_properties_type
+                        .insert(key.into(), Box::new(obj));
+                } else {
+                    unknown.keep(reader, e, empty);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:lstStyle" {
+                    unknown.finish_into(&mut self.unknown);
                     return;
                 }
             },
@@ -528,8 +498,10 @@ impl ListStyle {
     }
 
     #[inline]
-    fn is_empty(&self) -> bool {
-        self.effect_list.is_none() && self.text_paragraph_properties_type.is_empty()
+    pub(crate) fn is_empty(&self) -> bool {
+        self.effect_list.is_none()
+            && self.text_paragraph_properties_type.is_empty()
+            && self.unknown.children().next().is_none()
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -585,6 +557,11 @@ impl ListStyle {
         // a:lvl9pPr
         if let Some(v) = &self.text_paragraph_properties_type.get("lv9") {
             v.write_to_lvl9(writer);
+        }
+
+        // a:extLst
+        for tree in self.unknown.children() {
+            crate::tree::write_tree(tree, writer);
         }
 
         if !is_empty {
