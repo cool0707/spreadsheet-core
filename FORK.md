@@ -16,6 +16,8 @@
 - 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../umya-spreadsheet"'`。`Cargo.lock` が書き換わるのでコミットしない。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
 - 作業ブランチを `excel-compat` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet` を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
+- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、RAS のブックを読み書きするクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミットで。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
+  - 手元で整形するときは `cargo +nightly fmt --all`。`format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。
 
 ## 2. xljs と RAS が共有するもの
 

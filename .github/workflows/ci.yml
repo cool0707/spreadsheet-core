@@ -1,0 +1,119 @@
+name: CI
+
+# The fork's checks (FORK.md): the crate's tests, clippy and rustfmt as the
+# crate sets them, the oldest Rust it supports, and the tests of RAS that read
+# and write workbooks, built with this commit in place of the branch they use.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The same Rust as RAS (its rust-toolchain.toml), so that clippy's lints
+  # are the ones its CI sees.
+  RUST: "1.97.0"
+  # rustfmt.toml uses options that only nightly has; a fixed one, so that a
+  # new nightly does not change the formatting on its own.
+  NIGHTLY: nightly-2026-12-09
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy
+          rustup default "$RUST"
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test
+      - name: Clippy
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo clippy --all-targets -- -D warnings
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust
+        run: rustup toolchain install "$NIGHTLY" --profile minimal --component rustfmt
+      - name: Check formatting
+        run: cargo "+$NIGHTLY" fmt --all --check
+
+  msrv:
+    name: Oldest Rust (rust-version)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+      - name: Check
+        run: cargo "+$MSRV" check --lib
+
+  # RAS uses this fork in place of umya-spreadsheet (its Cargo.toml's
+  # [patch.crates-io]). Its tests of the crates that read and write workbooks
+  # run against this commit: on RAS's branch of the same name when there is
+  # one (made together with this one), else on its default branch.
+  ras:
+    name: RAS against this commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: umya-spreadsheet
+      - name: Find RAS's branch
+        id: ras
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          url=https://github.com/cool0707/ras
+          if git ls-remote --exit-code --heads "$url" "$BRANCH" > /dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+            echo "::notice title=RAS::testing RAS's branch $BRANCH"
+          else
+            echo "ref=" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        with:
+          repository: cool0707/ras
+          ref: ${{ steps.ras.outputs.ref }}
+          path: ras
+      - name: Install Rust
+        working-directory: ras
+        # RAS's rust-toolchain.toml.
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ras
+      - name: Use this commit
+        working-directory: ras
+        # A [patch] in .cargo/config.toml wins over the one in Cargo.toml.
+        run: |
+          mkdir -p .cargo
+          printf '\n[patch.crates-io]\numya-spreadsheet = { path = "../umya-spreadsheet" }\n' >> .cargo/config.toml
+          cargo update -p umya-spreadsheet
+      - name: Test
+        working-directory: ras
+        run: cargo test -p ras-workbook -p ras-ovba -p ras-book
