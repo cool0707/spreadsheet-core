@@ -245,7 +245,7 @@ fn controls_move_with_rows_and_columns() {
     let was: Vec<Vec<u32>> = sheet
         .vml_controls()
         .iter()
-        .flat_map(|c| anchors(c.xml()))
+        .flat_map(|c| anchors(&c.xml()))
         .collect();
     let now = anchors(&vml);
     for w in &was {

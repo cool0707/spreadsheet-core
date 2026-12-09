@@ -31,6 +31,8 @@ pub(crate) fn read(
     // The namespaces of the root but those the writer declares on its own
     // (`xmlns:w10`...), for the shapes kept to declare those they use.
     let mut namespaces: Vec<(String, String)> = Vec::new();
+    // All of them, (prefix, URI): for the shapes kept as trees.
+    let mut context: Vec<(String, String)> = Vec::new();
 
     loop {
         let before = usize::try_from(reader.buffer_position()).unwrap_or(0);
@@ -78,12 +80,8 @@ pub(crate) fn read(
                         .get(before..after)
                         .and_then(|x| std::str::from_utf8(x).ok())
                         .map(str::trim_start);
-                    let control = xml.and_then(|xml| {
-                        KeptVmlShape::new(
-                            &crate::structs::declare_namespaces(xml, &namespaces),
-                            drawing_relationships,
-                        )
-                    });
+                    let control =
+                        xml.and_then(|xml| KeptVmlShape::new(xml, &context, drawing_relationships));
                     // An embedded object's shape (by its number, which the
                     // sheet's `oleObjects` gives; by its place when they do
                     // not), or a control's, kept as read.
@@ -109,6 +107,7 @@ pub(crate) fn read(
                 }
             }
             b"xml" => {
+                context = crate::tree::declarations(&e);
                 namespaces = crate::structs::root_namespaces(&e)
                     .into_iter()
                     .filter(|(k, _)| !matches!(k.as_str(), "xmlns:v" | "xmlns:o" | "xmlns:x"))

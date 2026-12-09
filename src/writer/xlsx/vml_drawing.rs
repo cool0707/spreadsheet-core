@@ -31,6 +31,8 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
 
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
+    let _declared =
+        crate::tree::WrittenScope::enter(&[("v", VML_NS), ("o", OFFICE_NS), ("x", EXCEL_NS)]);
     // xml
     write_start_tag(
         &mut writer,

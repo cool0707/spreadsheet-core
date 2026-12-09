@@ -1091,6 +1091,8 @@ pub(crate) use unknown::{
     NamespaceScope,
     UnknownReader,
     WrittenScope,
+    declarations,
+    write_tree,
 };
 
 #[cfg(test)]
