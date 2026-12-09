@@ -122,7 +122,7 @@ impl NonVisualGroupShapeProperties {
                         self.non_visual_drawing_properties
                             .set_attributes(reader, e, false);
                     }
-                    b"a:cNvGrpSpPr"=> {
+                    b"xdr:cNvGrpSpPr"=> {
                         self.non_visual_group_shape_drawing_properties
                             .set_attributes(reader, e, false);
                     }
@@ -135,7 +135,7 @@ impl NonVisualGroupShapeProperties {
                         self.non_visual_drawing_properties
                         .set_attributes(reader, e, true);
                     }
-                    b"a:cNvGrpSpPr" =>{
+                    b"xdr:cNvGrpSpPr" =>{
                         self.non_visual_group_shape_drawing_properties
                         .set_attributes(reader, e, true);
                     }

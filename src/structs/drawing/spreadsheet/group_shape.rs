@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use super::{
+    ConnectionShape,
     GroupShapeProperties,
     NonVisualGroupShapeProperties,
     Picture,
@@ -18,7 +19,10 @@ use super::{
 };
 use crate::{
     reader::driver::xml_read_loop,
-    structs::raw::RawRelationships,
+    structs::{
+        MediaObject,
+        raw::RawRelationships,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -29,8 +33,46 @@ use crate::{
 pub struct GroupShape {
     non_visual_group_shape_properties: NonVisualGroupShapeProperties,
     group_shape_properties:            GroupShapeProperties,
-    picture_collection:                Vec<Picture>,
-    shape_collection:                  Vec<Shape>,
+    /// What it groups, in the order drawn (the last on top).
+    items:                             Vec<GroupItem>,
+}
+
+/// A thing in a group (`xdr:grpSp`).
+#[derive(Clone, Debug)]
+pub enum GroupItem {
+    Shape(Box<Shape>),
+    Picture(Box<Picture>),
+    Connector(Box<ConnectionShape>),
+    Group(Box<GroupShape>),
+    /// One the model does not read (`xdr:graphicFrame`, `xdr:contentPart`,
+    /// `mc:AlternateContent`), as read.
+    Other(Box<crate::tree::Tree>),
+}
+
+impl GroupItem {
+    /// Its `xdr:cNvPr` (`None`: one not read).
+    #[must_use]
+    pub fn non_visual_drawing_properties(&self) -> Option<&super::NonVisualDrawingProperties> {
+        match self {
+            Self::Shape(v) => Some(
+                v.non_visual_shape_properties()
+                    .non_visual_drawing_properties(),
+            ),
+            Self::Picture(v) => Some(
+                v.non_visual_picture_properties()
+                    .non_visual_drawing_properties(),
+            ),
+            Self::Connector(v) => Some(
+                v.non_visual_connection_shape_properties()
+                    .non_visual_drawing_properties(),
+            ),
+            Self::Group(v) => Some(
+                v.non_visual_group_shape_properties()
+                    .non_visual_drawing_properties(),
+            ),
+            Self::Other(_) => None,
+        }
+    }
 }
 
 impl GroupShape {
@@ -94,62 +136,83 @@ impl GroupShape {
         self.group_shape_properties = value;
     }
 
+    /// What it groups, in the order drawn (the last on top).
     #[inline]
     #[must_use]
-    pub fn picture_collection(&self) -> &[Picture] {
-        &self.picture_collection
+    pub fn items(&self) -> &[GroupItem] {
+        &self.items
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use picture_collection()")]
-    pub fn get_picture_collection(&self) -> &[Picture] {
-        self.picture_collection()
+    pub fn items_mut(&mut self) -> &mut Vec<GroupItem> {
+        &mut self.items
     }
 
     #[inline]
-    pub fn picture_collection_mut(&mut self) -> &mut Vec<Picture> {
-        &mut self.picture_collection
+    pub fn add_item(&mut self, value: GroupItem) {
+        self.items.push(value);
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use picture_collection_mut()")]
-    pub fn get_picture_collection_mut(&mut self) -> &mut Vec<Picture> {
-        self.picture_collection_mut()
+    /// The pictures it groups (not those of the groups in it).
+    pub fn picture_collection(&self) -> impl Iterator<Item = &Picture> {
+        self.items.iter().filter_map(|i| match i {
+            GroupItem::Picture(v) => Some(&**v),
+            _ => None,
+        })
+    }
+
+    pub fn picture_collection_mut(&mut self) -> impl Iterator<Item = &mut Picture> {
+        self.items.iter_mut().filter_map(|i| match i {
+            GroupItem::Picture(v) => Some(&mut **v),
+            _ => None,
+        })
     }
 
     #[inline]
     pub fn add_picture_collection(&mut self, value: Picture) {
-        self.picture_collection.push(value);
+        self.items.push(GroupItem::Picture(Box::new(value)));
     }
 
-    #[inline]
-    #[must_use]
-    pub fn shape_collection(&self) -> &[Shape] {
-        &self.shape_collection
+    /// The shapes it groups (not those of the groups in it).
+    pub fn shape_collection(&self) -> impl Iterator<Item = &Shape> {
+        self.items.iter().filter_map(|i| match i {
+            GroupItem::Shape(v) => Some(&**v),
+            _ => None,
+        })
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape_collection()")]
-    pub fn get_shape_collection(&self) -> &[Shape] {
-        self.shape_collection()
-    }
-
-    #[inline]
-    pub fn shape_collection_mut(&mut self) -> &mut Vec<Shape> {
-        &mut self.shape_collection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shape_collection_mut()")]
-    pub fn get_shape_collection_mut(&mut self) -> &mut Vec<Shape> {
-        self.shape_collection_mut()
+    pub fn shape_collection_mut(&mut self) -> impl Iterator<Item = &mut Shape> {
+        self.items.iter_mut().filter_map(|i| match i {
+            GroupItem::Shape(v) => Some(&mut **v),
+            _ => None,
+        })
     }
 
     #[inline]
     pub fn add_shape_collection(&mut self, value: Shape) {
-        self.shape_collection.push(value);
+        self.items.push(GroupItem::Shape(Box::new(value)));
+    }
+
+    /// The pictures of all it holds (the groups in it too): those of
+    /// `xdr:pic` and of picture fills.
+    pub(crate) fn images<'a>(&'a self, out: &mut Vec<&'a MediaObject>) {
+        for item in &self.items {
+            match item {
+                GroupItem::Picture(v) => out.push(v.blip_fill().blip().image()),
+                GroupItem::Shape(v) => {
+                    if let Some(bf) = v.shape_properties().blip_fill() {
+                        out.push(bf.blip().image());
+                    }
+                }
+                GroupItem::Connector(v) => {
+                    if let Some(bf) = v.shape_properties().blip_fill() {
+                        out.push(bf.blip().image());
+                    }
+                }
+                GroupItem::Group(v) => v.images(out),
+                GroupItem::Other(_) => {}
+            }
+        }
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -166,7 +229,7 @@ impl GroupShape {
                         self.non_visual_group_shape_properties.set_attributes(reader, e);
                     }
                     b"xdr:grpSpPr" => {
-                        self.group_shape_properties.set_attributes(reader, e);
+                        self.group_shape_properties.set_attributes(reader, e, false);
                     }
                     b"xdr:pic" => {
                         let mut obj = Picture::default();
@@ -178,7 +241,33 @@ impl GroupShape {
                         obj.set_attributes(reader, e, drawing_relationships);
                         self.add_shape_collection(obj);
                     }
-                    _ => (),
+                    b"xdr:cxnSp" => {
+                        let mut obj = ConnectionShape::default();
+                        obj.set_attributes(reader, e, drawing_relationships);
+                        self.items.push(GroupItem::Connector(Box::new(obj)));
+                    }
+                    b"xdr:grpSp" => {
+                        let mut obj = GroupShape::default();
+                        obj.set_attributes(reader, e, drawing_relationships);
+                        self.items.push(GroupItem::Group(Box::new(obj)));
+                    }
+                    _ => {
+                        if let Some(tree) = crate::tree::read_kept(reader, e, false) {
+                            self.items.push(GroupItem::Other(Box::new(tree)));
+                        }
+                    }
+                }
+            },
+            Event::Empty(ref e) => {
+                match e.name().into_inner() {
+                    b"xdr:grpSpPr" => {
+                        self.group_shape_properties.set_attributes(reader, e, true);
+                    }
+                    _ => {
+                        if let Some(tree) = crate::tree::read_kept(reader, e, true) {
+                            self.items.push(GroupItem::Other(Box::new(tree)));
+                        }
+                    }
                 }
             },
             Event::End(ref e) => {
@@ -204,14 +293,14 @@ impl GroupShape {
         // xdr:grpSpPr
         self.group_shape_properties.write_to(writer);
 
-        // xdr:pic
-        for obj in &self.picture_collection {
-            obj.write_to(writer, rel_list);
-        }
-
-        // xdr:sp
-        for obj in &self.shape_collection {
-            obj.write_to(writer, rel_list, 0);
+        for item in &self.items {
+            match item {
+                GroupItem::Shape(v) => v.write_to(writer, rel_list, 0),
+                GroupItem::Picture(v) => v.write_to(writer, rel_list),
+                GroupItem::Connector(v) => v.write_to(writer, rel_list),
+                GroupItem::Group(v) => v.write_to(writer, rel_list),
+                GroupItem::Other(v) => crate::tree::write_tree(v, writer),
+            }
         }
 
         write_end_tag(writer, "xdr:grpSp");

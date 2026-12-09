@@ -50,6 +50,7 @@ pub(crate) fn read(
             TakenAnchors {
                 charts: Vec::new(),
                 shapes: Vec::new(),
+                rest:   Vec::new(),
             },
         ),
     };
@@ -68,6 +69,7 @@ pub(crate) fn read(
                     e,
                     drawing_relationships,
                     worksheet.ole_objects_mut(),
+                    (!kept.rest.is_empty()).then_some(kept.rest.as_slice()),
                 );
                 worksheet.set_worksheet_drawing(obj);
             }

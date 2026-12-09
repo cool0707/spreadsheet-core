@@ -39,6 +39,9 @@ pub struct OuterShadow {
     preset_color:        Option<Box<PresetColor>>,
     scheme_color:        Option<Box<SchemeColor>>,
     rgb_color_model_hex: Option<Box<RgbColorModelHex>>,
+    /// The attributes (`kx`, `ky`) and colors (`a:sysClr`, …) the struct
+    /// does not model, as read.
+    unknown:             crate::tree::Unknown,
 }
 
 impl OuterShadow {
@@ -267,6 +270,7 @@ impl OuterShadow {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
+        empty_flag: bool,
     ) {
         if let Some(v) = get_attribute(e, b"blurRad") {
             self.set_blur_radius(v);
@@ -289,15 +293,32 @@ impl OuterShadow {
         if let Some(v) = get_attribute(e, b"rotWithShape") {
             self.set_rotate_with_shape(v);
         }
+        self.unknown.read_attributes(
+            e,
+            &[
+                b"blurRad",
+                b"dist",
+                b"dir",
+                b"sx",
+                b"sy",
+                b"algn",
+                b"rotWithShape",
+            ],
+        );
+        if empty_flag {
+            return;
+        }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                     b"a:prstClr" => {
                         let mut obj = PresetColor::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e, is_empty);
                         self.set_preset_color(obj);
                     }
                     b"a:schemeClr" => {
@@ -310,11 +331,12 @@ impl OuterShadow {
                         obj.set_attributes(reader, e, is_empty);
                         self.set_rgb_color_model_hex(obj);
                     }
-                    _ => (),
+                    _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:outerShdw" {
+                    unknown.finish_into(&mut self.unknown);
                     return
                 }
             },
@@ -346,7 +368,10 @@ impl OuterShadow {
         if let Some(v) = self.rotate_with_shape.value() {
             attributes.push(("rotWithShape", v).into());
         }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "a:outerShdw", attributes, false);
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
 
         // a:prstClr
         if let Some(v) = &self.preset_color {
@@ -362,6 +387,7 @@ impl OuterShadow {
         if let Some(v) = &self.rgb_color_model_hex {
             v.write_to(writer);
         }
+        unknown.finish(writer);
 
         write_end_tag(writer, "a:outerShdw");
     }

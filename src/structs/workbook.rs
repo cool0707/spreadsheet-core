@@ -574,6 +574,30 @@ impl Workbook {
         self
     }
 
+    /// A name for a new picture of the extension `ext` (`png`) in
+    /// `xl/media/` that no picture of the workbook has: `image1.png`, or the
+    /// next number free.
+    #[must_use]
+    pub fn free_media_name(&self, ext: &str) -> String {
+        let mut taken = std::collections::HashSet::new();
+        for ws in &self.work_sheet_collection {
+            for m in ws.media_object_collection() {
+                taken.insert(m.image_name().to_lowercase());
+            }
+            let mut add = |path: &str| {
+                if let Some(name) = path.strip_prefix("xl/media/") {
+                    taken.insert(name.to_lowercase());
+                }
+            };
+            ws.worksheet_drawing().each_kept_path(&mut add);
+            ws.kept_relationships().each_path(&mut add);
+        }
+        (1..=u32::MAX)
+            .map(|n| format!("image{n}.{ext}"))
+            .find(|n| !taken.contains(&n.to_lowercase()))
+            .unwrap_or_default()
+    }
+
     /// Get Work Sheet List.
     #[must_use]
     pub fn sheet_collection(&self) -> &[Worksheet] {

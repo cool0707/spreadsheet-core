@@ -604,7 +604,7 @@ fn ole_color(v: u32) -> String {
 /// The class of an ActiveX control by its CLSID, with `MorphData`'s
 /// `DisplayStyle` (`TextBox` 1, `ListBox` 2, `ComboBox` 3, `CheckBox` 4,
 /// `OptionButton` 5, `ToggleButton` 6).
-fn class_of(clsid: &str) -> (&'static str, u8) {
+pub(crate) fn class_of(clsid: &str) -> (&'static str, u8) {
     match clsid.trim_matches(['{', '}']).to_ascii_uppercase().as_str() {
         "D7053240-CE69-11CD-A777-00DD01143C57" => ("CommandButton", 0),
         "978C9E23-D4B0-11CE-BF2D-00AA003F40D0" => ("Label", 0),

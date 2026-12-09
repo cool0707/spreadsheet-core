@@ -19,6 +19,14 @@ pub mod office2019;
 pub mod raw;
 pub mod vml;
 
+mod activex_stream;
+mod control_edit;
+pub use control_edit::{
+    ControlEdit,
+    ControlError,
+    LinkedValue,
+};
+
 pub_mod_use![
     pub(crate) borders_crate,
     pub(crate) borders,
@@ -177,6 +185,7 @@ pub_mod_use![
     pub selection,
     pub sequence_of_references,
     pub shared_items,
+    pub sheet_controls,
     pub sheet_format_properties,
     pub sheet_protection,
     pub sheet_state_values,

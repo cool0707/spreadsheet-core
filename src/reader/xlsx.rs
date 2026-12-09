@@ -300,12 +300,28 @@ pub(crate) fn raw_to_deserialize_by_worksheet(
                         }
                     }
                 }
+                // The part of a control of the sheet's `controls`.
+                rel_type
+                    if (rel_type.ends_with("/ctrlProp") || rel_type.ends_with("/control"))
+                        && !worksheet.sheet_controls().is_empty()
+                        && {
+                            let sheet_path = raw_data_of_worksheet.worksheet_file().file_target();
+                            let dir = sheet_path.rsplit_once('/').map_or("", |(d, _)| d);
+                            let path = driver::join_paths(dir, relationship.target());
+                            chart_parts.part(&path).is_some_and(|part| {
+                                worksheet.sheet_controls_mut().attach(
+                                    relationship.id(),
+                                    rel_type,
+                                    part,
+                                )
+                            })
+                        } => {}
                 rel_type
                     if crate::structs::KeptRelationships::is_kept_type(rel_type)
                         // The picture of an ActiveX control (its controlPr),
                         // what the elements kept as read refer to.
                         || (crate::structs::is_sheet_kept_target(rel_type)
-                            && worksheet.kept_relationships().refers_to(relationship.id())) =>
+                            && worksheet.refers_to_kept(relationship.id())) =>
                 {
                     let sheet_path = raw_data_of_worksheet.worksheet_file().file_target();
                     let dir = sheet_path.rsplit_once('/').map_or("", |(d, _)| d);
@@ -323,7 +339,7 @@ pub(crate) fn raw_to_deserialize_by_worksheet(
         for relationship in v.relationship_list() {
             // vmlDrawing (not that of the headers and footers, kept as read)
             if relationship.get_type() == VML_DRAWING_NS
-                && !worksheet.kept_relationships().refers_to(relationship.id())
+                && !worksheet.refers_to_kept(relationship.id())
             {
                 vml_drawing::read(
                     worksheet,

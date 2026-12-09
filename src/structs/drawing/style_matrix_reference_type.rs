@@ -26,6 +26,9 @@ use crate::{
 pub struct StyleMatrixReferenceType {
     index:        Box<str>,
     scheme_color: Option<Box<SchemeColor>>,
+    /// A color of another kind (`a:srgbClr`, `a:scrgbClr`, `a:prstClr`,
+    /// …), as read.
+    unknown:      crate::tree::Unknown,
 }
 
 impl StyleMatrixReferenceType {
@@ -65,6 +68,18 @@ impl StyleMatrixReferenceType {
         self.scheme_color = Some(Box::new(value));
     }
 
+    /// A color of another kind than a scheme color, as read.
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -77,14 +92,18 @@ impl StyleMatrixReferenceType {
             return;
         }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 if e.name().into_inner() == b"a:schemeClr" {
                     let mut scheme_color = SchemeColor::default();
                     scheme_color.set_attributes(reader, e, is_empty);
                     self.set_scheme_color(scheme_color);
+                } else {
+                    unknown.keep(reader, e, is_empty);
                 }
             },
             Event::End(ref e) => {
@@ -92,7 +111,10 @@ impl StyleMatrixReferenceType {
                     b"a:lnRef"     |
                     b"a:fillRef"   |
                     b"a:effectRef" |
-                    b"a:fontRef" => return,
+                    b"a:fontRef" => {
+                        unknown.finish_into(&mut self.unknown);
+                        return;
+                    }
                     _ => (),
                 }
             },
@@ -105,6 +127,12 @@ impl StyleMatrixReferenceType {
             write_start_tag(writer, tag_name, vec![("idx", &self.index).into()], false);
             // a:schemeClr
             color.write_to(writer);
+            write_end_tag(writer, tag_name);
+        } else if self.unknown.children().next().is_some() {
+            write_start_tag(writer, tag_name, vec![("idx", &self.index).into()], false);
+            for tree in self.unknown.children() {
+                crate::tree::write_tree(tree, writer);
+            }
             write_end_tag(writer, tag_name);
         } else {
             write_start_tag(writer, tag_name, vec![("idx", &self.index).into()], true);

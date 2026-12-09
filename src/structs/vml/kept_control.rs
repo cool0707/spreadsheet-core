@@ -141,6 +141,245 @@ impl KeptVmlShape {
         (count == 8).then_some(values)
     }
 
+    /// Its `x:ClientData`.
+    fn client_data(&self) -> Option<Node> {
+        self.tree.find(self.shape()?, "x:ClientData")
+    }
+
+    /// The first child of `x:ClientData` by its local name.
+    fn client_node(&self, local: &str) -> Option<Node> {
+        let data = self.client_data()?;
+        self.tree
+            .child_elements(data)
+            .find(|&c| self.tree.local_name(c) == Some(local))
+    }
+
+    /// A setting of `x:ClientData` by the local name of its element
+    /// (`FmlaLink`, `Checked`, `Val`...): its text, trimmed.
+    #[must_use]
+    pub fn client_value(&self, local: &str) -> Option<String> {
+        self.client_node(local)
+            .map(|n| self.tree.text(n).trim().to_string())
+    }
+
+    /// A setting of `x:ClientData` set (where it is, else last in it), or
+    /// (`None`) taken away.
+    pub fn set_client_value(&mut self, local: &str, value: Option<&str>) {
+        let Some(data) = self.client_data() else {
+            return;
+        };
+        match (self.client_node(local), value) {
+            (Some(n), Some(v)) => self.tree.set_text(n, v),
+            (Some(n), None) => self.tree.remove(n),
+            (None, Some(v)) => {
+                let n = self.new_client_element(data, local, Some(v));
+                self.tree.append(data, n);
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// A new element of `x:ClientData` (`local` with its prefix), with a
+    /// text or without.
+    fn new_client_element(&mut self, data: Node, local: &str, text: Option<&str>) -> Node {
+        let prefix = self
+            .tree
+            .node_name(data)
+            .map(|n| self.tree.prefix(n).to_string())
+            .unwrap_or_default();
+        let qname = if prefix.is_empty() {
+            local.to_string()
+        } else {
+            format!("{prefix}:{local}")
+        };
+        let n = self.tree.new_element(&qname);
+        if let Some(t) = text {
+            let t = self.tree.new_text(t);
+            self.tree.append(n, t);
+        }
+        n
+    }
+
+    /// Whether its `x:ClientData` has nothing in it.
+    pub(crate) fn client_is_empty(&self) -> bool {
+        self.client_data()
+            .is_some_and(|d| self.tree.first_child(d).is_none())
+    }
+
+    /// The settings of `x:ClientData` with these local names taken away.
+    pub(crate) fn remove_client_values(&mut self, locals: &[&str]) {
+        let Some(data) = self.client_data() else {
+            return;
+        };
+        let gone: Vec<Node> = self
+            .tree
+            .child_elements(data)
+            .filter(|&c| self.tree.local_name(c).is_some_and(|l| locals.contains(&l)))
+            .collect();
+        for n in gone {
+            self.tree.remove(n);
+        }
+    }
+
+    /// Settings put first in `x:ClientData` (local name, text), in their
+    /// order. False when it has nothing in it (or none).
+    pub(crate) fn put_client_values_first(&mut self, values: &[(&str, Option<&str>)]) -> bool {
+        let Some(data) = self.client_data() else {
+            return false;
+        };
+        let Some(first) = self.tree.first_child(data) else {
+            return false;
+        };
+        for (local, text) in values {
+            let n = self.new_client_element(data, local, *text);
+            self.tree.insert_before(first, n);
+        }
+        true
+    }
+
+    /// The macro it runs (`x:FmlaMacro`) set, after the anchor and the
+    /// settings before it, or (`None`) taken away.
+    pub(crate) fn set_macro(&mut self, name: Option<&str>) {
+        const BEFORE: [&str; 10] = [
+            "MoveWithCells",
+            "SizeWithCells",
+            "Anchor",
+            "Locked",
+            "DefaultSize",
+            "PrintObject",
+            "Disabled",
+            "AutoFill",
+            "AutoLine",
+            "AutoPict",
+        ];
+        let Some(data) = self.client_data() else {
+            return;
+        };
+        match (self.client_node("FmlaMacro"), name) {
+            (Some(n), Some(v)) => self.tree.set_text(n, v),
+            (Some(n), None) => self.tree.remove(n),
+            (None, Some(v)) => {
+                let n = self.tree.new_element("x:FmlaMacro");
+                let t = self.tree.new_text(v);
+                self.tree.append(n, t);
+                let after = self
+                    .tree
+                    .child_elements(data)
+                    .filter(|&c| self.tree.local_name(c).is_some_and(|l| BEFORE.contains(&l)))
+                    .last();
+                match after {
+                    Some(a) => self.tree.insert_after(a, n),
+                    None => self.tree.prepend(data, n),
+                }
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// Its style (`style`: `position:absolute;margin-left:...`).
+    #[must_use]
+    pub fn style(&self) -> &str {
+        self.shape()
+            .and_then(|s| self.tree.attribute(s, "style"))
+            .unwrap_or("")
+    }
+
+    pub fn set_style(&mut self, style: &str) {
+        if let Some(s) = self.shape() {
+            self.tree.set_attribute(s, "style", style);
+        }
+    }
+
+    /// Its `id` (an `ActiveX` control's shape is named after it).
+    #[must_use]
+    pub fn id(&self) -> Option<&str> {
+        self.tree.attribute(self.shape()?, "id")
+    }
+
+    /// Its `o:spid` (`_x0000_s1025`).
+    pub(crate) fn spid_attribute(&self) -> Option<&str> {
+        self.tree.attribute(self.shape()?, "o:spid")
+    }
+
+    pub(crate) fn set_id(&mut self, id: &str) {
+        if let Some(s) = self.shape() {
+            self.tree.set_attribute(s, "id", id);
+        }
+    }
+
+    /// Its `x:Anchor` written as it is given.
+    pub(crate) fn set_anchor_text(&mut self, text: &str) -> bool {
+        match self.client_node("Anchor") {
+            Some(n) => {
+                self.tree.set_text(n, text);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Its text (`v:textbox`) replaced: a paragraph (`div`) a line, each with
+    /// the first paragraph's style and font. False when it has no text box,
+    /// or no paragraph to take them from.
+    pub(crate) fn set_box_text(&mut self, text: &str) -> bool {
+        let Some(shape) = self.shape() else {
+            return false;
+        };
+        let Some(tb) = self
+            .tree
+            .child_elements(shape)
+            .find(|&c| self.tree.local_name(c) == Some("textbox"))
+        else {
+            return false;
+        };
+        let Some(div) = self
+            .tree
+            .child_elements(tb)
+            .find(|&c| self.tree.local_name(c) == Some("div"))
+        else {
+            return false;
+        };
+        let font = self
+            .tree
+            .descendants(div)
+            .find(|&c| c != div && self.tree.local_name(c) == Some("font"));
+        // Their names and attributes, without what is in them.
+        let bare = |tree: &Tree, n: Node| -> (String, Vec<(String, String)>) {
+            (
+                tree.node_qname(n).unwrap_or_default().to_string(),
+                tree.attributes(n)
+                    .map(|(k, v)| (tree.qname(k).to_string(), v.to_string()))
+                    .collect(),
+            )
+        };
+        let div = bare(&self.tree, div);
+        let font = font.map(|f| bare(&self.tree, f));
+        let make = |tree: &mut Tree, (name, attrs): &(String, Vec<(String, String)>)| {
+            let n = tree.new_element(name);
+            for (k, v) in attrs {
+                tree.set_attribute(n, k, v);
+            }
+            n
+        };
+        for c in self.tree.children(tb).collect::<Vec<_>>() {
+            self.tree.remove(c);
+        }
+        for line in text.replace("\r\n", "\n").split('\n') {
+            let d = make(&mut self.tree, &div);
+            let t = self.tree.new_text(line);
+            match &font {
+                Some(f) => {
+                    let f = make(&mut self.tree, f);
+                    self.tree.append(f, t);
+                    self.tree.append(d, f);
+                }
+                None => self.tree.append(d, t),
+            }
+            self.tree.append(tb, d);
+        }
+        true
+    }
+
     /// Moves it with the rows and columns inserted or removed (its
     /// `x:Anchor`).
     pub(crate) fn move_position(&mut self, shift: &Shift) {

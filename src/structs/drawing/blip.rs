@@ -31,8 +31,14 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct Blip {
-    image:  MediaObject,
-    cstate: Box<str>,
+    image:   MediaObject,
+    cstate:  Box<str>,
+    /// Its effects (`a:alphaModFix`, `a:grayscl`, `a:lum`, …) and
+    /// extensions (`a14:imgProps`, `a14:useLocalDpi`), as read.
+    unknown: crate::tree::Unknown,
+    /// Read from a file: its children are those kept. (A new one is
+    /// written with `a14:useLocalDpi`, as Excel does.)
+    read:    bool,
 }
 
 impl Blip {
@@ -85,6 +91,18 @@ impl Blip {
         self
     }
 
+    /// Its effects and extensions, as read.
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -95,6 +113,9 @@ impl Blip {
         if let Some(v) = get_attribute(e, b"cstate") {
             self.set_cstate(v);
         }
+        self.read = true;
+        self.unknown
+            .read_attributes(e, &[b"cstate", b"r:embed", b"r:link"]);
 
         let picture_id = get_attribute(e, b"r:embed").unwrap();
         let relationship = drawing_relationships.relationship_by_rid(&picture_id);
@@ -107,10 +128,20 @@ impl Blip {
             return;
         }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
+            Event::Start(ref e) => {
+                unknown.seen(e);
+                unknown.keep(reader, e, false);
+            },
+            Event::Empty(ref e) => {
+                unknown.seen(e);
+                unknown.keep(reader, e, true);
+            },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:blip" {
+                    unknown.finish_into(&mut self.unknown);
                     return
                 }
             },
@@ -131,6 +162,18 @@ impl Blip {
         attributes.push(("r:embed", &r_id_str).into());
         if !&self.cstate.is_empty() {
             attributes.push(("cstate", &self.cstate).into());
+        }
+        self.unknown.write_attributes(&mut attributes);
+        if self.read {
+            let empty = self.unknown.children().next().is_none();
+            write_start_tag(writer, "a:blip", attributes, empty);
+            if !empty {
+                for tree in self.unknown.children() {
+                    crate::tree::write_tree(tree, writer);
+                }
+                write_end_tag(writer, "a:blip");
+            }
+            return;
         }
         write_start_tag(writer, "a:blip", attributes, false);
 

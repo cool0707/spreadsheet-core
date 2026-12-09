@@ -24,8 +24,10 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct PresetColor {
-    val:   Box<str>,
-    alpha: Option<Alpha>,
+    val:     Box<str>,
+    alpha:   Option<Alpha>,
+    /// The attributes and transforms the struct does not model, as read.
+    unknown: crate::tree::Unknown,
 }
 
 impl PresetColor {
@@ -80,20 +82,31 @@ impl PresetColor {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
+        empty_flag: bool,
     ) {
-        self.set_val(get_attribute(e, b"val").unwrap());
+        self.set_val(get_attribute(e, b"val").unwrap_or_default());
+        self.unknown.read_attributes(e, &[b"val"]);
+        if empty_flag {
+            return;
+        }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
-            Event::Empty(ref e) => {
-                if e.name().into_inner() == b"a:alpha" {
+            ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
+                let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
+                if e.name().into_inner() == b"a:alpha" && is_empty && self.alpha.is_none() {
                     let mut alpha = Alpha::default();
                     alpha.set_attributes(reader, e);
                     self.set_alpha(alpha);
+                } else {
+                    unknown.keep(reader, e, is_empty);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:prstClr" {
+                    unknown.finish_into(&mut self.unknown);
                     return
                 }
             },
@@ -103,12 +116,22 @@ impl PresetColor {
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // a:prstClr
-        write_start_tag(writer, "a:prstClr", vec![("val", &self.val).into()], false);
+        let mut attributes: crate::structs::AttrCollection = vec![("val", &*self.val).into()];
+        self.unknown.write_attributes(&mut attributes);
+        let empty = self.alpha.is_none() && self.unknown.children().next().is_none();
+        write_start_tag(writer, "a:prstClr", attributes, empty);
+        if empty {
+            return;
+        }
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
 
         // a:alpha
         if let Some(v) = &self.alpha {
             v.write_to(writer);
+            unknown.after(writer, "a:alpha");
         }
+        unknown.finish(writer);
 
         write_end_tag(writer, "a:prstClr");
     }

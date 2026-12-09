@@ -142,6 +142,12 @@ impl Image {
     }
 
     #[inline]
+    /// The anchor of one cell taken out.
+    pub(crate) fn take_one_cell_anchor(&mut self) -> Option<OneCellAnchor> {
+        self.one_cell_anchor.take().map(|a| *a)
+    }
+
+    #[inline]
     pub fn remove_one_cell_anchor(&mut self) -> &mut Self {
         self.one_cell_anchor = None;
         self
@@ -369,14 +375,7 @@ impl Image {
                 }
             }
             if let Some(v) = anchor.group_shape() {
-                for pic in v.picture_collection() {
-                    result.push(pic.blip_fill().blip().image());
-                }
-                for shp in v.shape_collection() {
-                    if let Some(bf) = shp.shape_properties().blip_fill() {
-                        result.push(bf.blip().image());
-                    }
-                }
+                v.images(&mut result);
             }
         }
         if let Some(anchor) = self.one_cell_anchor() {
@@ -389,14 +388,7 @@ impl Image {
                 }
             }
             if let Some(v) = anchor.group_shape() {
-                for pic in v.picture_collection() {
-                    result.push(pic.blip_fill().blip().image());
-                }
-                for shp in v.shape_collection() {
-                    if let Some(bf) = shp.shape_properties().blip_fill() {
-                        result.push(bf.blip().image());
-                    }
-                }
+                v.images(&mut result);
             }
         }
         result
@@ -415,6 +407,14 @@ impl Image {
             return anchor.kept_unchanged();
         }
         self.one_cell_anchor().and_then(|a| a.kept_unchanged())
+    }
+
+    /// The anchor as it was read, when the model was changed since.
+    pub(crate) fn kept_changed(&self) -> Option<&crate::structs::drawing::spreadsheet::KeptAnchor> {
+        if let Some(anchor) = self.two_cell_anchor() {
+            return anchor.kept_changed();
+        }
+        self.one_cell_anchor().and_then(|a| a.kept_changed())
     }
 
     pub(crate) fn write_to(

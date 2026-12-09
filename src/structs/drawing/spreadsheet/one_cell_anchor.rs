@@ -30,14 +30,16 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct OneCellAnchor {
-    from_marker: MarkerType,
-    extent:      Extent,
-    group_shape: Option<Box<GroupShape>>,
-    shape:       Option<Box<Shape>>,
-    picture:     Option<Box<Picture>>,
-    client_data: ClientData,
+    from_marker:      MarkerType,
+    extent:           Extent,
+    group_shape:      Option<Box<GroupShape>>,
+    shape:            Option<Box<Shape>>,
+    picture:          Option<Box<Picture>>,
+    client_data:      ClientData,
     /// The anchor as it was read, written while the model is not changed.
-    kept:        super::KeptShape,
+    kept:             super::KeptShape,
+    /// Where it was in the drawing read.
+    pub(crate) place: super::Place,
 }
 
 impl OneCellAnchor {
@@ -215,9 +217,39 @@ impl OneCellAnchor {
         self.kept.set(kept, hash);
     }
 
+    /// The anchor of two cells from `from` to `to` with what this one holds
+    /// (and, for the relationships of what is kept as read, the anchor read).
+    pub(crate) fn into_two_cell(self, from: MarkerType, to: MarkerType) -> super::TwoCellAnchor {
+        let mut two = super::TwoCellAnchor::default();
+        two.set_from_marker(from);
+        two.set_to_marker(to);
+        if let Some(v) = self.group_shape {
+            two.set_group_shape(*v);
+        }
+        if let Some(v) = self.shape {
+            two.set_shape(*v);
+        }
+        if let Some(v) = self.picture {
+            two.set_picture(*v);
+        }
+        *two.client_data_mut() = self.client_data;
+        two.place = self.place;
+        two.take_kept_of(&self.kept);
+        two
+    }
+
     /// Writes the anchor from the model only.
     pub(crate) fn forget_kept(&mut self) {
         self.kept = super::KeptShape::default();
+    }
+
+    /// The anchor as it was read, when the model was changed since: what
+    /// it held that the model does not read refers to its relationships.
+    pub(crate) fn kept_changed(&self) -> Option<&super::KeptAnchor> {
+        self.kept_unchanged()
+            .is_none()
+            .then(|| self.kept.anchor())
+            .flatten()
     }
 
     /// The anchor as it was read, while the model has not been changed.

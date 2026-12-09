@@ -32,15 +32,16 @@
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
 | `drawingml::chart` | グラフの自動の色（`colorsN.xml`）、系列の参照、キャッシュの値 | 同上 |
 | `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（`sheet_part`・テーマの色。部品のバイト列 `bytes`、シートの一部の要素 `sheet_element` はプログラムが持ち方に合わせて実装する） | 同上 |
+| `drawingml::sizes` | シートの列の幅・行の高さのピクセル（`Sizes`。既定のフォントの数字の幅から）と、点とアンカーのマーカー（セルとオフセット）の行き来 | 描画のオブジェクトの編集（2.4）、RAS |
 | `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
 | `vba` | `vbaProject.bin` の読み書き: CFB、MS-OVBA の圧縮と展開、`dir` ストリーム、モジュールのソースとコードページ、p-code なしの書き出し、プロジェクトの保護、VBA のストンピングの検出、ユーザーフォームのデザイナ ストレージ。`.xls` の `_VBA_PROJECT_CUR` も読める（`VbaProject::read_storage`） | xljs `src/vba`、RAS `crates/ras-ovba` |
 
 - 図形の定義の作り直し方は `tools/preset-shapes/make.py`。
 - 図形やコントロールを HTML や SVG に描くところは、xljs と RAS でそれぞれに持つ。描く先が違う（xljs は印刷、RAS は画面）。
-- フォームコントロールと ActiveX コントロールはモデルに入れない。保存は読んだまま持つ部品で足り（4 つの部品の整合と ActiveX の中身を書くのは割に合わない）、
-  読むのは `drawingml::controls`。値などを書き換える要求が出たら、読んだまま持つ部品のその属性を書き換える API を足す。新しく作る要求が出るまでモデルにしない。
-  4 つの部品はどれも読んだまま持つ: シートの `controls`、`ctrlProps`、VML の図形（`Worksheet::vml_controls`。`KeptVmlShape`）、描画の写し（3 の仕組み）。
-  RAS はプログラムが変えたコントロールを、保存したファイルに `ras book edit` の編集で書く。
+- フォームコントロールと ActiveX コントロールは、4 つの部品を型付きの欄と知らない木で持つ: シートの `controls`（`SheetControls`。`controlPr` と `anchor` は型付き）、
+  フォームコントロールのプロパティ（`ctrlProps`。`FormControlProperties`: スキーマの属性を順に）、ActiveX の部品とデータ（`ActiveXPart`。クラスと保存の仕方、`.bin`）、
+  VML の図形（`Worksheet::vml_controls`。`KeptVmlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
+  変えるのは `Worksheet::edit_control`（2.6）。新しく作るのはまだ RAS の `patch`（`ras book edit` の `control` / `activeX`）。
 - RAS の `crates/ras-ovba` には、バイトを保つ OPC パッケージの操作が残る。`pack` / `unpack`、シートの操作、`.xlsb` の読み取りなど。これらは変更のないパートを元のバイトのまま残すために、わざとこのクレートのモデルを通さない。
 
 ### 2.2 モデルから読めるもの
@@ -63,7 +64,8 @@
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
 | 「'」を付けて入力した文字列、ピボットのボタン | `Style::quote_prefix` / `pivot_button` |
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
-| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `anchor` / `formulas` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
+| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `anchor` / `formulas` / `client_value` / `set_client_value` / `style` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
+| シートのコントロール（`controls`）と、その部品（フォームコントロールのプロパティ、ActiveX の部品とデータ） | `Worksheet::sheet_controls` / `sheet_controls_mut`（`SheetControl::name` / `properties`（`ControlProperties`・`ControlAnchor`）/ `form`（`FormControlProperties::get` / `set`）/ `part`（`ActiveXPart::class_id` / `persistence` / `data` / `set_data`））。`linkedCell`・`listFillRange` とプロパティの数式（`fmlaLink` など）は数式の書き換えで変わる |
 | 行・列の挿入と削除が動かし・狭め・消すシートの範囲（結合・フィルター・条件付き書式・入力規則・テーブル・改ページ・メモ・描画・コントロール・ピボットテーブル・エラーを無視するセル・読んだまま持つ要素）。削除の前に取り、逆の挿入の後に戻すと、削除を元に戻せる（セルと行・列の大きさは呼ぶ側が戻す） | `Worksheet::areas` / `restore_areas`（`SheetAreas`） |
 | ふりがなの設定（種類・配置・フォント）: シートの既定と文字列ごと。ふりがなを表示するセル・行・列 | `Worksheet::phonetic_properties` / `set_phonetic_properties`、`CellValue::phonetic_properties` / `set_phonetic_properties` / `set_phonetic_runs`（`PhoneticProperties`・`PhoneticType`・`PhoneticAlignment`）、`Cell` / `Row` / `Column::set_show_phonetic` |
 | 書き込みのパスワードと読み取り専用の推奨（`fileSharing`） | `Workbook::file_sharing` / `file_sharing_mut`（`FileSharing::set_password`・`check_password`・`set_read_only_recommended`。パスワードは Excel 2013 以降と同じ SHA-512。Excel 2007 の `reservationPassword` も確かめられる） |
@@ -99,9 +101,76 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - 読むとき: `UnknownReader`。読み込みのループで、子要素をすべて `seen` に見せ、どの腕も読まないものを `keep` に渡す。
   - 書くとき: 元の位置に戻す `Unknown::writer`（`after`）と、スキーマの順に置く `Unknown::ordered`（`before`）。モデルが子要素を足したり消したりする要素（塗りを付ける、効果を足す）は、Excel がスキーマの順でしか読まないので後者を使う。
   - 名前空間: 部品を読む側がルートで `NamespaceScope::enter` を、書く側が `WrittenScope::enter` を呼ぶ（描画と VML）。呼ばれていないときは、Office の決まった接頭辞（`a`・`r`・`xdr`・`a14` など）で補い、使う名前空間をその要素で宣言する。
-  - 入れたところ: `xdr:spPr`（`ShapeProperties::unknown`: `a:pattFill`・`a:grpFill`・`a:scene3d`・`a:sp3d`・`a:effectDag`・`a:extLst` の中身・フリーフォームの `a:custGeom`）、`a:effectLst`（`EffectList::unknown`）。図形をモデルから書くと落ちていたもの。モデルで塗りを設定すると、読まない塗り（`a:pattFill`・`a:grpFill`）は消える。`a:gradFill` も書くようにした（読んでいたが書いていなかった）。
+  - 入れたところ（描画の図形と画像。ROADMAP の 74 の 1 段目）: テストのブックの図形・画像・グループのアンカー 631 個と、Excel 2021 の形で図形が持てるものを書いた描画（`tests/test_files/drawings/rich_shapes.xml`）が、モデルから書いても読んだとおりになる（`tests/drawing_model_gaps.rs`。読んだまま持つアンカーを捨てて、モデルから書いて比べる）。
+    - `xdr:spPr`（`ShapeProperties::unknown`: `a:pattFill`・`a:grpFill`・`a:scene3d`・`a:sp3d`・`a:effectDag`・`a:extLst`・`a:custGeom`）、`a:effectLst`（`EffectList::unknown`）。モデルで塗りを設定すると、読まない塗り（`a:pattFill`・`a:grpFill`）は消える。
+    - `xdr:cNvPr`（`NonVisualDrawingProperties::unknown`: `a:hlinkClick`・`a:hlinkHover`・`a:extLst` の `a16:creationId`・`adec:decorative`。コントロールの写しの `a14:compatExt` は読んだものの `spid` を書き換える）。
+    - 文字: 段落（`Paragraph::unknown`: `a:br`・`a:fld` を元の位置に）、`a:pPr`（`ParagraphProperties::unknown`: 行間・箇条書き・タブ。`marL` などの属性）、`a:rPr`（`RunProperties::unknown`: 強調表示・リンク・効果。スキーマの順に書くようにした。`a:ln` の前に `a:solidFill` を書いていた）、`a:lstStyle` の各段（`TextParagraphPropertiesType::unknown`。空の段・`a:extLst` も）。`a:lstStyle` が無かったものには書かない。
+    - 色: `a:solidFill` とスタイルの参照（`a:lnRef` など）の、モデルにない種類の色（`a:prstClr`・`a:scrgbClr`・`a:hslClr`）。色の変換（`a:lumMod` など）は読んだ順に書き、モデルにない変換（`a:hueMod`・`a:gamma` など）も持つ（`SchemeColor::unknown`・`RgbColorModelHex::unknown`）。変換は書く順に効くので順を変えると色が変わる。
+    - 効果: `a:glow`・`a:outerShdw` のモデルにない色と属性（`Glow::unknown`・`OuterShadow::unknown`）、`a:prstClr` の `a:alpha` 以外の変換（`PresetColor::unknown`。中身の無い `<a:prstClr/>` を読めず、図形ごとモデルに入らなかった）。
+    - 線（`Outline::unknown`: `a:pattFill`・`a:custDash`・`a:extLst`）。スキーマの順に書くようにした（`a:prstDash` を矢印の後に書いていた）。
+    - 画像の `a:blip`（`Blip::unknown`: 透明度・グレースケール・明るさ・アート効果 `a14:imgProps`）。読んだものには `a14:useLocalDpi` を足さない。
+    - グループ: 中身を描く順の 1 つの列で持つ（`GroupShape::items`、`GroupItem`: 図形・画像・コネクタ・グループ・モデルにないもの）。コネクタと入れ子のグループが落ち、図形と画像の順が変わっていた。`xdr:cNvGrpSpPr`（`a:grpSpLocks` を読んでいなかった）、`xdr:grpSpPr` の塗りと効果も。
+    - コネクタ: `xdr:cNvPr` に子があると読んでいなかった（id と名前が落ちた）。`a:cxnSpLocks`。
+    - 図形の属性: `textlink`（`Shape::text_link`）・`fLocksText`（`Shape::locks_text`）。読んだものに無い `macro`・`textlink`・`xdr:style`・`a:avLst` は書かない（新しく作ったものには Excel のように書く）。
+    - 属性の値の改行とタブは文字参照（`&#xA;`）で書く（そのまま書くと読む側で空白になる。画像の代替テキストの改行が消えていた）。
+  - リレーション: モデルが読まない木の中の `r:id` など（図形のリンク `a:hlinkClick`、グループの中のグラフ）は、読んだときのアンカー（`KeptShape`）のリレーションを指す。図形を変えてモデルから書くときも、そのリレーション（と部品）を新しい id で書き、木を書くときに属性の id をそれに置き換える（`tree::RelationshipIds`）。以前は変えた図形のリンクが消えていた。
+  - まだのもの: コントロールの写しとグラフ（`graphicFrame`）は対象外（ROADMAP の 74 の後の段）。
 - 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。
 - まだ文字列やバイト列のもの: 部品（`KeptPart`。グラフ・ピボット・スライサーなど）、シートとブックの要素（`KeptRelationships::add_xml`、`helper/rewrite.rs` の `KeptAreaXml`）、メモの枠（`vml::Shape` の `KeptVml`）、テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、`read_raw_element` で持つ要素（ふりがな・フィルターの条件）。
+
+### 2.4 描画のオブジェクトの編集
+
+RAS の `patch`（`ras book edit` の図形の編集）の規則を、このクレートのモデルの上に移したもの（ROADMAP の 74 の 3 段目）。
+`WorksheetDrawing::edit_object(&Sizes, Which, &ObjectEdit) -> Result<(), EditError>`。オブジェクトは名前（最初のもの）か id（`cNvPr/@id`。グループの中のものも）で指す。
+失敗したときは何も変えない（変えるアンカーの写しに対して行い、成功したら戻す）。
+
+- 位置と大きさ（`ObjectPlace`: セルの範囲か、セルからのずれと幅・高さ。片方だけなら縦横の比を保つ）: アンカーのマーカー（1 つのセルのアンカーは大きさ、シートのアンカーは位置と大きさ）と `xfrm`（グラフの枠は持たない）。横向き（45〜135 度・225〜315 度）に回した図形のアンカーは、箱を 4 分の 1 回したもの。回して横向きになる・戻るときもアンカーを回す。
+- 文字: 1 行 1 段落。最初の段落の `a:pPr` と最初のランの `a:rPr` を全部の段落が持つ。空の行は `a:endParaRPr`。文字の無い図形は新しい図形の本文（中央揃え）を作る。
+- 塗り（色か無し。ほかの塗りはすべて消す）、線の色と太さ（`a:ln` の塗りは先頭）、回転（`rot`。0 は消す）と反転、調整ハンドル（`a:avLst` の `a:gd`）。グループは回転と反転だけ、コネクタは塗りが無い、グラフは書式を変えない。
+- 効果: 影（`a:outerShdw`）・光彩・反射を設定するか消す。無いものは Excel の最初のプリセットから作る。色を変えると元の透明度を新しい色に移す。効果の一覧はスキーマの順に並べ直す（一覧を書いた木の上で変え、読み直す）。`a:effectDag` のものは変えない。
+- テキスト ボックス（`a:bodyPr`）: 垂直方向の配置、折り返し、余白、はみ出し、図形を文字に合わせる（`a:spAutoFit`。ほかの自動調整は消す）。
+- プロパティ: オブジェクトの位置関係（`editAs`。`twoCell` は書かない。1 つのセルのアンカーは 2 つのセルのアンカーにする）、印刷・ロック（`clientData` に「0」）、テキストのロック（`fLocksText`）、マクロ、表示（`hidden`）、名前。
+- 重なり順: 最前面・前面・背面・最背面。描画のオブジェクトに描く順の番号（`Place`）を付け直す。
+- 削除: アンカーごと。グループの中のものは、それが最後のものだったグループも消す（いちばん上ならアンカーごと）。
+- グループの中のもの: グループの座標（`chOff`・`chExt`）で置き、はみ出したら外のグループを順に大きくし、いちばん上のアンカーも書き直す。位置関係・印刷・ロック・重なり順はグループのもの。
+- 読んだまま持つアンカー（シートのアンカー、`mc:AlternateContent` の中のもの、新しい種類のグラフ、スライサーなど）は、位置と大きさ・重なり順・名前・表示・プロパティ・削除を木の上で変える。
+  その図形（`sp`・`cxnSp`）の文字と書式は、モデルに読んで変え、書いて木に戻す（リレーションを使う要素を持つもの、グループ、グラフの枠は `EditError::KeptOnly` などで変えない）。グラフはモデルと読んだまま持つものの両方を同じように変え、読んだまま書く。
+- フォームコントロールと ActiveX コントロールは `EditError::Control`（シートのコントロールとして変える: 2.6）。
+
+### 2.5 オブジェクトの追加・複製・グラフの部品
+
+RAS の `patch` の図形・絵・グラフの作成と複製を、このクレートのモデルの上に移したもの（ROADMAP の 74 の (2)）。どれも Excel 2021 が作るものと同じ XML を作り、ほかのオブジェクトの上に置く。
+新しいオブジェクトの id は、2 からで、どのオブジェクトも持たない最も小さいもの（グループの中のもの、コントロールの写しも数える）。失敗したときは何も変えない。
+
+- `WorksheetDrawing::add_object(&Sizes, &AddObject) -> Result<u32, AddError>`: 図形（`NewObject::Shape`。形・文字・反転。テキスト ボックスと線の既定の書式も）、
+  絵（`NewObject::Picture`。PNG・JPEG・GIF・BMP の大きさを読む。1 つのセルのアンカー。部品の名前はブックで重ならないもの `Workbook::free_media_name(ext)`）、
+  グラフ（`NewObject::Chart`。グラフの部品の XML はプログラムが作る。名前が重なると `AddError::NameTaken`）。名前は与えたものか、`ObjectName::Numbered(基)` で「基 id-1」。
+  大きさを与えない図形と絵はそれぞれの既定の大きさ（`shape_size`・`picture_info`）、グラフは `CHART_SIZE`。
+- `WorksheetDrawing::duplicate_object(&Sizes, Which, Option<ObjectPlace>, rename, base) -> Result<u32, AddError>`: 名前か id で指すオブジェクトを写す。
+  グループは中のものごと新しい id を振り、名前は「基 id-1」（基は `CopyOf` を受け取る関数が決める。最初のものだけ `rename`）、コネクタのつなぎ先（`stCxn`・`endCxn`）は写した先に付け替える。
+  置き場所は与えたものか、元の箱の 16 ピクセル右下。コントロール、グラフの枠、グラフの枠を持つもの・`mc:AlternateContent` の読んだまま持つものは `AddError::NotCopied`。
+- グラフの部品: `chart_frames()`（グラフの枠の id と名前）、`chart_xml(id)`（部品の XML）、`set_chart_xml(id, xml)`（書き換える。モデルのグラフは読んだまま持つアンカーに移して書く）。
+- `Worksheet::control_named(name)`: 名前でコントロールの図形の番号を探す（シートの `controls`、無ければ描画の写し）。
+
+### 2.6 コントロールの編集
+
+RAS の `patch` のコントロールの編集（各部品への書き分け）を、このクレートのモデルの上に移したもの（ROADMAP の 74 の (1)）。
+`Worksheet::edit_control(&Sizes, shape_id, &ControlEdit) -> Result<Option<LinkedValue>, ControlError>`。コントロールは VML の図形の番号（`_x0000_s1025` の 1025）で指す。
+シートの `controls`・VML の図形・描画の写しの写しに対して行い、成功したら戻す（失敗したときは何も変えない）。状態や値を変えたときは、リンクするセルとそこに入れる値を返す（セルは書かない）。
+
+- 位置と大きさ: 今の位置は `controls` の `anchor`（EMU）、無ければ VML の `x:Anchor`。VML の `x:Anchor`（列・行とピクセルのずれ）と `style` の `margin-left`・`margin-top`・`width`・`height`（pt）、
+  `controls` の `from`・`to`、ActiveX のデータの大きさ（HIMETRIC）、写しのアンカーと `xfrm`。
+- 削除: VML の図形、`controls` の項目とその部品（最後のものなら `controls` ごと）、代わりの絵のリレーション（ほかで使っていなければ）、写し。メモ・埋め込みオブジェクト・絵は `ControlError::NotControl`。
+- 文字と設定（フォームコントロール）: リンクするセル・入力範囲・チェック・選択している項目・値・最小値・最大値・変化の増分・ページ単位の変化（0〜30000。最小値≦値≦最大値、増分とページは 1 以上、項目は入力範囲のセルの数まで）。
+  種類にないものは `ControlError::Lacks`。VML の `x:ClientData` の要素（あればその場所、無ければ最後）とプロパティの属性（チェックは `Checked`）に書く。
+  文字は VML のテキスト ボックス（1 行 1 段落。最初の `div` と `font` を全部の段落に）と写しの段落（2.4 と同じ）。テキスト ボックスや段落の無いものは `ControlError::Text`。
+- 文字（ActiveX）: キャプション、テキスト・リスト・コンボ ボックスは値、チェックは値（`1`/`0`）、スピン ボタンとスクロール バーの値の範囲。データ（`persistStream`・`persistStreamInit` の MS-OFORMS のストリーム）の中に書く。
+  リンクするセルと入力範囲は `controlPr` の `linkedCell`・`listFillRange`。ほかの保存の仕方のものは `ControlError::Data`。
+- プロパティ: 印刷・ロック（`controlPr` に「0」）、代替テキスト、オブジェクトの位置関係（`anchor` の `moveWithCells`・`sizeWithCells`）、文字列のロック（プロパティの `lockText`）。
+  VML は `x:MoveWithCells`・`x:SizeWithCells`・`x:Locked`・`x:PrintObject`・`x:LockText` を消して、要るものを `x:ClientData` の先頭に書く。写しは `editAs`・`clientData`・`fLocksText`。
+- 表示（VML の `style` の `visibility:hidden`）、マクロ（`controlPr` の `macro` と VML の `x:FmlaMacro`）、重なり順（写しの順）、名前（`controls`、写し、ActiveX は名前の付いた VML の図形。ActiveX の名前は識別子。ほかのオブジェクトの名前は `ControlError::NameTaken`）。
+- まだのもの（RAS の `patch` が行う）: シートに VML だけのフォームコントロールがあるとき（`ControlError::VmlAlone`。Excel は 4 つの部品に書き直す）、ボタンのフォント・配置・余白、ActiveX の書式（フォント・色・`VariousPropertyBits`）、
+  テキスト ボックスや段落の無いコントロールの文字（ブックの言語で決まるフォントで作る）、`persistPropertyBag` の ActiveX。
 
 ## 3. 保存で落ちないようにしたもの
 
@@ -165,6 +234,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - 印刷しない図形、代替テキスト
   - 線の始点の矢印、図形の文字の下線・上付き
   - 反射などの効果、画像とコネクタのマクロ
+  - 図形・画像・グラフの重なり順（描画の中の順。保存でグラフ・画像・図形の種類ごとに並べ直していた）。アンカーは読んだ位置（`Place`。`Debug` に出さない）を持ち、描画はその順に書く。読んでから足したものはその後に、グラフ・画像・図形の順に置く。グラフのリレーションの id は、描画の中でグラフを書いた順に付ける（グラフを先頭に書く前提で 1 から付けていた）
   - 図形・画像のモデルにないもの（色の名前 `a:prstClr`、文字の段落の 2〜9 段目 `a:lvl2pPr`〜、Excel 2010 の互換用の隠した塗り・線・効果
     `a14:hiddenFill` など、グラデーション）。アンカーを読んだまま書く（3 の仕組み）。フォームコントロールと ActiveX コントロールの写し
     （`mc:AlternateContent` の中の `a14:compatExt` のある図形）も同じ。以前は `mc:AlternateContent` と `a14:compatExt` が落ちてただの隠した図形になっていた。
@@ -201,7 +271,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
 読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`edit_lines` でも `insert_new_row` などでも）:
 範囲の編集の許可・ウォッチ・スマートタグ（範囲がすべて消えたら要素ごと消す）、並べ替え、シナリオ、
 ユーザー設定のビューのウィンドウ枠・選択範囲・改ページ（消えた行・列の改ページは消し、数を数え直す）・フィルター（範囲と、列の番号 `colId`。
-消えた列のフィルターは消す）、コントロールの位置（`controls` の `from`・`to`。`KeptRelationships::move_controls`）。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
+消えた列のフィルターは消す）。コントロールの位置（`controls` の `from`・`to`）は `SheetControls::move_anchors` が動かす。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
 
 ### 4.1 落ちても害のないもの
 
@@ -230,7 +300,10 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - `tests/workbook_settings.rs`: ふりがな・`fileVersion`・`fileSharing`・`ignoredErrors`・`sheetCalcPr` の設定。
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
   - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
+  - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。重なり順と、グラフの参照するリレーション。
   - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
-  - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、行・列の挿入と削除、数式の書き換え。
+  - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、シートの `controls` と部品、行・列の挿入と削除、数式の書き換え。
+  - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）。
+  - `tests/control_edit.rs`: コントロールの編集（位置・削除・文字・設定・プロパティ・表示とマクロ・重なり順・名前、ActiveX のキャプションと大きさ）が 4 つの部品に書かれること。
   - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。
   - `tests/model_fixes.rs`: モデルの読み方・設定の直し（ハイパーリンクの列の幅など）。

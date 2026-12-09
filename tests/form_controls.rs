@@ -326,3 +326,140 @@ fn the_formulas_of_controls_in_vml_are_rewritten() {
     assert!(vml.contains("<x:FmlaLink>$B$4</x:FmlaLink>"), "{vml}");
     assert!(!vml.contains("<x:FmlaLink>$B$2</x:FmlaLink>"), "{vml}");
 }
+
+/// The sheet's `controls` with the ids of the relationships and the
+/// declarations of namespaces left out, and the parts each control's
+/// relationship goes to (their contents, the XML declaration left out).
+fn sheet_controls_of(file: &[u8], sheet: &str) -> (String, Vec<Vec<u8>>) {
+    let files = Files::of(file);
+    let xml = files.text(&format!("xl/worksheets/{sheet}"));
+    let start = xml.find("<controls").unwrap();
+    let end = xml.find("</controls>").unwrap() + "</controls>".len();
+    let controls = &xml[start..end];
+    let rels = files.text(&format!("xl/worksheets/_rels/{sheet}.rels"));
+    let mut parts = Vec::new();
+    for id in values(controls, "r:id") {
+        let at = rels.find(&format!("Id=\"{id}\"")).unwrap();
+        let rel = &rels[rels[..at].rfind('<').unwrap()..];
+        let target = values(&rel[..rel.find("/>").unwrap()], "Target")[0];
+        let name = format!(
+            "xl/{}",
+            target.trim_start_matches("/xl/").trim_start_matches("../")
+        );
+        let data = files.0[&name].clone();
+        let text = String::from_utf8_lossy(&data);
+        let body = text
+            .find("?>")
+            .map_or(&text[..], |i| text[i + 2..].trim_start());
+        // (An ActiveX control's data, by its part's relationship.)
+        let mut out = body.as_bytes().to_vec();
+        let own = format!("xl/activeX/_rels/{}.rels", name.rsplit('/').next().unwrap());
+        if let Some(r) = files.0.get(&own) {
+            let r = String::from_utf8_lossy(r);
+            let bin = values(&r, "Target")[0]
+                .rsplit('/')
+                .next()
+                .unwrap()
+                .to_string();
+            out.extend(&files.0[&format!("xl/activeX/{bin}")]);
+        }
+        parts.push(out);
+    }
+    let mut plain = String::new();
+    let mut rest = controls;
+    // Without `r:id="..."` and `xmlns:...="..."`.
+    while let Some(i) = rest.find(' ') {
+        plain.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let attr = &rest[1..];
+        if attr.starts_with("r:id=\"") || attr.starts_with("xmlns") {
+            let q = attr.find('"').unwrap();
+            let close = attr[q + 1..].find('"').unwrap();
+            rest = &attr[q + 1 + close + 1..];
+        } else {
+            plain.push(' ');
+            rest = attr;
+        }
+    }
+    plain.push_str(rest);
+    (plain, parts)
+}
+
+/// The sheet's `controls` (each control's name, settings and anchor) and the
+/// parts of the controls (a form control's properties, an ActiveX control's
+/// part and data) are read into the model and written as they were.
+#[test]
+fn the_controls_of_the_sheet_and_their_parts_are_written_as_read() {
+    for (name, sheet, index) in [
+        ("excel_features.xlsx", "sheet3.xml", 2),
+        ("activex_controls.xlsm", "sheet1.xml", 0),
+    ] {
+        let src = file(name);
+        let book = read(&src);
+        assert!(
+            !book.sheet(index).unwrap().sheet_controls().is_empty(),
+            "{name}"
+        );
+        let saved = write(&book);
+        let (was, was_parts) = sheet_controls_of(&src, sheet);
+        let (now, now_parts) = sheet_controls_of(&saved, sheet);
+        // (Excel declares `mc` on each `mc:AlternateContent`.)
+        assert_eq!(now, was, "{name}");
+        assert_eq!(now_parts.len(), was_parts.len(), "{name}");
+        for (n, w) in now_parts.iter().zip(&was_parts) {
+            assert_eq!(
+                String::from_utf8_lossy(n),
+                String::from_utf8_lossy(w),
+                "{name}"
+            );
+        }
+        // Read again, the same.
+        let again = write(&read(&saved));
+        assert_eq!(sheet_controls_of(&again, sheet), (now, now_parts), "{name}");
+    }
+}
+
+/// A control's settings and properties are in the model.
+#[test]
+fn the_controls_of_the_sheet_are_in_the_model() {
+    let book = read(&file("excel_features.xlsx"));
+    let controls = book.sheet(2).unwrap().sheet_controls();
+    let button = controls.get(2049).unwrap();
+    assert_eq!(button.name(), Some("実行ボタン"));
+    let pr = button.properties().unwrap();
+    assert_eq!(pr.print, Some(false));
+    let anchor = pr.anchor.as_ref().unwrap();
+    assert!(anchor.move_with_cells && anchor.size_with_cells);
+    assert_eq!((anchor.from.col, anchor.from.col_off), (3, 476_250));
+    let drop = controls
+        .list()
+        .iter()
+        .find(|c| c.form().is_some_and(|f| f.object_type() == "Drop"))
+        .unwrap();
+    let form = drop.form().unwrap();
+    assert_eq!(form.get("fmlaRange"), Some("$D$2:$D$4"));
+    assert_eq!(form.number("sel"), Some(2));
+    let book = read(&file("activex_controls.xlsm"));
+    let controls = book.sheet(0).unwrap().sheet_controls();
+    let button = controls.get(1026).unwrap();
+    assert!(button.is_activex());
+    let Some(umya_spreadsheet::structs::ControlPart::ActiveX(part)) = button.part() else {
+        panic!()
+    };
+    assert!(part.xml().contains("persistStream"));
+    assert_eq!(part.data().map(<[u8]>::len), Some(92));
+}
+
+/// The formulas of the properties of form controls follow the cells.
+#[test]
+fn the_formulas_of_the_properties_of_controls_are_rewritten() {
+    let mut book = read(&file("excel_features.xlsx"));
+    let name = book.sheet(2).unwrap().name().to_string();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 2), &mut |_, f| {
+        (f == "$B$3").then(|| "$B$5".to_string())
+    })
+    .unwrap();
+    let props = Files::of(&write(&book)).texts("xl/ctrlProps/");
+    assert!(props.contains("fmlaLink=\"$B$5\""), "{props}");
+    assert!(!props.contains("fmlaLink=\"$B$3\""), "{props}");
+}

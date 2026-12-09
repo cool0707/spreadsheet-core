@@ -123,6 +123,8 @@ pub struct Worksheet {
     /// The form controls and `ActiveX` controls of its VML drawing, kept as
     /// read.
     vml_controls:                      Vec<crate::structs::vml::KeptVmlShape>,
+    /// The sheet's `<controls>`, with the parts of the controls.
+    sheet_controls:                    crate::structs::SheetControls,
     defined_names:                     Vec<DefinedName>,
     print_options:                     PrintOptions,
     column_breaks:                     ColumnBreaks,
@@ -1786,7 +1788,7 @@ impl Worksheet {
         for control in &mut self.vml_controls {
             control.move_position(shift);
         }
-        self.kept_relationships.move_controls(shift);
+        self.sheet_controls.move_anchors(shift);
     }
 
     fn shift_kept_elements(&mut self, root_col: u32, cols: u32, root_row: u32, rows: u32, insert: bool) {
@@ -2875,9 +2877,11 @@ impl Worksheet {
                 column.rewrite_formulas(host, f);
             }
         }
+        self.sheet_controls.rewrite_formulas(&mut |formula| f(host, formula));
         let mut rw = crate::helper::rewrite::FormulaXml { host, f };
         self.worksheet_drawing.rewrite_xml(&mut rw);
         self.kept_relationships.rewrite_xml(&mut rw);
+        self.sheet_controls.rewrite_parts(&mut rw);
     }
 
     /// Moves what the sheet has where rows or columns are inserted or
@@ -3164,9 +3168,11 @@ impl Worksheet {
         let mut rw = NotSources(&rename);
         self.worksheet_drawing.rewrite_xml(&mut rw);
         self.kept_relationships.rewrite_xml(&mut rw);
+        self.sheet_controls.rewrite_parts(&mut rw);
         for control in &mut self.vml_controls {
             control.rewrite_formulas(&mut |f| rename.formula(f));
         }
+        self.sheet_controls.rewrite_formulas(&mut |f| rename.formula(f));
         self.code_name.remove_value();
         for view in self.sheet_views.sheet_view_list_mut() {
             view.set_tab_selected(false);
@@ -3258,6 +3264,7 @@ impl Worksheet {
         for control in &mut self.vml_controls {
             control.rewrite_formulas(&mut |f| rename.formula(f));
         }
+        self.sheet_controls.rewrite_formulas(&mut |f| rename.formula(f));
     }
 
     /// The relationships to parts the model has nothing for, kept with those
@@ -3363,6 +3370,23 @@ impl Worksheet {
     /// other parts, which are the caller's to take away as well).
     pub fn vml_controls_mut(&mut self) -> &mut Vec<crate::structs::vml::KeptVmlShape> {
         &mut self.vml_controls
+    }
+
+    /// The sheet's `<controls>` (Excel 2010 and later): each control's
+    /// name, settings and properties.
+    #[must_use]
+    pub fn sheet_controls(&self) -> &crate::structs::SheetControls {
+        &self.sheet_controls
+    }
+
+    pub fn sheet_controls_mut(&mut self) -> &mut crate::structs::SheetControls {
+        &mut self.sheet_controls
+    }
+
+    /// Whether what the model keeps of the sheet as read, or its controls,
+    /// refer to the relationship `id`.
+    pub(crate) fn refers_to_kept(&self, id: &str) -> bool {
+        self.kept_relationships.refers_to(id) || self.sheet_controls.refers_to(id)
     }
 
     /// (This method is crate only.)
@@ -3600,6 +3624,7 @@ pub struct SheetAreas {
     threaded_comments:     Vec<ThreadedComment>,
     worksheet_drawing:     WorksheetDrawing,
     vml_controls:          Vec<crate::structs::vml::KeptVmlShape>,
+    sheet_controls:        crate::structs::SheetControls,
     pivot_tables:          Vec<PivotTable>,
     ignored_errors:        Vec<crate::structs::IgnoredError>,
     kept_relationships:    crate::structs::KeptRelationships,
@@ -3645,6 +3670,7 @@ impl Worksheet {
             threaded_comments:     self.threaded_comments.clone(),
             worksheet_drawing:     self.worksheet_drawing.clone(),
             vml_controls:          self.vml_controls.clone(),
+            sheet_controls:        self.sheet_controls.clone(),
             pivot_tables:          self.pivot_tables.clone(),
             ignored_errors:        self.ignored_errors.clone(),
             kept_relationships:    self.kept_relationships.clone(),
@@ -3670,6 +3696,7 @@ impl Worksheet {
         self.threaded_comments = areas.threaded_comments;
         self.worksheet_drawing = areas.worksheet_drawing;
         self.vml_controls = areas.vml_controls;
+        self.sheet_controls = areas.sheet_controls;
         self.pivot_tables = areas.pivot_tables;
         self.ignored_errors = areas.ignored_errors;
         self.kept_relationships = areas.kept_relationships;

@@ -29,6 +29,9 @@ use crate::{
 pub struct Glow {
     radius:       Int64Value,
     scheme_color: Option<Box<SchemeColor>>,
+    /// The attributes and colors (`a:srgbClr`, `a:prstClr`, …) the struct
+    /// does not model, as read.
+    unknown:      crate::tree::Unknown,
 }
 
 impl Glow {
@@ -73,21 +76,33 @@ impl Glow {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
+        empty_flag: bool,
     ) {
-        self.radius
-            .set_value_string(get_attribute(e, b"rad").unwrap());
+        if let Some(v) = get_attribute(e, b"rad") {
+            self.radius.set_value_string(v);
+        }
+        self.unknown.read_attributes(e, &[b"rad"]);
+        if empty_flag {
+            return;
+        }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
-            Event::Start(ref e) => {
-                if e.name().into_inner() == b"a:schemeClr" {
+            ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
+                let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
+                if e.name().into_inner() == b"a:schemeClr" && self.scheme_color.is_none() {
                     let mut obj = SchemeColor::default();
-                    obj.set_attributes(reader, e, false);
+                    obj.set_attributes(reader, e, is_empty);
                     self.set_scheme_color(obj);
+                } else {
+                    unknown.keep(reader, e, is_empty);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:glow" {
+                    unknown.finish_into(&mut self.unknown);
                     return;
                 }
             },
@@ -97,17 +112,22 @@ impl Glow {
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // a:glow
-        write_start_tag(
-            writer,
-            "a:glow",
-            vec![("rad", &self.radius.value_string()).into()],
-            false,
-        );
+        let rad = self.radius.value_string();
+        let mut attributes: crate::structs::AttrCollection = Vec::new();
+        if self.radius.has_value() {
+            attributes.push(("rad", &rad).into());
+        }
+        self.unknown.write_attributes(&mut attributes);
+        write_start_tag(writer, "a:glow", attributes, false);
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
 
         // a:schemeClr
         if let Some(v) = &self.scheme_color {
             v.write_to(writer);
+            unknown.after(writer, "a:schemeClr");
         }
+        unknown.finish(writer);
 
         write_end_tag(writer, "a:glow");
     }

@@ -1,0 +1,526 @@
+//! Changing the objects of a drawing as Excel does
+//! (`WorksheetDrawing::edit_object`): a drawing with a chart, a shape with
+//! text, a group of a shape and a line, a shape anchored to one cell and one
+//! anchored to the sheet (kept as read), in a workbook; changed, written and
+//! read back.
+
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
+
+use umya_spreadsheet::{
+    drawingml::sizes::Sizes,
+    reader,
+    structs::{
+        Workbook,
+        drawing::spreadsheet::{
+            EditAsValues,
+            EditError,
+            Effect,
+            ObjectEdit,
+            ObjectPlace,
+            Order,
+            Which,
+        },
+    },
+    tree::Tree,
+    writer,
+};
+
+const CHART: &str = r#"<xdr:twoCellAnchor><xdr:from><xdr:col>4</xdr:col><xdr:colOff>476250</xdr:colOff><xdr:row>17</xdr:row><xdr:rowOff>14287</xdr:rowOff></xdr:from><xdr:to><xdr:col>11</xdr:col><xdr:colOff>247650</xdr:colOff><xdr:row>32</xdr:row><xdr:rowOff>166687</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="グラフ 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>"#;
+
+const RECT: &str = r#"<xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="3" name="Rect 2"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="609600" y="190500"/><a:ext cx="1219200" cy="762000"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:ln w="12700"><a:solidFill><a:schemeClr val="accent1"><a:shade val="50000"/></a:schemeClr></a:solidFill><a:prstDash val="dash"/></a:ln></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" rtlCol="0" anchor="t"/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr kumimoji="1" lang="ja-JP" altLang="en-US" sz="1400"/><a:t>Old</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"#;
+
+const GROUP: &str = r#"<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="6" name="Group 5"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="3048000" y="190500"/><a:ext cx="1219200" cy="381000"/><a:chOff x="3048000" y="190500"/><a:chExt cx="1219200" cy="381000"/></a:xfrm></xdr:grpSpPr><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="4" name="Ellipse 3"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="3048000" y="190500"/><a:ext cx="609600" cy="381000"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="5" name="Line 4"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:xfrm><a:off x="3657600" y="190500"/><a:ext cx="609600" cy="381000"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom></xdr:spPr></xdr:cxnSp></xdr:grpSp><xdr:clientData/></xdr:twoCellAnchor>"#;
+
+const PLAIN: &str = r#"<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="914400" cy="914400"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="8" name="Plain 7"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="609600" y="1524000"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>"#;
+
+const ABSOLUTE: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="952500" cy="476250"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="9" name="Abs 8"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>"#;
+
+fn replaced(file: &[u8], name: &str, data: &[u8]) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).unwrap();
+        let part = f.name().to_string();
+        let mut bytes = Vec::new();
+        f.read_to_end(&mut bytes).unwrap();
+        out.start_file(part.as_str(), options).unwrap();
+        out.write_all(if part == name { data } else { &bytes })
+            .unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+fn book() -> Workbook {
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{CHART}{RECT}{GROUP}{PLAIN}{ABSOLUTE}</xdr:wsDr>"#
+    );
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    reader::xlsx::read_reader(Cursor::new(file), true).unwrap()
+}
+
+/// Columns 64 px wide, rows 20 px high.
+fn sizes() -> Sizes {
+    Sizes::new(64.0, 20.0)
+}
+
+fn edit(book: &mut Workbook, which: Which<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
+    book.sheet_mut(0)
+        .unwrap()
+        .worksheet_drawing_mut()
+        .edit_object(&sizes(), which, edit)
+}
+
+/// The anchors of the drawing written, as XML.
+fn anchors(book: &Workbook) -> Vec<String> {
+    let mut out = Vec::new();
+    writer::xlsx::write_writer(book, &mut out).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(out)).unwrap();
+    let mut xml = Vec::new();
+    archive
+        .by_name("xl/drawings/drawing1.xml")
+        .unwrap()
+        .read_to_end(&mut xml)
+        .unwrap();
+    let tree = Tree::parse(&xml).unwrap();
+    let root = tree.document_element().unwrap();
+    tree.child_elements(root)
+        .map(|a| tree.node_xml(a, false))
+        .collect()
+}
+
+/// The anchor holding the object named `name`.
+fn anchor_of(book: &Workbook, name: &str) -> String {
+    let key = format!("name=\"{name}\"");
+    anchors(book)
+        .into_iter()
+        .find(|a| a.contains(&key))
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+fn marker(col: u32, col_off: i64, row: u32, row_off: i64) -> String {
+    format!(
+        "<xdr:col>{col}</xdr:col><xdr:colOff>{col_off}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:\
+         rowOff>{row_off}</xdr:rowOff>"
+    )
+}
+
+#[test]
+fn unchanged_objects_are_written_as_read() {
+    let book = book();
+    let all = anchors(&book);
+    assert_eq!(all.len(), 5, "{all:#?}");
+    assert!(all[1].contains("name=\"Rect 2\""));
+    assert!(all[4].contains("absoluteAnchor"));
+}
+
+#[test]
+fn a_shape_is_moved_and_sized_over_cells() {
+    let mut book = book();
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::Cells {
+            from_col: 2,
+            from_row: 3,
+            to_col:   4,
+            to_row:   3,
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    // (The line between two cells is the later one's.)
+    assert!(a.contains(&marker(2, 0, 3, 0)), "{a}");
+    assert!(a.contains(&marker(5, 0, 4, 0)), "{a}");
+    assert!(
+        a.contains(r#"<a:off x="1219200" y="571500"/><a:ext cx="1828800" cy="190500"/>"#),
+        "{a}"
+    );
+    // The rest as it was.
+    assert!(a.contains(r#"<a:prstDash val="dash"/>"#), "{a}");
+}
+
+#[test]
+fn a_shape_is_moved_keeping_its_size_or_proportion() {
+    let mut book = book();
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    0,
+            row:    0,
+            dx:     10.0,
+            dy:     5.0,
+            width:  Some(64.0),
+            height: None,
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    // 128 × 80 made 64 wide: 40 high.
+    assert!(a.contains(&marker(0, 95250, 0, 47625)), "{a}");
+    assert!(a.contains(&marker(1, 95250, 2, 47625)), "{a}");
+}
+
+#[test]
+fn a_shape_gets_a_text_with_its_fonts() {
+    let mut book = book();
+    let e = ObjectEdit {
+        text: Some("one\n\nthree".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    assert!(a.contains(r#"anchor="t""#), "{a}");
+    assert_eq!(a.matches("<a:p>").count(), 3, "{a}");
+    assert_eq!(a.matches(r#"<a:pPr algn="l"/>"#).count(), 3, "{a}");
+    assert!(a.contains(r#"sz="1400"/><a:t>one</a:t>"#), "{a}");
+    assert!(a.contains(r#"sz="1400"/><a:t>three</a:t>"#), "{a}");
+    assert!(a.contains("<a:endParaRPr"), "{a}");
+    assert!(!a.contains("Old"), "{a}");
+}
+
+#[test]
+fn a_shape_without_text_gets_a_centered_body() {
+    let mut book = book();
+    let e = ObjectEdit {
+        text: Some("Hi".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Plain 7"), &e).unwrap();
+    let a = anchor_of(&book, "Plain 7");
+    assert!(a.contains(r#"anchor="ctr""#), "{a}");
+    assert!(a.contains(r#"<a:pPr algn="ctr"/>"#), "{a}");
+    assert!(a.contains(r#"sz="1100""#), "{a}");
+    assert!(a.contains("<a:t>Hi</a:t>"), "{a}");
+}
+
+#[test]
+fn the_fill_line_and_rotation_are_set() {
+    let mut book = book();
+    let e = ObjectEdit {
+        fill: Some(Some("FF0000".into())),
+        line: Some(None),
+        line_width: Some(2.0),
+        rotation: Some(90.0),
+        flip_h: Some(true),
+        adjust: Some(vec![("adj".into(), 30000)]),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    assert!(a.contains(r#"rot="5400000""#), "{a}");
+    assert!(a.contains(r#"flipH="1""#), "{a}");
+    assert!(
+        a.contains(r#"<a:avLst><a:gd name="adj" fmla="val 30000"/></a:avLst>"#),
+        "{a}"
+    );
+    assert!(
+        a.contains(r#"<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="25400"><a:noFill/><a:prstDash val="dash"/></a:ln>"#),
+        "{a}"
+    );
+    assert!(!a.contains("accent1"), "{a}");
+    // Turned sideways: its anchor is its box turned (128 × 80 around
+    // (128, 60): from (88, -4), on the sheet from (88, 0), to (168, 124)),
+    // its transform its box.
+    assert!(a.contains(&marker(1, 228600, 0, 0)), "{a}");
+    assert!(a.contains(&marker(2, 381000, 6, 38100)), "{a}");
+    assert!(a.contains(r#"<a:off x="609600" y="190500"/>"#), "{a}");
+
+    // Turned back.
+    let e = ObjectEdit {
+        rotation: Some(0.0),
+        flip_h: Some(false),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    assert!(!a.contains("rot="), "{a}");
+    assert!(!a.contains("flipH"), "{a}");
+    // (80 × 124 around (128, 62) turned: from (66, 22) to (190, 102).)
+    assert!(a.contains(&marker(1, 19050, 1, 19050)), "{a}");
+    assert!(a.contains(&marker(2, 590550, 5, 19050)), "{a}");
+}
+
+#[test]
+fn effects_are_set_and_taken_away() {
+    let mut book = book();
+    let e = ObjectEdit {
+        shadow: Some(Some(Effect::default())),
+        glow: Some(Some(Effect {
+            color: Some("00FF00".into()),
+            transparency: Some(25.0),
+            size: Some(10.0),
+            ..Default::default()
+        })),
+        reflection: Some(Some(Effect {
+            size: Some(50.0),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    assert!(
+        a.contains(r#"<a:effectLst><a:glow rad="127000"><a:srgbClr val="00FF00"><a:alpha val="75000"/></a:srgbClr></a:glow><a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl" rotWithShape="0"><a:prstClr val="black"><a:alpha val="40000"/></a:prstClr></a:outerShdw><a:reflection blurRad="6350" stA="52000" endA="300" endPos="50000" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>"#),
+        "{a}"
+    );
+
+    let e = ObjectEdit {
+        shadow: Some(Some(Effect {
+            transparency: Some(60.0),
+            angle: Some(90.0),
+            ..Default::default()
+        })),
+        glow: Some(None),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    assert!(!a.contains("glow"), "{a}");
+    assert!(
+        a.contains(r#"dir="5400000" algn="tl" rotWithShape="0"><a:prstClr val="black"><a:alpha val="40000"/></a:prstClr>"#),
+        "{a}"
+    );
+}
+
+#[test]
+fn the_text_box_is_set() {
+    let mut book = book();
+    let e = ObjectEdit {
+        text_anchor: Some("b".into()),
+        text_wrap: Some(false),
+        inset: Some([Some(1.0), None, None, Some(0.0)]),
+        text_auto_fit: Some(true),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Plain 7"), &e).unwrap();
+    let a = anchor_of(&book, "Plain 7");
+    assert!(a.contains(r#"wrap="none""#), "{a}");
+    assert!(a.contains(r#"lIns="12700""#), "{a}");
+    assert!(a.contains(r#"bIns="0""#), "{a}");
+    assert!(a.contains(r#"anchor="b""#), "{a}");
+    assert!(a.contains("<a:spAutoFit/>"), "{a}");
+}
+
+#[test]
+fn properties_order_names_and_deletion() {
+    let mut book = book();
+    let e = ObjectEdit {
+        placement: Some(EditAsValues::OneCell),
+        print: Some(false),
+        lock_text: Some(false),
+        macro_name: Some(Some("Module1.Go".into())),
+        hidden: Some(true),
+        rename: Some("Renamed".into()),
+        order: Some(Order::Front),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(3), &e).unwrap();
+    let all = anchors(&book);
+    let a = &all[4];
+    assert!(a.contains(r#"<xdr:twoCellAnchor editAs="oneCell">"#), "{a}");
+    assert!(
+        a.contains(r#"<xdr:clientData fPrintsWithSheet="0"/>"#),
+        "{a}"
+    );
+    assert!(a.contains(r#"fLocksText="0""#), "{a}");
+    assert!(a.contains(r#"macro="Module1.Go""#), "{a}");
+    assert!(a.contains(r#"name="Renamed""#), "{a}");
+    assert!(a.contains(r#"hidden="1""#), "{a}");
+
+    let e = ObjectEdit {
+        order: Some(Order::Backward),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Renamed"), &e).unwrap();
+    assert!(anchors(&book)[3].contains("Renamed"));
+
+    let e = ObjectEdit {
+        delete: true,
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Renamed"), &e).unwrap();
+    let all = anchors(&book);
+    assert_eq!(all.len(), 4);
+    assert!(all.iter().all(|a| !a.contains("Renamed")));
+}
+
+#[test]
+fn an_anchor_of_one_cell_is_made_one_of_two_for_its_placement() {
+    let mut book = book();
+    let e = ObjectEdit {
+        placement: Some(EditAsValues::Absolute),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Plain 7"), &e).unwrap();
+    let a = anchor_of(&book, "Plain 7");
+    assert!(
+        a.starts_with(r#"<xdr:twoCellAnchor editAs="absolute">"#),
+        "{a}"
+    );
+    // 96 × 96 from (64, 160).
+    assert!(a.contains(&marker(1, 0, 8, 0)), "{a}");
+    assert!(a.contains(&marker(2, 304800, 12, 152400)), "{a}");
+    // In its place among the others.
+    assert!(anchors(&book)[3].contains("Plain 7"));
+}
+
+#[test]
+fn a_chart_is_moved_and_written_as_read() {
+    let mut book = book();
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::Cells {
+            from_col: 0,
+            from_row: 0,
+            to_col:   1,
+            to_row:   1,
+        }),
+        rename: Some("Chart".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("グラフ 1"), &e).unwrap();
+    let a = anchor_of(&book, "Chart");
+    assert!(a.contains(&marker(0, 0, 0, 0)), "{a}");
+    assert!(a.contains(&marker(2, 0, 2, 0)), "{a}");
+    // Its frame's transform as it was.
+    assert!(
+        a.contains(r#"<a:off x="0" y="0"/><a:ext cx="0" cy="0"/>"#),
+        "{a}"
+    );
+    let e = ObjectEdit {
+        fill: Some(None),
+        ..Default::default()
+    };
+    assert_eq!(
+        edit(&mut book, Which::Name("Chart"), &e),
+        Err(EditError::Chart)
+    );
+}
+
+#[test]
+fn an_object_kept_as_read_is_moved_and_formatted() {
+    let mut book = book();
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    1,
+            row:    1,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
+            height: None,
+        }),
+        hidden: Some(true),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Abs 8"), &e).unwrap();
+    let a = anchor_of(&book, "Abs 8");
+    assert!(
+        a.contains(r#"<xdr:pos x="609600" y="190500"/><xdr:ext cx="952500" cy="476250"/>"#),
+        "{a}"
+    );
+    assert!(a.contains(r#"<a:off x="609600" y="190500"/>"#), "{a}");
+    assert!(a.contains(r#"hidden="1""#), "{a}");
+    // Its text and format, as the model changes them.
+    let e = ObjectEdit {
+        text: Some("x\ny".into()),
+        fill: Some(Some("FF0000".into())),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Abs 8"), &e).unwrap();
+    let a = anchor_of(&book, "Abs 8");
+    assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
+    assert!(
+        a.contains("<a:t>x</a:t>") && a.contains("<a:t>y</a:t>"),
+        "{a}"
+    );
+    assert!(a.contains(r#"<a:srgbClr val="FF0000"/>"#), "{a}");
+    assert!(a.contains(r#"<xdr:pos x="609600" y="190500"/>"#), "{a}");
+    assert!(a.contains(r#"hidden="1""#), "{a}");
+}
+
+#[test]
+fn an_object_of_a_group_is_moved_and_its_groups_grow() {
+    let mut book = book();
+    // The ellipse (64 × 40 at (320, 20)) moved 64 px left and made 128 high:
+    // out of the group, which is made larger to hold it.
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    4,
+            row:    1,
+            dx:     0.0,
+            dy:     0.0,
+            width:  Some(64.0),
+            height: Some(128.0),
+        }),
+        fill: Some(Some("0000FF".into())),
+        text: Some("in".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(4), &e).unwrap();
+    let a = anchor_of(&book, "Group 5");
+    assert!(
+        a.contains(r#"<a:off x="2438400" y="190500"/><a:ext cx="609600" cy="1219200"/></a:xfrm><a:prstGeom prst="ellipse">"#),
+        "{a}"
+    );
+    assert!(
+        a.contains(r#"<a:off x="2438400" y="190500"/><a:ext cx="1828800" cy="1219200"/><a:chOff x="2438400" y="190500"/><a:chExt cx="1828800" cy="1219200"/>"#),
+        "{a}"
+    );
+    assert!(a.contains(&marker(4, 0, 1, 0)), "{a}");
+    assert!(a.contains(&marker(7, 0, 7, 76200)), "{a}");
+    assert!(a.contains(r#"<a:srgbClr val="0000FF"/>"#), "{a}");
+    assert!(a.contains("<a:t>in</a:t>"), "{a}");
+
+    // A line has no fill; a group's objects have no order of their own.
+    let e = ObjectEdit {
+        fill: Some(None),
+        ..Default::default()
+    };
+    assert_eq!(edit(&mut book, Which::Id(5), &e), Err(EditError::Line));
+    let e = ObjectEdit {
+        order: Some(Order::Front),
+        ..Default::default()
+    };
+    assert_eq!(edit(&mut book, Which::Id(5), &e), Err(EditError::InGroup));
+}
+
+#[test]
+fn the_objects_of_a_group_are_deleted_with_it_when_last() {
+    let mut book = book();
+    let delete = ObjectEdit {
+        delete: true,
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(4), &delete).unwrap();
+    let a = anchor_of(&book, "Group 5");
+    assert!(!a.contains("Ellipse 3"), "{a}");
+    assert!(a.contains("Line 4"), "{a}");
+    edit(&mut book, Which::Id(5), &delete).unwrap();
+    let all = anchors(&book);
+    assert_eq!(all.len(), 4);
+    assert!(all.iter().all(|a| !a.contains("Group 5")));
+}
+
+#[test]
+fn what_is_not_there_is_not_changed() {
+    let mut book = book();
+    let e = ObjectEdit {
+        text: Some("x".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        edit(&mut book, Which::Name("Nothing"), &e),
+        Err(EditError::NotFound)
+    );
+    assert_eq!(edit(&mut book, Which::Id(5), &e), Err(EditError::NoText));
+    let e = ObjectEdit {
+        adjust: Some(vec![("adj".into(), 1)]),
+        ..Default::default()
+    };
+    assert_eq!(edit(&mut book, Which::Id(6), &e), Err(EditError::NotShape));
+}

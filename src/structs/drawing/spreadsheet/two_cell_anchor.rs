@@ -59,6 +59,8 @@ pub struct TwoCellAnchor {
     client_data:          ClientData,
     /// The anchor as it was read, written while the model is not changed.
     kept:                 super::KeptShape,
+    /// Where it was in the drawing read.
+    pub(crate) place:     super::Place,
 }
 
 impl TwoCellAnchor {
@@ -353,9 +355,34 @@ impl TwoCellAnchor {
         self.kept.set(kept, hash);
     }
 
+    /// The anchor read of another (of one cell) this one was made of: what
+    /// the model keeps as read refers to its relationships.
+    pub(crate) fn take_kept_of(&mut self, kept: &super::KeptShape) {
+        if let Some(anchor) = kept.anchor() {
+            // (Never the same as the model's: written from the model.)
+            self.kept.set(anchor.clone(), 0);
+        }
+    }
+
+    /// Moves and sizes with the cells (no `editAs`, as Excel writes it).
+    #[inline]
+    pub fn remove_edit_as(&mut self) -> &mut Self {
+        self.edit_as.remove_value();
+        self
+    }
+
     /// Writes the anchor from the model only.
     pub(crate) fn forget_kept(&mut self) {
         self.kept = super::KeptShape::default();
+    }
+
+    /// The anchor as it was read, when the model was changed since: what
+    /// it held that the model does not read refers to its relationships.
+    pub(crate) fn kept_changed(&self) -> Option<&super::KeptAnchor> {
+        self.kept_unchanged()
+            .is_none()
+            .then(|| self.kept.anchor())
+            .flatten()
     }
 
     /// The anchor as it was read, while the model has not been changed.

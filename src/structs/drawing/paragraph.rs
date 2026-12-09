@@ -28,9 +28,24 @@ pub struct Paragraph {
     paragraph_properties:    ParagraphProperties,
     run:                     Vec<Run>,
     end_para_run_properties: Option<Box<RunProperties>>,
+    /// It was read with an `a:pPr`: written with one, empty or not.
+    has_properties:          bool,
+    /// What it has that is not read: line breaks and fields among the runs
+    /// (`a:br`, `a:fld`), extensions.
+    unknown:                 crate::tree::Unknown,
 }
 
 impl Paragraph {
+    /// Whether it is written with an `a:pPr`.
+    pub(crate) fn has_properties(&self) -> bool {
+        self.has_properties || !self.paragraph_properties.is_empty()
+    }
+
+    /// Written with an `a:pPr`, empty or not.
+    pub(crate) fn set_has_properties(&mut self, value: bool) {
+        self.has_properties = value;
+    }
+
     #[inline]
     #[must_use]
     pub fn paragraph_properties(&self) -> &ParagraphProperties {
@@ -114,17 +129,33 @@ impl Paragraph {
         self.end_para_run_properties = None;
     }
 
+    /// What it has that is not read: line breaks and fields among the runs
+    /// (`a:br`, `a:fld`), extensions.
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
     ) {
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                     b"a:pPr" => {
+                        self.has_properties = true;
                         self.paragraph_properties.set_attributes(reader, e, is_empty);
                     }
                     b"a:r" => {
@@ -137,11 +168,12 @@ impl Paragraph {
                         run_properties.set_attributes(reader, e, is_empty);
                         self.set_end_para_run_properties(run_properties);
                     }
-                    _ => (),
+                    _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:p" {
+                    self.unknown = unknown.finish();
                     return;
                 }
             },
@@ -153,18 +185,28 @@ impl Paragraph {
         // a:p
         write_start_tag(writer, "a:p", vec![], false);
 
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
+
         // a:pPr
-        self.paragraph_properties.write_to(writer);
+        if self.has_properties || !self.paragraph_properties.is_empty() {
+            self.paragraph_properties.write_to(writer);
+            unknown.after(writer, "a:pPr");
+        }
 
         // a:r
         for run in &self.run {
             run.write_to(writer);
+            unknown.after(writer, "a:r");
         }
 
         // a:endParaRPr
         if let Some(v) = &self.end_para_run_properties {
+            // (After the line breaks and fields kept that come last.)
+            unknown.finish(writer);
             v.write_to_end_para_rpr(writer);
         }
+        unknown.finish(writer);
 
         write_end_tag(writer, "a:p");
     }

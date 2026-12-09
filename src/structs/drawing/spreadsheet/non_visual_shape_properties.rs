@@ -45,6 +45,14 @@ fn attributes_of(e: &BytesStart) -> Vec<(Box<str>, Box<str>)> {
 }
 
 impl NonVisualShapeProperties {
+    /// Whether it is a text box's (`xdr:cNvSpPr/@txBox`).
+    #[must_use]
+    pub fn is_text_box(&self) -> bool {
+        self.shape_attributes
+            .iter()
+            .any(|(k, v)| &**k == "txBox" && matches!(&**v, "1" | "true"))
+    }
+
     #[inline]
     #[must_use]
     pub fn non_visual_drawing_properties(&self) -> &NonVisualDrawingProperties {

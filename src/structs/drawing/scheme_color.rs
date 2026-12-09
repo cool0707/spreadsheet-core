@@ -38,6 +38,8 @@ pub struct SchemeColor {
     shade:                 Option<PositiveFixedPercentageType>,
     alpha:                 Option<PositiveFixedPercentageType>,
     tint:                  Option<PositiveFixedPercentageType>,
+    /// The order of the transforms, and those not read.
+    transforms:            super::color_transforms::Transforms,
 }
 
 impl SchemeColor {
@@ -302,6 +304,68 @@ impl SchemeColor {
             || self.shade.is_some()
             || self.alpha.is_some()
             || self.tint.is_some()
+            || self.transforms.has_unknown()
+    }
+
+    /// The transforms not read (`a:hueMod`, `a:gamma`, …).
+    #[inline]
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.transforms.unknown
+    }
+
+    #[inline]
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.transforms.unknown
+    }
+
+    fn read_transform<R: std::io::BufRead>(
+        &mut self,
+        reader: &mut Reader<R>,
+        e: &BytesStart,
+        empty: bool,
+        i: usize,
+    ) {
+        if i < 5 {
+            let mut obj = PercentageType::default();
+            obj.set_attributes(reader, e, empty);
+            *[
+                &mut self.luminance,
+                &mut self.luminance_modulation,
+                &mut self.luminance_offset,
+                &mut self.saturation,
+                &mut self.saturation_modulation,
+            ][i] = Some(obj);
+        } else {
+            let mut obj = PositiveFixedPercentageType::default();
+            obj.set_attributes(reader, e, empty);
+            *[&mut self.shade, &mut self.alpha, &mut self.tint][i - 5] = Some(obj);
+        }
+        self.transforms.read(i);
+    }
+
+    fn write_transform(&self, writer: &mut Writer<Cursor<Vec<u8>>>, i: usize) -> bool {
+        match i {
+            0 => self.luminance.as_ref().map(|v| v.write_to_lum(writer)),
+            1 => self
+                .luminance_modulation
+                .as_ref()
+                .map(|v| v.write_to_lum_mod(writer)),
+            2 => self
+                .luminance_offset
+                .as_ref()
+                .map(|v| v.write_to_lum_off(writer)),
+            3 => self.saturation.as_ref().map(|v| v.write_to_sat(writer)),
+            4 => self
+                .saturation_modulation
+                .as_ref()
+                .map(|v| v.write_to_sat_mod(writer)),
+            5 => self.shade.as_ref().map(|v| v.write_to_shade(writer)),
+            6 => self.alpha.as_ref().map(|v| v.write_to_alpha(writer)),
+            7 => self.tint.as_ref().map(|v| v.write_to_tint(writer)),
+            _ => None,
+        }
+        .is_some()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -316,56 +380,20 @@ impl SchemeColor {
             return;
         }
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
-                match e.name().into_inner() {
-                    b"a:lum" => {
-                        let mut obj = PercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.luminance = Some(obj);
-                    }
-                    b"a:lumMod" => {
-                        let mut obj = PercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.luminance_modulation = Some(obj);
-                    }
-                    b"a:lumOff" => {
-                        let mut obj = PercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.luminance_offset = Some(obj);
-                    }
-                    b"a:sat" => {
-                        let mut obj = PercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.saturation = Some(obj);
-                    }
-                    b"a:satMod" => {
-                        let mut obj = PercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.saturation_modulation = Some(obj);
-                    }
-                    b"a:shade" => {
-                        let mut obj = PositiveFixedPercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.shade = Some(obj);
-                    }
-                    b"a:alpha" => {
-                        let mut obj = PositiveFixedPercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.alpha = Some(obj);
-                    }
-                    b"a:tint" => {
-                        let mut obj = PositiveFixedPercentageType::default();
-                        obj.set_attributes(reader, e, is_empty);
-                        self.tint = Some(obj);
-                    }
-                    _ => (),
+                unknown.seen(e);
+                match super::color_transforms::Transforms::index(e.name().into_inner()) {
+                    Some(i) => self.read_transform(reader, e, is_empty, i),
+                    None => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:schemeClr" {
+                    unknown.finish_into(&mut self.transforms.unknown);
                     return;
                 }
             },
@@ -383,45 +411,8 @@ impl SchemeColor {
                 false,
             );
 
-            // a:luminance
-            if let Some(v) = &self.luminance {
-                v.write_to_lum(writer);
-            }
-
-            // a:lumMod
-            if let Some(v) = &self.luminance_modulation {
-                v.write_to_lum_mod(writer);
-            }
-
-            // a:lumOff
-            if let Some(v) = &self.luminance_offset {
-                v.write_to_lum_off(writer);
-            }
-
-            // a:sat
-            if let Some(v) = &self.saturation {
-                v.write_to_sat(writer);
-            }
-
-            // a:satMod
-            if let Some(v) = &self.saturation_modulation {
-                v.write_to_sat_mod(writer);
-            }
-
-            // a:shade
-            if let Some(v) = &self.shade {
-                v.write_to_shade(writer);
-            }
-
-            // a:alpha
-            if let Some(v) = &self.alpha {
-                v.write_to_alpha(writer);
-            }
-
-            // a:tint
-            if let Some(v) = &self.tint {
-                v.write_to_tint(writer);
-            }
+            self.transforms
+                .write(writer, |writer, i| self.write_transform(writer, i));
 
             write_end_tag(writer, "a:schemeClr");
         } else {

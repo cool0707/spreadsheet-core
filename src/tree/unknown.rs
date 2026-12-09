@@ -78,6 +78,9 @@ thread_local! {
     static WRITTEN: RefCell<Context> = const { RefCell::new(Context(None)) };
     /// `WELL_KNOWN`, shared by the trees read with it.
     static OFFICE: Context = Context::new(WELL_KNOWN);
+    /// The ids of relationships written otherwise than read: (as read, as
+    /// written).
+    static RELATIONSHIP_IDS: RefCell<Vec<(Box<str>, String)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The prefixes Office writes, for a tree read without the namespaces
@@ -190,6 +193,39 @@ impl Drop for WrittenScope {
     }
 }
 
+/// While it lives, the trees written have the ids of relationships given
+/// in their prefixed attributes (`r:id`, `r:embed`...) written with the new
+/// ones: the relationships of an object the model writes, which it does not
+/// read, written with ids of their own.
+pub(crate) struct RelationshipIds {
+    before: Vec<(Box<str>, String)>,
+}
+
+impl RelationshipIds {
+    pub(crate) fn enter(ids: Vec<(Box<str>, String)>) -> Self {
+        Self {
+            before: RELATIONSHIP_IDS.replace(ids),
+        }
+    }
+}
+
+impl Drop for RelationshipIds {
+    fn drop(&mut self) {
+        RELATIONSHIP_IDS.set(std::mem::take(&mut self.before));
+    }
+}
+
+/// The new id of a relationship (`RelationshipIds`), for a prefixed
+/// attribute.
+fn new_id(ids: &[(Box<str>, String)], qname: &str, value: &str) -> Option<String> {
+    if !qname.contains(':') {
+        return None;
+    }
+    ids.iter()
+        .find(|(old, _)| &**old == value)
+        .map(|(_, new)| new.clone())
+}
+
 /// The namespaces a start tag declares.
 pub(crate) fn declarations(start: &BytesStart<'_>) -> Context {
     let list: Vec<(&str, std::borrow::Cow<'_, str>)> = start
@@ -229,6 +265,25 @@ pub(crate) fn read_element<R: io::BufRead>(
 /// Writes a tree inside the part being written: its top elements declare
 /// the namespaces they use that the part does not ([`WrittenScope`]).
 pub(crate) fn write_tree<W: io::Write>(tree: &Tree, writer: &mut Writer<W>) {
+    let renamed = RELATIONSHIP_IDS.with_borrow(|ids| {
+        if ids.is_empty() {
+            return None;
+        }
+        let uses = |t: &Tree, n| {
+            t.attributes(n)
+                .any(|(k, v)| new_id(ids, t.qname(k), v).is_some())
+        };
+        if !tree.descendants(tree.root()).any(|n| uses(tree, n)) {
+            return None;
+        }
+        let mut tree = tree.clone();
+        let nodes: Vec<_> = tree.descendants(tree.root()).collect();
+        for node in nodes {
+            tree.rewrite_attributes(node, &mut |k, v| new_id(ids, k, v));
+        }
+        Some(tree)
+    });
+    let tree = renamed.as_ref().unwrap_or(tree);
     WRITTEN.with_borrow(|written| tree.write_within(writer, written).unwrap());
 }
 

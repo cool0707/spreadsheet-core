@@ -366,6 +366,18 @@ impl ShapeProperties {
         &mut self.unknown
     }
 
+    /// Without a fill of its own (none of `a:noFill`, `a:solidFill`,
+    /// `a:gradFill`, `a:blipFill`, `a:pattFill`, `a:grpFill`): the shape's
+    /// style fills it.
+    pub fn remove_fill(&mut self) -> &mut Self {
+        self.no_fill = None;
+        self.solid_fill = None;
+        self.gradient_fill = None;
+        self.blip_fill = None;
+        self.forget_unknown_fill();
+        self
+    }
+
     /// A fill of the model takes the place of one it does not model.
     fn forget_unknown_fill(&mut self) {
         self.unknown.remove_children("a:pattFill");

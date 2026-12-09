@@ -32,6 +32,12 @@ pub struct ConnectionShape {
     shape_properties:                       ShapeProperties,
     shape_style:                            ShapeStyle,
     r#macro:                                Option<Box<str>>,
+    /// Read from a file: `macro` is written only if it had it, and
+    /// `xdr:style` too.
+    read:                                   bool,
+    has_style:                              bool,
+    /// Other attributes (`fPublished`).
+    unknown:                                crate::tree::Unknown,
 }
 
 impl ConnectionShape {
@@ -149,6 +155,7 @@ impl ConnectionShape {
 
     #[inline]
     pub fn shape_style_mut(&mut self) -> &mut ShapeStyle {
+        self.has_style = true;
         &mut self.shape_style
     }
 
@@ -160,6 +167,7 @@ impl ConnectionShape {
 
     #[inline]
     pub fn set_shape_style(&mut self, value: ShapeStyle) {
+        self.has_style = true;
         self.shape_style = value;
     }
 
@@ -188,6 +196,8 @@ impl ConnectionShape {
                 .map_or_else(|_| v.clone(), std::borrow::Cow::into_owned)
                 .into_boxed_str()
         });
+        self.read = true;
+        self.unknown.read_attributes(e, &[b"macro"]);
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -200,6 +210,7 @@ impl ConnectionShape {
                         self.shape_properties.set_attributes(reader, e, drawing_relationships);
                     }
                     b"xdr:style" => {
+                        self.has_style = true;
                         self.shape_style.set_attributes(reader, e);
                     }
                     _ => (),
@@ -220,12 +231,12 @@ impl ConnectionShape {
         rel_list: &mut Vec<(String, String)>,
     ) {
         // xdr:cxnSp
-        write_start_tag(
-            writer,
-            "xdr:cxnSp",
-            vec![("macro", self.r#macro.as_deref().unwrap_or("")).into()],
-            false,
-        );
+        let mut attributes: crate::structs::AttrCollection = Vec::new();
+        if !self.read || self.r#macro.is_some() {
+            attributes.push(("macro", self.r#macro.as_deref().unwrap_or("")).into());
+        }
+        self.unknown.write_attributes(&mut attributes);
+        write_start_tag(writer, "xdr:cxnSp", attributes, false);
 
         // xdr:nvCxnSpPr
         self.non_visual_connection_shape_properties.write_to(writer);
@@ -234,7 +245,9 @@ impl ConnectionShape {
         self.shape_properties.write_to(writer, rel_list);
 
         // xdr:style
-        self.shape_style.write_to(writer);
+        if !self.read || self.has_style {
+            self.shape_style.write_to(writer);
+        }
 
         write_end_tag(writer, "xdr:cxnSp");
     }

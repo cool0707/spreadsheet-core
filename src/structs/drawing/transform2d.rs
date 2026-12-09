@@ -172,6 +172,24 @@ impl Transform2D {
         self.rot.set_value(value);
     }
 
+    /// No rotation (`rot` taken away).
+    #[inline]
+    pub fn remove_rot(&mut self) {
+        self.rot.remove_value();
+    }
+
+    /// Not flipped horizontally (`flipH` taken away).
+    #[inline]
+    pub fn remove_flip_h(&mut self) {
+        self.flip_h.remove_value();
+    }
+
+    /// Not flipped vertically (`flipV` taken away).
+    #[inline]
+    pub fn remove_flip_v(&mut self) {
+        self.flip_v.remove_value();
+    }
+
     #[inline]
     #[must_use]
     pub fn flip_v(&self) -> Option<&str> {
