@@ -51,11 +51,22 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         false,
     );
 
-    // o:idmap
+    // o:idmap: the blocks of 1024 numbers the shapes have (the frames of
+    // the notes and the embedded objects from 1025, the controls as read).
+    let controls = worksheet.vml_controls();
+    let mut blocks = vec![1u32];
+    for control in controls {
+        let block = control.shape_id() / 1024;
+        if block > 0 && !blocks.contains(&block) {
+            blocks.push(block);
+        }
+    }
+    blocks.sort_unstable();
+    let data = blocks.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
     write_start_tag(
         &mut writer,
         "o:idmap",
-        vec![("v:ext", "edit").into(), ("data", "1").into()],
+        vec![("v:ext", "edit").into(), ("data", data).into()],
         true,
     );
 
@@ -237,10 +248,39 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         }
 
         for comment in worksheet.comments() {
-            // v:shape
+            // v:shape (not with a number a control has)
+            while controls.iter().any(|c| c.shape_id() as usize == id) {
+                id += 1;
+            }
             comment.shape().write_to(&mut writer, id, &mut rel_list);
             id += 1;
         }
+    }
+
+    // The controls, as they were read, with the types of shapes they are of.
+    let mut written: Vec<&str> = Vec::new();
+    if worksheet.has_ole_objects() {
+        written.push("_x0000_t75");
+    }
+    if worksheet.has_comments() {
+        written.push("_x0000_t202");
+    }
+    let types = worksheet.kept_relationships().xml("v:shapetype");
+    for control in controls {
+        let Some(id) = control.shape_type().and_then(|t| t.strip_prefix('#')) else {
+            continue;
+        };
+        if written.contains(&id) {
+            continue;
+        }
+        let key = format!("id=\"{id}\"");
+        if let Some(xml) = types.iter().find(|xml| xml[..xml.find('>').unwrap_or(0)].contains(&key)) {
+            crate::writer::driver::write_text_node_no_escape(&mut writer, xml.as_str());
+        }
+        written.push(id);
+    }
+    for control in controls {
+        control.write_to(&mut writer, &mut rel_list);
     }
 
     write_end_tag(&mut writer, "xml");

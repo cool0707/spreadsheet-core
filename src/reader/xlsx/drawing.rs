@@ -30,8 +30,16 @@ pub(crate) fn read(
     // The anchors that hold charts are kept as they were read, with the
     // parts of the charts, and so are those of shapes; the rest is read into
     // the model.
+    // (The numbers of the shapes of the embedded objects, when they all have
+    // one: the other shapes with them are the controls'.)
+    let ole_shapes: Option<Vec<u32>> = worksheet
+        .ole_objects()
+        .ole_object()
+        .iter()
+        .map(|o| Some(o.shape_id_read()).filter(|id| *id != 0))
+        .collect();
     let (data, kept) =
-        match take_anchors(drawing_file.file_data(), drawing_relationships, chart_parts) {
+        match take_anchors(drawing_file.file_data(), drawing_relationships, chart_parts, ole_shapes.as_deref()) {
             Some((data, kept)) => (std::borrow::Cow::Owned(data), kept),
             None => (
                 std::borrow::Cow::Borrowed(drawing_file.file_data()),

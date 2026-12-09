@@ -443,7 +443,13 @@ impl TwoCellAnchor {
         rel_list: &mut Vec<(String, String)>,
         ole_id: usize,
     ) {
-        if self.is_alternate_content() {
+        // (A control's copy is written as Excel writes it, inside an
+        // `mc:AlternateContent`.)
+        let alternate = self.is_alternate_content()
+            || self.shape.as_ref().is_some_and(|s| {
+                s.non_visual_shape_properties().non_visual_drawing_properties().control_shape_id() != 0
+            });
+        if alternate {
             // mc:AlternateContent
             write_start_tag(
                 writer,
@@ -507,7 +513,7 @@ impl TwoCellAnchor {
 
         write_end_tag(writer, "xdr:twoCellAnchor");
 
-        if self.is_alternate_content() {
+        if alternate {
             write_end_tag(writer, "mc:Choice");
 
             // mc:Fallback

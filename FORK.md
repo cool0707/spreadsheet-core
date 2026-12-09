@@ -36,6 +36,8 @@
 - 図形やコントロールを HTML や SVG に描くところは、xljs と RAS でそれぞれに持つ。描く先が違う（xljs は印刷、RAS は画面）。
 - フォームコントロールと ActiveX コントロールはモデルに入れない。保存は読んだまま持つ部品で足り（4 つの部品の整合と ActiveX の中身を書くのは割に合わない）、
   読むのは `drawingml::controls`。値などを書き換える要求が出たら、読んだまま持つ部品のその属性を書き換える API を足す。新しく作る要求が出るまでモデルにしない。
+  4 つの部品はどれも読んだまま持つ: シートの `controls`、`ctrlProps`、VML の図形（`Worksheet::vml_controls`。`KeptVmlShape`）、描画の写し（3 の仕組み）。
+  RAS はプログラムが変えたコントロールを、保存したファイルに `ras book edit` の編集で書く。
 - RAS の `crates/ras-ovba` には、バイトを保つ OPC パッケージの操作が残る。`pack` / `unpack`、シートの操作、`.xlsb` の読み取りなど。これらは変更のないパートを元のバイトのまま残すために、わざとこのクレートのモデルを通さない。
 
 ### 2.2 モデルから読めるもの
@@ -58,6 +60,8 @@
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
 | 「'」を付けて入力した文字列、ピボットのボタン | `Style::quote_prefix` / `pivot_button` |
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
+| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `xml`）、`NonVisualDrawingProperties::control_shape_id` |
+| 行・列の挿入と削除が動かし・狭め・消すシートの範囲（結合・フィルター・条件付き書式・入力規則・テーブル・改ページ・メモ・描画・コントロール・ピボットテーブル・エラーを無視するセル・読んだまま持つ要素）。削除の前に取り、逆の挿入の後に戻すと、削除を元に戻せる（セルと行・列の大きさは呼ぶ側が戻す） | `Worksheet::areas` / `restore_areas`（`SheetAreas`） |
 | ふりがなの設定（種類・配置・フォント）: シートの既定と文字列ごと。ふりがなを表示するセル・行・列 | `Worksheet::phonetic_properties` / `set_phonetic_properties`、`CellValue::phonetic_properties` / `set_phonetic_properties` / `set_phonetic_runs`（`PhoneticProperties`・`PhoneticType`・`PhoneticAlignment`）、`Cell` / `Row` / `Column::set_show_phonetic` |
 | 書き込みのパスワードと読み取り専用の推奨（`fileSharing`） | `Workbook::file_sharing` / `file_sharing_mut`（`FileSharing::set_password`・`check_password`・`set_read_only_recommended`。パスワードは Excel 2013 以降と同じ SHA-512。Excel 2007 の `reservationPassword` も確かめられる） |
 | ファイルを書いたアプリケーションの版（`fileVersion`） | `Workbook::file_version` / `set_file_version`。新しいブックは Excel のもの（`FileVersion::excel`） |
@@ -85,6 +89,10 @@
 
 - グラフ（chartEx も）、ピボットテーブルとキャッシュ、外部リンク、スライサー、タイムライン、フォームコントロールのプロパティ、カスタム XML
 - ActiveX コントロール（`xl/activeX`）。以前はシートが残ったコントロールの `r:id` を指したまま部品だけが落ちていて、Excel が修復を求めた。コントロールの代わりの絵（`controlPr` の `r:id`）も残る
+- フォームコントロールと ActiveX コントロールの VML の図形（`vmlDrawing*.vml`。保存はメモの枠だけを書いていた）と、その絵（ActiveX の代わりの絵の `o:relid`）・図形の種類（子のない `v:shapetype` も）。
+  メモの枠の番号はコントロールの番号を避けて付け、`o:idmap` にコントロールの番号の区切りも書く。行・列の挿入と削除で `x:Anchor` が動き、
+  リンクするセル・項目の範囲（`x:FmlaLink`・`x:FmlaRange` など）はシートの名前の変更と数式の書き換えで変わる。シートの `controls` の位置（`from`・`to`）も動く。
+  OLE オブジェクトの図形とは、シートの `oleObjects` の `shapeId` で見分ける（以前はシートに OLE オブジェクトとコントロールがあると、順番で取り違えた）
 - SmartArt（`xl/diagrams`）
 - VBA プロジェクトの署名（`vbaProjectSignature*.bin`）
 - 色のパレット（`styles.xml` の `colors`）、ブックのテーブルスタイル
@@ -124,7 +132,9 @@
   - 線の始点の矢印、図形の文字の下線・上付き
   - 反射などの効果、画像とコネクタのマクロ
   - 図形・画像のモデルにないもの（色の名前 `a:prstClr`、文字の段落の 2〜9 段目 `a:lvl2pPr`〜、Excel 2010 の互換用の隠した塗り・線・効果
-    `a14:hiddenFill` など、グラデーション）。アンカーを読んだまま書く（3 の仕組み）。フォームコントロールの図形（`a14:compatExt`）はモデルから書く
+    `a14:hiddenFill` など、グラデーション）。アンカーを読んだまま書く（3 の仕組み）。フォームコントロールと ActiveX コントロールの写し
+    （`mc:AlternateContent` の中の `a14:compatExt` のある図形）も同じ。以前は `mc:AlternateContent` と `a14:compatExt` が落ちてただの隠した図形になっていた。
+    モデルで変えたものは `NonVisualDrawingProperties::control_shape_id` から同じ形で書く
 - **コメント**: スレッド形式のコメントの作者・返信・解決済み。メモの枠の書式（塗り・線の矢印・文字の配置）と、Excel のテキストボックス以外の形の定義（`v:shapetype`）
 - **テーマ**: 新しく描く図形の既定のスタイル（`objectDefaults`）、グラデーションの形（`fillToRect`・`path`）、拡張。読んだまま書く（3 の仕組み）
 - **ブック（`workbook.xml`）**: `fileVersion`・書き込みのパスワードと読み取り専用の推奨（`fileSharing`。どちらも 2.2 のとおりモデルから設定できる）、`workbookPr` の属性（`showObjects`・`backupFile`・`codeName` など）、
@@ -138,7 +148,7 @@
 - **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address` が前の参照を消さずに足していた
   （範囲でない数式は最後の部分だけが残った）。シートを削除すると、後ろのシートの名前の `localSheetId` がずれて別のシートの名前になり、ブックの名前のうち
   そのシートに持っていたものが消えていた。Excel と同じく、削除したシートの名前は消し、ほかの名前はそのシートへの参照を `#REF!` にする
-- **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）
+- **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）。読むと、ハイパーリンクのあるセルの列にファイルに無い列の幅（8.38）が付いていた
 - **入力規則・条件付き書式**: 演算子のないもの（Excel は書かない）を「次の値より小さい」と読んでいた（Excel と同じく「次の値の間」）。種類「すべての値」（`none`）を
   別の値で書いていた。`SequenceOfReferences::set_sqref` が前の範囲を消さずに足していた
 - **行・列の挿入と削除、シートのコピー**: Excel と同じように参照を付け替える（`Workbook::edit_lines` / `copy_sheet`）
@@ -152,13 +162,12 @@
 
 | 優先 | 落ちるもの | 中身 |
 |---|---|---|
-| 低 | フォームコントロールの VML | `vmlDrawing*.vml`、シートの `legacyDrawing`、描画の `a14:compatExt`。Excel 2010 以降はシートの `controls`・`ctrlProps`・描画から読むので元どおり動く。Excel 2007 以前と LibreOffice では見えない |
 | — | `.xlsb` | 読めない。RAS の `crates/ras-ovba` が VBA の部分だけを読む |
 
 読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`edit_lines` でも `insert_new_row` などでも）:
 範囲の編集の許可・ウォッチ・スマートタグ（範囲がすべて消えたら要素ごと消す）、並べ替え、シナリオ、
 ユーザー設定のビューのウィンドウ枠・選択範囲・改ページ（消えた行・列の改ページは消し、数を数え直す）・フィルター（範囲と、列の番号 `colId`。
-消えた列のフィルターは消す）。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
+消えた列のフィルターは消す）、コントロールの位置（`controls` の `from`・`to`。`KeptRelationships::move_controls`）。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
 
 ### 4.1 落ちても害のないもの
 
@@ -186,3 +195,6 @@
   - `tests/defined_names.rs`: 名前の定義の編集。
   - `tests/workbook_settings.rs`: ふりがな・`fileVersion`・`fileSharing`・`ignoredErrors`・`sheetCalcPr` の設定。
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
+  - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、行・列の挿入と削除、数式の書き換え。
+  - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。
+  - `tests/model_fixes.rs`: モデルの読み方・設定の直し（ハイパーリンクの列の幅など）。

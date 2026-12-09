@@ -544,6 +544,54 @@ impl KeptRelationships {
         });
     }
 
+    /// Moves the anchors of the sheet's `controls` (form controls and
+    /// ActiveX controls: the `col` and `row`, 0-based, of their `from` and
+    /// `to`) with rows or columns inserted or removed, as the drawing's are.
+    pub(crate) fn move_controls(&mut self, shift: &Shift) {
+        for (name, xml) in &mut self.xml {
+            if name != "controls" {
+                continue;
+            }
+            let mut out = String::with_capacity(xml.len());
+            let mut rest = xml.as_str();
+            let mut changed = false;
+            // `<xdr:col>3</xdr:col>`, `<xdr:row>0</xdr:row>`, with or without a prefix.
+            while let Some(i) = rest.find('<') {
+                out.push_str(&rest[..i]);
+                rest = &rest[i..];
+                let close = rest.find('>').map_or(rest.len(), |e| e + 1);
+                let tag = &rest[..close];
+                let local = tag[1..tag.len().saturating_sub(1)].rsplit(':').next().unwrap_or("");
+                let is_col = local == "col";
+                if !(is_col || local == "row") || tag.starts_with("</") {
+                    out.push_str(tag);
+                    rest = &rest[close..];
+                    continue;
+                }
+                let body = &rest[close..];
+                let end = body.find('<').unwrap_or(body.len());
+                match body[..end].trim().parse::<u32>() {
+                    Ok(v) => {
+                        let (root, offset) = if is_col { (shift.root_col, shift.col) } else { (shift.root_row, shift.row) };
+                        let new = shift.marker(v, root, offset);
+                        changed |= new != v;
+                        out.push_str(tag);
+                        out.push_str(&new.to_string());
+                    }
+                    Err(_) => {
+                        out.push_str(tag);
+                        out.push_str(&body[..end]);
+                    }
+                }
+                rest = &body[end..];
+            }
+            out.push_str(rest);
+            if changed {
+                *xml = out;
+            }
+        }
+    }
+
     /// The areas of the pivot tables kept (the `ref` of their `location`).
     pub(crate) fn pivot_locations(&self) -> Vec<String> {
         let mut out = Vec::new();

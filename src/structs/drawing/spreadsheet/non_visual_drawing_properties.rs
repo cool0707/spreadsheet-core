@@ -35,6 +35,9 @@ pub struct NonVisualDrawingProperties {
     /// The alternative text (`descr`) and its title.
     descr:  StringValue,
     title:  StringValue,
+    /// The number of the VML shape it is the copy of (`a14:compatExt`): the
+    /// shape in the drawing of a form control or an ActiveX control.
+    control_shape: UInt32Value,
 }
 
 impl NonVisualDrawingProperties {
@@ -121,6 +124,16 @@ impl NonVisualDrawingProperties {
         self
     }
 
+    /// The number of the shape of the VML drawing whose copy this shape is
+    /// (`a14:compatExt`, `_x0000_s2049` → 2049): a form control's or an
+    /// ActiveX control's, which Excel 2010 and later keep hidden in the
+    /// drawing. 0 for other shapes.
+    #[inline]
+    #[must_use]
+    pub fn control_shape_id(&self) -> u32 {
+        self.control_shape.value()
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -146,6 +159,15 @@ impl NonVisualDrawingProperties {
 
         xml_read_loop!(
             reader,
+            Event::Empty(ref e) => {
+                if e.local_name().into_inner() == b"compatExt" {
+                    if let Some(id) = get_attribute(e, b"spid")
+                        .and_then(|v| v.strip_prefix("_x0000_s").and_then(|n| n.parse::<u32>().ok()))
+                    {
+                        self.control_shape.set_value(id);
+                    }
+                }
+            },
             Event::End(ref e) => {
                 if matches!(e.name().into_inner(), b"xdr:cNvPr" | b"cNvPr") {
                     return;
@@ -156,6 +178,8 @@ impl NonVisualDrawingProperties {
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, ole_id: usize) {
+        // (A control's copy: its number as read.)
+        let ole_id = if ole_id == 0 { self.control_shape.value() as usize } else { ole_id };
         let with_inner = ole_id > 0;
         // xdr:cNvPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();

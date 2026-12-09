@@ -94,12 +94,11 @@ fn what_excel_made_survives_a_round_trip() {
     let after = parts(&saved);
 
     // No kind of part is lost, but the calculation chain (Excel makes it
-    // again) and the VML of the form controls (Excel 2010 and later read
-    // them from the sheet and the drawing).
+    // again).
     let kinds = |p: &BTreeMap<String, String>| p.keys().map(|n| kind(n)).collect::<BTreeSet<_>>();
     let lost: Vec<String> = kinds(&before)
         .difference(&kinds(&after))
-        .filter(|k| !matches!(k.as_str(), "xl/calcChain.xml" | "xl/drawings/vmlDrawing#.vml"))
+        .filter(|k| !matches!(k.as_str(), "xl/calcChain.xml"))
         .cloned()
         .collect();
     assert!(lost.is_empty(), "lost: {lost:?}");

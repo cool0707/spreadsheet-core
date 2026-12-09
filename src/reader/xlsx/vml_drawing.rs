@@ -10,7 +10,10 @@ use crate::{
             RawFile,
             RawRelationships,
         },
-        vml::Shape,
+        vml::{
+            KeptVmlShape,
+            Shape,
+        },
     },
 };
 
@@ -36,6 +39,14 @@ pub(crate) fn read(
         buf.clear();
         let e = match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => e.into_owned(),
+            // A type of shape without children (`<v:shapetype .../>`).
+            Ok(Event::Empty(e)) if e.name().into_inner() == b"v:shapetype" => {
+                let after = usize::try_from(reader.buffer_position()).unwrap_or(0);
+                if let Some(xml) = raw.get(before..after).and_then(|x| std::str::from_utf8(x).ok()) {
+                    worksheet.kept_relationships_mut().add_xml("v:shapetype", xml.trim_start().to_string());
+                }
+                continue;
+            }
             Ok(Event::Eof) | Err(_) => break,
             Ok(_) => continue,
         };
@@ -54,14 +65,29 @@ pub(crate) fn read(
                     }
                     comment_index += 1;
                 } else {
-                    if let Some(ole_obj) = worksheet
-                        .ole_objects_mut()
-                        .ole_object_mut()
-                        .get_mut(ole_index)
-                    {
-                        ole_obj.set_shape(obj);
+                    let xml = raw.get(before..after).and_then(|x| std::str::from_utf8(x).ok()).map(str::trim_start);
+                    let control = xml
+                        .and_then(|xml| KeptVmlShape::new(&crate::structs::declare_namespaces(xml, &namespaces), drawing_relationships));
+                    // An embedded object's shape (by its number, which the
+                    // sheet's `oleObjects` gives; by its place when they do
+                    // not), or a control's, kept as read.
+                    let oles = worksheet.ole_objects().ole_object();
+                    let numbered = oles.iter().any(|o| o.shape_id_read() != 0);
+                    let ole = match &control {
+                        Some(c) if numbered => oles.iter().position(|o| o.shape_id_read() == c.shape_id()),
+                        _ if numbered => None,
+                        _ => (ole_index < oles.len()).then_some(ole_index),
+                    };
+                    match (ole, control) {
+                        (Some(i), _) => {
+                            worksheet.ole_objects_mut().ole_object_mut()[i].set_shape(obj);
+                            ole_index += 1;
+                        }
+                        (None, Some(control)) if control.object_type() != "Note" => {
+                            worksheet.vml_controls_mut().push(control);
+                        }
+                        _ => {}
                     }
-                    ole_index += 1;
                 }
             }
             b"xml" => {
