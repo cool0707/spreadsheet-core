@@ -1111,8 +1111,7 @@ mod tests {
         assert_eq!(
             xml.matches("<x ").count(),
             2,
-            "Expected 2 <x> elements (one per row field), XML: {}",
-            xml
+            "Expected 2 <x> elements (one per row field), XML: {xml}"
         );
         assert!(xml.contains("v=\"0\""));
         assert!(xml.contains("v=\"1\""));

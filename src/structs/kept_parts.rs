@@ -12,6 +12,7 @@
 //! its sheets refer to (`KeptRelationships`): external links, slicers and
 //! timelines with their caches, the properties of form controls, custom XML.
 
+use std::fmt::Write as _;
 use std::{
     collections::HashMap,
     io::{
@@ -545,7 +546,7 @@ impl KeptRelationships {
     }
 
     /// Moves the anchors of the sheet's `controls` (form controls and
-    /// ActiveX controls: the `col` and `row`, 0-based, of their `from` and
+    /// `ActiveX` controls: the `col` and `row`, 0-based, of their `from` and
     /// `to`) with rows or columns inserted or removed, as the drawing's are.
     pub(crate) fn move_controls(&mut self, shift: &Shift) {
         for (name, xml) in &mut self.xml {
@@ -570,18 +571,15 @@ impl KeptRelationships {
                 }
                 let body = &rest[close..];
                 let end = body.find('<').unwrap_or(body.len());
-                match body[..end].trim().parse::<u32>() {
-                    Ok(v) => {
-                        let (root, offset) = if is_col { (shift.root_col, shift.col) } else { (shift.root_row, shift.row) };
-                        let new = shift.marker(v, root, offset);
-                        changed |= new != v;
-                        out.push_str(tag);
-                        out.push_str(&new.to_string());
-                    }
-                    Err(_) => {
-                        out.push_str(tag);
-                        out.push_str(&body[..end]);
-                    }
+                if let Ok(v) = body[..end].trim().parse::<u32>() {
+                    let (root, offset) = if is_col { (shift.root_col, shift.col) } else { (shift.root_row, shift.row) };
+                    let new = shift.marker(v, root, offset);
+                    changed |= new != v;
+                    out.push_str(tag);
+                    out.push_str(&new.to_string());
+                } else {
+                    out.push_str(tag);
+                    out.push_str(&body[..end]);
                 }
                 rest = &body[end..];
             }
@@ -746,7 +744,7 @@ pub(crate) fn declare_namespaces(xml: &str, namespaces: &[(String, String)]) -> 
         // As the prefix of an element or attribute, or named in an attribute (mc:Choice Requires="x14").
         let used = xml.contains(&format!("<{prefix}:")) || xml.contains(&format!(" {prefix}:")) || xml.contains(&format!("\"{prefix}\""));
         if used && !tag.contains(&format!("{key}=")) {
-            out.push_str(&format!(" {key}=\"{value}\""));
+            let _ = write!(out, " {key}=\"{value}\"");
         }
     }
     out.push_str(rest);

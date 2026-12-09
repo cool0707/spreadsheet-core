@@ -1,7 +1,7 @@
 //! A shape of the VML drawing of a sheet that is neither the frame of a note
 //! nor an embedded object: a form control (a button, a check box, a list...)
-//! or an ActiveX control, kept as it was read. Excel 2007 and earlier and
-//! LibreOffice read the controls from there (Excel 2010 and later from the
+//! or an `ActiveX` control, kept as it was read. Excel 2007 and earlier and
+//! `LibreOffice` read the controls from there (Excel 2010 and later from the
 //! sheet's `controls`, the parts of `xl/ctrlProps` and the drawing, kept as
 //! read too), and Excel writes them there on every save.
 
@@ -29,7 +29,7 @@ pub struct KeptVmlShape {
     /// Its number (`_x0000_s2049` → 2049).
     spid:   u32,
     /// The pictures it refers to, in the order of the placeholders: what
-    /// Excel shows in place of an ActiveX control.
+    /// Excel shows in place of an `ActiveX` control.
     images: Vec<MediaObject>,
 }
 
@@ -37,6 +37,7 @@ impl KeptVmlShape {
     /// The shape `xml` (`<v:shape ...>...</v:shape>`, its namespaces
     /// declared) read from a VML drawing whose relationships are `rels`.
     /// `None` for one without a number (`o:spid`, or an `id` that is one).
+    #[allow(clippy::items_after_statements)]
     pub(crate) fn new(xml: &str, rels: Option<&RawRelationships>) -> Option<Self> {
         let head = &xml[..xml.find('>').unwrap_or(xml.len())];
         let spid = ["o:spid", "id"]
@@ -45,8 +46,8 @@ impl KeptVmlShape {
             .find_map(|v| v.strip_prefix("_x0000_s").and_then(|n| n.parse().ok()))?;
         let mut out = String::with_capacity(xml.len());
         let mut images = Vec::new();
-        let mut rest = xml;
         const ATTR: &str = "o:relid=\"";
+        let mut rest = xml;
         while let Some(i) = rest.find(ATTR) {
             let start = i + ATTR.len();
             out.push_str(&rest[..start]);
@@ -81,7 +82,7 @@ impl KeptVmlShape {
     }
 
     /// The kind of control (`ObjectType` of its `x:ClientData`: `Button`,
-    /// `Checkbox`, `Drop`, `Pict` for an ActiveX control...).
+    /// `Checkbox`, `Drop`, `Pict` for an `ActiveX` control...).
     #[must_use]
     pub fn object_type(&self) -> &str {
         let Some(i) = self.xml.find("ObjectType=\"") else {

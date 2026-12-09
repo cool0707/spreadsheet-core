@@ -989,9 +989,9 @@ pub fn build_project(
             new_nodes.push(Node::stream(designer_path(&form.name, path), data.clone()));
         }
         let old = loaded
-            .map(|p| designer_snapshot(p.tree.nodes.iter(), &form.name))
+            .map(|p| designer_snapshot(&p.tree.nodes, &form.name))
             .unwrap_or_default();
-        if old != designer_snapshot(new_nodes.iter(), &form.name) {
+        if old != designer_snapshot(&new_nodes, &form.name) {
             changed_designers.push(form.name.clone());
         }
         tree.nodes.extend(new_nodes);
@@ -1166,8 +1166,9 @@ fn validate_designer(form: &UserForm) -> Result<(), VbaError> {
 type DesignerEntry = (Vec<String>, Option<Vec<u8>>, [u8; 16]);
 
 /// What a designer storage consists of, for change detection.
-fn designer_snapshot<'a>(nodes: impl Iterator<Item = &'a Node>, form: &str) -> Vec<DesignerEntry> {
+fn designer_snapshot(nodes: &[Node], form: &str) -> Vec<DesignerEntry> {
     let mut entries: Vec<DesignerEntry> = nodes
+        .iter()
         .filter(|n| !n.path.is_empty() && same_name(&n.path[0], form))
         .map(|n| {
             let clsid = match &n.meta {

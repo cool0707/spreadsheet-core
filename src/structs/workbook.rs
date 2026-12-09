@@ -1055,7 +1055,7 @@ impl Workbook {
         }
         for d in copy.defined_names_crate_mut() {
             if d.has_local_sheet_id() {
-                d.set_local_sheet_id(position as u32);
+                d.set_local_sheet_id(u32::try_from(position).unwrap_or(u32::MAX));
             }
         }
         // Tables have names of their own in the workbook.
@@ -1080,7 +1080,7 @@ impl Workbook {
         }
         let active = self.workbook_view.active_tab() as usize;
         if active >= position && active < self.work_sheet_collection.len() {
-            self.workbook_view.set_active_tab(active as u32 + 1);
+            self.workbook_view.set_active_tab(u32::try_from(active + 1).unwrap_or(u32::MAX));
         }
         self.work_sheet_collection.insert(position, copy);
         Ok(&mut self.work_sheet_collection[position])

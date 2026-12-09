@@ -333,15 +333,21 @@ mod tests {
             );
         }
 
-        assert_eq!(normalize_excel_tint(0.799_981_688_894_314_4), 0.8);
-        assert_eq!(normalize_excel_tint(0.7999), 0.7999);
+        #[allow(
+            clippy::float_cmp,
+            reason = "the tint is rounded to these values exactly"
+        )]
+        {
+            assert_eq!(normalize_excel_tint(0.799_981_688_894_314_4), 0.8);
+            assert_eq!(normalize_excel_tint(0.7999), 0.7999);
 
-        let threshold = 1.0 / EXCEL_TINT_SHORT_MAX;
-        assert_eq!(normalize_excel_tint(0.8 - threshold), 0.8);
-        assert_eq!(
-            normalize_excel_tint(0.8 - threshold - f64::EPSILON),
-            0.8 - threshold - f64::EPSILON
-        );
+            let threshold = 1.0 / EXCEL_TINT_SHORT_MAX;
+            assert_eq!(normalize_excel_tint(0.8 - threshold), 0.8);
+            assert_eq!(
+                normalize_excel_tint(0.8 - threshold - f64::EPSILON),
+                0.8 - threshold - f64::EPSILON
+            );
+        }
     }
 
     #[test]

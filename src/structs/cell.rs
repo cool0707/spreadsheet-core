@@ -642,6 +642,7 @@ impl Cell {
         self
     }
 
+    #[allow(clippy::many_single_char_names, reason = "the names of the attributes")]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

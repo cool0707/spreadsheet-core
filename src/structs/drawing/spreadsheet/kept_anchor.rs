@@ -125,6 +125,7 @@ pub(crate) struct TakenAnchors {
 }
 
 /// What a child of the root of a drawing holds.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Default)]
 struct ChildKind {
     chart:     bool,
@@ -134,7 +135,7 @@ struct ChildKind {
     /// A frame, an embedded object (`a14:compatExt` of one) or a part of
     /// ink: left to the model.
     other:     bool,
-    /// The shape of a form control or an ActiveX control (`a14:compatExt`
+    /// The shape of a form control or an `ActiveX` control (`a14:compatExt`
     /// of a shape the sheet's `oleObjects` does not have): the hidden copy
     /// Excel 2010 and later keep of it, inside an `mc:AlternateContent`.
     control:   bool,
@@ -248,7 +249,7 @@ pub(crate) fn take_anchors(
                             });
                         match spid {
                             Some(id) if ole_shapes.is_some_and(|o| !o.contains(&id)) => {
-                                kind.control = true
+                                kind.control = true;
                             }
                             _ => kind.other = true,
                         }

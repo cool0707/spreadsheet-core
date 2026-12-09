@@ -36,7 +36,7 @@ pub struct NonVisualDrawingProperties {
     descr:         StringValue,
     title:         StringValue,
     /// The number of the VML shape it is the copy of (`a14:compatExt`): the
-    /// shape in the drawing of a form control or an ActiveX control.
+    /// shape in the drawing of a form control or an `ActiveX` control.
     control_shape: UInt32Value,
 }
 
@@ -126,7 +126,7 @@ impl NonVisualDrawingProperties {
 
     /// The number of the shape of the VML drawing whose copy this shape is
     /// (`a14:compatExt`, `_x0000_s2049` → 2049): a form control's or an
-    /// ActiveX control's, which Excel 2010 and later keep hidden in the
+    /// `ActiveX` control's, which Excel 2010 and later keep hidden in the
     /// drawing. 0 for other shapes.
     #[inline]
     #[must_use]

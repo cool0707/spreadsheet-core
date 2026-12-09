@@ -122,12 +122,9 @@ impl CellMetadata {
     /// when there is none yet.
     pub(crate) fn dynamic_array_index(&mut self, collapsed: bool) -> u32 {
         let wanted = CellMetadataBlock::DynamicArray { collapsed };
-        let i = match self.blocks.iter().position(|b| *b == wanted) {
-            Some(i) => i,
-            None => {
-                self.blocks.push(wanted);
-                self.blocks.len() - 1
-            }
+        let i = if let Some(i) = self.blocks.iter().position(|b| *b == wanted) { i } else {
+            self.blocks.push(wanted);
+            self.blocks.len() - 1
         };
         u32::try_from(i + 1).unwrap()
     }
@@ -151,6 +148,7 @@ impl CellMetadata {
     }
 
     /// Reads `xl/metadata.xml`.
+    #[allow(clippy::items_after_statements)]
     pub(crate) fn read<R: io::BufRead>(data: R) -> Self {
         let mut reader = Reader::from_reader(data);
         reader.config_mut().trim_text(true);

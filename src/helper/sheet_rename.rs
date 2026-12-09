@@ -428,10 +428,10 @@ mod tests {
     #[test]
     fn xml_formulas_and_attributes_are_renamed() {
         let r = SheetRename::new("元", "A&B");
-        let xml = r#"<c:ser><c:f>元!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>"#;
+        let xml = r"<c:ser><c:f>元!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>";
         assert_eq!(
             String::from_utf8(r.xml(xml.as_bytes()).unwrap()).unwrap(),
-            r#"<c:ser><c:f>'A&amp;B'!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>"#
+            r"<c:ser><c:f>'A&amp;B'!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>"
         );
         let xml = r#"<formControlPr xmlns="x" objectType="Drop" fmlaLink="元!$C$2" fmlaRange="元!$A$2:$A$5" sel="0"/>"#;
         assert_eq!(
@@ -452,10 +452,10 @@ mod tests {
             .unwrap(),
             r#"<worksheetSource ref="A1:B5" sheet="C"/>"#
         );
-        assert!(r.xml(br#"<c:f>Other!A1</c:f>"#).is_none());
+        assert!(r.xml(br"<c:f>Other!A1</c:f>").is_none());
         assert!(
             SheetRename::new("Sheet1", "S")
-                .xml(br#"<xm:f>SHEET1!A1</xm:f>"#)
+                .xml(br"<xm:f>SHEET1!A1</xm:f>")
                 .is_some()
         );
     }

@@ -187,14 +187,11 @@ impl RichData {
             for relationship in &part.relationships {
                 let mut target = relationship.target.clone();
                 if let Some((path, data)) = &relationship.part {
-                    let new_path = match written.iter().find(|(read, _)| read == path) {
-                        Some((_, new_path)) => new_path.clone(),
-                        None => {
-                            let new_path = free_name(writer_mng, path);
-                            writer_mng.add_bin(&new_path, data)?;
-                            written.push((path, new_path.clone()));
-                            new_path
-                        }
+                    let new_path = if let Some((_, new_path)) = written.iter().find(|(read, _)| read == path) { new_path.clone() } else {
+                        let new_path = free_name(writer_mng, path);
+                        writer_mng.add_bin(&new_path, data)?;
+                        written.push((path, new_path.clone()));
+                        new_path
                     };
                     if new_path != *path {
                         target = format!("/{new_path}");

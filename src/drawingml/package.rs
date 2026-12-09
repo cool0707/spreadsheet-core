@@ -64,7 +64,7 @@ pub trait Package {
     fn xml(&self, part: &str) -> Option<Node>;
 
     /// The part named `part` as it is (a picture, the persisted data of an
-    /// ActiveX control); None when there is no such part or the program does
+    /// `ActiveX` control); None when there is no such part or the program does
     /// not keep it.
     fn bytes(&self, _part: &str) -> Option<Vec<u8>> {
         None

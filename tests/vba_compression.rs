@@ -226,7 +226,7 @@ fn check_round_trip(data: &[u8]) -> Result<(), TestCaseError> {
     } else {
         // Only an incompressible, partial last chunk may grow, and only by
         // zero bytes up to the chunk size.
-        prop_assert!(data.len() % 4096 != 0);
+        prop_assert!(!data.len().is_multiple_of(4096));
         prop_assert_eq!(out.len(), data.len().div_ceil(4096) * 4096);
         prop_assert_eq!(&out[..data.len()], data);
         prop_assert!(out[data.len()..].iter().all(|b| *b == 0));

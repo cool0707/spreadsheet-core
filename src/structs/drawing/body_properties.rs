@@ -32,6 +32,9 @@ use crate::{
     },
 };
 
+/// Attributes as read: (name, value).
+type Attributes = Vec<(Box<str>, Box<str>)>;
+
 #[derive(Clone, Default, Debug)]
 pub struct BodyProperties {
     vert_overflow:         StringValue,
@@ -49,7 +52,7 @@ pub struct BodyProperties {
     /// `a:prstTxWarp` (the warp of WordArt): the preset and its adjust values.
     preset_text_warp:      Option<(Box<str>, AdjustValueList)>,
     /// `a:noAutofit` / `a:normAutofit` (with its attributes), as read.
-    other_auto_fit:        Option<(Box<str>, Vec<(Box<str>, Box<str>)>)>,
+    other_auto_fit:        Option<(Box<str>, Attributes)>,
     /// The attributes not modelled above (`vert`, `upright`, `numCol`...), as
     /// read.
     other_attributes:      Vec<(Box<str>, Box<str>)>,

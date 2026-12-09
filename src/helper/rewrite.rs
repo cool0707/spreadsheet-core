@@ -327,6 +327,7 @@ impl LineEdit {
 
     /// The new place of a row or column (`None`: removed, or pushed off the
     /// sheet).
+    #[allow(clippy::cast_possible_truncation, reason = "bounded by max(), a u32")]
     pub(crate) fn index(&self, v: u32) -> Option<u32> {
         if self.insert {
             if v < self.at {
@@ -347,6 +348,10 @@ impl LineEdit {
     /// The new span `lo..=hi` of rows or columns, as Excel moves the
     /// references to it: inserting inside widens it, removing narrows it;
     /// `None` when all of it is removed.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "bounded by max() and the u32 given"
+    )]
     pub(crate) fn span(&self, lo: u32, hi: u32) -> Option<(u32, u32)> {
         let (lo, hi) = (lo.min(hi), lo.max(hi));
         if self.insert {
@@ -743,11 +748,10 @@ mod tests {
             edit:  &edit,
             own:   true,
         };
-        let xml =
-            r#"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>"#;
+        let xml = r"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>";
         assert_eq!(
             String::from_utf8(rewrite_xml(xml.as_bytes(), &mut rw).unwrap()).unwrap(),
-            r#"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B6</xm:sqref></x14:sparkline>"#
+            r"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B6</xm:sqref></x14:sparkline>"
         );
         let xml = r#"<worksheetSource ref="A1:B5" sheet="元"/>"#;
         assert_eq!(

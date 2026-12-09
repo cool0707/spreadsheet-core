@@ -43,7 +43,7 @@ pub(super) struct WorksheetNamespaceReader<R> {
 /// and most writers save). Anything else — also anything this cannot tell
 /// for certain — is false, and is read through the namespaces.
 pub(super) fn names_are_plain(source: &[u8]) -> bool {
-    const SPACE: [u8; 4] = [b' ', b'\t', b'\r', b'\n'];
+    const SPACE: [u8; 4] = *b" \t\r\n";
     let main = SHEET_MAIN_NS.as_bytes();
     let count = |needle: &[u8]| {
         let mut n = 0;
