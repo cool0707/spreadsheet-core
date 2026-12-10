@@ -501,4 +501,62 @@ fn smartart_survives_a_round_trip() {
         [rel_id.as_str()]
     );
     assert!(again[&rels_of("xl/drawings/drawing1.xml")].contains(&format!("Id=\"{rel_id}\"")));
+
+    // Moved: its anchor (the model's) goes, the diagram and its parts with
+    // it.
+    let mut book = read(&edited);
+    let edit = umya_spreadsheet::structs::drawing::spreadsheet::ObjectEdit {
+        place: Some(
+            umya_spreadsheet::structs::drawing::spreadsheet::ObjectPlace::At {
+                col:    1,
+                row:    40,
+                dx:     0.0,
+                dy:     0.0,
+                width:  None,
+                height: None,
+            },
+        ),
+        ..Default::default()
+    };
+    let sheet = book
+        .sheet_collection_mut()
+        .iter_mut()
+        .find(|s| s.worksheet_drawing().has_drawing_object())
+        .unwrap();
+    // (Its anchor is the model's, which keeps the diagram as read.)
+    assert!(
+        sheet
+            .worksheet_drawing()
+            .kept_anchor_collection()
+            .iter()
+            .all(|k| !k.xml().contains("drawingml/2006/diagram"))
+    );
+    sheet
+        .worksheet_drawing_mut()
+        .edit_object(
+            &umya_spreadsheet::drawingml::sizes::Sizes::new(64.0, 20.0),
+            umya_spreadsheet::structs::drawing::spreadsheet::Which::Id(8),
+            &edit,
+        )
+        .unwrap();
+    let moved = parts(&write(&book));
+    let drawing = &moved["xl/drawings/drawing1.xml"];
+    let rels = &moved[&rels_of("xl/drawings/drawing1.xml")];
+    let at = drawing.find("drawingml/2006/diagram").unwrap();
+    let anchor = &drawing[drawing[..at].rfind("<xdr:twoCellAnchor").unwrap()..at];
+    assert!(
+        anchor.contains(
+            "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>40</xdr:row>"
+        ),
+        "{anchor}"
+    );
+    for attr in ["r:dm", "r:lo", "r:qs", "r:cs"] {
+        for id in values(drawing, attr) {
+            assert!(
+                rels.contains(&format!("Id=\"{id}\"")),
+                "{attr}={id}: {rels}"
+            );
+        }
+    }
+    assert!(moved.contains_key("xl/diagrams/data1.xml"));
 }

@@ -8,6 +8,7 @@ use quick_xml::{
 };
 
 use super::{
+    AbsoluteAnchor,
     ConnectionShape,
     GraphicFrame,
     KeptAnchor,
@@ -55,6 +56,7 @@ pub(crate) enum ToWrite<'a> {
     Image(&'a Image, Option<&'a KeptAnchor>),
     Two(&'a TwoCellAnchor, Option<&'a KeptAnchor>),
     One(&'a OneCellAnchor, Option<&'a KeptAnchor>),
+    Absolute(&'a AbsoluteAnchor, Option<&'a KeptAnchor>),
 }
 
 impl<'a> ToWrite<'a> {
@@ -62,7 +64,10 @@ impl<'a> ToWrite<'a> {
     pub(crate) fn kept(&self) -> Option<&'a KeptAnchor> {
         match *self {
             Self::Kept(kept) => Some(kept),
-            Self::Image(_, kept) | Self::Two(_, kept) | Self::One(_, kept) => kept,
+            Self::Image(_, kept)
+            | Self::Two(_, kept)
+            | Self::One(_, kept)
+            | Self::Absolute(_, kept) => kept,
             Self::Chart(_) => None,
         }
     }
@@ -74,6 +79,8 @@ pub struct WorksheetDrawing {
     chart_collection:           Vec<Chart>,
     one_cell_anchor_collection: Vec<OneCellAnchor>,
     two_cell_anchor_collection: Vec<TwoCellAnchor>,
+    /// The objects placed at a point of the sheet.
+    absolute_anchor_collection: Vec<AbsoluteAnchor>,
     /// The anchors that hold charts, as they were read.
     kept_anchor_collection:     Vec<KeptAnchor>,
 }
@@ -319,11 +326,76 @@ impl WorksheetDrawing {
             || !self.image_collection.is_empty()
             || !self.one_cell_anchor_collection.is_empty()
             || !self.two_cell_anchor_collection.is_empty()
+            || !self.absolute_anchor_collection.is_empty()
+    }
+
+    /// The objects placed at a point of the sheet (`xdr:absoluteAnchor`).
+    #[inline]
+    #[must_use]
+    pub fn absolute_anchor_collection(&self) -> &[AbsoluteAnchor] {
+        &self.absolute_anchor_collection
+    }
+
+    #[inline]
+    pub fn absolute_anchor_collection_mut(&mut self) -> &mut Vec<AbsoluteAnchor> {
+        &mut self.absolute_anchor_collection
+    }
+
+    /// The pictures the model writes for the anchors of shapes (of picture
+    /// fills) and those at a point of the sheet (the pictures of images
+    /// are those of `image_collection`).
+    pub(crate) fn anchor_images(&self) -> Vec<&crate::structs::MediaObject> {
+        let mut out = Vec::new();
+        for a in &self.two_cell_anchor_collection {
+            a.content.images(&mut out);
+        }
+        for a in &self.one_cell_anchor_collection {
+            a.content.images(&mut out);
+        }
+        for a in &self.absolute_anchor_collection {
+            a.content.images(&mut out);
+        }
+        out
+    }
+
+    /// The anchors as read: those kept alone, and those the model's
+    /// anchors keep (with the parts they refer to: the charts and diagrams
+    /// of their objects the model does not read).
+    fn all_kept_mut(&mut self) -> Vec<&mut KeptAnchor> {
+        let mut out: Vec<&mut KeptAnchor> = self.kept_anchor_collection.iter_mut().collect();
+        for image in &mut self.image_collection {
+            let k = if image.two_cell_anchor().is_some() {
+                image
+                    .two_cell_anchor_mut()
+                    .and_then(TwoCellAnchor::kept_mut)
+            } else {
+                image
+                    .one_cell_anchor_mut()
+                    .and_then(OneCellAnchor::kept_mut)
+            };
+            out.extend(k);
+        }
+        out.extend(
+            self.two_cell_anchor_collection
+                .iter_mut()
+                .filter_map(TwoCellAnchor::kept_mut),
+        );
+        out.extend(
+            self.one_cell_anchor_collection
+                .iter_mut()
+                .filter_map(OneCellAnchor::kept_mut),
+        );
+        out.extend(
+            self.absolute_anchor_collection
+                .iter_mut()
+                .filter_map(AbsoluteAnchor::kept_mut),
+        );
+        out
     }
 
     /// Renames a sheet in the references of the charts.
     pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for anchor in &mut self.kept_anchor_collection {
+        for anchor in self.all_kept_mut() {
             anchor.rename_sheet(rename);
         }
         for chart in &mut self.chart_collection {
@@ -333,7 +405,7 @@ impl WorksheetDrawing {
 
     /// Rewrites the parts kept of the anchors and the charts.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
-        for anchor in &mut self.kept_anchor_collection {
+        for anchor in self.all_kept_mut() {
             anchor.rewrite_xml(rw);
         }
         for chart in &mut self.chart_collection {
@@ -367,6 +439,9 @@ impl WorksheetDrawing {
             a.forget_kept();
         }
         for a in &mut self.one_cell_anchor_collection {
+            a.forget_kept();
+        }
+        for a in &mut self.absolute_anchor_collection {
             a.forget_kept();
         }
     }
@@ -422,6 +497,15 @@ impl WorksheetDrawing {
                 match anchor.kept_unchanged() {
                     Some(kept) => ToWrite::Kept(kept),
                     None => ToWrite::One(anchor, anchor.kept_changed()),
+                },
+            ));
+        }
+        for anchor in &self.absolute_anchor_collection {
+            list.push((
+                anchor.place,
+                match anchor.kept_unchanged() {
+                    Some(kept) => ToWrite::Kept(kept),
+                    None => ToWrite::Absolute(anchor, anchor.kept_changed()),
                 },
             ));
         }
@@ -620,6 +704,11 @@ impl WorksheetDrawing {
                     let mut obj = OneCellAnchor::default();
                     obj.set_attributes(&mut reader, &e, drawing_relationships);
                     obj.place = place;
+                    // (An object the model does not read refers to what only
+                    // the anchor read keeps: not without it.)
+                    if obj.content.other.is_some() {
+                        continue;
+                    }
                     if obj.is_image() {
                         let mut image = Image::default();
                         image.set_one_cell_anchor(obj);
@@ -645,6 +734,9 @@ impl WorksheetDrawing {
                     let mut obj = TwoCellAnchor::default();
                     obj.set_attributes(&mut reader, &e, drawing_relationships);
                     obj.place = place;
+                    if obj.content.other.is_some() {
+                        continue;
+                    }
                     if obj.is_support() {
                         if obj.is_chart() {
                             let mut chart = Chart::default();
@@ -686,6 +778,10 @@ impl WorksheetDrawing {
                 } else {
                     self.add_one_cell_anchor_collection(anchor);
                 }
+            }
+            super::ShapeAnchor::Absolute(mut anchor) => {
+                anchor.place = place;
+                self.absolute_anchor_collection.push(anchor);
             }
         }
     }
@@ -744,6 +840,7 @@ impl WorksheetDrawing {
                 ToWrite::Image(image, _) => image.write_to(writer, rels),
                 ToWrite::Two(anchor, _) => anchor.write_to(writer, rels, 0),
                 ToWrite::One(anchor, _) => anchor.write_to(writer, rels),
+                ToWrite::Absolute(anchor, _) => anchor.write_to(writer, rels),
             }
         }
 
@@ -891,7 +988,7 @@ impl AdjustmentCoordinateWithSheet for WorksheetDrawing {
             row:      offset_row_num,
             remove:   false,
         };
-        for anchor in &mut self.kept_anchor_collection {
+        for anchor in self.all_kept_mut() {
             anchor.adjust_references(sheet_name, &shift);
         }
         // chart
@@ -922,7 +1019,7 @@ impl AdjustmentCoordinateWithSheet for WorksheetDrawing {
             row:      offset_row_num,
             remove:   true,
         };
-        for anchor in &mut self.kept_anchor_collection {
+        for anchor in self.all_kept_mut() {
             anchor.adjust_references(sheet_name, &shift);
         }
         // chart

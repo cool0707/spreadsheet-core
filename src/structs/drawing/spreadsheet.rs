@@ -85,5 +85,11 @@ pub use self::kept_anchor::*;
 mod object_edit;
 pub use self::object_edit::*;
 
+mod absolute_anchor;
+pub use self::absolute_anchor::*;
+
+mod anchor_content;
+pub(crate) use self::anchor_content::*;
+
 mod client_data;
 pub use self::client_data::*;

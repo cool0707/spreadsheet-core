@@ -179,7 +179,17 @@ fn charts_the_model_does_not_read_are_kept() {
     let book = read(&file(name));
     let sheet = book.sheet_by_name("売上").unwrap();
     assert!(sheet.worksheet_drawing().chart_collection().is_empty());
-    assert_eq!(sheet.worksheet_drawing().kept_anchor_collection().len(), 9);
+    // (Their anchors are read by the model, which keeps each chart as read.)
+    assert!(
+        sheet
+            .worksheet_drawing()
+            .kept_anchor_collection()
+            .is_empty()
+    );
+    assert_eq!(
+        sheet.worksheet_drawing().one_cell_anchor_collection().len(),
+        9
+    );
 
     let before = parts(&file(name));
     let after = parts(&write(&book));

@@ -2721,6 +2721,11 @@ impl Worksheet {
                 }
             }
         }
+        for media_object in self.worksheet_drawing().anchor_images() {
+            if !list.iter().any(|v| v.image_name() == media_object.image_name()) {
+                list.push(media_object);
+            }
+        }
         for ole_objects in self.ole_objects().ole_object() {
             let media_object = ole_objects.embedded_object_properties().image();
             let is_new = !list
