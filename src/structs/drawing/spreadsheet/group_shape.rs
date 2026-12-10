@@ -282,7 +282,7 @@ impl GroupShape {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:grpSp
         write_start_tag(writer, "xdr:grpSp", vec![], false);
@@ -295,10 +295,10 @@ impl GroupShape {
 
         for item in &self.items {
             match item {
-                GroupItem::Shape(v) => v.write_to(writer, rel_list, 0),
-                GroupItem::Picture(v) => v.write_to(writer, rel_list),
-                GroupItem::Connector(v) => v.write_to(writer, rel_list),
-                GroupItem::Group(v) => v.write_to(writer, rel_list),
+                GroupItem::Shape(v) => v.write_to(writer, rels, 0),
+                GroupItem::Picture(v) => v.write_to(writer, rels),
+                GroupItem::Connector(v) => v.write_to(writer, rels),
+                GroupItem::Group(v) => v.write_to(writer, rels),
                 GroupItem::Other(v) => crate::tree::write_tree(v, writer),
             }
         }

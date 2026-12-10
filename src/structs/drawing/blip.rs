@@ -152,11 +152,10 @@ impl Blip {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // a:blip
-        let r_id = self.image.rid(rel_list);
-        let r_id_str = format!("rId{r_id}");
+        let r_id_str = self.image.rid(rels);
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         attributes.push(("xmlns:r", REL_OFC_NS).into());
         attributes.push(("r:embed", &r_id_str).into());

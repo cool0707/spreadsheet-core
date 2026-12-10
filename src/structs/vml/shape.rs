@@ -551,7 +551,7 @@ impl Shape {
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         id: usize,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // v:shape
         let id_str = format!("_x0000_s{id}");
@@ -596,7 +596,7 @@ impl Shape {
 
         // v:fill
         if let Some(v) = &self.fill {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // v:shadow
@@ -621,7 +621,7 @@ impl Shape {
 
         // v:imagedata
         if let Some(v) = &self.image_data {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // x:ClientData

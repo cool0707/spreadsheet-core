@@ -210,7 +210,8 @@ impl EmbeddedObjectProperties {
         );
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, r_id: usize) {
+    /// Writes it; `r_id`: the id of the relationship to its picture.
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, r_id: &str) {
         // objectPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         if self.default_size.has_value() {
@@ -219,8 +220,7 @@ impl EmbeddedObjectProperties {
         if self.auto_pict.has_value() {
             attributes.push(("autoPict", self.auto_pict.value_string()).into());
         }
-        let r_id_str = format!("rId{r_id}");
-        attributes.push(("r:id", &r_id_str).into());
+        attributes.push(("r:id", r_id).into());
         write_start_tag(writer, "objectPr", attributes, false);
 
         // anchor

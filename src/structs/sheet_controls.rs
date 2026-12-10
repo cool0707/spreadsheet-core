@@ -15,13 +15,29 @@ use std::fmt::Write as _;
 use quick_xml::escape::escape;
 
 use crate::{
-    structs::kept_parts::{
-        KeptPart,
-        Shift,
+    helper::const_str::{
+        MC_NS,
+        REL_OFC_NS,
+        SHEET_DRAWING_NS,
+        SHEET_MAIN_NS,
+        SHEET_MS_MAIN_NS,
+    },
+    structs::{
+        WriterManager,
+        XlsxError,
+        kept_parts::{
+            KeptPart,
+            Shift,
+        },
     },
     tree::{
+        Context,
         Node,
         Tree,
+    },
+    writer::relationships::{
+        MADE_ID,
+        PartRelationships,
     },
 };
 
@@ -34,20 +50,6 @@ pub(crate) const CTRL_PROP_REL: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/ctrlProp";
 pub(crate) const CONTROL_REL: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/control";
-
-/// The content type of the part of a form control's properties, and the
-/// types of the relationships to it and to an `ActiveX` control's part.
-pub(crate) fn sheet_controls_ctrl_prop_type() -> &'static str {
-    CTRL_PROP_TYPE
-}
-
-pub(crate) fn sheet_controls_ctrl_prop_rel() -> &'static str {
-    CTRL_PROP_REL
-}
-
-pub(crate) fn sheet_controls_control_rel() -> &'static str {
-    CONTROL_REL
-}
 
 /// What an element has that the struct does not read: its other attributes
 /// (as written, in the order read) and its other children.
@@ -79,6 +81,22 @@ impl Rest {
         }
     }
 
+    /// Gives `node` the attributes kept.
+    fn set_attributes(&self, tree: &mut Tree, node: Node) {
+        for (k, v) in &self.attributes {
+            tree.set_attribute(node, k, v);
+        }
+    }
+
+    /// Puts the children kept last in `parent`.
+    fn append_children(&self, tree: &mut Tree, parent: Node) {
+        for t in &self.children {
+            if let Some(child) = t.document_element().and_then(|e| tree.import(t, e)) {
+                tree.append(parent, child);
+            }
+        }
+    }
+
     fn write_attributes(&self, out: &mut String) {
         for (k, v) in &self.attributes {
             attr(out, k, v);
@@ -98,14 +116,28 @@ fn attr(out: &mut String, name: &str, value: &str) {
     let _ = write!(out, " {name}=\"{}\"", escape(value));
 }
 
-fn bool_attr(out: &mut String, name: &str, value: Option<bool>) {
-    if let Some(v) = value {
-        attr(out, name, if v { "1" } else { "0" });
-    }
-}
-
 fn parse_bool(v: &str) -> bool {
     matches!(v, "1" | "true" | "on" | "t")
+}
+
+/// A new element `qname` put last in `parent`.
+fn element(tree: &mut Tree, parent: Node, qname: &str) -> Node {
+    let node = tree.new_element(qname);
+    tree.append(parent, node);
+    node
+}
+
+/// A new element `qname` with the text `text` put last in `parent`.
+fn text_element(tree: &mut Tree, parent: Node, qname: &str, text: &str) {
+    let node = element(tree, parent, qname);
+    let text = tree.new_text(text);
+    tree.append(node, text);
+}
+
+fn set_bool(tree: &mut Tree, node: Node, name: &str, value: Option<bool>) {
+    if let Some(v) = value {
+        tree.set_attribute(node, name, if v { "1" } else { "0" });
+    }
 }
 
 /// The local name of an element or attribute.
@@ -173,30 +205,29 @@ impl ControlAnchor {
         a
     }
 
-    fn write(&self, out: &mut String) {
-        out.push_str("<anchor");
+    /// Puts it last in `parent`.
+    fn build(&self, tree: &mut Tree, parent: Node) {
+        let node = element(tree, parent, "anchor");
         if self.move_with_cells {
-            attr(out, "moveWithCells", "1");
+            tree.set_attribute(node, "moveWithCells", "1");
         }
         if self.size_with_cells {
-            attr(out, "sizeWithCells", "1");
+            tree.set_attribute(node, "sizeWithCells", "1");
         }
-        self.rest.write_attributes(out);
-        out.push('>');
+        self.rest.set_attributes(tree, node);
         let p = if self.prefix.is_empty() {
-            "xdr:".to_string()
+            "xdr"
         } else {
-            format!("{}:", self.prefix)
+            self.prefix.as_str()
         };
         for (tag, m) in [("from", &self.from), ("to", &self.to)] {
-            let _ = write!(
-                out,
-                "<{tag}><{p}col>{}</{p}col><{p}colOff>{}</{p}colOff><{p}row>{}</{p}row><{p}rowOff>{}</{p}rowOff></{tag}>",
-                m.col, m.col_off, m.row, m.row_off
-            );
+            let marker = element(tree, node, tag);
+            text_element(tree, marker, &format!("{p}:col"), &m.col.to_string());
+            text_element(tree, marker, &format!("{p}:colOff"), &m.col_off.to_string());
+            text_element(tree, marker, &format!("{p}:row"), &m.row.to_string());
+            text_element(tree, marker, &format!("{p}:rowOff"), &m.row_off.to_string());
         }
-        self.rest.write_children(out);
-        out.push_str("</anchor>");
+        self.rest.append_children(tree, node);
     }
 }
 
@@ -280,11 +311,12 @@ impl ControlProperties {
         pr
     }
 
-    fn write(&self, out: &mut String) {
-        out.push_str("<controlPr");
+    /// Puts it last in `parent`.
+    fn build(&self, tree: &mut Tree, parent: Node) {
+        let node = element(tree, parent, "controlPr");
         let mut me = self.clone();
         for (name, value) in PR_BOOLS.iter().zip(me.bools()) {
-            bool_attr(out, name, *value);
+            set_bool(tree, node, name, *value);
         }
         for (name, value) in [
             ("macro", &self.macro_name),
@@ -295,16 +327,14 @@ impl ControlProperties {
             ("r:id", &self.picture),
         ] {
             if let Some(v) = value {
-                attr(out, name, v);
+                tree.set_attribute(node, name, v);
             }
         }
-        self.rest.write_attributes(out);
-        out.push('>');
+        self.rest.set_attributes(tree, node);
         if let Some(a) = &self.anchor {
-            a.write(out);
+            a.build(tree, node);
         }
-        self.rest.write_children(out);
-        out.push_str("</controlPr>");
+        self.rest.append_children(tree, node);
     }
 
     /// The relationship to the picture shown in its place.
@@ -678,6 +708,8 @@ impl SheetControl {
     pub(crate) fn made(xml: &str, part: ControlPart) -> Option<Self> {
         let tree = Tree::parse(xml.as_bytes()).ok()?;
         let mut c = SheetControls::read(&tree).list.into_iter().next()?;
+        // (An id of its own, as made here: written with a new one.)
+        c.rel_id = format!("{MADE_ID}{}", c.shape_id);
         c.part = Some(part);
         Some(c)
     }
@@ -704,34 +736,31 @@ impl SheetControl {
         c
     }
 
-    /// Writes it; `id`: the relationship to its part as written.
-    fn write(&self, out: &mut String, id: &str, full: bool) {
-        out.push_str("<control");
-        attr(out, "shapeId", &self.shape_id.to_string());
-        attr(out, "r:id", id);
+    /// Puts it last in `parent` (with its settings when `full`).
+    fn build(&self, tree: &mut Tree, parent: Node, full: bool) {
+        let node = element(tree, parent, "control");
+        tree.set_attribute(node, "shapeId", self.shape_id.to_string());
+        tree.set_attribute(node, "r:id", &self.rel_id);
         if let Some(n) = &self.name {
-            attr(out, "name", n);
+            tree.set_attribute(node, "name", n);
         }
-        self.rest.write_attributes(out);
-        let inner = full && (self.properties.is_some() || !self.rest.children.is_empty());
-        if !inner {
-            out.push_str("/>");
-            return;
+        self.rest.set_attributes(tree, node);
+        if full {
+            if let Some(p) = &self.properties {
+                p.build(tree, node);
+            }
+            self.rest.append_children(tree, node);
         }
-        out.push('>');
-        if let Some(p) = &self.properties {
-            p.write(out);
-        }
-        self.rest.write_children(out);
-        out.push_str("</control>");
     }
 }
 
 /// The controls of a sheet (its `<controls>`).
 #[derive(Clone, Debug, Default)]
 pub struct SheetControls {
-    list: Vec<SheetControl>,
-    rest: Rest,
+    list:    Vec<SheetControl>,
+    rest:    Rest,
+    /// The namespaces of the sheet read (those of what is kept).
+    context: Context,
 }
 
 impl SheetControls {
@@ -767,7 +796,10 @@ impl SheetControls {
 
     /// Reads `<controls>` (`tree`'s element).
     pub(crate) fn read(tree: &Tree) -> Self {
-        let mut out = Self::default();
+        let mut out = Self {
+            context: tree.context().clone(),
+            ..Self::default()
+        };
         let Some(root) = tree.document_element() else {
             return out;
         };
@@ -804,48 +836,63 @@ impl SheetControls {
         out
     }
 
-    /// `<controls>` as written (the relationships of the controls with parts
-    /// as [`Self::rel_id`] gives them, the others' as read), or `None`
+    /// `<controls>` as written (with the ids of the relationships read, as
+    /// what is kept as read: [`crate::tree::RelationshipIds`]), or `None`
     /// without controls.
-    pub(crate) fn to_xml(&self) -> Option<String> {
+    pub(crate) fn to_tree(&self) -> Option<Tree> {
         if self.list.is_empty() {
             return None;
         }
-        let mut out = String::from("<controls");
-        self.rest.write_attributes(&mut out);
-        out.push('>');
-        for (n, c) in self.list.iter().enumerate() {
-            let id = if c.part.is_some() {
-                Self::rel_id(n)
-            } else {
-                c.rel_id.clone()
-            };
+        let mut tree = Tree::new();
+        tree.set_context(self.context.with([
+            ("", SHEET_MAIN_NS),
+            ("r", REL_OFC_NS),
+            ("mc", MC_NS),
+            ("x14", SHEET_MS_MAIN_NS),
+            ("xdr", SHEET_DRAWING_NS),
+        ]));
+        let root = tree.root();
+        let controls = element(&mut tree, root, "controls");
+        self.rest.set_attributes(&mut tree, controls);
+        for c in &self.list {
             match &c.alternate {
                 Some((requires, fallback)) => {
-                    out.push_str("<mc:AlternateContent><mc:Choice");
-                    attr(&mut out, "Requires", requires);
-                    out.push('>');
-                    c.write(&mut out, &id, true);
-                    out.push_str("</mc:Choice>");
+                    let alternate = element(&mut tree, controls, "mc:AlternateContent");
+                    let choice = element(&mut tree, alternate, "mc:Choice");
+                    tree.set_attribute(choice, "Requires", requires);
+                    c.build(&mut tree, choice, true);
                     if *fallback {
-                        out.push_str("<mc:Fallback>");
-                        c.write(&mut out, &id, false);
-                        out.push_str("</mc:Fallback>");
+                        let fallback = element(&mut tree, alternate, "mc:Fallback");
+                        c.build(&mut tree, fallback, false);
                     }
-                    out.push_str("</mc:AlternateContent>");
                 }
-                None => c.write(&mut out, &id, true),
+                None => c.build(&mut tree, controls, true),
             }
         }
-        self.rest.write_children(&mut out);
-        out.push_str("</controls>");
-        Some(out)
+        self.rest.append_children(&mut tree, controls);
+        Some(tree)
     }
 
-    /// The id of the relationship of the `n`-th control to its part, as
-    /// written.
-    pub(crate) fn rel_id(n: usize) -> String {
-        format!("rIdCtrl{}", n + 1)
+    /// Adds the relationships of the controls to their parts to those of
+    /// the sheet being written (`rels`), writing the parts.
+    pub(crate) fn add_relationships<W: std::io::Seek + std::io::Write>(
+        &self,
+        rels: &mut PartRelationships,
+        writer_mng: &mut WriterManager<W>,
+    ) -> Result<(), XlsxError> {
+        for c in &self.list {
+            let (rel_type, path) = match &c.part {
+                None => continue,
+                Some(ControlPart::Form(props, path)) => (
+                    CTRL_PROP_REL,
+                    KeptPart::new(path, CTRL_PROP_TYPE, props.to_xml().into_bytes())
+                        .write(writer_mng)?,
+                ),
+                Some(ControlPart::ActiveX(activex)) => (CONTROL_REL, activex.kept().write(writer_mng)?),
+            };
+            rels.add_read(&c.rel_id, rel_type, &format!("/{path}"), false);
+        }
+        Ok(())
     }
 
     /// Gives the control whose relationship read is `id` its part; whether
@@ -871,16 +918,6 @@ impl SheetControls {
         self.list.iter().any(|c| {
             c.rel_id == id || c.properties.as_ref().and_then(|p| p.picture.as_deref()) == Some(id)
         })
-    }
-
-    /// The parts of the controls to write: (relationship id, type, part
-    /// name, content type, content) of a form control's properties, or the
-    /// part kept of an `ActiveX` control.
-    pub(crate) fn parts(&self) -> impl Iterator<Item = (String, &ControlPart)> {
-        self.list
-            .iter()
-            .enumerate()
-            .filter_map(|(n, c)| c.part.as_ref().map(|p| (Self::rel_id(n), p)))
     }
 
     /// Moves the anchors with rows or columns inserted or removed, as the

@@ -4,16 +4,12 @@ use std::io::Cursor;
 use quick_xml::{
     Reader,
     Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    events::Event,
 };
 
 use super::{
     ConnectionShape,
     GraphicFrame,
-    KEPT,
     KeptAnchor,
     OneCellAnchor,
     Picture,
@@ -26,11 +22,12 @@ use crate::{
         DRAWINGML_MAIN_NS,
         SHEET_DRAWING_NS,
     },
-    reader::driver::xml_read_loop,
     structs::{
         Chart,
         Image,
         OleObjects,
+        WriterManager,
+        XlsxError,
         kept_parts::Shift,
         raw::RawRelationships,
     },
@@ -38,9 +35,12 @@ use crate::{
         AdjustmentCoordinate,
         AdjustmentCoordinateWithSheet,
     },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
+    writer::{
+        driver::{
+            write_end_tag,
+            write_start_tag,
+        },
+        relationships::PartRelationships,
     },
 };
 
@@ -59,7 +59,7 @@ pub(crate) enum ToWrite<'a> {
 
 impl<'a> ToWrite<'a> {
     /// The anchor read whose relationships are written with it.
-    fn kept(&self) -> Option<&'a KeptAnchor> {
+    pub(crate) fn kept(&self) -> Option<&'a KeptAnchor> {
         match *self {
             Self::Kept(kept) => Some(kept),
             Self::Image(_, kept) | Self::Two(_, kept) | Self::One(_, kept) => kept,
@@ -430,13 +430,6 @@ impl WorksheetDrawing {
         list.into_iter().map(|(_, w)| w).collect()
     }
 
-    /// The anchors read whose relationships are written (those written as
-    /// they were read, and those read of the anchors the model writes), in
-    /// the order `write_to` writes them.
-    pub(crate) fn kept_anchors_to_write(&self) -> impl Iterator<Item = &KeptAnchor> {
-        self.to_write().into_iter().filter_map(|w| w.kept())
-    }
-
     /// The charts written from the model (those not read from a file, and
     /// those changed since), in the order `write_to` writes them.
     pub(crate) fn charts_to_write(&self) -> impl Iterator<Item = &Chart> {
@@ -587,111 +580,143 @@ impl WorksheetDrawing {
         self.picture_collection_mut()
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
+    /// Reads a child of the root of the drawing read (`xml`, as it is in the
+    /// file), which was there at `place`, into the model: an anchor, or an
+    /// `mc:AlternateContent` around one (that of an embedded object is the
+    /// object's: the `ole_index`th of `ole_objects`).
+    pub(crate) fn read_child(
         &mut self,
-        reader: &mut Reader<R>,
-        _e: &BytesStart,
+        xml: &[u8],
+        place: Place,
         drawing_relationships: Option<&RawRelationships>,
         ole_objects: &mut OleObjects,
-        places: Option<&[u32]>,
+        ole_index: &mut usize,
     ) {
-        let mut ole_index = 0;
+        let mut reader = Reader::from_reader(xml);
+        reader.config_mut().trim_text(true);
         let mut is_alternate_content = false;
-        // The child of the root being read, and where it was in the drawing
-        // (`places`: where the children read were, when some were taken out
-        // before).
-        let mut child: u32 = 0;
-        let mut place = Place(None);
-
-        xml_read_loop!(
-            reader,
-            Event::Start(ref e) => {
-                if !is_alternate_content
-                    && matches!(
-                        e.local_name().into_inner(),
-                        b"AlternateContent" | b"oneCellAnchor" | b"twoCellAnchor" | b"absoluteAnchor"
-                    )
-                {
-                    place = Place(match places {
-                        Some(list) => list.get(child as usize).copied(),
-                        None => Some(child),
-                    });
-                    child += 1;
-                }
-                match e.name().into_inner() {
-                    b"mc:AlternateContent" => {
-                        is_alternate_content = true;
-                    }
-                    b"xdr:oneCellAnchor" | b"oneCellAnchor" => {
-                        if is_alternate_content {
-                            continue;
-                        }
-                        let mut obj = OneCellAnchor::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        obj.place = place;
-                        if obj.is_image() {
-                            let mut image = Image::default();
-                            image.set_one_cell_anchor(obj);
-                            self.add_image(image);
-                        } else {
-                            self.add_one_cell_anchor_collection(obj);
-                        }
-                    }
-                    b"xdr:twoCellAnchor" | b"twoCellAnchor" => {
-                        let os = ole_objects.ole_object_mut();
-                        if is_alternate_content && !os.is_empty() {
-                            os[ole_index]
-                                .two_cell_anchor_mut()
-                                .set_is_alternate_content(true);
-                            os[ole_index].two_cell_anchor_mut().set_attributes(
-                                reader,
-                                e,
-                                drawing_relationships,
-                            );
-                            ole_index += 1;
-                            continue;
-                        }
-                        let mut obj = TwoCellAnchor::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        obj.place = place;
-                        if obj.is_support() {
-                            if obj.is_chart() {
-                                let mut chart = Chart::default();
-                                chart.set_two_cell_anchor(obj);
-                                self.add_chart_collection(chart);
-                            } else if obj.is_image() {
-                                let mut image = Image::default();
-                                image.set_two_cell_anchor(obj);
-                                self.add_image(image);
-                            } else {
-                                self.add_two_cell_anchor_collection(obj);
-                            }
-                        }
-                    }
-                    _ => (),
-                }
-            },
-
-            Event::End(ref e) => {
-                match e.name().into_inner() {
-                    b"mc:AlternateContent" => {
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            let e = match reader.read_event_into(&mut buf) {
+                Ok(Event::Start(e)) => e.into_owned(),
+                Ok(Event::End(e)) => {
+                    if e.name().into_inner() == b"mc:AlternateContent" {
                         is_alternate_content = false;
                     }
-                    b"xdr:wsDr" | b"wsDr" => return,
-                    _ => (),
+                    continue;
                 }
-            },
-
-            Event::Eof => panic!("Error: Could not find {} end element", "xdr:wsDr")
-        );
+                Ok(Event::Eof) | Err(_) => return,
+                Ok(_) => continue,
+            };
+            match e.name().into_inner() {
+                b"mc:AlternateContent" => {
+                    is_alternate_content = true;
+                }
+                b"xdr:oneCellAnchor" | b"oneCellAnchor" => {
+                    if is_alternate_content {
+                        continue;
+                    }
+                    let mut obj = OneCellAnchor::default();
+                    obj.set_attributes(&mut reader, &e, drawing_relationships);
+                    obj.place = place;
+                    if obj.is_image() {
+                        let mut image = Image::default();
+                        image.set_one_cell_anchor(obj);
+                        self.add_image(image);
+                    } else {
+                        self.add_one_cell_anchor_collection(obj);
+                    }
+                }
+                b"xdr:twoCellAnchor" | b"twoCellAnchor" => {
+                    let os = ole_objects.ole_object_mut();
+                    if is_alternate_content && !os.is_empty() {
+                        if let Some(o) = os.get_mut(*ole_index) {
+                            o.two_cell_anchor_mut().set_is_alternate_content(true);
+                            o.two_cell_anchor_mut().set_attributes(
+                                &mut reader,
+                                &e,
+                                drawing_relationships,
+                            );
+                        }
+                        *ole_index += 1;
+                        continue;
+                    }
+                    let mut obj = TwoCellAnchor::default();
+                    obj.set_attributes(&mut reader, &e, drawing_relationships);
+                    obj.place = place;
+                    if obj.is_support() {
+                        if obj.is_chart() {
+                            let mut chart = Chart::default();
+                            chart.set_two_cell_anchor(obj);
+                            self.add_chart_collection(chart);
+                        } else if obj.is_image() {
+                            let mut image = Image::default();
+                            image.set_two_cell_anchor(obj);
+                            self.add_image(image);
+                        } else {
+                            self.add_two_cell_anchor_collection(obj);
+                        }
+                    }
+                }
+                _ => (),
+            }
+        }
     }
 
+    /// Adds the anchor of a shape or a picture read, which was at `place`.
+    pub(crate) fn add_shape_anchor(&mut self, anchor: super::ShapeAnchor, place: Place) {
+        match anchor {
+            super::ShapeAnchor::Two(mut anchor) => {
+                anchor.place = place;
+                if anchor.is_image() {
+                    let mut image = Image::default();
+                    image.set_two_cell_anchor(anchor);
+                    self.add_image(image);
+                } else {
+                    self.add_two_cell_anchor_collection(anchor);
+                }
+            }
+            super::ShapeAnchor::One(mut anchor) => {
+                anchor.place = place;
+                if anchor.is_image() {
+                    let mut image = Image::default();
+                    image.set_one_cell_anchor(anchor);
+                    self.add_image(image);
+                } else {
+                    self.add_one_cell_anchor_collection(anchor);
+                }
+            }
+        }
+    }
+
+    /// Adds the relationships of the anchors read that are written (as
+    /// they were read, or those of the anchors the model writes) to those
+    /// of the drawing (`rels`), before any other: with the ids read when
+    /// they are free. Returns, for each anchor `write_to` writes, the ids
+    /// read written with others.
+    pub(crate) fn add_kept_relationships<W: std::io::Seek + std::io::Write>(
+        &self,
+        rels: &mut PartRelationships,
+        writer_mng: &mut WriterManager<W>,
+    ) -> Result<Vec<crate::writer::relationships::Renamed>, XlsxError> {
+        self.to_write()
+            .into_iter()
+            .map(|item| match item.kept() {
+                Some(kept) => kept.add_relationships(rels, writer_mng),
+                None => Ok(Vec::new()),
+            })
+            .collect()
+    }
+
+    /// Writes the drawing; `renamed`: what [`Self::add_kept_relationships`]
+    /// returned.
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         ole_objects: &OleObjects,
-        rel_list: &mut Vec<(String, String)>,
-        kept_relationships: &[Vec<(String, String, bool)>],
+        rels: &mut PartRelationships,
+        renamed: &[crate::writer::relationships::Renamed],
     ) {
         // xdr:wsDr
         let _declared = crate::tree::WrittenScope::enter(&[
@@ -708,72 +733,24 @@ impl WorksheetDrawing {
             false,
         );
 
-        // The anchors kept as they were read, with ids of their own for
-        // their relationships (in the order of `kept_anchors_to_write`).
-        let mut kept_no = 0;
-        let mut kept_relationships = kept_relationships.iter();
-        // The ids of the relationships of an anchor read, as written.
-        let mut ids_of = |rel_list: &mut Vec<(String, String)>, anchor: &KeptAnchor| {
-            let relationships = kept_relationships.next().map_or(0, Vec::len);
-            let mut ids = Vec::with_capacity(relationships);
-            for (image, fixed) in anchor
-                .model_images()
-                .zip(anchor.fixed_ids())
-                .take(relationships)
-            {
-                match (image, fixed) {
-                    // A picture the model writes: the relationship it has.
-                    (Some(name), _) => {
-                        let mut media = crate::structs::MediaObject::default();
-                        media.set_image_name(name);
-                        ids.push(format!("rId{}", media.rid(rel_list)));
-                    }
-                    // One with an id of its own.
-                    (None, Some(id)) => {
-                        rel_list.push((format!("{KEPT}#{id}"), kept_no.to_string()));
-                        ids.push(id.to_string());
-                    }
-                    (None, None) => {
-                        rel_list.push((KEPT.to_string(), kept_no.to_string()));
-                        ids.push(format!("rId{}", rel_list.len()));
-                    }
-                }
-                kept_no += 1;
-            }
-            ids
-        };
-        for item in self.to_write() {
-            // What the model keeps as read refers to the relationships of the
-            // anchor read, written with ids of their own.
-            let _ids = item
-                .kept()
-                .filter(|_| !matches!(item, ToWrite::Kept(_)))
-                .map(|kept| {
-                    let ids = ids_of(rel_list, kept);
-                    crate::tree::RelationshipIds::enter(
-                        kept.ids()
-                            .zip(ids)
-                            .filter(|(old, new)| old != new)
-                            .map(|(old, new)| (old.into(), new))
-                            .collect(),
-                    )
-                });
+        for (n, item) in self.to_write().into_iter().enumerate() {
+            // What is written as it was read refers to the relationships of
+            // the anchor read by their ids read.
+            let _ids =
+                crate::tree::RelationshipIds::enter(renamed.get(n).cloned().unwrap_or_default());
             match item {
-                ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rel_list, 0),
-                ToWrite::Kept(anchor) => {
-                    let ids = ids_of(rel_list, anchor);
-                    anchor.write_to(writer, &ids);
-                }
-                ToWrite::Image(image, _) => image.write_to(writer, rel_list),
-                ToWrite::Two(anchor, _) => anchor.write_to(writer, rel_list, 0),
-                ToWrite::One(anchor, _) => anchor.write_to(writer, rel_list),
+                ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rels, 0),
+                ToWrite::Kept(anchor) => anchor.write_to(writer),
+                ToWrite::Image(image, _) => image.write_to(writer, rels),
+                ToWrite::Two(anchor, _) => anchor.write_to(writer, rels, 0),
+                ToWrite::One(anchor, _) => anchor.write_to(writer, rels),
             }
         }
 
         // mc:AlternateContent
         //        let mut ole_id = 1000 + 25;
         for ole_object in ole_objects.ole_object() {
-            ole_object.two_cell_anchor().write_to(writer, rel_list, 0);
+            ole_object.two_cell_anchor().write_to(writer, rels, 0);
             //            ole_id += 1;
         }
 

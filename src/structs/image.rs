@@ -420,13 +420,13 @@ impl Image {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         if let Some(anchor) = self.two_cell_anchor() {
-            anchor.write_to(writer, rel_list, 0);
+            anchor.write_to(writer, rels, 0);
         }
         if let Some(anchor) = self.one_cell_anchor() {
-            anchor.write_to(writer, rel_list);
+            anchor.write_to(writer, rels);
         }
     }
 }

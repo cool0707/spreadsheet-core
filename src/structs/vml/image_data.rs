@@ -94,12 +94,12 @@ impl ImageData {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // v:imagedata
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         if let Some(image) = &self.image {
-            let r_id_str = format!("rId{}", image.rid(rel_list));
+            let r_id_str = image.rid(rels);
             attributes.push(("o:relid", r_id_str).into());
         }
         if self.title.has_value() {

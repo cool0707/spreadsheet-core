@@ -471,7 +471,7 @@ impl TwoCellAnchor {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
         ole_id: usize,
     ) {
         // (A control's copy is written as Excel writes it, inside an
@@ -519,27 +519,27 @@ impl TwoCellAnchor {
 
         // xdr:grpSp
         if let Some(v) = &self.group_shape {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // xdr:graphicFrame
         if let Some(v) = &self.graphic_frame {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // xdr:sp
         if let Some(v) = &self.shape {
-            v.write_to(writer, rel_list, ole_id);
+            v.write_to(writer, rels, ole_id);
         }
 
         // xdr:cxnSp
         if let Some(v) = &self.connection_shape {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // xdr:pic
         if let Some(v) = &self.picture {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // xdr:clientData

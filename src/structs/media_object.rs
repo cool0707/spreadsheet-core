@@ -74,19 +74,12 @@ impl MediaObject {
         self
     }
 
-    #[allow(clippy::cast_possible_truncation)]
-    pub(crate) fn rid(&self, rel_list: &mut Vec<(String, String)>) -> u32 {
-        rel_list
-            .iter()
-            .position(|(k, v)| k == "IMAGE" && v == &*self.name)
-            .map_or_else(|| {
-                rel_list.push((String::from("IMAGE"), self.name.to_string()));
-                rel_list.len() as u32
-            }, |index| (index + 1) as u32)
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use rid()")]
-    pub(crate) fn get_rid(&self, rel_list: &mut Vec<(String, String)>) -> u32 {
-        self.rid(rel_list)
+    /// The id of the relationship of the part being written to the
+    /// picture.
+    pub(crate) fn rid(&self, rels: &mut crate::writer::relationships::PartRelationships) -> String {
+        rels.add(
+            crate::helper::const_str::IMAGE_NS,
+            &format!("../media/{}", self.name),
+        )
     }
 }

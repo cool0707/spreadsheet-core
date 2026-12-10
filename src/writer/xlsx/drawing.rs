@@ -12,20 +12,25 @@ use super::{
     XlsxError,
     driver::write_new_line,
 };
-use crate::structs::{
-    Worksheet,
-    WriterManager,
-    drawing::spreadsheet::KEPT,
+use crate::{
+    helper::const_str::PKG_DRAWINGS_RELS,
+    structs::{
+        Worksheet,
+        WriterManager,
+    },
+    writer::relationships::PartRelationships,
 };
 
+/// Writes the drawing of the sheet and its relationships, its charts
+/// written to `charts` (their targets, in the order the drawing writes
+/// them); returns its number ("" without one).
 pub(crate) fn write<W: io::Seek + io::Write>(
     worksheet: &Worksheet,
+    charts: Vec<String>,
     writer_mng: &mut WriterManager<W>,
-) -> Result<(String, Vec<(String, String)>), XlsxError> {
-    let mut rel_list: Vec<(String, String)> = Vec::new();
-
+) -> Result<String, XlsxError> {
     if !worksheet.has_drawing_object() {
-        return Ok((String::new(), rel_list));
+        return Ok(String::new());
     }
 
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
@@ -39,40 +44,15 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         .unwrap();
     write_new_line(&mut writer);
 
-    // The parts of the charts kept as they were read.
-    let kept_relationships = worksheet
-        .worksheet_drawing()
-        .kept_anchors_to_write()
-        .map(|anchor| anchor.write_parts(writer_mng))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    worksheet.worksheet_drawing().write_to(
-        &mut writer,
-        worksheet.ole_objects(),
-        &mut rel_list,
-        &kept_relationships,
-    );
-    // The relationships of the kept anchors, in the order they were listed.
-    let kept: Vec<&(String, String, bool)> = kept_relationships.iter().flatten().collect();
-    for (key, value) in &mut rel_list {
-        let fixed = key
-            .strip_prefix(KEPT)
-            .and_then(|k| k.strip_prefix('#'))
-            .map(str::to_string);
-        if key == KEPT || fixed.is_some() {
-            if let Some((rel_type, target, external)) =
-                value.parse::<usize>().ok().and_then(|n| kept.get(n))
-            {
-                *key = format!("{KEPT}{}", if *external { "X" } else { "" });
-                *value = match &fixed {
-                    // (With the id it is written with.)
-                    Some(id) => format!("{rel_type}\n{target}\n{id}"),
-                    None => format!("{rel_type}\n{target}"),
-                };
-            }
-        }
-    }
+    let mut rels = PartRelationships::with_charts(charts);
+    let drawing = worksheet.worksheet_drawing();
+    let renamed = drawing.add_kept_relationships(&mut rels, writer_mng)?;
+    drawing.write_to(&mut writer, worksheet.ole_objects(), &mut rels, &renamed);
 
     let file_no = writer_mng.add_file_at_drawing(writer)?;
-    Ok((file_no.to_string(), rel_list))
+    rels.write(
+        &format!("{PKG_DRAWINGS_RELS}{file_no}.xml.rels"),
+        writer_mng,
+    )?;
+    Ok(file_no.to_string())
 }

@@ -1166,7 +1166,7 @@ fn edit_read_object(
             ("xdr", SHEET_DRAWING_NS),
             ("a", DRAWINGML_MAIN_NS),
         ]);
-        let mut rels = Vec::new();
+        let mut rels = crate::writer::relationships::PartRelationships::new();
         match &o {
             Obj::Shape(sp) => sp.write_to(&mut writer, &mut rels, 0),
             Obj::Connector(c) => c.write_to(&mut writer, &mut rels),
@@ -1299,7 +1299,7 @@ fn edit_kept_member(
                 ("xdr", SHEET_DRAWING_NS),
                 ("a", DRAWINGML_MAIN_NS),
             ]);
-            let mut rels = Vec::new();
+            let mut rels = crate::writer::relationships::PartRelationships::new();
             a.group_shape()
                 .ok_or(EditError::KeptOnly)?
                 .write_to(&mut writer, &mut rels);
@@ -3031,7 +3031,7 @@ impl WorksheetDrawing {
         let mut writer = Writer::new(Cursor::new(Vec::new()));
         {
             let _declared = crate::tree::WrittenScope::enter(&names);
-            let mut rels = Vec::new();
+            let mut rels = crate::writer::relationships::PartRelationships::new();
             a.write_to(&mut writer, &mut rels, 0);
         }
         let out = writer.into_inner().into_inner();

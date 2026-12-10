@@ -38,28 +38,29 @@ fn parts(file: &[u8]) -> BTreeMap<String, Vec<u8>> {
 /// The children of the root of `xml`, each as XML that stands alone, with
 /// the ids of relationships (`r:id="rId3"`, `o:relid`) left out of the
 /// comparison; sorted.
-/// `<a x="1"></a>` as `<a x="1"/>` (the same element).
-fn collapse_empty(xml: &str) -> String {
-    let mut out = String::with_capacity(xml.len());
-    let mut rest = xml;
-    while let Some(i) = rest.find("></") {
-        let head = &rest[..i];
-        let open = head.rfind('<').unwrap_or(0);
-        let name = head[open + 1..]
-            .split(|c: char| c.is_whitespace())
-            .next()
-            .unwrap_or("");
-        let close = format!("></{name}>");
-        if !name.is_empty() && !name.starts_with('/') && rest[i..].starts_with(&close) {
-            out.push_str(head);
-            out.push_str("/>");
-            rest = &rest[i + close.len()..];
-        } else {
-            out.push_str(&rest[..i + 1]);
-            rest = &rest[i + 1..];
+/// The elements of a tree by their namespace and local name (whatever
+/// their prefix, the default namespace or `xdr:`), with their attributes
+/// and text, one a line, indented by depth. (Empty elements in either form.)
+fn outline(tree: &Tree) -> String {
+    let mut out = String::new();
+    for node in tree.descendants(tree.root()) {
+        let depth = std::iter::successors(tree.parent(node), |&p| tree.parent(p)).count();
+        if let Some(local) = tree.local_name(node) {
+            let attributes: Vec<String> = tree
+                .attributes(node)
+                .filter(|(k, _)| !tree.qname(*k).starts_with("xmlns"))
+                .map(|(k, v)| format!(" {}=\"{v}\"", tree.qname(k)))
+                .collect();
+            out.push_str(&format!(
+                "{}<{{{}}}{local}{}>\n",
+                " ".repeat(depth),
+                tree.node_namespace(node).unwrap_or_default(),
+                attributes.concat()
+            ));
+        } else if let Some(text) = tree.content(node) {
+            out.push_str(&format!("{}{text:?}\n", " ".repeat(depth)));
         }
     }
-    out.push_str(rest);
     out
 }
 
@@ -111,7 +112,7 @@ fn children(
                 one.set_attribute(node, k, v);
             }
         }
-        list.push(collapse_empty(&one.canonical_xml()));
+        list.push(outline(&one));
     }
     list.sort();
     list

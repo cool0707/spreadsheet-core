@@ -23,13 +23,22 @@ use super::{
 use crate::{
     Row,
     helper::const_str::{
+        COMMENTS_NS,
+        DRAWINGS_NS,
+        HYPERLINK_NS,
         MC_NS,
+        PIVOT_TABLE_NS,
         PKG_SHEET,
+        PKG_SHEET_RELS,
+        PRINTER_SETTINGS_NS,
         REL_OFC_NS,
         SHEET_DRAWING_NS,
         SHEET_MAIN_NS,
         SHEET_MS_MAIN_NS,
         SHEETML_AC_NS,
+        TABLE_NS,
+        THREADED_COMMENT_NS,
+        VML_DRAWING_NS,
     },
     structs::{
         Cell,
@@ -39,9 +48,26 @@ use crate::{
         Worksheet,
         WriterManager,
     },
+    writer::relationships::PartRelationships,
 };
 
 type InternalWriter = Writer<io::Cursor<Vec<u8>>>;
+
+/// The parts of the objects of a sheet, as written: their names relative to
+/// the sheet (`../drawings/drawing1.xml`).
+#[derive(Debug, Default)]
+pub(crate) struct SheetParts {
+    pub(crate) drawing:           Option<String>,
+    pub(crate) vml_drawing:       Option<String>,
+    pub(crate) comments:          Option<String>,
+    pub(crate) threaded_comments: Option<String>,
+    pub(crate) printer_settings:  Option<String>,
+    /// For each OLE object, the type of the relationship to what is
+    /// embedded and its part.
+    pub(crate) ole_objects:       Vec<Option<(&'static str, String)>>,
+    pub(crate) tables:            Vec<String>,
+    pub(crate) pivot_tables:      Vec<String>,
+}
 
 /// Writes a worksheet to the XLSX file format.
 ///
@@ -49,9 +75,9 @@ type InternalWriter = Writer<io::Cursor<Vec<u8>>>;
 ///
 /// * `sheet_no` - The sheet number
 /// * `worksheet` - The worksheet to write
-/// * `shared_string_table` - Table containing shared strings
 /// * `stylesheet` - The workbook's stylesheet
-/// * `has_macros` - Whether the workbook contains macros
+/// * `writing` - The shared strings, whether the workbook contains macros
+/// * `parts` - The parts of the sheet's objects
 /// * `writer_mng` - The writer manager handling file output
 ///
 /// # Returns
@@ -60,12 +86,24 @@ type InternalWriter = Writer<io::Cursor<Vec<u8>>>;
 pub(crate) fn write<W: io::Seek + io::Write>(
     sheet_no: i32,
     worksheet: &Worksheet,
-    shared_string_table: &RwLock<SharedStringTable>,
+    writing: &super::SheetWriting<'_>,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
-    has_macros: bool,
+    parts: &SheetParts,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
+    // The relationships read that what is written as it was read refers to
+    // (by the ids read): the first, for their ids to stay.
+    let (shared_string_table, has_macros) = (writing.shared_string_table, writing.has_macros);
+    let mut rels = PartRelationships::new();
+    worksheet
+        .kept_relationships()
+        .add_relationships(&mut rels, writer_mng)?;
+    worksheet
+        .sheet_controls()
+        .add_relationships(&mut rels, writer_mng)?;
+    let _ids = crate::tree::RelationshipIds::enter(rels.renamed());
+
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
     // (The elements kept as read do not declare what the root does.)
     let _scope = crate::tree::WrittenScope::enter(&[
@@ -93,12 +131,26 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         );
     }
     write_worksheet_features(&mut writer, worksheet, stylesheet);
-    write_worksheet_extensions(&mut writer, worksheet);
+    write_worksheet_extensions(&mut writer, worksheet, parts, &mut rels);
 
     write_end_tag(&mut writer, "worksheet");
 
+    // Those the sheet does not refer to.
+    for (rel_type, target) in [
+        (COMMENTS_NS, &parts.comments),
+        (THREADED_COMMENT_NS, &parts.threaded_comments),
+    ] {
+        if let Some(target) = target {
+            rels.add(rel_type, target);
+        }
+    }
+    for target in &parts.pivot_tables {
+        rels.add(PIVOT_TABLE_NS, target);
+    }
+
     let target = format!("{PKG_SHEET}{sheet_no}.xml");
-    writer_mng.add_writer(&target, writer)
+    writer_mng.add_writer(&target, writer)?;
+    rels.write(&format!("{PKG_SHEET_RELS}{sheet_no}.xml.rels"), writer_mng)
 }
 
 /// Writes the XML header and worksheet opening tag with required namespace
@@ -360,11 +412,16 @@ fn write_worksheet_features(
 ///
 /// * `writer` - The XML writer to write to
 /// * `worksheet` - The worksheet containing the extensions
-fn write_worksheet_extensions(writer: &mut InternalWriter, worksheet: &Worksheet) {
-    let mut r_id = write_hyperlinks(writer, worksheet);
-    r_id = write_print_settings(writer, worksheet, r_id);
-    r_id = write_drawings(writer, worksheet, r_id);
-    write_tables_and_objects(writer, worksheet, r_id);
+fn write_worksheet_extensions(
+    writer: &mut InternalWriter,
+    worksheet: &Worksheet,
+    parts: &SheetParts,
+    rels: &mut PartRelationships,
+) {
+    write_hyperlinks(writer, worksheet, rels);
+    write_print_settings(writer, worksheet, parts, rels);
+    write_drawings(writer, parts, rels);
+    write_tables_and_objects(writer, worksheet, parts, rels);
 
     let cf2010 = worksheet.conditional_formatting_2010_collection();
     let kept = worksheet.kept_relationships().has("ext");
@@ -493,70 +550,59 @@ fn write_row_with_cells(
     }
 }
 
-/// Writes hyperlinks and returns the next available relationship ID.
-///
-/// # Arguments
-///
-/// * `writer` - The XML writer to write to
-/// * `worksheet` - The worksheet containing hyperlinks
-///
-/// # Returns
-///
-/// The next available relationship ID
-fn write_hyperlinks(writer: &mut InternalWriter, worksheet: &Worksheet) -> i32 {
-    let mut r_id = 1;
-
-    if worksheet.has_hyperlink() {
-        write_start_tag(writer, "hyperlinks", vec![], false);
-
-        for (coordition, hyperlink) in worksheet.hyperlink_collection() {
-            let r_id_str = format!("rId{r_id}");
-            let mut attributes: crate::structs::AttrCollection = Vec::new();
-            attributes.push(("ref", &coordition).into());
-            if hyperlink.location() {
-                attributes.push(("location", hyperlink.url()).into());
-            } else {
-                attributes.push(("r:id", &r_id_str).into());
-                r_id += 1;
-                if !hyperlink.target_location().is_empty() {
-                    attributes.push(("location", hyperlink.target_location()).into());
-                }
-            }
-            if !hyperlink.tooltip().is_empty() {
-                attributes.push(("tooltip", hyperlink.tooltip()).into());
-            }
-            if !hyperlink.display().is_empty() {
-                attributes.push(("display", hyperlink.display()).into());
-            }
-            write_start_tag(writer, "hyperlink", attributes, true);
-        }
-
-        write_end_tag(writer, "hyperlinks");
+/// Writes the hyperlinks.
+fn write_hyperlinks(
+    writer: &mut InternalWriter,
+    worksheet: &Worksheet,
+    rels: &mut PartRelationships,
+) {
+    if !worksheet.has_hyperlink() {
+        return;
     }
-
-    r_id
+    write_start_tag(writer, "hyperlinks", vec![], false);
+    for (coordinate, hyperlink) in worksheet.hyperlink_collection() {
+        let mut attributes: crate::structs::AttrCollection = Vec::new();
+        attributes.push(("ref", &coordinate).into());
+        let r_id;
+        if hyperlink.location() {
+            attributes.push(("location", hyperlink.url()).into());
+        } else {
+            r_id = rels.add_external(HYPERLINK_NS, hyperlink.url());
+            attributes.push(("r:id", &r_id).into());
+            if !hyperlink.target_location().is_empty() {
+                attributes.push(("location", hyperlink.target_location()).into());
+            }
+        }
+        if !hyperlink.tooltip().is_empty() {
+            attributes.push(("tooltip", hyperlink.tooltip()).into());
+        }
+        if !hyperlink.display().is_empty() {
+            attributes.push(("display", hyperlink.display()).into());
+        }
+        write_start_tag(writer, "hyperlink", attributes, true);
+    }
+    write_end_tag(writer, "hyperlinks");
 }
 
-/// Writes print settings and returns the next available relationship ID.
-///
-/// # Arguments
-///
-/// * `writer` - The XML writer to write to
-/// * `worksheet` - The worksheet containing print settings
-/// * `r_id` - The current relationship ID
-///
-/// # Returns
-///
-/// The next available relationship ID
-fn write_print_settings(writer: &mut InternalWriter, worksheet: &Worksheet, r_id: i32) -> i32 {
-    let mut r_id = r_id;
+/// Writes the settings of printing.
+fn write_print_settings(
+    writer: &mut InternalWriter,
+    worksheet: &Worksheet,
+    parts: &SheetParts,
+    rels: &mut PartRelationships,
+) {
     worksheet.print_options().write_to(writer);
     worksheet.page_margins().write_to(writer);
 
     if worksheet.page_setup().has_param() {
-        let mut r_id_write: usize = num_traits::cast(r_id).unwrap();
-        worksheet.page_setup().write_to(writer, &mut r_id_write);
-        r_id = num_traits::cast(r_id_write).unwrap();
+        let printer_settings = parts
+            .printer_settings
+            .as_ref()
+            .filter(|_| worksheet.page_setup().object_data().is_some())
+            .map(|target| rels.add(PRINTER_SETTINGS_NS, target));
+        worksheet
+            .page_setup()
+            .write_to(writer, printer_settings.as_deref());
     }
 
     worksheet.header_footer().write_to(writer);
@@ -566,87 +612,51 @@ fn write_print_settings(writer: &mut InternalWriter, worksheet: &Worksheet, r_id
     write_kept(writer, worksheet, "cellWatches");
     crate::structs::IgnoredError::write_list(worksheet.ignored_errors(), writer);
     write_kept(writer, worksheet, "smartTags");
-
-    r_id
 }
 
-/// Writes drawing objects and returns the next available relationship ID.
-///
-/// # Arguments
-///
-/// * `writer` - The XML writer to write to
-/// * `worksheet` - The worksheet containing drawings
-/// * `r_id` - The current relationship ID
-///
-/// # Returns
-///
-/// The next available relationship ID
-fn write_drawings(writer: &mut InternalWriter, worksheet: &Worksheet, mut r_id: i32) -> i32 {
-    if worksheet.has_drawing_object() {
-        let r_id_str = format!("rId{r_id}");
-        write_start_tag(writer, "drawing", vec![("r:id", &r_id_str).into()], true);
-        r_id += 1;
+/// Writes the references to the drawing and the VML drawing.
+fn write_drawings(writer: &mut InternalWriter, parts: &SheetParts, rels: &mut PartRelationships) {
+    for (name, rel_type, target) in [
+        ("drawing", DRAWINGS_NS, &parts.drawing),
+        ("legacyDrawing", VML_DRAWING_NS, &parts.vml_drawing),
+    ] {
+        if let Some(target) = target {
+            let r_id = rels.add(rel_type, target);
+            write_start_tag(writer, name, vec![("r:id", &r_id).into()], true);
+        }
     }
-
-    if worksheet.has_legacy_drawing() {
-        let r_id_str = format!("rId{r_id}");
-        write_start_tag(
-            writer,
-            "legacyDrawing",
-            vec![("r:id", &r_id_str).into()],
-            true,
-        );
-        r_id += 1;
-    }
-
-    r_id
 }
 
-/// Writes tables and OLE objects.
-///
-/// # Arguments
-///
-/// * `writer` - The XML writer to write to
-/// * `worksheet` - The worksheet containing tables and objects
-/// * `r_id` - The current relationship ID
-fn write_tables_and_objects(writer: &mut InternalWriter, worksheet: &Worksheet, mut r_id: i32) {
-    // In the order of the schema: oleObjects, controls, tableParts (the ids
-    // as before: the tables first).
-    let tables = if worksheet.has_table() {
-        worksheet.tables().len()
-    } else {
-        0
-    };
+/// Writes the OLE objects, the controls and the tables.
+fn write_tables_and_objects(
+    writer: &mut InternalWriter,
+    worksheet: &Worksheet,
+    parts: &SheetParts,
+    rels: &mut PartRelationships,
+) {
     write_kept(writer, worksheet, "legacyDrawingHF");
     write_kept(writer, worksheet, "picture");
     let ole_id = 1000 + 25;
-    worksheet.ole_objects().write_to(
-        writer,
-        num_traits::cast(r_id + i32::try_from(tables).unwrap()).unwrap(),
-        ole_id,
-    );
+    worksheet
+        .ole_objects()
+        .write_to(writer, rels, &parts.ole_objects, ole_id);
 
     // controls (form controls and ActiveX controls)
-    if let Some(xml) = worksheet.sheet_controls().to_xml() {
-        crate::writer::driver::write_text_node_no_escape(
-            writer,
-            worksheet.kept_relationships().finish_xml(&xml),
-        );
+    if let Some(tree) = worksheet.sheet_controls().to_tree() {
+        crate::tree::write_tree(&tree, writer);
     }
     write_kept(writer, worksheet, "webPublishItems");
 
-    if worksheet.has_table() {
-        let tables = worksheet.tables();
+    if !parts.tables.is_empty() {
         write_start_tag(
             writer,
             "tableParts",
-            vec![("count", &tables.len().to_string()).into()],
+            vec![("count", &parts.tables.len().to_string()).into()],
             false,
         );
-        for _table in worksheet.tables() {
-            let r_id_str = format!("rId{r_id}");
-            write_start_tag(writer, "tablePart", vec![("r:id", &r_id_str).into()], true);
-            r_id += 1;
+        for target in &parts.tables {
+            let r_id = rels.add(TABLE_NS, target);
+            write_start_tag(writer, "tablePart", vec![("r:id", &r_id).into()], true);
         }
         write_end_tag(writer, "tableParts");
     }
@@ -764,75 +774,83 @@ mod tests {
         assert!(result.contains("<row r=\"1\" spans=\"1:1\">"));
     }
 
-    // fn test_write_hyperlinks() {
-    //     let mut writer = setup_test_writer();
-    //     let mut worksheet = setup_test_worksheet();
+    #[test]
+    fn test_write_hyperlinks() {
+        let mut writer = setup_test_writer();
+        let mut worksheet = setup_test_worksheet();
+        worksheet
+            .cell_mut("A1")
+            .hyperlink_mut()
+            .set_url("http://example.com");
+        let mut rels = PartRelationships::new();
 
-    //     // Add a test hyperlink
-    //     worksheet.add_hyperlink("A1", "http://example.com");
+        write_hyperlinks(&mut writer, &worksheet, &mut rels);
 
-    //     let r_id = write_hyperlinks(&mut writer, &worksheet);
+        let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
+        assert!(
+            result.contains(r#"<hyperlink ref="A1" r:id="rId1"/>"#),
+            "{result}"
+        );
+        assert!(!rels.is_empty());
+    }
 
-    //     let result =
-    // String::from_utf8(writer.into_inner().into_inner()).unwrap();     assert!
-    // (result.contains("hyperlinks"));     assert!(result.contains("hyperlink"
-    // ));     assert!(r_id > 1);
-    // }
     #[test]
     fn test_write_print_settings() {
         let mut writer = setup_test_writer();
         let worksheet = setup_test_worksheet();
+        let mut rels = PartRelationships::new();
 
-        let r_id = write_print_settings(&mut writer, &worksheet, 1);
+        write_print_settings(&mut writer, &worksheet, &SheetParts::default(), &mut rels);
 
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         assert!(result.contains("pageMargins"));
-        assert_eq!(r_id, 1);
+        assert!(rels.is_empty());
     }
 
     #[test]
-    fn test_write_print_settings_with_params_no_object_data_keeps_rid_stable() {
-        // `write_print_settings` must NOT advance the relationship id for a
-        // pageSetup that carries only attributes (paper size, orientation, ...)
-        // but has no printer-settings `object_data`. The rels writer only emits
-        // a printerSettings relationship when `object_data` is present,
-        // so failing to keep the two in sync emits a `<drawing r:id>`
-        // that points at a non-existent relationship, which Excel then
-        // uses to strip the drawing.
+    fn test_write_print_settings_with_params_no_object_data_has_no_relationship() {
+        // A pageSetup that carries only attributes (paper size, orientation,
+        // ...) has no relationship to printer settings.
         let mut writer = setup_test_writer();
         let mut worksheet = setup_test_worksheet();
         worksheet.page_setup_mut().set_paper_size(9);
+        let mut rels = PartRelationships::new();
 
         assert!(worksheet.page_setup().has_param());
         assert!(worksheet.page_setup().object_data().is_none());
 
-        let r_id = write_print_settings(&mut writer, &worksheet, 1);
+        write_print_settings(&mut writer, &worksheet, &SheetParts::default(), &mut rels);
 
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         assert!(result.contains("pageSetup"));
         assert!(!result.contains("r:id"));
-        // No printerSettings relationship was written, so the next relationship
-        // id (e.g. the drawing's) must remain unchanged.
-        assert_eq!(r_id, 1);
+        assert!(rels.is_empty());
     }
 
     #[test]
     fn test_write_drawings() {
         let mut writer = setup_test_writer();
-        let worksheet = setup_test_worksheet();
+        let mut rels = PartRelationships::new();
 
-        let r_id = write_drawings(&mut writer, &worksheet, 1);
+        write_drawings(&mut writer, &SheetParts::default(), &mut rels);
+        assert!(rels.is_empty());
 
-        // Should return same r_id if no drawings
-        assert_eq!(r_id, 1);
+        let parts = SheetParts {
+            drawing: Some("../drawings/drawing1.xml".into()),
+            ..SheetParts::default()
+        };
+        write_drawings(&mut writer, &parts, &mut rels);
+        let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
+        assert!(result.contains(r#"<drawing r:id="rId1"/>"#), "{result}");
     }
 
     #[test]
     fn test_write_tables_and_objects() {
         let mut writer = setup_test_writer();
         let worksheet = setup_test_worksheet();
+        let mut rels = PartRelationships::new();
 
-        write_tables_and_objects(&mut writer, &worksheet, 1);
+        write_tables_and_objects(&mut writer, &worksheet, &SheetParts::default(), &mut rels);
 
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         // Should be empty if no tables/objects
@@ -851,10 +869,13 @@ mod tests {
         let result = write(
             1,
             &worksheet,
-            &shared_string_table,
+            &crate::writer::xlsx::SheetWriting {
+                shared_string_table: &shared_string_table,
+                has_macros:          false,
+            },
             &mut stylesheet,
             &mut CellMetadata::default(),
-            false,
+            &SheetParts::default(),
             &mut writer_manager,
         );
 

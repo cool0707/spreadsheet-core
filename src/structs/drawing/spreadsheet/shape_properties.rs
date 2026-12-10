@@ -472,7 +472,7 @@ impl ShapeProperties {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:spPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -517,7 +517,7 @@ impl ShapeProperties {
         // a:blipFill
         if let Some(v) = &self.blip_fill {
             unknown.before(writer, "a:blipFill");
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // a:ln

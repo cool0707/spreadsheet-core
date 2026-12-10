@@ -198,7 +198,7 @@ impl GraphicFrame {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:graphicFrame
         write_start_tag(
@@ -215,7 +215,7 @@ impl GraphicFrame {
         self.transform.write_to(writer);
 
         // a:graphic
-        Graphic::write_to(writer, rel_list);
+        Graphic::write_to(writer, rels);
 
         write_end_tag(writer, "xdr:graphicFrame");
     }
