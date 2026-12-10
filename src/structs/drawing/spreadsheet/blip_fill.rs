@@ -35,6 +35,10 @@ pub struct BlipFill {
     blip:              Blip,
     source_rectangle:  Option<Box<SourceRectangle>>,
     stretch:           Stretch,
+    /// Read without `a:stretch` (with `a:tile`): written without it.
+    no_stretch:        bool,
+    /// The children and attributes not modelled (`a:tile`, `dpi`), as read.
+    unknown:           crate::tree::Unknown,
 }
 
 impl BlipFill {
@@ -132,6 +136,7 @@ impl BlipFill {
 
     #[inline]
     pub fn stretch_mut(&mut self) -> &mut Stretch {
+        self.use_stretch();
         &mut self.stretch
     }
 
@@ -143,8 +148,17 @@ impl BlipFill {
 
     #[inline]
     pub fn set_stretch(&mut self, value: Stretch) -> &mut BlipFill {
+        self.use_stretch();
         self.stretch = value;
         self
+    }
+
+    /// Stretched: not tiled any more.
+    fn use_stretch(&mut self) {
+        if self.no_stretch {
+            self.no_stretch = false;
+            self.unknown.remove_children("a:tile");
+        }
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -154,42 +168,55 @@ impl BlipFill {
         drawing_relationships: Option<&RawRelationships>,
     ) {
         set_string_from_xml!(self, e, rotate_with_shape, "rotWithShape");
+        self.unknown.read_attributes(e, &[b"rotWithShape"]);
+        self.no_stretch = true;
 
+        let mut unknown = crate::tree::UnknownReader::default();
         xml_read_loop!(
             reader,
-            Event::Start(ref e) => {
+            ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
+                let empty = matches!(n, Event::Empty(_));
+                unknown.seen(e);
                 match e.name().into_inner() {
                     b"a:blip" => {
                         self.blip
-                            .set_attributes(reader, e, drawing_relationships.unwrap(), false);
-                        }
-                    b"a:stretch" => {
-                        self.stretch.set_attributes(reader, e);
+                            .set_attributes(reader, e, drawing_relationships.unwrap(), empty);
                     }
-                    _ => (),
-                }
-            },
-            Event::Empty(ref e) => {
-                match e.name().into_inner() {
-                    b"a:blip" => {
-                        self.blip
-                            .set_attributes(reader, e, drawing_relationships.unwrap(), true);
+                    b"a:stretch" => {
+                        self.no_stretch = false;
+                        if !empty {
+                            self.stretch.set_attributes(reader, e);
                         }
+                    }
                     b"a:srcRect" => {
                         let mut source_rectangle = SourceRectangle::default();
                         source_rectangle.set_attributes(reader, e);
                         self.set_source_rectangle(source_rectangle);
+                        if !empty {
+                            reader.read_to_end_into(e.name(), &mut Vec::new()).ok();
+                        }
                     }
-                    _ => (),
+                    _ => unknown.keep(reader, e, empty),
                 }
             },
             Event::End(ref e) => {
                 if matches!(e.name().into_inner(), b"xdr:blipFill" | b"blipFill") {
+                    unknown.finish_into(&mut self.unknown);
                     return;
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "blipFill")
         );
+    }
+
+    /// The children and attributes the struct does not model, as read.
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
     }
 
     pub(crate) fn write_to(
@@ -202,18 +229,27 @@ impl BlipFill {
         if self.rotate_with_shape.has_value() {
             attributes.push(("rotWithShape", self.rotate_with_shape.value_string()).into());
         }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "xdr:blipFill", attributes, false);
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
 
         // a:blip
         self.blip.write_to(writer, rel_list);
+        unknown.after(writer, "a:blip");
 
         // a:srcRect
         if let Some(v) = &self.source_rectangle {
             v.write_to(writer);
+            unknown.after(writer, "a:srcRect");
         }
 
         // a:stretch
-        self.stretch.write_to(writer);
+        if !self.no_stretch {
+            self.stretch.write_to(writer);
+            unknown.after(writer, "a:stretch");
+        }
+        unknown.finish(writer);
 
         write_end_tag(writer, "xdr:blipFill");
     }
