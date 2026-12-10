@@ -4,10 +4,7 @@ use std::io::Cursor;
 use quick_xml::{
     Reader,
     Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    events::Event,
 };
 
 use super::{
@@ -26,7 +23,6 @@ use crate::{
         DRAWINGML_MAIN_NS,
         SHEET_DRAWING_NS,
     },
-    reader::driver::xml_read_loop,
     structs::{
         Chart,
         Image,
@@ -587,103 +583,114 @@ impl WorksheetDrawing {
         self.picture_collection_mut()
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
+    /// Reads a child of the root of the drawing read (`xml`, as it is in the
+    /// file), which was there at `place`, into the model: an anchor, or an
+    /// `mc:AlternateContent` around one (that of an embedded object is the
+    /// object's: the `ole_index`th of `ole_objects`).
+    pub(crate) fn read_child(
         &mut self,
-        reader: &mut Reader<R>,
-        _e: &BytesStart,
+        xml: &[u8],
+        place: Place,
         drawing_relationships: Option<&RawRelationships>,
         ole_objects: &mut OleObjects,
-        places: Option<&[u32]>,
+        ole_index: &mut usize,
     ) {
-        let mut ole_index = 0;
+        let mut reader = Reader::from_reader(xml);
+        reader.config_mut().trim_text(true);
         let mut is_alternate_content = false;
-        // The child of the root being read, and where it was in the drawing
-        // (`places`: where the children read were, when some were taken out
-        // before).
-        let mut child: u32 = 0;
-        let mut place = Place(None);
-
-        xml_read_loop!(
-            reader,
-            Event::Start(ref e) => {
-                if !is_alternate_content
-                    && matches!(
-                        e.local_name().into_inner(),
-                        b"AlternateContent" | b"oneCellAnchor" | b"twoCellAnchor" | b"absoluteAnchor"
-                    )
-                {
-                    place = Place(match places {
-                        Some(list) => list.get(child as usize).copied(),
-                        None => Some(child),
-                    });
-                    child += 1;
-                }
-                match e.name().into_inner() {
-                    b"mc:AlternateContent" => {
-                        is_alternate_content = true;
-                    }
-                    b"xdr:oneCellAnchor" | b"oneCellAnchor" => {
-                        if is_alternate_content {
-                            continue;
-                        }
-                        let mut obj = OneCellAnchor::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        obj.place = place;
-                        if obj.is_image() {
-                            let mut image = Image::default();
-                            image.set_one_cell_anchor(obj);
-                            self.add_image(image);
-                        } else {
-                            self.add_one_cell_anchor_collection(obj);
-                        }
-                    }
-                    b"xdr:twoCellAnchor" | b"twoCellAnchor" => {
-                        let os = ole_objects.ole_object_mut();
-                        if is_alternate_content && !os.is_empty() {
-                            os[ole_index]
-                                .two_cell_anchor_mut()
-                                .set_is_alternate_content(true);
-                            os[ole_index].two_cell_anchor_mut().set_attributes(
-                                reader,
-                                e,
-                                drawing_relationships,
-                            );
-                            ole_index += 1;
-                            continue;
-                        }
-                        let mut obj = TwoCellAnchor::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        obj.place = place;
-                        if obj.is_support() {
-                            if obj.is_chart() {
-                                let mut chart = Chart::default();
-                                chart.set_two_cell_anchor(obj);
-                                self.add_chart_collection(chart);
-                            } else if obj.is_image() {
-                                let mut image = Image::default();
-                                image.set_two_cell_anchor(obj);
-                                self.add_image(image);
-                            } else {
-                                self.add_two_cell_anchor_collection(obj);
-                            }
-                        }
-                    }
-                    _ => (),
-                }
-            },
-
-            Event::End(ref e) => {
-                match e.name().into_inner() {
-                    b"mc:AlternateContent" => {
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            let e = match reader.read_event_into(&mut buf) {
+                Ok(Event::Start(e)) => e.into_owned(),
+                Ok(Event::End(e)) => {
+                    if e.name().into_inner() == b"mc:AlternateContent" {
                         is_alternate_content = false;
                     }
-                    b"xdr:wsDr" | b"wsDr" => return,
-                    _ => (),
+                    continue;
                 }
-            },
+                Ok(Event::Eof) | Err(_) => return,
+                Ok(_) => continue,
+            };
+            match e.name().into_inner() {
+                b"mc:AlternateContent" => {
+                    is_alternate_content = true;
+                }
+                b"xdr:oneCellAnchor" | b"oneCellAnchor" => {
+                    if is_alternate_content {
+                        continue;
+                    }
+                    let mut obj = OneCellAnchor::default();
+                    obj.set_attributes(&mut reader, &e, drawing_relationships);
+                    obj.place = place;
+                    if obj.is_image() {
+                        let mut image = Image::default();
+                        image.set_one_cell_anchor(obj);
+                        self.add_image(image);
+                    } else {
+                        self.add_one_cell_anchor_collection(obj);
+                    }
+                }
+                b"xdr:twoCellAnchor" | b"twoCellAnchor" => {
+                    let os = ole_objects.ole_object_mut();
+                    if is_alternate_content && !os.is_empty() {
+                        if let Some(o) = os.get_mut(*ole_index) {
+                            o.two_cell_anchor_mut().set_is_alternate_content(true);
+                            o.two_cell_anchor_mut().set_attributes(
+                                &mut reader,
+                                &e,
+                                drawing_relationships,
+                            );
+                        }
+                        *ole_index += 1;
+                        continue;
+                    }
+                    let mut obj = TwoCellAnchor::default();
+                    obj.set_attributes(&mut reader, &e, drawing_relationships);
+                    obj.place = place;
+                    if obj.is_support() {
+                        if obj.is_chart() {
+                            let mut chart = Chart::default();
+                            chart.set_two_cell_anchor(obj);
+                            self.add_chart_collection(chart);
+                        } else if obj.is_image() {
+                            let mut image = Image::default();
+                            image.set_two_cell_anchor(obj);
+                            self.add_image(image);
+                        } else {
+                            self.add_two_cell_anchor_collection(obj);
+                        }
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
 
-            Event::Eof => panic!("Error: Could not find {} end element", "xdr:wsDr")
-        );
+    /// Adds the anchor of a shape or a picture read, which was at `place`.
+    pub(crate) fn add_shape_anchor(&mut self, anchor: super::ShapeAnchor, place: Place) {
+        match anchor {
+            super::ShapeAnchor::Two(mut anchor) => {
+                anchor.place = place;
+                if anchor.is_image() {
+                    let mut image = Image::default();
+                    image.set_two_cell_anchor(anchor);
+                    self.add_image(image);
+                } else {
+                    self.add_two_cell_anchor_collection(anchor);
+                }
+            }
+            super::ShapeAnchor::One(mut anchor) => {
+                anchor.place = place;
+                if anchor.is_image() {
+                    let mut image = Image::default();
+                    image.set_one_cell_anchor(anchor);
+                    self.add_image(image);
+                } else {
+                    self.add_one_cell_anchor_collection(anchor);
+                }
+            }
+        }
     }
 
     pub(crate) fn write_to(
