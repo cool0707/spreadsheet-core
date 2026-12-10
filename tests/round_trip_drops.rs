@@ -260,3 +260,25 @@ fn the_test_workbooks_written_again_drop_only_what_is_listed() {
         gone.iter().map(|s| **s).collect::<Vec<_>>().join("\n"),
     );
 }
+
+/// A workbook whose `workbook.xml` names its elements with a prefix
+/// (`<x:workbook>`, as the Open XML SDK writes it) keeps its sheets.
+#[test]
+fn a_workbook_named_with_a_prefix_keeps_its_sheets() {
+    for (file, name) in [
+        ("tests/test_files/59021.xlsx", "ERIS Rates & Codes"),
+        ("tests/test_files/tdf121887.xlsx", "АВР"),
+    ] {
+        let book = reader::xlsx::read(file).unwrap();
+        assert_eq!(book.sheet_count(), 1, "{file}");
+        assert_eq!(book.sheet(0).unwrap().name(), name, "{file}");
+        let mut written = Vec::new();
+        writer::xlsx::write_writer(&book, Cursor::new(&mut written)).unwrap();
+        let again = reader::xlsx::read_reader(Cursor::new(&written), true).unwrap();
+        assert_eq!(again.sheet(0).unwrap().name(), name, "{file}");
+    }
+    // (The cells of the first: those of the other are listed,
+    // round_trip_drops.txt.)
+    let book = reader::xlsx::read("tests/test_files/59021.xlsx").unwrap();
+    assert_eq!(book.sheet(0).unwrap().value("A1"), "Destination");
+}

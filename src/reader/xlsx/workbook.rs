@@ -25,8 +25,20 @@ use crate::{
 pub(crate) fn read<R: io::Read + io::Seek>(
     arv: &mut zip::read::ZipArchive<R>,
 ) -> Result<Workbook, XlsxError> {
-    let r = io::BufReader::new(super::driver::zip_by_name(arv, PKG_WORKBOOK)?);
-    let mut reader = Reader::from_reader(r);
+    let mut source = Vec::new();
+    io::Read::read_to_end(
+        &mut super::driver::zip_by_name(arv, PKG_WORKBOOK)?,
+        &mut source,
+    )?;
+    // (Read through the namespaces when its names are not those of Excel:
+    // `<x:workbook>`, as the Open XML SDK writes it.)
+    let plain = super::worksheet_namespace::names_are_plain(&source);
+    let mut reader = Reader::from_reader(
+        super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(
+            io::Cursor::new(source),
+            plain,
+        ),
+    );
     reader.config_mut().trim_text(true);
     let mut wb = Workbook::default();
 

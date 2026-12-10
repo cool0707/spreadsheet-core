@@ -1,23 +1,6 @@
 49609.xlsx: xl/styles.xml/styleSheet/cellStyleXfs/xf@xfId 1->0
 56278.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row 164->10
 56278.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c 746->0
-59021.xlsx: part xl/worksheets/sheetN.xml 1->0
-59021.xlsx: xl/workbook.xml/workbook/sheets 1->0
-59021.xlsx: xl/workbook.xml/workbook/sheets/sheet 1->0
-59021.xlsx: xl/workbook.xml/workbook/sheets/sheet@id 1->0
-59021.xlsx: xl/workbook.xml/workbook/sheets/sheet@name 1->0
-59021.xlsx: xl/workbook.xml/workbook/sheets/sheet@sheetId 1->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet 1->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/ignoredErrors 1->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/ignoredErrors/ignoredError 3->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/ignoredErrors/ignoredError@numberStoredAsText 3->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/ignoredErrors/ignoredError@sqref 3->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData 1->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row 2->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c 16->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/v 15->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c@r 16->0
-59021.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row@r 2->0
 64450.xlsx: part xl/drawings/drawingN.xml 2->1
 64450.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing 2->1
 64450.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing@id 2->1
@@ -209,15 +192,6 @@ libre2.xlsx: xl/drawings/vmldrawingN.vml/xml/shapetype@path 3->1
 libre2.xlsx: xl/drawings/vmldrawingN.vml/xml/shapetype@spt 3->1
 openpyxl.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
 pr_204.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/f@aca 1->0
-tdf121887.xlsx: part xl/worksheets/sheetN.xml 1->0
-tdf121887.xlsx: xl/workbook.xml/workbook/sheets 1->0
-tdf121887.xlsx: xl/workbook.xml/workbook/sheets/sheet 1->0
-tdf121887.xlsx: xl/workbook.xml/workbook/sheets/sheet@id 1->0
-tdf121887.xlsx: xl/workbook.xml/workbook/sheets/sheet@name 1->0
-tdf121887.xlsx: xl/workbook.xml/workbook/sheets/sheet@sheetId 1->0
-tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet 1->0
-tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData 1->0
-tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row 1->0
 tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c 1->0
 tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/v 1->0
 tdf131575.xlsx: xl/styles.xml/styleSheet/cellStyleXfs/xf@xfId 1->0

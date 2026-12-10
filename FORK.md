@@ -262,6 +262,7 @@ RAS は、モデルの描画のオブジェクトとコントロールの状態�
 - **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）。読むと、ハイパーリンクのあるセルの列にファイルに無い列の幅（8.38）が付いていた
 - **入力規則・条件付き書式**: 演算子のないもの（Excel は書かない）を「次の値より小さい」と読んでいた（Excel と同じく「次の値の間」）。種類「すべての値」（`none`）を
   別の値で書いていた。`SequenceOfReferences::set_sqref` が前の範囲を消さずに足していた
+- **接頭辞の付いた `workbook.xml`**（`<x:workbook>`。Open XML SDK で作ったもの）: シートを 1 枚も読まず、シートの無いブックを書いていた。シートと同じく名前空間で読む
 - **行・列の挿入と削除、シートのコピー**: Excel と同じように参照を付け替える（`Workbook::edit_lines` / `copy_sheet`）
 
 詳しい中身と理由は xljs の `docs/design/pdf-design.md` 7 章（フォークで直したもの）と `docs/design/save-fidelity.md` にある。
@@ -274,7 +275,6 @@ RAS は、モデルの描画のオブジェクトとコントロールの状態�
 | 優先 | 落ちるもの | 中身 |
 |---|---|---|
 | — | `.xlsb` | 読めない。RAS の `crates/ras-ovba` が VBA の部分だけを読む |
-| 高 | 接頭辞の付いた `workbook.xml`（`<x:workbook>`。Open XML SDK で作ったもの: `59021.xlsx`・`tdf121887.xlsx`） | シートを 1 枚も読まず、シートの無いブックを書く |
 | 中 | 条件付き書式の書式（`dxf`）の太字・斜体・下線・取り消し線（`conditional_formatting_2010.xlsx`） | 書式のフォントが落ちる |
 | 中 | 列の幅（`cols`）・列のスタイル、`f@aca`、図形の色の `legacySpreadsheetColorIndex`、LibreOffice のメモの VML の `shapetype` | `tests/round_trip_drops.txt` の各行。害の有無はまだ調べていない |
 
