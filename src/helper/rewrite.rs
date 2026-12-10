@@ -2,23 +2,6 @@
 //! sheet, or to follow rows and columns inserted and removed) and the XML of
 //! the parts kept as they were read.
 
-use std::io::Cursor;
-
-use quick_xml::{
-    Reader,
-    Writer,
-    escape::{
-        partial_escape,
-        unescape,
-    },
-    events::{
-        BytesStart,
-        BytesText,
-        Event,
-        attributes::Attribute,
-    },
-};
-
 use crate::helper::coordinate::{
     column_index_from_string,
     string_from_column_index,
@@ -35,7 +18,7 @@ pub type FormulaFn<'a> = dyn FnMut(Option<&str>, &str) -> Option<String> + 'a;
 /// controls (`ctrlProps`).
 const FORMULA_ATTRIBUTES: [&[u8]; 4] = [b"fmlaLink", b"fmlaRange", b"fmlaGroup", b"fmlaTxbx"];
 
-/// What [`rewrite_xml`] changes.
+/// What [`rewrite_tree`] changes.
 pub(crate) trait XmlRewrite {
     /// The text of an `f` element or a formula attribute of a form control.
     fn formula(&mut self, formula: &str) -> Option<String>;
@@ -63,155 +46,8 @@ pub(crate) trait XmlRewrite {
     }
 }
 
-/// XML (of a part, or an element) rewritten by `rw`; `None` when nothing
-/// changed.
-pub(crate) fn rewrite_xml(data: &[u8], rw: &mut dyn XmlRewrite) -> Option<Vec<u8>> {
-    let mut reader = Reader::from_reader(data);
-    let mut writer = Writer::new(Cursor::new(Vec::new()));
-    let mut buf = Vec::new();
-    let mut changed = false;
-    // The text of the open `f` or `sqref` element (escaped), when one is open.
-    let mut text: Option<(bool, String)> = None;
-    loop {
-        buf.clear();
-        let event = match reader.read_event_into(&mut buf) {
-            Ok(Event::Eof) => break,
-            Ok(event) => event,
-            Err(_) => return None,
-        };
-        if let Some((_, t)) = &mut text {
-            match &event {
-                Event::Text(e) => {
-                    t.push_str(&String::from_utf8_lossy(e));
-                    continue;
-                }
-                Event::GeneralRef(r) => {
-                    t.push('&');
-                    t.push_str(&String::from_utf8_lossy(r));
-                    t.push(';');
-                    continue;
-                }
-                _ => {
-                    let (formula, raw) = text.take().unwrap_or_default();
-                    let new = match &event {
-                        Event::End(e) if matches!(e.local_name().into_inner(), b"f" | b"sqref") => {
-                            unescape(&raw).ok().and_then(|plain| {
-                                if formula {
-                                    rw.formula(&plain)
-                                } else {
-                                    rw.area(None, &plain, true)
-                                }
-                            })
-                        }
-                        _ => None,
-                    };
-                    match new {
-                        Some(new) => {
-                            changed = true;
-                            writer
-                                .write_event(Event::Text(BytesText::from_escaped(partial_escape(
-                                    &new,
-                                ))))
-                                .ok()?;
-                        }
-                        None if raw.is_empty() => {}
-                        None => writer
-                            .write_event(Event::Text(BytesText::from_escaped(raw)))
-                            .ok()?,
-                    }
-                }
-            }
-        }
-        let event = match event {
-            Event::Start(e) => {
-                match e.local_name().into_inner() {
-                    b"f" => text = Some((true, String::new())),
-                    b"sqref" => text = Some((false, String::new())),
-                    _ => {}
-                }
-                match attributes(rw, &e) {
-                    Some(e) => {
-                        changed = true;
-                        Event::Start(e)
-                    }
-                    None => Event::Start(e),
-                }
-            }
-            Event::Empty(e) => match attributes(rw, &e) {
-                Some(e) => {
-                    changed = true;
-                    Event::Empty(e)
-                }
-                None => Event::Empty(e),
-            },
-            event => event,
-        };
-        writer.write_event(event).ok()?;
-    }
-    changed.then(|| writer.into_inner().into_inner())
-}
-
-/// The start tag with its attributes rewritten, or `None` when they are not.
-fn attributes(rw: &mut dyn XmlRewrite, e: &BytesStart<'_>) -> Option<BytesStart<'static>> {
-    let element = e.local_name().into_inner();
-    rw.element(element);
-    let source = element == b"worksheetSource";
-    let location = element == b"location";
-    let mut values: Vec<(Vec<u8>, String)> = Vec::new();
-    for a in e.attributes().with_checks(false) {
-        let a = a.ok()?;
-        let raw = crate::reader::driver::get_attribute_value(&a).ok()?;
-        values.push((
-            a.key.local_name().into_inner().to_vec(),
-            unescape(&raw).ok()?.into_owned(),
-        ));
-    }
-    let sheet = values
-        .iter()
-        .find(|(k, _)| k == b"sheet")
-        .map(|(_, v)| v.clone());
-    let mut changed = false;
-    let mut news: Vec<Option<String>> = Vec::with_capacity(values.len());
-    for (local, value) in &values {
-        let new = if let Some(new) = rw.attribute(element, local, value) {
-            (new != *value).then_some(new)
-        } else if source && local == b"sheet" {
-            rw.source_sheet(value)
-        } else if source && local == b"ref" {
-            sheet
-                .as_deref()
-                .and_then(|sheet| rw.area(Some(sheet), value, false))
-        } else if location && local == b"ref" {
-            rw.area(None, value, false)
-        } else if FORMULA_ATTRIBUTES.contains(&local.as_slice()) {
-            rw.formula(value)
-        } else {
-            None
-        };
-        changed |= new.is_some();
-        news.push(new);
-    }
-    if !changed {
-        return None;
-    }
-    let mut out = BytesStart::new(String::from_utf8_lossy(e.name().into_inner()).into_owned());
-    for (a, new) in e.attributes().with_checks(false).flatten().zip(news) {
-        match new {
-            Some(new) => {
-                let value = partial_escape(&new).replace('"', "&quot;");
-                out.push_attribute(Attribute {
-                    key:   a.key,
-                    value: value.into_bytes().into(),
-                });
-            }
-            None => out.push_attribute(a),
-        }
-    }
-    Some(out)
-}
-
-/// A tree (the XML of an element kept as read) rewritten by `rw`, as
-/// [`rewrite_xml`] rewrites XML; whether something changed.
+/// A tree (the XML of an element kept as read) rewritten by `rw`; whether
+/// something changed.
 pub(crate) fn rewrite_tree(tree: &mut crate::tree::Tree, rw: &mut dyn XmlRewrite) -> bool {
     let mut changed = false;
     let nodes: Vec<_> = tree
@@ -779,16 +615,20 @@ mod tests {
             edit:  &edit,
             own:   true,
         };
-        let xml = r"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>";
+        let rewrite = |xml: &str, rw: &mut AreaXml| {
+            let mut tree = crate::tree::Tree::parse(xml.as_bytes()).unwrap();
+            rewrite_tree(&mut tree, rw).then(|| tree.to_xml())
+        };
+        let xml = r#"<x14:sparkline xmlns:x14="x14" xmlns:xm="xm"><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>"#;
         assert_eq!(
-            String::from_utf8(rewrite_xml(xml.as_bytes(), &mut rw).unwrap()).unwrap(),
-            r"<x14:sparkline><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B6</xm:sqref></x14:sparkline>"
+            rewrite(xml, &mut rw).unwrap(),
+            xml.replace("B1:B5", "B1:B6")
         );
         let xml = r#"<worksheetSource ref="A1:B5" sheet="元"/>"#;
         assert_eq!(
-            String::from_utf8(rewrite_xml(xml.as_bytes(), &mut rw).unwrap()).unwrap(),
+            rewrite(xml, &mut rw).unwrap(),
             r#"<worksheetSource ref="A1:B6" sheet="元"/>"#
         );
-        assert!(rewrite_xml(br#"<worksheetSource ref="A1:B5" sheet="Other"/>"#, &mut rw).is_none());
+        assert!(rewrite(r#"<worksheetSource ref="A1:B5" sheet="Other"/>"#, &mut rw).is_none());
     }
 }

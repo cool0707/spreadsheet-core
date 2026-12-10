@@ -7,8 +7,6 @@
 //! the sheets of other workbooks (`[1]Sheet1!A1`) and the text of strings
 //! (`INDIRECT("Sheet1!A1")`) are left alone.
 
-use quick_xml::escape::partial_escape;
-
 /// A sheet renamed from `old` to `new`.
 #[derive(Clone, Debug)]
 pub(crate) struct SheetRename {
@@ -190,25 +188,6 @@ impl SheetRename {
             });
         }
         self.matches(name).then(|| quote_sheet_name(&self.new))
-    }
-
-    /// XML (of a part, or an element) with the sheet renamed in the text of
-    /// the `f` elements, in the formulas of form controls and in the `sheet`
-    /// of `worksheetSource`; `None` when nothing changed.
-    pub(crate) fn xml(&self, data: &[u8]) -> Option<Vec<u8>> {
-        // Leave the XML that does not have the name (as it is, or escaped) as
-        // it is.
-        let mentioned = [
-            self.old_lower.clone(),
-            partial_escape(&self.old_lower).into_owned(),
-            quick_xml::escape::escape(&self.old_lower).into_owned(),
-        ]
-        .iter()
-        .any(|name| contains_ignore_ascii_case(data, name.as_bytes()));
-        if self.old.is_empty() || !mentioned {
-            return None;
-        }
-        crate::helper::rewrite::rewrite_xml(data, &mut RenameXml(self))
     }
 }
 
@@ -433,38 +412,43 @@ mod tests {
         }
     }
 
+    /// The XML with the sheet renamed in its tree, or `None` when nothing
+    /// changed.
+    fn renamed(r: &SheetRename, xml: &str) -> Option<String> {
+        let mut tree = crate::tree::Tree::parse(xml.as_bytes()).unwrap();
+        r.tree(&mut tree).then(|| tree.to_xml())
+    }
+
     #[test]
     fn xml_formulas_and_attributes_are_renamed() {
         let r = SheetRename::new("元", "A&B");
-        let xml = r"<c:ser><c:f>元!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>";
+        let xml = r#"<c:ser xmlns:c="c"><c:f>元!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>"#;
         assert_eq!(
-            String::from_utf8(r.xml(xml.as_bytes()).unwrap()).unwrap(),
-            r"<c:ser><c:f>'A&amp;B'!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>"
+            renamed(&r, xml).unwrap(),
+            r#"<c:ser xmlns:c="c"><c:f>'A&amp;B'!$B$2:$B$5</c:f><c:v>元</c:v></c:ser>"#
         );
         let xml = r#"<formControlPr xmlns="x" objectType="Drop" fmlaLink="元!$C$2" fmlaRange="元!$A$2:$A$5" sel="0"/>"#;
         assert_eq!(
-            String::from_utf8(r.xml(xml.as_bytes()).unwrap()).unwrap(),
+            renamed(&r, xml).unwrap(),
             r#"<formControlPr xmlns="x" objectType="Drop" fmlaLink="'A&amp;B'!$C$2" fmlaRange="'A&amp;B'!$A$2:$A$5" sel="0"/>"#
         );
         let xml = r#"<cacheSource type="worksheet"><worksheetSource ref="A1:B5" sheet="元"/></cacheSource>"#;
         assert_eq!(
-            String::from_utf8(r.xml(xml.as_bytes()).unwrap()).unwrap(),
+            renamed(&r, xml).unwrap(),
             r#"<cacheSource type="worksheet"><worksheetSource ref="A1:B5" sheet="A&amp;B"/></cacheSource>"#
         );
         let r2 = SheetRename::new("A&B", "C");
         assert_eq!(
-            String::from_utf8(
-                r2.xml(br#"<worksheetSource ref="A1:B5" sheet="A&amp;B"/>"#)
-                    .unwrap()
-            )
-            .unwrap(),
+            renamed(&r2, r#"<worksheetSource ref="A1:B5" sheet="A&amp;B"/>"#).unwrap(),
             r#"<worksheetSource ref="A1:B5" sheet="C"/>"#
         );
-        assert!(r.xml(br"<c:f>Other!A1</c:f>").is_none());
+        assert!(renamed(&r, r#"<c:f xmlns:c="c">Other!A1</c:f>"#).is_none());
         assert!(
-            SheetRename::new("Sheet1", "S")
-                .xml(br"<xm:f>SHEET1!A1</xm:f>")
-                .is_some()
+            renamed(
+                &SheetRename::new("Sheet1", "S"),
+                r#"<xm:f xmlns:xm="xm">SHEET1!A1</xm:f>"#
+            )
+            .is_some()
         );
     }
 }
