@@ -608,3 +608,109 @@ fn the_text_of_objects_kept_as_read_is_changed_in_place() {
     edit(&mut book, Which::Id(21), &delete).unwrap();
     assert!(!anchors(&book).iter().any(|a| a.contains("Kept group")));
 }
+
+#[test]
+fn objects_kept_as_read_with_relationships_are_formatted_and_moved() {
+    // A shape filled with a picture and linked to an address, and a group of
+    // a picture and a shape, of absolute anchors (kept as read).
+    const FILLED: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="952500" cy="476250"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="30" name="Filled"><a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId3"/></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="1200"/><a:t>前</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>"#;
+    const GROUP: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="952500"/><xdr:ext cx="952500" cy="476250"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="40" name="Pictured group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="952500"/><a:ext cx="952500" cy="476250"/><a:chOff x="0" y="952500"/><a:chExt cx="952500" cy="476250"/></a:xfrm></xdr:grpSpPr><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="41" name="Pic in group"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="952500"/><a:ext cx="476250" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="42" name="Shape in group"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="476250" y="952500"/><a:ext cx="476250" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp><xdr:clientData/></xdr:absoluteAnchor>"#;
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{CHART}{FILLED}{GROUP}</xdr:wsDr>"#
+    );
+    let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>"#;
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    let file = replaced(
+        &file,
+        "xl/drawings/_rels/drawing1.xml.rels",
+        rels.as_bytes(),
+    );
+    let mut book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+
+    // The shape's line and text: its picture fill and its link kept.
+    let lined = ObjectEdit {
+        line: Some(Some("00FF00".into())),
+        text: Some("後".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(30), &lined).unwrap();
+    // The picture of the group moved: the group grows.
+    let moved = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    0,
+            row:    8,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
+            height: None,
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(41), &moved).unwrap();
+
+    // Written: each id refers to what it did.
+    let mut out = Vec::new();
+    writer::xlsx::write_writer(&book, &mut out).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(out)).unwrap();
+    let mut read = |name: &str| {
+        let mut s = String::new();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_string(&mut s)
+            .unwrap();
+        s
+    };
+    let xml = read("xl/drawings/drawing1.xml");
+    let rels = read("xl/drawings/_rels/drawing1.xml.rels");
+    let target = |id: &str| {
+        let key = format!(r#"Id="{id}""#);
+        let at = rels.find(&key).unwrap_or_else(|| panic!("{id}: {rels}"));
+        let rest = &rels[at..];
+        let t = rest.find("Target=\"").unwrap() + 8;
+        rest[t..t + rest[t..].find('"').unwrap()].to_string()
+    };
+    let ids = |attr: &str| -> Vec<String> {
+        xml.match_indices(attr)
+            .map(|(at, _)| {
+                let v = &xml[at + attr.len()..];
+                v[..v.find('"').unwrap()].to_string()
+            })
+            .collect()
+    };
+    let embeds = ids(r#"r:embed=""#);
+    assert_eq!(embeds.len(), 2, "{xml}");
+    for id in embeds {
+        assert!(target(&id).ends_with(".png"), "{id}: {rels}");
+    }
+    let links = ids(r#"r:id=""#);
+    assert!(
+        links.iter().any(|id| target(id) == "https://example.com/"),
+        "{xml}"
+    );
+    let tree = Tree::parse(xml.as_bytes()).unwrap();
+    let root = tree.document_element().unwrap();
+    let all: Vec<String> = tree
+        .child_elements(root)
+        .map(|a| tree.node_xml(a, false))
+        .collect();
+    let filled = all.iter().find(|a| a.contains("Filled")).unwrap();
+    assert!(filled.starts_with("<xdr:absoluteAnchor>"), "{filled}");
+    assert!(filled.contains("<a:blipFill>"), "{filled}");
+    assert!(filled.contains(r#"<a:srgbClr val="00FF00"/>"#), "{filled}");
+    assert!(filled.contains("<a:t>後</a:t>"), "{filled}");
+    let group = all.iter().find(|a| a.contains("Pictured group")).unwrap();
+    assert!(group.starts_with("<xdr:absoluteAnchor>"), "{group}");
+    // (Row 8 at 160 px: 1524000 EMU; the group from 952500 down to
+    // 1524000 + 476250.)
+    assert!(group.contains(r#"<a:off x="0" y="1524000"/>"#), "{group}");
+    assert!(
+        group.contains(r#"<xdr:ext cx="952500" cy="1047750"/>"#),
+        "{group}"
+    );
+    assert!(group.contains("Pic in group"), "{group}");
+    assert!(group.contains("Shape in group"), "{group}");
+}

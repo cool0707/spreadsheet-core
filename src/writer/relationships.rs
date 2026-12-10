@@ -205,6 +205,11 @@ impl PartRelationships {
             .collect()
     }
 
+    /// The relationships given: (id, target).
+    pub(crate) fn targets(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.list.iter().map(|r| (r.id.as_str(), r.target.as_str()))
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.list.is_empty()
     }

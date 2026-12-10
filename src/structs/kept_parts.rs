@@ -226,6 +226,13 @@ impl PartStore {
         }
     }
 
+    /// A part of the content `data` named `path`, of the type the package
+    /// gives that name (a picture the model would write, kept with what
+    /// refers to it).
+    pub(crate) fn part_of(&self, path: &str, data: Vec<u8>) -> KeptPart {
+        KeptPart::new(path, &self.content_type(path), data)
+    }
+
     fn content_type(&self, path: &str) -> String {
         if let Some(t) = self.overrides.get(&format!("/{path}")) {
             return t.clone();
