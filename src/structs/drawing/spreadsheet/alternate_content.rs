@@ -440,6 +440,11 @@ impl AlternateContent {
             .flatten()
     }
 
+    /// It as it was read (whether the model was changed or not).
+    pub(crate) fn kept(&self) -> Option<&KeptAnchor> {
+        self.kept.anchor()
+    }
+
     pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
         self.kept.kept_mut()
     }

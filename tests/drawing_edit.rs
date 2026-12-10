@@ -833,3 +833,76 @@ fn the_anchors_of_an_alternate_content_move_with_the_rows() {
     assert_eq!(a.matches(&marker(8, 0, 3, 0)).count(), 2, "{a}");
     assert_eq!(a.matches(&marker(10, 0, 5, 0)).count(), 2, "{a}");
 }
+
+/// The parts of the charts of a file written, by name.
+fn chart_parts(file: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+    let mut out = Vec::new();
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).unwrap();
+        if f.name().starts_with("xl/charts/chart") {
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes).unwrap();
+            out.push((f.name().to_string(), bytes));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_chart_moved_keeps_its_part_as_read_and_takes_another() {
+    let mut book = book();
+    let mut read = Vec::new();
+    writer::xlsx::write_writer(&book, &mut read).unwrap();
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::Cells {
+            from_col: 0,
+            from_row: 0,
+            to_col:   1,
+            to_row:   1,
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("グラフ 1"), &e).unwrap();
+    let mut moved = Vec::new();
+    writer::xlsx::write_writer(&book, &mut moved).unwrap();
+    assert_eq!(chart_parts(&moved), chart_parts(&read));
+    // One relationship to it, which the frame refers to.
+    let mut rels = String::new();
+    zip::ZipArchive::new(Cursor::new(moved.clone()))
+        .unwrap()
+        .by_name("xl/drawings/_rels/drawing1.xml.rels")
+        .unwrap()
+        .read_to_string(&mut rels)
+        .unwrap();
+    assert_eq!(rels.matches("relationships/chart\"").count(), 1, "{rels}");
+    let id = rels
+        .split("Id=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let a = anchor_of(&book, "グラフ 1");
+    assert!(a.contains(&format!("r:id=\"{id}\"")), "{a}\n{rels}");
+    let a = anchor_of(&book, "グラフ 1");
+    assert!(a.contains(&marker(0, 0, 0, 0)), "{a}");
+
+    // Its part replaced after it was moved.
+    let drawing = book.sheet_mut(0).unwrap().worksheet_drawing_mut();
+    let old = drawing.chart_xml(2).unwrap();
+    let new = old.replace("</c:chartSpace>", "<!-- changed --></c:chartSpace>");
+    drawing.set_chart_xml(2, new.into_bytes()).unwrap();
+    assert_eq!(drawing.chart_frames(), vec![(2, "グラフ 1".to_string())]);
+    let mut out = Vec::new();
+    writer::xlsx::write_writer(&book, &mut out).unwrap();
+    let parts = chart_parts(&out);
+    assert_eq!(parts.len(), chart_parts(&read).len());
+    let changed = parts
+        .iter()
+        .filter(|p| String::from_utf8_lossy(&p.1).contains("<!-- changed -->"))
+        .count();
+    assert_eq!(changed, 1);
+    let a = anchor_of(&book, "グラフ 1");
+    assert!(a.contains(&marker(0, 0, 0, 0)), "{a}");
+}

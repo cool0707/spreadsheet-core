@@ -523,14 +523,6 @@ fn smartart_survives_a_round_trip() {
         .iter_mut()
         .find(|s| s.worksheet_drawing().has_drawing_object())
         .unwrap();
-    // (Its anchor is the model's, which keeps the diagram as read.)
-    assert!(
-        sheet
-            .worksheet_drawing()
-            .kept_anchor_collection()
-            .iter()
-            .all(|k| !k.xml().contains("drawingml/2006/diagram"))
-    );
     sheet
         .worksheet_drawing_mut()
         .edit_object(

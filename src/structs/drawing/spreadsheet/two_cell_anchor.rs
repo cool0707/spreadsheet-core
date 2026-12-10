@@ -353,26 +353,32 @@ impl TwoCellAnchor {
             .flatten()
     }
 
-    /// The anchor as it was read, while the model has not been changed.
+    /// The anchor as it was read (whether the model was changed or not).
+    pub(crate) fn kept(&self) -> Option<&super::KeptAnchor> {
+        self.kept.anchor()
+    }
+
     /// The anchor as it was read (whether the model was changed or not).
     pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
         self.kept.kept_mut()
     }
 
+    /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
         self.kept.unchanged(super::KeptShape::hash_of(self))
     }
 
-    /// Moves the markers of the model, and of the anchor kept alike.
-    fn move_both(
+    /// Changes the model (with `model`) and the anchor kept (with `kept`)
+    /// alike: still written as read when it was before.
+    pub(crate) fn adjust_both(
         &mut self,
-        shift: &crate::structs::kept_parts::Shift,
         model: impl FnOnce(&mut Self),
+        kept: impl FnOnce(&mut super::KeptAnchor),
     ) {
         let unchanged = self.kept_unchanged().is_some();
         model(self);
         if let Some(k) = self.kept.kept_mut() {
-            k.move_position(shift);
+            kept(k);
         }
         let hash = super::KeptShape::hash_of(self);
         self.kept.rehash(unchanged, hash);
@@ -464,20 +470,23 @@ impl AdjustmentCoordinate for TwoCellAnchor {
             row:      offset_row_num,
             remove:   false,
         };
-        self.move_both(&shift, |this| {
-            this.from_marker.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-            this.to_marker.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        });
+        self.adjust_both(
+            |this| {
+                this.from_marker.adjustment_insert_coordinate(
+                    root_col_num,
+                    offset_col_num,
+                    root_row_num,
+                    offset_row_num,
+                );
+                this.to_marker.adjustment_insert_coordinate(
+                    root_col_num,
+                    offset_col_num,
+                    root_row_num,
+                    offset_row_num,
+                );
+            },
+            |k| k.move_position(&shift),
+        );
     }
 
     #[inline]
@@ -495,20 +504,23 @@ impl AdjustmentCoordinate for TwoCellAnchor {
             row:      offset_row_num,
             remove:   true,
         };
-        self.move_both(&shift, |this| {
-            this.from_marker.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-            this.to_marker.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        });
+        self.adjust_both(
+            |this| {
+                this.from_marker.adjustment_remove_coordinate(
+                    root_col_num,
+                    offset_col_num,
+                    root_row_num,
+                    offset_row_num,
+                );
+                this.to_marker.adjustment_remove_coordinate(
+                    root_col_num,
+                    offset_col_num,
+                    root_row_num,
+                    offset_row_num,
+                );
+            },
+            |k| k.move_position(&shift),
+        );
     }
 
     #[inline]

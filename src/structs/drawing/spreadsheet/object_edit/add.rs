@@ -583,20 +583,24 @@ fn holds_frame(obj: &mut Obj<'_>) -> bool {
     }
 }
 
+/// Whether the object of an anchor is the frame of a chart the model keeps
+/// as read (one written so, or of the newer kinds: `cx:chart`).
+fn frames_chart(c: &super::super::AnchorContent) -> bool {
+    c.other.as_deref().is_some_and(|tree| {
+        tree.descendants(tree.root()).any(|n| {
+            tree.local_name(n) == Some("chart")
+                && tree.parent(n).and_then(|p| tree.local_name(p)) == Some("graphicData")
+        })
+    })
+}
+
 impl WorksheetDrawing {
     /// The ids of the objects of the drawing (and of those in groups).
     #[must_use]
     pub fn object_ids(&self) -> HashSet<u32> {
         let mut out = HashSet::new();
         for slot in self.slots() {
-            let group = match slot {
-                Slot::Kept(i) => {
-                    tree_ids(self.kept_anchor_collection()[i].tree(), &mut out);
-                    continue;
-                }
-                _ => self.slot_group(slot),
-            };
-            match group {
+            match self.slot_group(slot) {
                 Some(g) => group_ids(g, &mut out),
                 None => out.extend(self.id_name(slot).map(|n| n.0)),
             }
@@ -613,15 +617,18 @@ impl WorksheetDrawing {
             .into_iter()
             .filter(|&s| match s {
                 Slot::Chart(_) => true,
-                Slot::Kept(i) => {
-                    let tree = self.kept_anchor_collection()[i].tree();
-                    tree.descendants(tree.root()).any(|n| {
-                        tree.local_name(n) == Some("chart")
-                            && tree.parent(n).and_then(|p| tree.local_name(p))
-                                == Some("graphicData")
-                    })
+                Slot::Two(i) => {
+                    let a = &self.two_cell_anchor_collection()[i];
+                    frames_chart(&a.content)
+                        || (a.graphic_frame().is_some()
+                            && a.kept().and_then(KeptAnchor::chart_part).is_some())
                 }
-                _ => false,
+                Slot::One(i) => frames_chart(&self.one_cell_anchor_collection()[i].content),
+                Slot::Absolute(i) => frames_chart(&self.absolute_anchor_collection()[i].content),
+                Slot::Alternate(i) => self.alternate_content_collection()[i]
+                    .first()
+                    .is_some_and(|a| frames_chart(a.content())),
+                Slot::Image(_) => false,
             })
             .filter_map(|s| self.id_name(s))
             .collect()
@@ -631,12 +638,7 @@ impl WorksheetDrawing {
     /// chart read or put with [`Self::add_object`].
     #[must_use]
     pub fn chart_xml(&self, id: u32) -> Option<String> {
-        let slot = self.slot_of(id)?;
-        let kept = match slot {
-            Slot::Chart(i) => self.chart_collection()[i].kept_anchor()?.0,
-            Slot::Kept(i) => &self.kept_anchor_collection()[i],
-            _ => return None,
-        };
+        let kept = self.slot_kept(self.slot_of(id)?)?;
         Some(kept.chart_part()?.text())
     }
 
@@ -647,32 +649,60 @@ impl WorksheetDrawing {
     ///
     /// # Errors
     ///
-    /// When there is no such chart, or the model of it was changed
-    /// otherwise than by [`Self::edit_object`].
+    /// When there is no such chart, or the chart of the model was changed
+    /// (not only its place and properties: [`Self::edit_object`]).
     pub fn set_chart_xml(&mut self, id: u32, xml: Vec<u8>) -> Result<(), EditError> {
         match self.slot_of(id).ok_or(EditError::NotFound)? {
             Slot::Chart(i) => {
-                let chart = &self.chart_collection()[i];
-                let (kept, true) = chart.kept_anchor().ok_or(EditError::NotFound)? else {
-                    return Err(EditError::Chart);
-                };
-                let mut kept = kept.clone();
-                kept.chart_part_mut()
+                // (Its part as read written, the chart of the model no
+                // longer: an anchor of a frame.)
+                let mut anchor = self.chart_collection()[i]
+                    .clone()
+                    .into_kept_frame()
+                    .ok_or(EditError::Chart)?;
+                anchor
+                    .kept_mut()
+                    .and_then(KeptAnchor::chart_part_mut)
                     .ok_or(EditError::NotFound)?
                     .set_data(xml);
-                kept.place = chart.two_cell_anchor().place;
+                let place = anchor.place;
                 self.chart_collection_mut().remove(i);
-                self.kept_anchor_collection_mut().push(kept);
+                self.add_shape_anchor(DrawingAnchor::Two(anchor), place);
                 Ok(())
             }
-            Slot::Kept(i) => {
-                self.kept_anchor_collection_mut()[i]
-                    .chart_part_mut()
+            slot => {
+                self.slot_kept_mut(slot)
+                    .and_then(KeptAnchor::chart_part_mut)
                     .ok_or(EditError::NotFound)?
                     .set_data(xml);
                 Ok(())
             }
-            _ => Err(EditError::NotFound),
+        }
+    }
+
+    /// The anchor as read an object keeps (with the parts it refers to).
+    fn slot_kept(&self, slot: Slot) -> Option<&KeptAnchor> {
+        match slot {
+            // (While its part is written as read.)
+            Slot::Chart(i) => self.chart_collection()[i].kept_part(),
+            Slot::Image(_) => None,
+            Slot::Two(i) => self.two_cell_anchor_collection()[i].kept(),
+            Slot::One(i) => self.one_cell_anchor_collection()[i].kept(),
+            Slot::Absolute(i) => self.absolute_anchor_collection()[i].kept(),
+            Slot::Alternate(i) => self.alternate_content_collection()[i].kept(),
+        }
+    }
+
+    fn slot_kept_mut(&mut self, slot: Slot) -> Option<&mut KeptAnchor> {
+        match slot {
+            Slot::Chart(i) => self.chart_collection_mut()[i]
+                .two_cell_anchor_mut()
+                .kept_mut(),
+            Slot::Image(_) => None,
+            Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].kept_mut(),
+            Slot::One(i) => self.one_cell_anchor_collection_mut()[i].kept_mut(),
+            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].kept_mut(),
+            Slot::Alternate(i) => self.alternate_content_collection_mut()[i].kept_mut(),
         }
     }
 
@@ -891,9 +921,9 @@ impl WorksheetDrawing {
                     .find(|&n| tree.local_name(n) == Some("chart"))
                     .ok_or(AddError::Xml)?;
                 let part = KeptPart::new("xl/charts/chart1.xml", CHART_TYPE, part.clone());
-                let mut kept = KeptAnchor::made_with_part(tree, chart, "r:id", CHART_REL, part);
-                kept.place = at;
-                self.kept_anchor_collection_mut().push(kept);
+                let kept = KeptAnchor::made_with_part(tree, chart, "r:id", CHART_REL, part);
+                let anchor = kept.into_model_frame(at).ok_or(AddError::Xml)?;
+                self.add_shape_anchor(anchor, at);
             }
         }
         Ok(id)
@@ -935,21 +965,7 @@ impl WorksheetDrawing {
             return Err(AddError::NotCopied);
         }
         // The objects and their new ids.
-        let count = if let Slot::Kept(i) = slot {
-            {
-                let tree = self.kept_anchor_collection()[i].tree();
-                let anchors = super::read_anchors(tree);
-                let frame = tree
-                    .descendants(tree.root())
-                    .any(|n| tree.local_name(n) == Some("graphicFrame"));
-                if anchors.len() != 1 || frame {
-                    return Err(AddError::NotCopied);
-                }
-                tree.descendants(tree.root())
-                    .filter(|&n| tree.local_name(n) == Some("cNvPr"))
-                    .count()
-            }
-        } else {
+        let count = {
             let mut ids = HashSet::new();
             match self.slot_group(slot) {
                 Some(g) => group_ids(g, &mut ids),
@@ -969,18 +985,6 @@ impl WorksheetDrawing {
         // The box of the original, for the place of the copy.
         let mut b = None;
         match slot {
-            Slot::Kept(i) => {
-                let mut kept = self.kept_anchor_collection()[i].clone();
-                let tree = kept.tree_mut();
-                for anchor in super::read_anchors(tree) {
-                    b = b.or_else(|| (super::Read { tree, anchor }).bx(sizes));
-                }
-                let root = tree.root();
-                renumber.tree(tree, root);
-                renumber.tree_joins(tree, root);
-                kept.place = at;
-                self.kept_anchor_collection_mut().push(kept);
-            }
             Slot::Image(i) => {
                 let mut image = self.image_collection()[i].clone();
                 if let Some(a) = image.two_cell_anchor_mut() {

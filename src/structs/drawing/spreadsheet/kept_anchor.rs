@@ -568,6 +568,14 @@ impl KeptAnchor {
             .and_then(|r| r.part.as_ref())
     }
 
+    /// The id (as read) of the relationship of the chart it holds.
+    pub(crate) fn chart_id(&self) -> Option<&str> {
+        self.relationships
+            .iter()
+            .find(|r| r.rel_type.ends_with("/chart") && r.part.is_some())
+            .map(|r| r.id.as_str())
+    }
+
     pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
         self.relationships
             .iter_mut()
@@ -592,6 +600,24 @@ impl KeptAnchor {
             }
             None => Err(self),
         }
+    }
+
+    /// The anchor as the model has it, at `place`, its object (a chart's
+    /// frame...) kept as read: this anchor kept for writing it, with the
+    /// parts it refers to. `None` for one the model does not read.
+    pub(crate) fn into_model_frame(self, place: Place) -> Option<DrawingAnchor> {
+        let xml = self.tree.to_xml();
+        let mut reader = Reader::from_reader(xml.as_bytes());
+        reader.config_mut().trim_text(true);
+        let start = loop {
+            match reader.read_event() {
+                Ok(Event::Start(e)) => break e.into_owned(),
+                Ok(Event::Eof | Event::Empty(_)) | Err(_) => return None,
+                Ok(_) => {}
+            }
+        };
+        let anchor = read_anchor(&mut reader, &start, None, false)?;
+        Some(self.attach_to(anchor, place))
     }
 
     /// The model's anchor `anchor` of this one, at `place`, with this one
@@ -722,11 +748,9 @@ impl KeptAnchor {
     fn marker_nodes(&self) -> Vec<Marker> {
         let mut list = Vec::new();
         for node in self.tree.descendants(self.tree.root()) {
-            let to = match self.tree.local_name(node) {
-                Some("from") => false,
-                Some("to") => true,
-                _ => continue,
-            };
+            if !matches!(self.tree.local_name(node), Some("from" | "to")) {
+                continue;
+            }
             let part = |name: &str| {
                 self.tree
                     .child_elements(node)
@@ -736,7 +760,6 @@ impl KeptAnchor {
                 |n: Option<Node>| n.and_then(|n| self.tree.text(n).trim().parse::<u32>().ok());
             let (col, row) = (part("col"), part("row"));
             list.push(Marker {
-                to,
                 col: col.zip(number(col)),
                 row: row.zip(number(row)),
             });
@@ -745,7 +768,8 @@ impl KeptAnchor {
     }
 
     /// Moves the anchor for rows and columns inserted or removed in its
-    /// sheet (the cells of `xdr:from` and `xdr:to`).
+    /// sheet (the cells of `xdr:from` and `xdr:to`), as the model of it
+    /// moves (see [`KeptShape`]).
     pub(crate) fn move_position(&mut self, shift: &Shift) {
         for marker in self.marker_nodes() {
             let lines = [
@@ -761,30 +785,6 @@ impl KeptAnchor {
                 if new != num {
                     self.tree.set_text(node, new.to_string());
                 }
-            }
-        }
-    }
-
-    /// Whether the anchor goes with rows or columns removed: when all of it
-    /// is in them.
-    pub(crate) fn is_removed(&self, shift: &Shift) -> bool {
-        let markers = self.marker_nodes();
-        let cell = |m: &Marker| (m.col.map_or(0, |c| c.1), m.row.map_or(0, |r| r.1));
-        let Some(from) = markers.iter().find(|m| !m.to).map(cell) else {
-            return false;
-        };
-        let gone = |num: u32, root: u32, offset: u32| {
-            offset != 0 && root != 0 && num + 1 >= root && num + 1 < root + offset
-        };
-        match markers.iter().find(|m| m.to).map(cell) {
-            Some(to) => {
-                // Both corners in the same removed columns or rows.
-                (gone(from.0, shift.root_col, shift.col) && gone(to.0, shift.root_col, shift.col))
-                    || (gone(from.1, shift.root_row, shift.row)
-                        && gone(to.1, shift.root_row, shift.row))
-            }
-            None => {
-                gone(from.0, shift.root_col, shift.col) || gone(from.1, shift.root_row, shift.row)
             }
         }
     }
@@ -844,7 +844,6 @@ impl KeptAnchor {
 /// A corner of an anchor (`xdr:from`, or `xdr:to`): the elements of its
 /// column and row, with their numbers (0-based).
 struct Marker {
-    to:  bool,
     col: Option<(Node, u32)>,
     row: Option<(Node, u32)>,
 }
