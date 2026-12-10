@@ -113,7 +113,9 @@ fn empty_as_none(tree: &Tree, node: umya_spreadsheet::tree::Node) -> bool {
     let local = tree.local_name(node).unwrap_or_default();
     EMPTY_AS_NONE.contains(&local)
         && tree.attributes(node).all(|(a, _)| tree.local(a) == "count")
-        && tree.child_elements(node).all(|child| empty_as_none(tree, child))
+        && tree
+            .child_elements(node)
+            .all(|child| empty_as_none(tree, child))
         && tree.text(node).trim().is_empty()
 }
 

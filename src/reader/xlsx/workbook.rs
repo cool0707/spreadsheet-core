@@ -100,7 +100,8 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 b"externalReferences" | b"extLst" | b"pivotCaches" if !is_empty => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
                     let context = wb.kept_relationships().context();
-                    if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
+                    let read = crate::tree::Tree::read_element(&mut reader, e, false, &context);
+                    if let Ok(tree) = read {
                         wb.kept_relationships_mut().add_tree(&name, tree);
                     }
                 }
@@ -116,7 +117,8 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 | b"smartTagTypes" | b"webPublishing" | b"fileRecoveryPr" | b"webPublishObjects" => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
                     let context = wb.kept_relationships().context();
-                    if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, is_empty, &context) {
+                    let read = crate::tree::Tree::read_element(&mut reader, e, is_empty, &context);
+                    if let Ok(tree) = read {
                         wb.kept_relationships_mut().add_tree(&name, tree);
                     }
                 }

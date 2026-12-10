@@ -454,8 +454,12 @@ impl ClientData {
     pub(crate) fn position_text(&self) -> (String, Option<String>, Option<String>) {
         (
             self.anchor.text(),
-            self.comment_row_target.as_ref().map(|v| v.value().to_string()),
-            self.comment_column_target.as_ref().map(|v| v.value().to_string()),
+            self.comment_row_target
+                .as_ref()
+                .map(|v| v.value().to_string()),
+            self.comment_column_target
+                .as_ref()
+                .map(|v| v.value().to_string()),
         )
     }
 

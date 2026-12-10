@@ -111,7 +111,9 @@ pub(crate) fn read(
                 if let Ok(tree) =
                     crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options)
                 {
-                    worksheet.kept_relationships_mut().add_tree("v:shapetype", tree);
+                    worksheet
+                        .kept_relationships_mut()
+                        .add_tree("v:shapetype", tree);
                 }
             }
             _ => {}

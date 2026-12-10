@@ -235,7 +235,11 @@ pub(crate) fn xml_as_utf8(data: Vec<u8>) -> Vec<u8> {
         return data;
     };
     let rest = &declaration[at + "encoding".len()..];
-    let rest = rest.trim_start().strip_prefix('=').unwrap_or(rest).trim_start();
+    let rest = rest
+        .trim_start()
+        .strip_prefix('=')
+        .unwrap_or(rest)
+        .trim_start();
     let Some(quote) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else {
         return data;
     };
@@ -245,10 +249,13 @@ pub(crate) fn xml_as_utf8(data: Vec<u8>) -> Vec<u8> {
     let Some(encoding) = encoding_rs::Encoding::for_label(label.trim().as_bytes()) else {
         return data;
     };
-    if encoding == encoding_rs::UTF_8 || encoding == encoding_rs::UTF_16LE || encoding == encoding_rs::UTF_16BE {
+    if encoding == encoding_rs::UTF_8
+        || encoding == encoding_rs::UTF_16LE
+        || encoding == encoding_rs::UTF_16BE
+    {
         return data;
     }
-    let (text, _, _) = encoding.decode(&data[end + 2..]);
+    let (text, ..) = encoding.decode(&data[end + 2..]);
     let mut out = b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_vec();
     out.extend_from_slice(text.as_bytes());
     out
@@ -317,16 +324,13 @@ pub(crate) fn utf8_reader<'a, R: io::Read + 'a>(source: R) -> Box<dyn io::BufRea
     let head = io::BufRead::fill_buf(&mut reader).map(|b| b[..b.len().min(200)].to_vec());
     let declared_other = head.is_ok_and(|head| {
         head.starts_with(b"<?xml")
-            && head
-                .windows(2)
-                .position(|w| w == b"?>")
-                .is_some_and(|end| {
-                    let declaration = String::from_utf8_lossy(&head[..end]).to_ascii_lowercase();
-                    declaration.contains("encoding")
-                        && !declaration.contains("utf-8")
-                        && !declaration.contains("utf8")
-                        && !declaration.contains("utf-16")
-                })
+            && head.windows(2).position(|w| w == b"?>").is_some_and(|end| {
+                let declaration = String::from_utf8_lossy(&head[..end]).to_ascii_lowercase();
+                declaration.contains("encoding")
+                    && !declaration.contains("utf-8")
+                    && !declaration.contains("utf8")
+                    && !declaration.contains("utf-16")
+            })
     });
     if !declared_other {
         return Box::new(reader);

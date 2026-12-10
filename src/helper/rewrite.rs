@@ -258,9 +258,7 @@ pub(crate) fn rewrite_tree(tree: &mut crate::tree::Tree, rw: &mut dyn XmlRewrite
                 changed = true;
             }
         }
-        if matches!(element.as_str(), "f" | "sqref")
-            && tree.child_elements(node).next().is_none()
-        {
+        if matches!(element.as_str(), "f" | "sqref") && tree.child_elements(node).next().is_none() {
             let text = tree.text(node).into_owned();
             let new = if element == "f" {
                 rw.formula(&text)
@@ -338,9 +336,8 @@ pub(crate) fn remove_emptied_tree(tree: &mut crate::tree::Tree) -> bool {
         .descendants(tree.root())
         .filter(|&n| tree.local_name(n) == Some("sparkline"))
         .filter(|&n| {
-            tree.child_elements(n).any(|c| {
-                tree.local_name(c) == Some("sqref") && tree.text(c).trim().is_empty()
-            })
+            tree.child_elements(n)
+                .any(|c| tree.local_name(c) == Some("sqref") && tree.text(c).trim().is_empty())
         })
         .collect();
     if empty_sparklines.is_empty() {

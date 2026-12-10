@@ -238,13 +238,19 @@ fn text_settings_and_tiled_pictures_stay_when_written_from_the_model() {
         .from_marker_mut()
         .set_col(3);
     let drawing = part(&write(&book), DRAWING);
-    assert!(drawing.contains("<xdr:from><xdr:col>3</xdr:col>"), "{drawing}");
+    assert!(
+        drawing.contains("<xdr:from><xdr:col>3</xdr:col>"),
+        "{drawing}"
+    );
     assert!(drawing.contains(BODY), "{drawing}");
 
     const TILE: &str = r#"<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>"#;
     let tiled = edit(&file("issue_219.xlsx"), DRAWING, |text| {
-        text.replace("<xdr:blipFill>", r#"<xdr:blipFill dpi="96" rotWithShape="1">"#)
-            .replace("<a:stretch><a:fillRect/></a:stretch>", TILE)
+        text.replace(
+            "<xdr:blipFill>",
+            r#"<xdr:blipFill dpi="96" rotWithShape="1">"#,
+        )
+        .replace("<a:stretch><a:fillRect/></a:stretch>", TILE)
     });
     let mut book = read(&tiled);
     let image = &mut book
@@ -258,7 +264,10 @@ fn text_settings_and_tiled_pictures_stay_when_written_from_the_model() {
         .from_marker_mut()
         .set_col(2);
     let drawing = part(&write(&book), DRAWING);
-    assert!(drawing.contains("<xdr:from><xdr:col>2</xdr:col>"), "{drawing}");
+    assert!(
+        drawing.contains("<xdr:from><xdr:col>2</xdr:col>"),
+        "{drawing}"
+    );
     assert!(drawing.contains(r#"dpi="96""#), "{drawing}");
     assert!(drawing.contains(TILE), "{drawing}");
     assert!(!drawing.contains("<a:stretch>"), "{drawing}");

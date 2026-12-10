@@ -33,7 +33,8 @@ pub fn read<R: io::Read + io::Seek>(
     }
     // (`<sz val="11"></sz>`, as some tools write the styles, read as
     // `<sz val="11"/>`.)
-    let data = crate::reader::driver::collapse_empty_elements(&crate::reader::driver::xml_as_utf8(data));
+    let data =
+        crate::reader::driver::collapse_empty_elements(&crate::reader::driver::xml_as_utf8(data));
     let mut reader = Reader::from_reader(io::Cursor::new(data));
     reader.config_mut().trim_text(true);
 

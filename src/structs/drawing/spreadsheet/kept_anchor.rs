@@ -886,9 +886,9 @@ struct Marker {
 /// `kept_targets`.
 pub(crate) const KEPT: &str = "KEPT";
 
-/// The elements of a tree (by depth, namespace and local name), their attributes
-/// (but namespace declarations and the ids of relationships) and the text
-/// that is not white space, in order.
+/// The elements of a tree (by depth, namespace and local name), their
+/// attributes (but namespace declarations and the ids of relationships) and the
+/// text that is not white space, in order.
 fn outline(tree: &Tree) -> Vec<String> {
     let mut out = Vec::new();
     for node in tree.descendants(tree.root()) {
@@ -897,7 +897,8 @@ fn outline(tree: &Tree) -> Vec<String> {
                 .attributes(node)
                 .filter(|(k, _)| {
                     let q = tree.qname(*k);
-                    !q.starts_with("xmlns") && !matches!(q, "r:id" | "r:embed" | "r:link" | "r:pict")
+                    !q.starts_with("xmlns")
+                        && !matches!(q, "r:id" | "r:embed" | "r:link" | "r:pict")
                 })
                 .map(|(k, v)| format!("{}={v}", tree.qname(k)))
                 .collect();

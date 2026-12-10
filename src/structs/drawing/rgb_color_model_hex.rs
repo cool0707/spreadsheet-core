@@ -403,7 +403,8 @@ impl RgbColorModelHex {
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // a:srgbClr
-        let mut attributes: crate::structs::AttrCollection = vec![("val", self.val.value_str()).into()];
+        let mut attributes: crate::structs::AttrCollection =
+            vec![("val", self.val.value_str()).into()];
         self.transforms.unknown.write_attributes(&mut attributes);
         if self.with_inner_params() {
             write_start_tag(writer, "a:srgbClr", attributes, false);

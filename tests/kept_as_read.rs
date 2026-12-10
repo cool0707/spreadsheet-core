@@ -485,7 +485,10 @@ fn the_theme_is_written_as_it_was_read() {
             .unwrap()
             .canonical_xml()
     };
-    assert_eq!(canonical(&after["xl/theme/theme1.xml"]), canonical(&before[theme]));
+    assert_eq!(
+        canonical(&after["xl/theme/theme1.xml"]),
+        canonical(&before[theme])
+    );
     assert!(after["xl/theme/theme1.xml"].contains("<a:fillToRect"));
 
     // Changed: written from the model.
