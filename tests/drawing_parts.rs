@@ -115,7 +115,11 @@ fn the_parts_of_the_drawings_are_those_of_the_workbook_written() {
             let got = parts.reached(sheet);
             assert_eq!(
                 got.iter().map(|(k, _)| k).collect::<Vec<_>>(),
-                whole.reached(sheet).iter().map(|(k, _)| k).collect::<Vec<_>>(),
+                whole
+                    .reached(sheet)
+                    .iter()
+                    .map(|(k, _)| k)
+                    .collect::<Vec<_>>(),
                 "{name} {sheet}"
             );
             for ((key, a), (_, b)) in got.iter().zip(whole.reached(sheet)) {

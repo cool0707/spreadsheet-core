@@ -274,6 +274,12 @@ RAS は、モデルの描画のオブジェクトとコントロールの状態�
 | 優先 | 落ちるもの | 中身 |
 |---|---|---|
 | — | `.xlsb` | 読めない。RAS の `crates/ras-ovba` が VBA の部分だけを読む |
+| 高 | 接頭辞の付いた `workbook.xml`（`<x:workbook>`。Open XML SDK で作ったもの: `59021.xlsx`・`tdf121887.xlsx`） | シートを 1 枚も読まず、シートの無いブックを書く |
+| 中 | 条件付き書式の書式（`dxf`）の太字・斜体・下線・取り消し線（`conditional_formatting_2010.xlsx`） | 書式のフォントが落ちる |
+| 中 | 列の幅（`cols`）・列のスタイル、`f@aca`、図形の色の `legacySpreadsheetColorIndex`、LibreOffice のメモの VML の `shapetype` | `tests/round_trip_drops.txt` の各行。害の有無はまだ調べていない |
+
+2026-12-10 から、テストのブックをすべて読み書きして落ちる要素と属性を数えるテスト（`tests/round_trip_drops.rs`。5 章）が、上の表の残りを `tests/round_trip_drops.txt` に持つ。
+新しく落ちるものが出たら失敗し、直して落ちなくなったものはその一覧から消す。
 
 読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`edit_lines` でも `insert_new_row` などでも）:
 範囲の編集の許可・ウォッチ・スマートタグ（範囲がすべて消えたら要素ごと消す）、並べ替え、シナリオ、
@@ -308,6 +314,7 @@ RAS は、モデルの描画のオブジェクトとコントロールの状態�
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
   - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
   - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。重なり順と、グラフの参照するリレーション。
+  - `tests/round_trip_drops.rs`: テストのブックをすべて読み書きして、部品ごとに要素（局所名の経路）と属性の数が減ったものを数える（並び・スタイルと共有文字列の番号・リレーションの id・`mc:AlternateContent` で包むかどうかに左右されない。4.1 のものは数えない）。減ったものは `tests/round_trip_drops.txt` にあるものだけであること。一覧を書き直すときは `UPDATE_ROUND_TRIP_DROPS=1`。
   - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、シートの `controls` と部品、行・列の挿入と削除、数式の書き換え。
   - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）。
