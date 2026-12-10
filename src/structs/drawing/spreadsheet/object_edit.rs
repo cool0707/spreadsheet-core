@@ -239,7 +239,9 @@ pub enum EditError {
     /// An object the model keeps only as it was read (an absolute anchor,
     /// one in an `mc:AlternateContent`, a chart of a newer kind, a slicer…):
     /// moved, sized, put elsewhere among the others, renamed, hidden, its
-    /// properties set and deleted only.
+    /// properties set and deleted; a shape's text and format changed (of a
+    /// shape that refers to a relationship, and of one in a group, its text
+    /// only).
     KeptOnly,
     /// Its position cannot be read.
     NoPosition,
@@ -1117,9 +1119,19 @@ fn edit_read_object(
             _ => EditError::KeptOnly,
         });
     }
-    // (What refers to a relationship of the anchor stays as read.)
+    // (What refers to a relationship of the anchor stays as read: its text
+    // is changed in the tree, the rest is refused.)
     if tree.descendants(obj).any(|n| used.contains(&n)) {
-        return Err(EditError::KeptOnly);
+        return match &edit.text {
+            Some(text) if !edit.styled() && !edit.text_boxed() && local == "sp" => {
+                if set_tree_text(tree, obj, text) {
+                    Ok(())
+                } else {
+                    Err(EditError::KeptOnly)
+                }
+            }
+            _ => Err(EditError::KeptOnly),
+        };
     }
     let marker = |tag: &str| {
         format!(
@@ -2271,13 +2283,33 @@ impl WorksheetDrawing {
             let group = match slot {
                 Slot::Kept(i) => {
                     let tree = self.kept_anchor_collection()[i].tree();
-                    let held = tree.descendants(tree.root()).any(|n| {
+                    let held = tree.descendants(tree.root()).find(|&n| {
                         tree.local_name(n) == Some("cNvPr")
                             && tree.attribute(n, "id").and_then(|v| v.parse::<u32>().ok())
                                 == Some(id)
                     });
-                    if held {
-                        return Err(EditError::KeptOnly);
+                    if let Some(pr) = held {
+                        // Its text changed in the tree (the rest is refused).
+                        let only_text = ObjectEdit {
+                            text: edit.text.clone(),
+                            ..ObjectEdit::default()
+                        };
+                        let sp = tree
+                            .parent(pr)
+                            .and_then(|nv| tree.parent(nv))
+                            .filter(|&sp| tree.local_name(sp) == Some("sp"));
+                        return match (&edit.text, sp) {
+                            (Some(text), Some(sp)) if *edit == only_text => {
+                                let tree = self.kept_anchor_collection_mut()[i].tree_mut();
+                                if set_tree_text(tree, sp, text) {
+                                    Ok(())
+                                } else {
+                                    Err(EditError::KeptOnly)
+                                }
+                            }
+                            (Some(_), None) if *edit == only_text => Err(EditError::NoText),
+                            _ => Err(EditError::KeptOnly),
+                        };
                     }
                     None
                 }
