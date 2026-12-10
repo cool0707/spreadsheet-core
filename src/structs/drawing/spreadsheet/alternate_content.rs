@@ -440,7 +440,7 @@ impl AlternateContent {
     }
 
     pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
-        self.kept.unchanged(KeptShape::hash_of(self))
+        self.kept.unchanged_of(self)
     }
 
     /// It as it was read, when the model was changed since: what its

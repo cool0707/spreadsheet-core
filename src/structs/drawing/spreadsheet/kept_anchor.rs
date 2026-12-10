@@ -408,6 +408,14 @@ impl KeptShape {
         (kept.1 == Some(hash)).then_some(&kept.0)
     }
 
+    /// [`Self::unchanged`] of the model `model`, whose hash is worked out
+    /// only when an anchor was read.
+    pub(crate) fn unchanged_of<T: std::fmt::Debug>(&self, model: &T) -> Option<&KeptAnchor> {
+        let kept = self.0.as_deref()?;
+        kept.1?;
+        (kept.1 == Some(Self::hash_of(model))).then_some(&kept.0)
+    }
+
     /// The anchor as it was read, whether the model was changed or not.
     pub(crate) fn anchor(&self) -> Option<&KeptAnchor> {
         self.0.as_deref().map(|k| &k.0)

@@ -31,7 +31,13 @@ use super::{
     color::color_of,
     package::Package,
 };
-use crate::xml_tree::Node;
+use crate::{
+    structs::{
+        ControlPart,
+        Worksheet,
+    },
+    xml_tree::Node,
+};
 
 /// 1025 of a shape id "_x0000_s1025" (VML, the mirror's `compatExt`), or of
 /// "1025".
@@ -274,19 +280,20 @@ impl Control {
 /// comments are left out. Where they are is the anchor of the sheet's
 /// `controls` or of VML; the place of a control's mirror in the drawing, when
 /// it has one, is better ([`Control::apply_mirror`] for the rest of it).
-pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> {
-    // The control of the shape `id`, added when there is none yet.
-    fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
-        if let Some(i) = list.iter().position(|x| x.shape_id == id) {
-            return i;
-        }
-        list.push(Control {
-            shape_id: id,
-            kind: kind.to_string(),
-            ..Default::default()
-        });
-        list.len() - 1
+/// The control of the shape `id` in `list`, added when there is none yet.
+fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
+    if let Some(i) = list.iter().position(|x| x.shape_id == id) {
+        return i;
     }
+    list.push(Control {
+        shape_id: id,
+        kind: kind.to_string(),
+        ..Default::default()
+    });
+    list.len() - 1
+}
+
+pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> {
     let mut list: Vec<Control> = Vec::new();
     let rels = pkg.rels(sheet_part);
     // The sheet's <controls>: the name, the anchor and the properties.
@@ -376,55 +383,64 @@ pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> 
             continue;
         };
         let vml_rels = pkg.rels(&part);
-        let mut shapes = Vec::new();
-        root.find_all("shape", &mut shapes);
-        for sh in shapes {
-            let Some(data) = sh.child("ClientData") else {
-                continue;
-            };
-            let object = data.attr("ObjectType").unwrap_or("");
-            if object == "Note" {
-                continue;
-            }
-            let Some(id) = sh
-                .attr("spid")
-                .or_else(|| sh.attr("id"))
-                .and_then(spid_number)
-            else {
-                continue;
-            };
-            let i = at(&mut list, id, "");
-            let ctl = &mut list[i];
-            if ctl.kind.is_empty() {
-                ctl.kind = form_kind(object).to_string();
-            }
-            ctl.client = data
-                .children
-                .iter()
-                .map(|c| (c.name.clone(), c.all_text().trim().to_string()))
-                .collect();
-            ctl.hidden = sh
-                .attr("style")
-                .is_some_and(|s| s.replace(' ', "").contains("visibility:hidden"));
-            if ctl.anchor.is_none() {
-                ctl.anchor = ctl.client.get("Anchor").and_then(|a| vml_anchor(a));
-            }
-            if let Some(tb) = sh.child("textbox") {
-                ctl.text = Some(vml_text(tb, &ctl.client));
-            }
-            // The picture of an object or an ActiveX control.
-            if ctl.image.is_none() {
-                if let Some((_, p)) = sh
-                    .child("imagedata")
-                    .and_then(|d| d.attr("relid"))
-                    .and_then(|r| vml_rels.get(r))
-                {
-                    ctl.image = Some(p.clone());
-                }
+        read_vml(&mut list, &root, &|r| {
+            vml_rels.get(r).map(|(_, p)| p.clone())
+        });
+    }
+    list
+}
+
+/// The controls of a VML drawing (`root`) read into `list`: where they are,
+/// their texts, the state of the form controls. `image`: the part of the
+/// picture a relationship of the drawing goes to.
+fn read_vml(list: &mut Vec<Control>, root: &Node, image: &dyn Fn(&str) -> Option<String>) {
+    let mut shapes = Vec::new();
+    root.find_all("shape", &mut shapes);
+    for sh in shapes {
+        let Some(data) = sh.child("ClientData") else {
+            continue;
+        };
+        let object = data.attr("ObjectType").unwrap_or("");
+        if object == "Note" {
+            continue;
+        }
+        let Some(id) = sh
+            .attr("spid")
+            .or_else(|| sh.attr("id"))
+            .and_then(spid_number)
+        else {
+            continue;
+        };
+        let i = at(list, id, "");
+        let ctl = &mut list[i];
+        if ctl.kind.is_empty() {
+            ctl.kind = form_kind(object).to_string();
+        }
+        ctl.client = data
+            .children
+            .iter()
+            .map(|c| (c.name.clone(), c.all_text().trim().to_string()))
+            .collect();
+        ctl.hidden = sh
+            .attr("style")
+            .is_some_and(|s| s.replace(' ', "").contains("visibility:hidden"));
+        if ctl.anchor.is_none() {
+            ctl.anchor = ctl.client.get("Anchor").and_then(|a| vml_anchor(a));
+        }
+        if let Some(tb) = sh.child("textbox") {
+            ctl.text = Some(vml_text(tb, &ctl.client));
+        }
+        // The picture of an object or an ActiveX control.
+        if ctl.image.is_none() {
+            if let Some(p) = sh
+                .child("imagedata")
+                .and_then(|d| d.attr("relid"))
+                .and_then(image)
+            {
+                ctl.image = Some(p);
             }
         }
     }
-    list
 }
 
 /// The object type of `formControlPr` for a VML `ObjectType`.
@@ -625,6 +641,16 @@ fn activex<P: Package + ?Sized>(pkg: &P, part: &str) -> ActiveX {
     let Some(ocx) = pkg.xml(part) else {
         return ActiveX::default();
     };
+    let bin = ocx
+        .attr("id")
+        .and_then(|id| pkg.rels(part).remove(id))
+        .and_then(|(_, p)| pkg.bytes(&p));
+    activex_of(&ocx, bin.as_deref())
+}
+
+/// What an ActiveX control says of itself: its part (`ocx`, the root of
+/// `xl/activeX/activeXN.xml`) and its persisted data (`bin`).
+fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
     let (class, display) = class_of(ocx.attr("classid").unwrap_or(""));
     let mut ax = ActiveX {
         class,
@@ -641,21 +667,73 @@ fn activex<P: Package + ?Sized>(pkg: &P, part: &str) -> ActiveX {
             _ => {}
         }
     }
-    let bin = ocx
-        .attr("id")
-        .and_then(|id| pkg.rels(part).remove(id))
-        .and_then(|(_, p)| pkg.bytes(&p));
     if let Some(data) = bin {
         // persistStream: the CLSID, then the control's stream (MS-OFORMS); a
         // storage (CFB) is not read.
         let stream = if data.len() > 16 && data[16..].starts_with(&[0, 2]) {
             &data[16..]
         } else {
-            &data[..]
+            data
         };
         read_stream(&mut ax, stream);
     }
     ax
+}
+
+/// The controls of the sheet `ws` as the model has them now, read from the
+/// model itself (no part is written): the sheet's `<controls>` and their
+/// parts (the properties of the form controls, the `ActiveX` controls and
+/// their data) from their structs, the VML shapes from the VML drawing as
+/// the model writes it ([`Worksheet::vml_tree`]). As [`controls`] reads
+/// them of the file written, but for the pictures shown in their place
+/// (`image`: the parts have no names before they are written) and the
+/// embedded objects, which are listed as their VML shapes give them
+/// (`kind` "Pict").
+#[must_use]
+pub fn sheet_controls(ws: &Worksheet) -> Vec<Control> {
+    let mut list: Vec<Control> = Vec::new();
+    for c in ws.sheet_controls().list() {
+        let i = at(&mut list, c.shape_id(), "");
+        let ctl = &mut list[i];
+        if ctl.name.is_empty() {
+            ctl.name = c.name().unwrap_or("").to_string();
+        }
+        if ctl.anchor.is_none() {
+            if let Some(a) = c.properties().and_then(|p| p.anchor.as_ref()) {
+                let marker =
+                    |m: &crate::structs::ControlMarker| (m.col, m.col_off, m.row, m.row_off);
+                ctl.anchor = Some(Anchor {
+                    from: Some(marker(&a.from)),
+                    to: Some(marker(&a.to)),
+                    ..Default::default()
+                });
+            }
+        }
+        match c.part() {
+            Some(ControlPart::Form(p, _)) => {
+                ctl.props = p
+                    .attributes()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect();
+                if let Some(t) = p.get("objectType") {
+                    ctl.kind = t.to_string();
+                }
+            }
+            Some(ControlPart::ActiveX(part)) if ctl.activex.is_none() => {
+                ctl.kind = "ActiveX".into();
+                ctl.activex = Some(
+                    crate::xml_tree::parse(part.xml().as_bytes())
+                        .map(|ocx| activex_of(&ocx, part.data()))
+                        .unwrap_or_default(),
+                );
+            }
+            _ => {}
+        }
+    }
+    if let Some(root) = ws.vml_tree() {
+        read_vml(&mut list, &root, &|_| None);
+    }
+    list
 }
 
 /// The persisted data of an ActiveX control (its stream, MS-OFORMS) read into

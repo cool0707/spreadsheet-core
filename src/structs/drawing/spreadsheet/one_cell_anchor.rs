@@ -252,7 +252,7 @@ impl OneCellAnchor {
 
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
-        self.kept.unchanged(super::KeptShape::hash_of(self))
+        self.kept.unchanged_of(self)
     }
 
     /// Moves the markers of the model, and of the anchor kept alike.

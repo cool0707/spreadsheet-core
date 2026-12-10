@@ -215,7 +215,21 @@ RAS の `patch` のコントロールの編集（各部品への書き分け）�
 `writer::xlsx::write_drawing_parts(&Workbook, sheets: &[usize]) -> Result<Vec<u8>, XlsxError>`（ROADMAP の 74 の (3)）。
 指定したシートとそのオブジェクトの部品（描画・グラフ・絵・VML・コントロールのプロパティ・ActiveX・埋め込み）、テーマ、ブックとそのリレーションだけを書いた小さい xlsx。
 シートはセル（`sheetData`）を書かない（`WriterManager::set_drawings_only`）。ピボットのキャッシュは書かない。部品の名前と中身はブック全体を書いたときと同じ（テスト `tests/drawing_parts.rs` で比べる）。
-RAS は、モデルの描画のオブジェクトとコントロールの状態（`Book::shapes_state`・`controls_state`）をこれから読む: 全体を書くより速く、パーサーは描画を読むものをそのまま使う。
+RAS は、プログラムがオブジェクトを変えたシートをシートパネルに描くときに、これを読む。オブジェクトとコントロールの状態（`Book::shapes_state`・`controls_state`）は、部品を書かずにモデルから読む（2.9）。
+
+### 2.9 描画をモデルから直に読む
+
+部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
+
+| 読めるもの | API |
+|---|---|
+| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木。オブジェクトが無ければ None | `Worksheet::drawing_tree() -> Option<xml_tree::Node>`。リレーションの ID はファイルのものではない（モデルが書くものにはここで振った ID、読んだまま持つものには読んだ ID）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く） |
+| シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木 | `Worksheet::vml_tree() -> Option<xml_tree::Node>` |
+| シートのコントロール（`drawingml::controls::controls` がファイルから読むものと同じ `Control`） | `drawingml::controls::sheet_controls(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品とデータは `Worksheet::sheet_controls` から、枠とテキストは `vml_tree` から読む。プレビューの絵（`image`）は入れない。埋め込みオブジェクトは VML の枠だけ（`kind` は "Pict"） |
+| テーマの色（名前 → RRGGBB） | `Workbook::theme_colors()`（`Package::theme_colors` と同じ） |
+
+木と `Control` は、ブック全体を書いて読んだものと同じ（リレーションの ID を除く。テスト `tests/drawing_parts.rs`）。
+アンカーが「読んだまま」かを確かめるハッシュは、読んだアンカーを持つものだけで計算する（`KeptShape::unchanged_of`）。オブジェクトが約 230 個のシートで `drawing_tree` は 3.6 ms、`vml_tree` は 0.3 ms（`write_drawing_parts` は 15 ms）。
 
 ### 2.8 コントロールの追加
 
