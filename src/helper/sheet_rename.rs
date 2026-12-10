@@ -443,6 +443,12 @@ mod tests {
             r#"<worksheetSource ref="A1:B5" sheet="C"/>"#
         );
         assert!(renamed(&r, r#"<c:f xmlns:c="c">Other!A1</c:f>"#).is_none());
-        assert!(renamed(&SheetRename::new("Sheet1", "S"), r#"<xm:f xmlns:xm="xm">SHEET1!A1</xm:f>"#).is_some());
+        assert!(
+            renamed(
+                &SheetRename::new("Sheet1", "S"),
+                r#"<xm:f xmlns:xm="xm">SHEET1!A1</xm:f>"#
+            )
+            .is_some()
+        );
     }
 }

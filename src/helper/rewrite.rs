@@ -620,9 +620,15 @@ mod tests {
             rewrite_tree(&mut tree, rw).then(|| tree.to_xml())
         };
         let xml = r#"<x14:sparkline xmlns:x14="x14" xmlns:xm="xm"><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>"#;
-        assert_eq!(rewrite(xml, &mut rw).unwrap(), xml.replace("B1:B5", "B1:B6"));
+        assert_eq!(
+            rewrite(xml, &mut rw).unwrap(),
+            xml.replace("B1:B5", "B1:B6")
+        );
         let xml = r#"<worksheetSource ref="A1:B5" sheet="元"/>"#;
-        assert_eq!(rewrite(xml, &mut rw).unwrap(), r#"<worksheetSource ref="A1:B6" sheet="元"/>"#);
+        assert_eq!(
+            rewrite(xml, &mut rw).unwrap(),
+            r#"<worksheetSource ref="A1:B6" sheet="元"/>"#
+        );
         assert!(rewrite(r#"<worksheetSource ref="A1:B5" sheet="Other"/>"#, &mut rw).is_none());
     }
 }
