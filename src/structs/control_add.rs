@@ -193,7 +193,7 @@ pub struct NewFormControl {
 
 /// The data of a new `ActiveX` control: given its name and its size
 /// (HIMETRIC), its stream (None: it cannot be made).
-pub type ActiveXData = dyn Fn(&str, (i32, i32)) -> Option<Vec<u8>>;
+pub type ActiveXData<'a> = dyn Fn(&str, (i32, i32)) -> Option<Vec<u8>> + 'a;
 
 /// An `ActiveX` control of Microsoft Forms 2.0 to put on a sheet (開発 >
 /// 挿入 > `ActiveX` コントロール).
@@ -967,7 +967,7 @@ impl Worksheet {
         &mut self,
         sizes: &Sizes,
         c: &NewActiveX,
-        data: &ActiveXData,
+        data: &ActiveXData<'_>,
         ui_font: &(String, f64),
         new_block: u32,
     ) -> Result<(u32, String), ControlError> {
@@ -988,7 +988,7 @@ impl Worksheet {
         &mut self,
         sizes: &Sizes,
         c: &NewActiveX,
-        data: &ActiveXData,
+        data: &ActiveXData<'_>,
         new_block: u32,
     ) -> Result<(u32, String), ControlError> {
         let b = new_box(sizes, c.place.as_ref(), c.size);
@@ -1105,7 +1105,7 @@ impl Workbook {
         index: usize,
         sizes: &Sizes,
         c: &NewActiveX,
-        data: &ActiveXData,
+        data: &ActiveXData<'_>,
         ui_font: &(String, f64),
     ) -> Result<(u32, String), ControlError> {
         let block = self.new_vml_block();
