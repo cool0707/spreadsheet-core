@@ -27,9 +27,28 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     worksheet: &Worksheet,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<String, XlsxError> {
+    let Some((writer, rels)) = build(worksheet) else {
+        return Ok(String::new());
+    };
+    let file_no = writer_mng.add_file_at_vml_drawing(writer)?;
+    rels.write(
+        &format!("{PKG_VML_DRAWING_RELS}{file_no}.vml.rels"),
+        writer_mng,
+    )?;
+    Ok(file_no.to_string())
+}
+
+/// The VML drawing of the sheet as it is written (None without one), with
+/// no part written: its relationships have the ids given here.
+pub(crate) fn xml(worksheet: &Worksheet) -> Option<Vec<u8>> {
+    build(worksheet).map(|(writer, _)| writer.into_inner().into_inner())
+}
+
+/// The VML drawing of the sheet and its relationships (None without one).
+fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRelationships)> {
     let mut rels = PartRelationships::new();
     if !worksheet.has_legacy_drawing() {
-        return Ok(String::new());
+        return None;
     }
 
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
@@ -289,10 +308,5 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_end_tag(&mut writer, "xml");
 
-    let file_no = writer_mng.add_file_at_vml_drawing(writer)?;
-    rels.write(
-        &format!("{PKG_VML_DRAWING_RELS}{file_no}.vml.rels"),
-        writer_mng,
-    )?;
-    Ok(file_no.to_string())
+    Some((writer, rels))
 }

@@ -431,6 +431,15 @@ impl FormControlProperties {
         Some(out)
     }
 
+    /// Its attributes (local name, value): those of the schema in its
+    /// order, then the others it was read with.
+    pub fn attributes(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.values
+            .iter()
+            .map(|(k, v)| (*k, v.as_str()))
+            .chain(self.rest.attributes.iter().map(|(k, v)| (local(k), v.as_str())))
+    }
+
     /// The part as written.
     #[must_use]
     pub fn to_xml(&self) -> String {

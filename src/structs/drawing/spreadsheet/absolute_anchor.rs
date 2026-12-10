@@ -142,7 +142,7 @@ impl AbsoluteAnchor {
 
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
-        self.kept.unchanged(super::KeptShape::hash_of(self))
+        self.kept.unchanged_of(self)
     }
 
     /// The same object over the cells `from` to `to`.

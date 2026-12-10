@@ -151,3 +151,99 @@ fn the_parts_of_the_drawings_are_those_of_the_workbook_written() {
     }
     assert!(seen > 20, "{seen}");
 }
+
+/// The drawing, the VML drawing and the controls of a sheet read from the
+/// model (`Worksheet::drawing_tree`, `vml_tree`, `sheet_controls`) are those
+/// of the workbook written.
+#[test]
+fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
+    use umya_spreadsheet::drawingml::controls::{
+        Control,
+        sheet_controls,
+    };
+    let mut seen = 0;
+    for name in [
+        "activex_controls.xlsm",
+        "excel_features.xlsx",
+        "drawing_shapes.xlsx",
+        "drawing_picture.xlsx",
+        "charts_one_cell_anchor.xlsx",
+    ] {
+        let book = read(&std::fs::read(format!("./tests/test_files/{name}")).unwrap());
+        let mut whole = Vec::new();
+        writer::xlsx::write_writer(&book, &mut whole).unwrap();
+        let whole = Files::of(&whole);
+        for ws in book.sheet_collection_no_check() {
+            let sheet = ws.name();
+            let part = whole.sheet_part(sheet).unwrap();
+            let written = |kind: &str| {
+                whole
+                    .rels(&part)
+                    .into_values()
+                    .find(|(k, _)| k.ends_with(kind))
+                    .and_then(|(_, target)| whole.xml(&target))
+            };
+            // (The ids of the relationships are not those of a file.)
+            fn plain(n: &Node) -> String {
+                let mut attrs: Vec<String> = n
+                    .attrs
+                    .iter()
+                    .map(|(k, v)| {
+                        let rel = v.starts_with("rId") && v[3..].parse::<u32>().is_ok();
+                        format!("{k}={}", if rel { "rId" } else { v })
+                    })
+                    .collect();
+                attrs.sort();
+                let children: Vec<String> = n.children.iter().map(plain).collect();
+                format!("<{} {attrs:?} {:?}>{}", n.name, n.text, children.join(""))
+            }
+            let same = |a: Option<String>, b: Option<String>, what: &str| {
+                let (a, b) = (a.unwrap_or_default(), b.unwrap_or_default());
+                let at = a
+                    .char_indices()
+                    .zip(b.chars())
+                    .find(|((_, x), y)| x != y)
+                    .map_or(a.len().min(b.len()), |((i, _), _)| i);
+                let from = (0..=at.saturating_sub(200))
+                    .rev()
+                    .find(|&i| a.is_char_boundary(i))
+                    .unwrap_or(0);
+                let cut = |t: &str| t[from..].chars().take(500).collect::<String>();
+                assert!(a == b, "{name} {sheet} {what}:\n{}\n{}", cut(&a), cut(&b));
+            };
+            let drawing = ws.drawing_tree();
+            same(
+                drawing.as_ref().map(plain),
+                written("/drawing").as_ref().map(plain),
+                "drawing",
+            );
+            let vml = ws.vml_tree();
+            same(
+                vml.as_ref().map(plain),
+                written("/vmlDrawing").as_ref().map(plain),
+                "vml",
+            );
+            let shapes = |list: Vec<Control>| {
+                list.iter()
+                    .map(|c| {
+                        let mut client: Vec<_> = c.client.iter().collect();
+                        client.sort();
+                        // (Read from the part, the declaration of its namespace
+                        // is among them.)
+                        let mut props: Vec<_> =
+                            c.props.iter().filter(|(k, _)| *k != "xmlns").collect();
+                        props.sort();
+                        format!(
+                            "{} {} {} {:?} {client:?} {props:?} {:?} {:?} {}",
+                            c.shape_id, c.name, c.kind, c.anchor, c.text, c.activex, c.hidden
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let read = shapes(sheet_controls(ws));
+            assert_eq!(read, shapes(controls(&whole, &part)), "{name} {sheet}");
+            seen += usize::from(drawing.is_some()) + usize::from(vml.is_some()) + read.len();
+        }
+    }
+    assert!(seen > 10, "{seen}");
+}

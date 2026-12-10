@@ -24,6 +24,7 @@ pub mod chart;
 pub mod color;
 pub mod controls;
 pub mod geometry;
+pub mod model;
 pub mod package;
 pub mod sizes;
 
