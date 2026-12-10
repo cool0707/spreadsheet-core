@@ -140,7 +140,9 @@ fn drawing_relationships(rels: Option<&RawRelationships>) -> DrawingRelationship
 /// so: a chart always (the model leaves out much of a chart), the others
 /// when the model leaves out some of them or they hold an object the model
 /// does not read. One that refers to a part the file does not have is the
-/// model's only. `None` when the drawing has no root.
+/// model's only, or left out when it holds an object the model does not
+/// read (whose references would be broken). `None` when the drawing has no
+/// root.
 pub(crate) fn read_drawing(
     data: &[u8],
     rels: Option<&RawRelationships>,
@@ -234,10 +236,17 @@ impl Read<'_> {
             for anchor in alternate.anchors() {
                 anchor.content().images(&mut images);
             }
-            if let Some(kept) = self.kept(raw, &images) {
-                if !kept.written_alike(|w| alternate.write_to(w, &mut PartRelationships::new())) {
-                    alternate.set_kept(kept);
+            match self.kept(raw, &images) {
+                Some(kept) => {
+                    if !kept.written_alike(|w| alternate.write_to(w, &mut PartRelationships::new()))
+                    {
+                        alternate.set_kept(kept);
+                    }
                 }
+                // (What it keeps as read would refer to a part the file does
+                // not have.)
+                None if alternate.anchors().any(|a| a.content().other.is_some()) => return,
+                None => {}
             }
             drawing.add_alternate_content(alternate);
             return;
@@ -280,6 +289,10 @@ impl Read<'_> {
         anchor.content().images(&mut images);
         let anchor = if let Some(kept) = self.kept(raw, &images) {
             kept.attach_to(anchor, place)
+        } else if anchor.content().other.is_some() {
+            // An object kept as read that refers to a part the file does not
+            // have: left out.
+            return;
         } else {
             let mut anchor = anchor;
             anchor.set_place(place);
