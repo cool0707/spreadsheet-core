@@ -2,11 +2,12 @@
 56278.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row 164->10
 56278.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c 746->0
 64450.xlsx: part xl/drawings/drawingN.xml 2->1
+64450.xlsx: xl/drawings/drawingN.xml/wsDr 2->1
 64450.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing 2->1
 64450.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing@id 2->1
 FormulaEvalTestData_Copy.xlsx: docprops/core.xml/coreProperties/lastPrinted 1->0
 FormulaEvalTestData_Copy.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@style 27->24
-FormulaEvalTestData_Copy.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/v 4158->4140
+FormulaEvalTestData_Copy.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/v 4177->4160
 FormulaEvalTestData_Copy.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/v@space 8->0
 aaa.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/sp/spPr/ln/solidFill/srgbClr@legacySpreadsheetColorIndex 4->0
 aaa.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/sp/spPr/solidFill/srgbClr@legacySpreadsheetColorIndex 4->0
@@ -14,15 +15,21 @@ activex_controls.xlsm: part xl/diagrams/dataN.xml 1->0
 activex_controls.xlsm: part xl/diagrams/drawingN.xml 1->0
 activex_controls.xlsm: part xl/embeddings/documentN.docx 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel 1->0
+activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/bg 1->0
+activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/cxnLst 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/extLst 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/extLst/ext 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/extLst/ext/dataModelExt 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/extLst/ext/dataModelExt@minVer 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/extLst/ext/dataModelExt@relId 1->0
 activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/extLst/ext@uri 1->0
+activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/ptLst 1->0
+activex_controls.xlsm: xl/diagrams/dataN.xml/dataModel/whole 1->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing 1->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree 1->0
+activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/grpSpPr 1->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/nvGrpSpPr 1->0
+activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/nvGrpSpPr/cNvGrpSpPr 1->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/nvGrpSpPr/cNvPr 1->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/nvGrpSpPr/cNvPr@id 1->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/nvGrpSpPr/cNvPr@name 1->0
@@ -31,8 +38,10 @@ activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/nvSpPr 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/nvSpPr/cNvPr 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/nvSpPr/cNvPr@id 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/nvSpPr/cNvPr@name 3->0
+activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/nvSpPr/cNvSpPr 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/spPr 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/spPr/prstGeom 3->0
+activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/spPr/prstGeom/avLst 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/spPr/prstGeom@prst 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/spPr/solidFill 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/spPr/solidFill/srgbClr 3->0
@@ -66,6 +75,7 @@ activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/txXfrm/off@x 3
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp/txXfrm/off@y 3->0
 activex_controls.xlsm: xl/diagrams/drawingN.xml/drawing/spTree/sp@modelId 3->0
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor 8->7
+activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/clientData 8->7
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/from 8->7
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/from/col 8->7
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/from/colOff 8->7
@@ -81,6 +91,7 @@ activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/graphic/graphicData/relIds@qs 1->0
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/graphic/graphicData@uri 2->1
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/nvGraphicFramePr 2->1
+activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/nvGraphicFramePr/cNvGraphicFramePr 2->1
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/nvGraphicFramePr/cNvPr 2->1
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/nvGraphicFramePr/cNvPr@id 2->1
 activex_controls.xlsm: xl/drawings/drawingN.xml/wsDr/twoCellAnchor/graphicFrame/nvGraphicFramePr/cNvPr@name 2->1
@@ -108,28 +119,20 @@ activex_controls.xlsm: xl/drawings/vmldrawingN.vml/xml/shape/textbox/div 4->3
 activex_controls.xlsm: xl/drawings/vmldrawingN.vml/xml/shape@id 5->4
 activex_controls.xlsm: xl/drawings/vmldrawingN.vml/xml/shape@style 5->4
 activex_controls.xlsm: xl/drawings/vmldrawingN.vml/xml/shape@type 5->4
-alignment_indent_input.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
-cell_images.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
 cell_images.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col 4->3
 cell_images.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@customWidth 4->3
 cell_images.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@max 4->3
 cell_images.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@min 4->3
 cell_images.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@width 4->3
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/b 1->0
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/i 1->0
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/strike 1->0
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/strike@val 1->0
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/u 1->0
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/u@val 1->0
-conditional_formatting_2010.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
-drawing_picture.xlsx: xl/styles.xml/styleSheet/fonts/font/b 1->0
-drawing_picture.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
 drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col 10->9
 drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@customWidth 10->9
 drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@max 10->9
 drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@min 10->9
 drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@width 10->9
-drawing_shapes.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
+drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/headerFooter/evenFooter 1->0
+drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/headerFooter/evenHeader 1->0
+drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/headerFooter/firstFooter 1->0
+drawing_picture.xlsx: xl/worksheets/sheetN.xml/worksheet/headerFooter/firstHeader 1->0
 drawing_shapes.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col 10->1
 drawing_shapes.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@customWidth 10->1
 drawing_shapes.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@max 10->1
@@ -138,6 +141,7 @@ drawing_shapes.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@width 10->1
 functions-excel-2010.xlsx: docprops/core.xml/coreProperties/language 1->0
 google.xlsx: part xl/drawings/drawingN.xml 2->1
 google.xlsx: xl/commentsN.xml/comments/commentList/comment/text/t@space 1->0
+google.xlsx: xl/drawings/drawingN.xml/wsDr 2->1
 google.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing 2->1
 google.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing@id 2->1
 issue_188_3.xlsx: docprops/core.xml/coreProperties/lastPrinted 1->0
@@ -153,12 +157,14 @@ issue_216.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@min 380->367
 issue_216.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@style 368->355
 issue_216.xlsx: xl/worksheets/sheetN.xml/worksheet/cols/col@width 380->367
 issue_216.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/f@aca 2507->0
-issue_232.xlsx: xl/styles.xml/styleSheet/dxfs/dxf/font/b 9->0
 issue_233.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c 297972->52606
 issue_233.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c@r 297972->52606
+issue_281.xlsx: docprops/core.xml/coreProperties/contentStatus 1->0
 issue_296.xlsx: docprops/core.xml/coreProperties/lastPrinted 1->0
 issue_336.xlsx: part xl/drawings/drawingN.xml 1->0
 issue_336.xlsx: part xl/persons/personN.xml 1->0
+issue_336.xlsx: xl/drawings/drawingN.xml/wsDr 1->0
+issue_336.xlsx: xl/persons/personN.xml/personList 1->0
 issue_336.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing 1->0
 issue_336.xlsx: xl/worksheets/sheetN.xml/worksheet/drawing@id 1->0
 libre.xlsm: docprops/core.xml/coreProperties/language 1->0
@@ -171,12 +177,6 @@ libre.xlsm: xl/styles.xml/styleSheet/dxfs/dxf/alignment@shrinkToFit 1->0
 libre.xlsm: xl/styles.xml/styleSheet/dxfs/dxf/alignment@textRotation 1->0
 libre.xlsm: xl/styles.xml/styleSheet/dxfs/dxf/alignment@vertical 1->0
 libre.xlsm: xl/styles.xml/styleSheet/dxfs/dxf/alignment@wrapText 1->0
-libre.xlsm: xl/styles.xml/styleSheet/fonts/font/b 8->0
-libre.xlsm: xl/styles.xml/styleSheet/fonts/font/i 4->0
-libre.xlsm: xl/styles.xml/styleSheet/fonts/font/strike 1->0
-libre.xlsm: xl/styles.xml/styleSheet/fonts/font/strike@val 1->0
-libre.xlsm: xl/styles.xml/styleSheet/fonts/font/u 2->1
-libre.xlsm: xl/styles.xml/styleSheet/fonts/font/u@val 2->1
 libre.xlsm: xl/worksheets/sheetN.xml/worksheet/cols/col@style 5->0
 libre2.xlsx: docprops/core.xml/coreProperties/language 1->0
 libre2.xlsx: xl/commentsN.xml/comments/commentList/comment/text/r/t@space 3->0
@@ -190,7 +190,6 @@ libre2.xlsx: xl/drawings/vmldrawingN.vml/xml/shapetype@coordsize 3->1
 libre2.xlsx: xl/drawings/vmldrawingN.vml/xml/shapetype@id 3->1
 libre2.xlsx: xl/drawings/vmldrawingN.vml/xml/shapetype@path 3->1
 libre2.xlsx: xl/drawings/vmldrawingN.vml/xml/shapetype@spt 3->1
-openpyxl.xlsx: xl/styles.xml/styleSheet/numFmts 1->0
 pr_204.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/f@aca 1->0
 tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c 1->0
 tdf121887.xlsx: xl/worksheets/sheetN.xml/worksheet/sheetData/row/c/v 1->0

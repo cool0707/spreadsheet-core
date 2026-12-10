@@ -275,8 +275,7 @@ RAS は、モデルの描画のオブジェクトとコントロールの状態�
 | 優先 | 落ちるもの | 中身 |
 |---|---|---|
 | — | `.xlsb` | 読めない。RAS の `crates/ras-ovba` が VBA の部分だけを読む |
-| 中 | 条件付き書式の書式（`dxf`）の太字・斜体・下線・取り消し線（`conditional_formatting_2010.xlsx`） | 書式のフォントが落ちる |
-| 中 | 列の幅（`cols`）・列のスタイル、`f@aca`、図形の色の `legacySpreadsheetColorIndex`、LibreOffice のメモの VML の `shapetype` | `tests/round_trip_drops.txt` の各行。害の有無はまだ調べていない |
+| 中 | 列の幅（`cols`）・列のスタイル、`f@aca`、図形の色の `legacySpreadsheetColorIndex`、LibreOffice のメモの VML の `shapetype`、LibreOffice の条件付き書式の配置、空のセル | `tests/round_trip_drops.txt` の各行。害の有無はまだ調べていない |
 
 2026-12-10 から、テストのブックをすべて読み書きして落ちる要素と属性を数えるテスト（`tests/round_trip_drops.rs`。5 章）が、上の表の残りを `tests/round_trip_drops.txt` に持つ。
 新しく落ちるものが出たら失敗し、直して落ちなくなったものはその一覧から消す。

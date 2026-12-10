@@ -77,6 +77,23 @@ fn harmless(key: &str) -> bool {
         || key.ends_with("/TotalTime")
 }
 
+/// The elements that, empty, are as if they were not there.
+const EMPTY_AS_NONE: [&str; 13] = [
+    "headerFooter",
+    "definedNames",
+    "numFmts",
+    "sheetPr",
+    "pageSetUpPr",
+    "dxfs",
+    "tableStyles",
+    "colors",
+    "extLst",
+    "cols",
+    "cellStyles",
+    "sheetFormatPr",
+    "Properties",
+];
+
 /// Whether an attribute has the value it has when it is not written (the
 /// switches off, `val` of a font's bold or italic on).
 fn default_value(element: &str, attr: &str, value: &str) -> bool {
@@ -97,7 +114,12 @@ fn default_value(element: &str, attr: &str, value: &str) -> bool {
         "filterPrivacy",
     ];
     (OFF.contains(&attr) && matches!(value, "0" | "false"))
-        || (matches!(element, "b" | "i") && attr == "val" && matches!(value, "1" | "true"))
+        || (matches!(
+            element,
+            "b" | "i" | "strike" | "outline" | "shadow" | "condense" | "extend"
+        ) && attr == "val"
+            && matches!(value, "1" | "true"))
+        || (element == "u" && attr == "val" && value == "single")
 }
 
 /// A part's name with its numbers as `N` (`sheet3.xml` → `sheetN.xml`):
@@ -178,8 +200,10 @@ fn counts(file: &[u8]) -> BTreeMap<String, usize> {
                 above
             } else {
                 let path = format!("{above}/{local}");
-                // (An empty element is as none.)
-                let empty = tree.attributes(node).next().is_none()
+                // (An empty list or group of settings is as none; `<b/>` is
+                // not.)
+                let empty = EMPTY_AS_NONE.contains(&local)
+                    && tree.attributes(node).all(|(a, _)| tree.local(a) == "count")
                     && tree.child_elements(node).next().is_none()
                     && tree.text(node).trim().is_empty();
                 if !empty {
