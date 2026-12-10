@@ -264,6 +264,21 @@ impl Anchor {
         self.set_bottom_offset(Self::number(split_str.next()));
     }
 
+    /// The text of `x:Anchor`.
+    pub(crate) fn text(&self) -> String {
+        format!(
+            "{}, {}, {}, {}, {}, {}, {}, {}",
+            self.left_column(),
+            self.left_offset(),
+            self.top_row(),
+            self.top_offset(),
+            self.right_column(),
+            self.right_offset(),
+            self.bottom_row(),
+            self.bottom_offset()
+        )
+    }
+
     #[inline]
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // x:Anchor

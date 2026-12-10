@@ -52,15 +52,15 @@ pub(crate) struct Stylesheet {
     /// `tableStyles` (the table and pivot styles of the workbook's own, with
     /// the defaults) as read: their elements refer to the dxfs read, which
     /// keep their places.
-    kept_table_styles:    Option<Box<str>>,
+    kept_table_styles:    Option<crate::tree::Tree>,
     /// `colors` as read: the palette (`indexedColors`, which the indexed
     /// colors of the cells are taken from) and the recent colors.
-    kept_colors:          Option<Box<str>>,
+    kept_colors:          Option<crate::tree::Tree>,
     /// The font of the Normal style set by `Workbook::set_default_font`:
     /// written as the first font, whatever the cells made of it.
     default_font:         Option<(Box<str>, f64)>,
     /// `extLst` (slicer and timeline styles and their dxfs) as read.
-    kept_ext_list:        Option<Box<str>>,
+    kept_ext_list:        Option<crate::tree::Tree>,
 }
 
 impl Stylesheet {
@@ -284,8 +284,8 @@ impl Stylesheet {
     /// tables and pivot tables.
     pub(crate) fn table_styles(&self) -> (Option<String>, Option<String>, Vec<super::CustomTableStyle>) {
         self.kept_table_styles
-            .as_deref()
-            .map(super::custom_table_style::read)
+            .as_ref()
+            .map(|tree| super::custom_table_style::read(&tree.to_xml()))
             .unwrap_or_default()
     }
 
@@ -575,23 +575,24 @@ impl Stylesheet {
         e: &BytesStart,
     ) {
         self.numbering_formats.build_in_formats();
-        let namespaces = crate::structs::kept_parts::root_namespaces(e);
-        let keep = |xml: String| -> Option<Box<str>> { Some(crate::structs::kept_parts::declare_namespaces(&xml, &namespaces).into()) };
+        // (The elements kept are read as trees, in the namespaces of the
+        // root.)
+        let _scope = crate::tree::NamespaceScope::enter(e);
 
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
                 if e.name().into_inner() == b"tableStyles" {
-                    self.kept_table_styles = keep(crate::reader::driver::read_raw_element(reader, e, true));
+                    self.kept_table_styles = crate::tree::read_kept(reader, e, true);
                 }
             },
             Event::Start(ref e) => {
                 match e.name().into_inner() {
                     b"tableStyles" => {
-                        self.kept_table_styles = keep(crate::reader::driver::read_raw_element(reader, e, false));
+                        self.kept_table_styles = crate::tree::read_kept(reader, e, false);
                     }
                     b"extLst" => {
-                        self.kept_ext_list = keep(crate::reader::driver::read_raw_element(reader, e, false));
+                        self.kept_ext_list = crate::tree::read_kept(reader, e, false);
                     }
                     b"numFmts" => {
                         self.numbering_formats.set_attributes(reader, e);
@@ -618,7 +619,7 @@ impl Stylesheet {
                         self.differential_formats.set_attributes(reader, e);
                     }
                     b"colors" => {
-                        self.kept_colors = keep(crate::reader::driver::read_raw_element(reader, e, false));
+                        self.kept_colors = crate::tree::read_kept(reader, e, false);
                     }
                     _ => (),
                 }
@@ -679,18 +680,25 @@ impl Stylesheet {
         // dxfs
         self.differential_formats.write_to(writer);
 
+        // (The trees kept declare what the root does not.)
+        let _scope = crate::tree::WrittenScope::enter(&[
+            ("", SHEET_MAIN_NS),
+            ("mc", MC_NS),
+            ("x14ac", SHEETML_AC_NS),
+        ]);
+
         // colors
         if let Some(colors) = &self.kept_colors {
-            crate::writer::driver::write_text_node_no_escape(writer, &**colors);
+            crate::tree::write_tree(colors, writer);
         } else {
             self.colors.write_to(writer);
         }
 
         // tableStyles, extLst (as read)
         if let Some(table_styles) = &self.kept_table_styles {
-            crate::writer::driver::write_text_node_no_escape(writer, &**table_styles);
+            crate::tree::write_tree(table_styles, writer);
             if let Some(ext) = &self.kept_ext_list {
-                crate::writer::driver::write_text_node_no_escape(writer, &**ext);
+                crate::tree::write_tree(ext, writer);
             }
             write_end_tag(writer, "styleSheet");
             return;

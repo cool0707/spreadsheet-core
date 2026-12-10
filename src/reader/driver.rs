@@ -218,3 +218,139 @@ pub(crate) fn unescaped_attribute_value(attr: &Attribute) -> String {
     let raw = String::from_utf8_lossy(&attr.value);
     quick_xml::escape::unescape(&raw).map_or_else(|_| raw.to_string(), |v| v.to_string())
 }
+
+/// A part declared in another encoding than UTF-8
+/// (`<?xml version="1.0" encoding="ISO-8859-1"?>`, as some tools write
+/// it), as UTF-8 with its declaration saying so; other parts as they are.
+pub(crate) fn xml_as_utf8(data: Vec<u8>) -> Vec<u8> {
+    let head = &data[..data.len().min(200)];
+    if !head.starts_with(b"<?xml") {
+        return data;
+    }
+    let Some(end) = head.windows(2).position(|w| w == b"?>") else {
+        return data;
+    };
+    let declaration = String::from_utf8_lossy(&head[..end]).into_owned();
+    let Some(at) = declaration.find("encoding") else {
+        return data;
+    };
+    let rest = &declaration[at + "encoding".len()..];
+    let rest = rest.trim_start().strip_prefix('=').unwrap_or(rest).trim_start();
+    let Some(quote) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+        return data;
+    };
+    let Some(label) = rest[1..].split(quote).next() else {
+        return data;
+    };
+    let Some(encoding) = encoding_rs::Encoding::for_label(label.trim().as_bytes()) else {
+        return data;
+    };
+    if encoding == encoding_rs::UTF_8 || encoding == encoding_rs::UTF_16LE || encoding == encoding_rs::UTF_16BE {
+        return data;
+    }
+    let (text, _, _) = encoding.decode(&data[end + 2..]);
+    let mut out = b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_vec();
+    out.extend_from_slice(text.as_bytes());
+    out
+}
+
+/// The XML with the elements written with an end tag and nothing in them
+/// (`<sz val="11"></sz>`, as some tools write them) as empty elements
+/// (`<sz val="11"/>`): the readers of the parts mostly read those as
+/// empty elements only.
+pub(crate) fn collapse_empty_elements(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut i = 0;
+    while i < data.len() {
+        let c = data[i];
+        if c != b'<' || matches!(data.get(i + 1), Some(b'/' | b'?' | b'!') | None) {
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        // The end of the start tag (`>` out of quotes).
+        let mut end = i + 1;
+        let mut quote = 0u8;
+        while end < data.len() {
+            let b = data[end];
+            if quote != 0 {
+                if b == quote {
+                    quote = 0;
+                }
+            } else if b == b'"' || b == b'\'' {
+                quote = b;
+            } else if b == b'>' {
+                break;
+            }
+            end += 1;
+        }
+        if end >= data.len() {
+            out.extend_from_slice(&data[i..]);
+            break;
+        }
+        let name_end = data[i + 1..end]
+            .iter()
+            .position(|b| b.is_ascii_whitespace() || *b == b'/')
+            .map_or(end, |p| i + 1 + p);
+        let name = &data[i + 1..name_end];
+        let rest = &data[end + 1..];
+        if data[end - 1] != b'/'
+            && rest.starts_with(b"</")
+            && rest[2..].starts_with(name)
+            && rest.get(2 + name.len()) == Some(&b'>')
+        {
+            out.extend_from_slice(&data[i..end]);
+            out.extend_from_slice(b"/>");
+            i = end + 1 + 2 + name.len() + 1;
+        } else {
+            out.extend_from_slice(&data[i..=end]);
+            i = end + 1;
+        }
+    }
+    out
+}
+
+/// A part read as it is streamed, or, declared in another encoding than
+/// UTF-8, read whole and as UTF-8 (`xml_as_utf8`).
+pub(crate) fn utf8_reader<'a, R: io::Read + 'a>(source: R) -> Box<dyn io::BufRead + 'a> {
+    let mut reader = io::BufReader::new(source);
+    let head = io::BufRead::fill_buf(&mut reader).map(|b| b[..b.len().min(200)].to_vec());
+    let declared_other = head.is_ok_and(|head| {
+        head.starts_with(b"<?xml")
+            && head
+                .windows(2)
+                .position(|w| w == b"?>")
+                .is_some_and(|end| {
+                    let declaration = String::from_utf8_lossy(&head[..end]).to_ascii_lowercase();
+                    declaration.contains("encoding")
+                        && !declaration.contains("utf-8")
+                        && !declaration.contains("utf8")
+                        && !declaration.contains("utf-16")
+                })
+    });
+    if !declared_other {
+        return Box::new(reader);
+    }
+    let mut data = Vec::new();
+    if io::Read::read_to_end(&mut reader, &mut data).is_err() {
+        return Box::new(io::Cursor::new(Vec::new()));
+    }
+    Box::new(io::Cursor::new(xml_as_utf8(data)))
+}
+
+#[cfg(test)]
+mod collapse_tests {
+    #[test]
+    fn collapses_only_elements_with_nothing_in_them() {
+        let s = br#"<a><sz val="1"></sz><t>x</t><b x='>'></b><c/><d></dd></d></a>"#;
+        assert_eq!(
+            String::from_utf8(super::collapse_empty_elements(s)).unwrap(),
+            r#"<a><sz val="1"/><t>x</t><b x='>'/><c/><d></dd></d></a>"#
+        );
+        let latin = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><t>S\xe9rie</t>".to_vec();
+        assert_eq!(
+            String::from_utf8(super::xml_as_utf8(latin)).unwrap(),
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><t>S\u{e9}rie</t>"
+        );
+    }
+}

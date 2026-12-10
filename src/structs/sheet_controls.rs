@@ -497,14 +497,14 @@ impl ActiveXPart {
     /// The part (`ax:ocx`) as read.
     #[must_use]
     pub fn xml(&self) -> std::borrow::Cow<'_, str> {
-        self.0.text()
+        std::borrow::Cow::Owned(self.0.text())
     }
 
     /// The control's data (`activeX<n>.bin`, of `persistStream` or
     /// `persistStorage`), when it has it.
     #[must_use]
     pub fn data(&self) -> Option<&[u8]> {
-        self.0.related(ACTIVEX_BINARY).map(KeptPart::data)
+        self.0.related(ACTIVEX_BINARY).and_then(KeptPart::bytes)
     }
 
     /// Gives the control's data `data` (it must have some).
@@ -529,7 +529,7 @@ impl ActiveXPart {
 
     /// An attribute of its root (`ax:ocx`) by its local name.
     fn root_attribute(&self, local: &str) -> Option<String> {
-        let tree = Tree::parse(self.0.data()).ok()?;
+        let tree = self.0.tree()?;
         let root = tree.document_element()?;
         let value = tree
             .attributes(root)
@@ -541,7 +541,7 @@ impl ActiveXPart {
     /// A property kept in the part (`ax:ocxPr` of `persistPropertyBag`).
     #[must_use]
     pub fn bag_value(&self, name: &str) -> Option<String> {
-        let tree = Tree::parse(self.0.data()).ok()?;
+        let tree = self.0.tree()?;
         let root = tree.document_element()?;
         let value = tree.child_elements(root).find_map(|c| {
             let attr = |k: &str| {
@@ -558,7 +558,7 @@ impl ActiveXPart {
     /// Properties kept in the part set (`ax:ocxPr`, after the others when
     /// it has none of the name). False when the part is not read.
     pub fn set_bag_values(&mut self, values: &[(&str, String)]) -> bool {
-        let Ok(mut tree) = Tree::parse(self.0.data()) else {
+        let Some(tree) = self.0.tree_mut() else {
             return false;
         };
         let Some(root) = tree.document_element() else {
@@ -586,11 +586,6 @@ impl ActiveXPart {
                 None => tree.append(root, item),
             }
         }
-        let mut xml = String::from(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n",
-        );
-        xml.push_str(&tree.to_xml());
-        self.0.set_data(xml.into_bytes());
         true
     }
 
@@ -860,7 +855,7 @@ impl SheetControls {
             return false;
         };
         c.part = Some(if rel_type.ends_with("/ctrlProp") {
-            match FormControlProperties::parse(part.data()) {
+            match FormControlProperties::parse(&part.data()) {
                 Some(f) => ControlPart::Form(f, part.path().to_string()),
                 None => return false,
             }

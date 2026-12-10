@@ -4,10 +4,7 @@ use std::io::Cursor;
 use quick_xml::{
     Reader,
     Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    events::BytesStart,
 };
 
 use super::{
@@ -18,7 +15,6 @@ use crate::{
     reader::driver::{
         get_attribute,
         set_string_from_xml,
-        xml_read_loop,
     },
     writer::driver::{
         write_end_tag,
@@ -94,7 +90,7 @@ pub struct FilterColumn {
     /// `criteria` cannot say (dates grouped by year, month, day: `dateGroupItem`;
     /// a dynamic filter such as "this month"): written back as it was until
     /// the criteria are set.
-    kept: Option<Box<str>>,
+    kept: Option<Box<crate::tree::Tree>>,
 }
 
 impl FilterColumn {
@@ -197,75 +193,78 @@ impl FilterColumn {
         if empty_flg {
             return;
         }
-        let raw = crate::reader::driver::read_raw_element(reader, e, false);
-        let mut reader = Reader::from_str(&raw);
-        // Past the start tag of filterColumn itself.
-        if reader.read_event().is_err() {
+        // (Read as a tree: kept as it is when it filters by something the
+        // criteria cannot say.)
+        let Some(tree) = crate::tree::read_kept(reader, e, false) else {
             return;
-        }
+        };
+        let Some(column) = tree.document_element() else {
+            return;
+        };
         let mut known = true;
-        let reader = &mut reader;
-        xml_read_loop!(
-            reader,
-            Event::Empty(ref e) | Event::Start(ref e) => {
-                match e.name().into_inner() {
-                    b"filters" => {
-                        self.criteria = Some(FilterCriteria::Values { values: Vec::new(), blank: is_true(get_attribute(e, b"blank").as_deref()) });
-                    }
-                    b"filter" => {
-                        if let (Some(FilterCriteria::Values { values, .. }), Some(v)) = (&mut self.criteria, get_attribute(e, b"val")) {
-                            values.push(unescaped(&v));
-                        }
-                    }
-                    b"customFilters" => {
-                        self.criteria = Some(FilterCriteria::Custom { tests: Vec::new(), and: is_true(get_attribute(e, b"and").as_deref()) });
-                    }
-                    b"customFilter" => {
-                        if let Some(FilterCriteria::Custom { tests, .. }) = &mut self.criteria {
-                            let op = get_attribute(e, b"operator").unwrap_or_default();
-                            tests.push((operator_symbol(&op).to_string(), unescaped(&get_attribute(e, b"val").unwrap_or_default())));
-                        }
-                    }
-                    b"colorFilter" => {
-                        self.criteria = Some(FilterCriteria::Color {
-                            dxf_id: get_attribute(e, b"dxfId").and_then(|v| v.parse().ok()),
-                            cell_color: get_attribute(e, b"cellColor").is_none_or(|v| v == "1" || v == "true"),
-                        });
-                    }
-                    b"iconFilter" => {
-                        self.criteria = Some(FilterCriteria::Icon {
-                            icon_set: get_attribute(e, b"iconSet").unwrap_or_else(|| "3Arrows".to_string()),
-                            icon_id: get_attribute(e, b"iconId").and_then(|v| v.parse().ok()),
-                        });
-                    }
-                    b"top10" => {
-                        let top = get_attribute(e, b"top").is_none_or(|v| v == "1" || v == "true");
-                        self.criteria = Some(FilterCriteria::Top10 {
-                            top,
-                            percent: is_true(get_attribute(e, b"percent").as_deref()),
-                            val: get_attribute(e, b"val").and_then(|v| v.parse().ok()).unwrap_or(10.0),
-                        });
-                    }
-                    _ => known = false,
+        let attribute = |node, name: &str| tree.attribute(node, name).map(str::to_string);
+        for node in tree.descendants(column).skip(1) {
+            let Some(name) = tree.local_name(node) else {
+                continue;
+            };
+            match name {
+                "filters" => {
+                    self.criteria = Some(FilterCriteria::Values {
+                        values: Vec::new(),
+                        blank:  is_true(attribute(node, "blank").as_deref()),
+                    });
                 }
-            },
-            Event::End(ref e) => {
-                if e.name().into_inner() == b"filterColumn" {
-                    break
+                "filter" => {
+                    if let (Some(FilterCriteria::Values { values, .. }), Some(v)) =
+                        (&mut self.criteria, attribute(node, "val"))
+                    {
+                        values.push(v);
+                    }
                 }
-            },
-            Event::Eof => break
-        );
-        // Kept only when what it holds needs no namespace of its own (an
-        // extension's prefix would be written without its declaration).
-        if !known {
-            let start = raw.find('>').map_or(0, |i| i + 1);
-            let end = raw.rfind("</").unwrap_or(raw.len()).max(start);
-            let inner = &raw[start..end];
-            let prefixed = inner.split('<').skip(1).any(|t| t.split([' ', '>', '/']).next().is_some_and(|n| n.contains(':')));
-            if !prefixed {
-                self.kept = Some(inner.into());
+                "customFilters" => {
+                    self.criteria = Some(FilterCriteria::Custom {
+                        tests: Vec::new(),
+                        and:   is_true(attribute(node, "and").as_deref()),
+                    });
+                }
+                "customFilter" => {
+                    if let Some(FilterCriteria::Custom { tests, .. }) = &mut self.criteria {
+                        let op = attribute(node, "operator").unwrap_or_default();
+                        tests.push((
+                            operator_symbol(&op).to_string(),
+                            attribute(node, "val").unwrap_or_default(),
+                        ));
+                    }
+                }
+                "colorFilter" => {
+                    self.criteria = Some(FilterCriteria::Color {
+                        dxf_id:     attribute(node, "dxfId").and_then(|v| v.parse().ok()),
+                        cell_color: attribute(node, "cellColor")
+                            .is_none_or(|v| v == "1" || v == "true"),
+                    });
+                }
+                "iconFilter" => {
+                    self.criteria = Some(FilterCriteria::Icon {
+                        icon_set: attribute(node, "iconSet")
+                            .unwrap_or_else(|| "3Arrows".to_string()),
+                        icon_id:  attribute(node, "iconId").and_then(|v| v.parse().ok()),
+                    });
+                }
+                "top10" => {
+                    let top = attribute(node, "top").is_none_or(|v| v == "1" || v == "true");
+                    self.criteria = Some(FilterCriteria::Top10 {
+                        top,
+                        percent: is_true(attribute(node, "percent").as_deref()),
+                        val: attribute(node, "val")
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(10.0),
+                    });
+                }
+                _ => known = false,
             }
+        }
+        if !known {
+            self.kept = Some(Box::new(tree));
         }
     }
 
@@ -284,9 +283,11 @@ impl FilterColumn {
         // filterColumn
         if let Some(kept) = &self.kept {
             write_start_tag(writer, "filterColumn", attributes, false);
-            writer
-                .write_event(Event::Text(quick_xml::events::BytesText::from_escaped(&**kept)))
-                .unwrap();
+            if let Some(column) = kept.document_element() {
+                for child in kept.child_elements(column) {
+                    kept.write_node(writer, child, true).unwrap();
+                }
+            }
             write_end_tag(writer, "filterColumn");
             return;
         }

@@ -138,9 +138,15 @@ fn connections_and_query_tables_of_external_data() {
 fn the_sensitivity_label_of_the_package() {
     let before = parts(&file("issue_281.xlsx"));
     let after = parts(&round_trip(&file("issue_281.xlsx")));
+    // (Kept as a tree: the same elements, attributes and text.)
+    let canonical = |xml: &str| {
+        umya_spreadsheet::tree::Tree::parse(xml.as_bytes())
+            .unwrap()
+            .canonical_xml()
+    };
     assert_eq!(
-        after["docMetadata/LabelInfo.xml"],
-        before["docMetadata/LabelInfo.xml"]
+        canonical(&after["docMetadata/LabelInfo.xml"]),
+        canonical(&before["docMetadata/LabelInfo.xml"])
     );
     assert!(after["_rels/.rels"].contains(r#"Type="http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels" Target="/docMetadata/LabelInfo.xml""#));
     assert!(after["[Content_Types].xml"].contains(r#"PartName="/docMetadata/LabelInfo.xml""#));
@@ -473,7 +479,13 @@ fn the_theme_is_written_as_it_was_read() {
     let before = parts(&file("aaa.xlsx"));
     let after = parts(&round_trip(&file("aaa.xlsx")));
     let theme = before.keys().find(|k| k.starts_with("xl/theme/")).unwrap();
-    assert_eq!(after["xl/theme/theme1.xml"], before[theme]);
+    // (Kept as a tree: the same elements, attributes and text.)
+    let canonical = |xml: &str| {
+        umya_spreadsheet::tree::Tree::parse(xml.as_bytes())
+            .unwrap()
+            .canonical_xml()
+    };
+    assert_eq!(canonical(&after["xl/theme/theme1.xml"]), canonical(&before[theme]));
     assert!(after["xl/theme/theme1.xml"].contains("<a:fillToRect"));
 
     // Changed: written from the model.

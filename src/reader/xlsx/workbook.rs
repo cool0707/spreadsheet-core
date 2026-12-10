@@ -99,8 +99,10 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 }
                 b"externalReferences" | b"extLst" | b"pivotCaches" if !is_empty => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
-                    let xml = crate::reader::driver::read_raw_element(&mut reader, e, false);
-                    wb.kept_relationships_mut().add_xml(&name, xml);
+                    let context = wb.kept_relationships().context();
+                    if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
+                        wb.kept_relationships_mut().add_tree(&name, tree);
+                    }
                 }
                 // What the model has nothing for, kept as read: custom views, the size of the OLE object of the workbook, smart
                 // tags, publishing to the web, how the file was recovered.
@@ -113,8 +115,10 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 b"functionGroups" | b"oleSize" | b"customWorkbookViews" | b"smartTagPr"
                 | b"smartTagTypes" | b"webPublishing" | b"fileRecoveryPr" | b"webPublishObjects" => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
-                    let xml = crate::reader::driver::read_raw_element(&mut reader, e, is_empty);
-                    wb.kept_relationships_mut().add_xml(&name, xml);
+                    let context = wb.kept_relationships().context();
+                    if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, is_empty, &context) {
+                        wb.kept_relationships_mut().add_tree(&name, tree);
+                    }
                 }
                 b"definedName" => {
                     let mut obj = DefinedName::default();

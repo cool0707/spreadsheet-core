@@ -47,6 +47,11 @@ pub struct Properties {
     company:           StringValue,
     revision:          StringValue,
     version:           StringValue,
+    /// `cp:lastPrinted`, `dc:language`, `cp:contentStatus`, `dc:identifier`.
+    last_printed:      StringValue,
+    language:          StringValue,
+    content_status:    StringValue,
+    identifier:        StringValue,
     custom_properties: CustomProperties,
 }
 impl Default for Properties {
@@ -70,11 +75,67 @@ impl Default for Properties {
             company: StringValue::default(),
             revision: StringValue::default(),
             version: StringValue::default(),
+            last_printed: StringValue::default(),
+            language: StringValue::default(),
+            content_status: StringValue::default(),
+            identifier: StringValue::default(),
             custom_properties: CustomProperties::default(),
         }
     }
 }
 impl Properties {
+    /// When it was last printed (`cp:lastPrinted`, W3CDTF).
+    #[inline]
+    #[must_use]
+    pub fn last_printed(&self) -> &str {
+        self.last_printed.value_str()
+    }
+
+    #[inline]
+    pub fn set_last_printed<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.last_printed.set_value(value);
+        self
+    }
+
+    /// The language of its content (`dc:language`).
+    #[inline]
+    #[must_use]
+    pub fn language(&self) -> &str {
+        self.language.value_str()
+    }
+
+    #[inline]
+    pub fn set_language<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.language.set_value(value);
+        self
+    }
+
+    /// Its status (`cp:contentStatus`, \"Draft\", \"Final\"...).
+    #[inline]
+    #[must_use]
+    pub fn content_status(&self) -> &str {
+        self.content_status.value_str()
+    }
+
+    #[inline]
+    pub fn set_content_status<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.content_status.set_value(value);
+        self
+    }
+
+    /// Its identifier (`dc:identifier`).
+    #[inline]
+    #[must_use]
+    pub fn identifier(&self) -> &str {
+        self.identifier.value_str()
+    }
+
+    #[inline]
+    pub fn set_identifier<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.identifier.set_value(value);
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn creator(&self) -> &str {
@@ -415,6 +476,26 @@ impl Properties {
                     let text = crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap());
                     self.set_version(text);
                 },
+                b"cp:lastPrinted" => {
+                    let mut buf = Vec::new();
+                    let text = crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap());
+                    self.set_last_printed(text);
+                },
+                b"dc:language" => {
+                    let mut buf = Vec::new();
+                    let text = crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap());
+                    self.set_language(text);
+                },
+                b"cp:contentStatus" => {
+                    let mut buf = Vec::new();
+                    let text = crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap());
+                    self.set_content_status(text);
+                },
+                b"dc:identifier" => {
+                    let mut buf = Vec::new();
+                    let text = crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap());
+                    self.set_identifier(text);
+                },
                 b"Manager" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap());
@@ -566,6 +647,34 @@ impl Properties {
             write_start_tag(writer, "cp:version", vec![], false);
             write_text_node(writer, self.version.value_str());
             write_end_tag(writer, "cp:version");
+        }
+
+        // dc:identifier
+        if self.identifier.has_value() {
+            write_start_tag(writer, "dc:identifier", vec![], false);
+            write_text_node(writer, self.identifier.value_str());
+            write_end_tag(writer, "dc:identifier");
+        }
+
+        // dc:language
+        if self.language.has_value() {
+            write_start_tag(writer, "dc:language", vec![], false);
+            write_text_node(writer, self.language.value_str());
+            write_end_tag(writer, "dc:language");
+        }
+
+        // cp:lastPrinted
+        if self.last_printed.has_value() {
+            write_start_tag(writer, "cp:lastPrinted", vec![], false);
+            write_text_node(writer, self.last_printed.value_str());
+            write_end_tag(writer, "cp:lastPrinted");
+        }
+
+        // cp:contentStatus
+        if self.content_status.has_value() {
+            write_start_tag(writer, "cp:contentStatus", vec![], false);
+            write_text_node(writer, self.content_status.value_str());
+            write_end_tag(writer, "cp:contentStatus");
         }
 
         write_end_tag(writer, "cp:coreProperties");

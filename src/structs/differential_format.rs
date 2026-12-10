@@ -238,8 +238,17 @@ impl DifferentialFormat {
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
-                if e.local_name().into_inner() == b"numFmt" {
-                    self.numbering_format = Self::numbering_format_of(e);
+                match e.local_name().into_inner() {
+                    b"numFmt" => {
+                        self.numbering_format = Self::numbering_format_of(e);
+                    }
+                    // (`<alignment .../>`, as it is mostly written.)
+                    b"alignment" => {
+                        let mut obj = Alignment::default();
+                        obj.set_attributes(reader, e);
+                        self.set_alignment(obj);
+                    }
+                    _ => (),
                 }
             },
             Event::Start(ref e) => {

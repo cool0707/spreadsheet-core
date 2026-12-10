@@ -151,7 +151,7 @@ impl RawFile {
         }
 
         self.set_file_target(path_str);
-        self.file_data = buf;
+        self.file_data = crate::reader::driver::xml_as_utf8(buf);
     }
 
     pub(crate) fn set_attributes_from_source<R: Read + io::Seek, P: AsRef<Path>>(
@@ -178,7 +178,7 @@ impl RawFile {
         let mut source = zip_by_name(&mut archive, self.file_target())?;
         let mut buf = Vec::new();
         source.read_to_end(&mut buf)?;
-        self.file_data = buf;
+        self.file_data = crate::reader::driver::xml_as_utf8(buf);
         Ok(())
     }
 

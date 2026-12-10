@@ -748,15 +748,10 @@ impl Worksheet {
     /// The type of the shapes of controls kept for the VML drawing, where it
     /// is not.
     fn keep_control_shapetype(&mut self) {
-        let key = "id=\"_x0000_t201\"";
-        let has = self
-            .kept_relationships()
-            .xml("v:shapetype")
-            .iter()
-            .any(|xml| xml[..xml.find('>').unwrap_or(0)].contains(key));
+        let has = self.kept_relationships().shapetype("_x0000_t201").is_some();
         if !has {
             self.kept_relationships_mut()
-                .add_xml("v:shapetype", CONTROL_SHAPETYPE.to_string());
+                .add_xml("v:shapetype", CONTROL_SHAPETYPE);
         }
     }
 

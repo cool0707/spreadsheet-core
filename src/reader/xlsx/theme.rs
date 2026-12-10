@@ -38,7 +38,7 @@ pub fn read<R: io::Read + io::Seek>(
     );
 
     if !refers {
-        theme.set_kept(data);
+        theme.set_kept(&data);
     }
     Ok(theme)
 }

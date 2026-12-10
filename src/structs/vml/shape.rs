@@ -65,10 +65,11 @@ pub struct Shape {
     kept:            KeptVml,
 }
 
-/// The XML of a shape as it was read, and what the model was like then
-/// (but for where it is). Prints nothing in `Debug`.
+/// The shape as it was read (a tree, in the namespaces of the root of the
+/// drawing), and what the model was like then (but for where it is).
+/// Prints nothing in `Debug`.
 #[derive(Clone, Default)]
-struct KeptVml(Option<Box<(String, u64)>>);
+struct KeptVml(Option<Box<(crate::tree::Tree, u64)>>);
 
 impl std::fmt::Debug for KeptVml {
     fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -486,22 +487,34 @@ impl Shape {
         crate::structs::drawing::spreadsheet::KeptShape::hash_of(&shape)
     }
 
-    /// Keeps the shape as it was read (`xml`, `<v:shape ...>...</v:shape>`),
-    /// for writing while the model is not changed. Not one that refers to
-    /// other parts (pictures).
-    pub(crate) fn set_kept(&mut self, xml: &str) {
-        if xml.contains("relid") || xml.contains("r:id") || xml.contains("o:href") {
+    /// Keeps the shape as it was read (`xml`, `<v:shape ...>...</v:shape>`,
+    /// in a drawing whose root declares `namespaces`), for writing while the
+    /// model is not changed. Not one that refers to other parts (pictures).
+    pub(crate) fn set_kept(&mut self, xml: &str, namespaces: &crate::tree::Context) {
+        let Ok(mut tree) = crate::tree::Tree::parse_with(
+            xml.as_bytes(),
+            crate::tree::ReadOptions { lenient_br: true },
+        ) else {
+            return;
+        };
+        tree.set_context(namespaces.clone());
+        let refers = tree.descendants(tree.root()).any(|n| {
+            tree.attributes(n).any(|(name, _)| {
+                matches!(tree.local(name), "relid" | "href") || tree.qname(name) == "r:id"
+            })
+        });
+        if refers {
             return;
         }
         let hash = self.content_hash();
-        self.kept = KeptVml(Some(Box::new((xml.to_string(), hash))));
+        self.kept = KeptVml(Some(Box::new((tree, hash))));
     }
 
     /// The shape as it was read, while the model has not been changed but
     /// for where it is.
-    pub(crate) fn kept_unchanged(&self) -> Option<&str> {
+    pub(crate) fn kept_unchanged(&self) -> Option<&crate::tree::Tree> {
         let kept = self.kept.0.as_deref()?;
-        (kept.1 == self.content_hash()).then_some(kept.0.as_str())
+        (kept.1 == self.content_hash()).then_some(&kept.0)
     }
 
     /// The type of the shape as it was read (`#_x0000_t202`), while it is
@@ -512,20 +525,26 @@ impl Shape {
     }
 
     /// The shape as it was read, with the id `id` and where the model has it.
-    fn kept_xml(&self, xml: &str, id: &str) -> String {
-        let mut xml = set_attribute(xml, "id", id);
-        if xml[..xml.find('>').unwrap_or(0)].contains("o:spid=") {
-            xml = set_attribute(&xml, "o:spid", id);
+    fn kept_tree(&self, kept: &crate::tree::Tree, id: &str) -> crate::tree::Tree {
+        let mut tree = kept.clone();
+        let Some(shape) = tree.document_element() else {
+            return tree;
+        };
+        tree.set_attribute(shape, "id", id);
+        if tree.attribute(shape, "o:spid").is_some() {
+            tree.set_attribute(shape, "o:spid", id);
         }
-        let (anchor, row, col) = self.client_data.position_xml();
-        xml = replace_element(&xml, "x:Anchor", &anchor);
-        if let Some(row) = row {
-            xml = replace_element(&xml, "x:Row", &row);
+        let (anchor, row, col) = self.client_data.position_text();
+        for (local, text) in [("Anchor", Some(anchor)), ("Row", row), ("Column", col)] {
+            let Some(text) = text else { continue };
+            let node = tree
+                .descendants(shape)
+                .find(|&n| tree.local_name(n) == Some(local));
+            if let Some(node) = node {
+                tree.set_text(node, &text);
+            }
         }
-        if let Some(col) = col {
-            xml = replace_element(&xml, "x:Column", &col);
-        }
-        xml
+        tree
     }
 
     pub(crate) fn write_to(
@@ -536,8 +555,8 @@ impl Shape {
     ) {
         // v:shape
         let id_str = format!("_x0000_s{id}");
-        if let Some(xml) = self.kept_unchanged() {
-            crate::writer::driver::write_text_node_no_escape(writer, self.kept_xml(xml, &id_str));
+        if let Some(kept) = self.kept_unchanged() {
+            crate::tree::write_tree(&self.kept_tree(kept, &id_str), writer);
             return;
         }
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -611,44 +630,6 @@ impl Shape {
         write_end_tag(writer, "v:shape");
     }
 }
-/// The XML of an element with the value of an attribute of its start tag
-/// set (`id="_x0000_s1025"`).
-fn set_attribute(xml: &str, name: &str, value: &str) -> String {
-    let end = xml.find('>').unwrap_or(xml.len());
-    let tag = &xml[..end];
-    for quote in ['"', '\''] {
-        let key = format!(" {name}={quote}");
-        if let Some(i) = tag.find(&key) {
-            let start = i + key.len();
-            if let Some(len) = tag[start..].find(quote) {
-                return format!("{}{value}{}", &xml[..start], &xml[start + len..]);
-            }
-        }
-    }
-    let at = if tag.ends_with('/') { end - 1 } else { end };
-    format!("{} {name}=\"{value}\"{}", &xml[..at], &xml[at..])
-}
-
-/// The XML with the element `name` (`x:Anchor`, the first one) replaced by
-/// `new`.
-fn replace_element(xml: &str, name: &str, new: &str) -> String {
-    let Some(start) = xml
-        .find(&format!("<{name}>"))
-        .or_else(|| xml.find(&format!("<{name} ")))
-    else {
-        return xml.to_string();
-    };
-    let close = format!("</{name}>");
-    let Some(len) = xml[start..].find(&close) else {
-        return xml.to_string();
-    };
-    format!(
-        "{}{new}{}",
-        &xml[..start],
-        &xml[start + len + close.len()..]
-    )
-}
-
 impl AdjustmentCoordinate for Shape {
     fn adjustment_insert_coordinate(
         &mut self,

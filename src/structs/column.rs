@@ -45,6 +45,9 @@ pub struct Column {
     pub(crate) collapsed: BooleanValue,
     /// Whether the furigana of its cells are shown (`phonetic`).
     pub(crate) phonetic: BooleanValue,
+    /// Whether the width was set (`customWidth`): read as written, on for a
+    /// column made or whose width is set.
+    pub(crate) custom_width: bool,
     style:               Box<Style>,
     auto_width:          BooleanValue,
 }
@@ -64,6 +67,7 @@ impl Default for Column {
             style: Box::new(Style::default()),
             auto_width: BooleanValue::default(),
             phonetic: BooleanValue::default(),
+            custom_width: true,
         }
     }
 }
@@ -104,6 +108,7 @@ impl Column {
     #[inline]
     pub fn set_width(&mut self, value: f64) -> &mut Self {
         self.width.set_value(value);
+        self.custom_width = true;
         self
     }
 
@@ -299,6 +304,7 @@ impl Column {
             && self.outline_level.value_string() == other.outline_level.value_string()
             && self.collapsed.value_string() == other.collapsed.value_string()
             && self.phonetic.value_string() == other.phonetic.value_string()
+            && self.custom_width == other.custom_width
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -313,6 +319,8 @@ impl Column {
         set_string_from_xml!(self, e, outline_level, "outlineLevel");
         set_string_from_xml!(self, e, collapsed, "collapsed");
         set_string_from_xml!(self, e, phonetic, "phonetic");
+        self.custom_width =
+            get_attribute(e, b"customWidth").is_some_and(|v| v == "1" || v == "true");
 
         if let Some(v) = get_attribute(e, b"style") {
             let style = stylesheet.style(v.parse::<usize>().unwrap());

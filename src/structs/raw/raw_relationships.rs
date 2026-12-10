@@ -146,8 +146,8 @@ impl RawRelationships {
 
         xml_read_loop!(
             reader,
-            Event::Empty(ref e) => {
-                if e.name().into_inner() == b"Relationship" {
+            Event::Empty(ref e) | Event::Start(ref e) => {
+                if e.local_name().into_inner() == b"Relationship" {
                     let mut obj = RawRelationship::default();
                     obj.set_attributes(&mut reader, e, arv, base_path, source_file);
                     self.add_relationship_list(obj);

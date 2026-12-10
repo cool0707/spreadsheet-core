@@ -212,6 +212,14 @@ impl SheetRename {
     }
 }
 
+impl SheetRename {
+    /// A tree (an element kept as read) with the sheet renamed in it;
+    /// whether it changed.
+    pub(crate) fn tree(&self, tree: &mut crate::tree::Tree) -> bool {
+        !self.old.is_empty() && crate::helper::rewrite::rewrite_tree(tree, &mut RenameXml(self))
+    }
+}
+
 struct RenameXml<'a>(&'a SheetRename);
 
 impl crate::helper::rewrite::XmlRewrite for RenameXml<'_> {

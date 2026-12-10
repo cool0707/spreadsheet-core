@@ -72,13 +72,25 @@ fn harmless(key: &str) -> bool {
         || key.contains("/sheetData/row/c/is")
         || key.ends_with("/sheetData/row/c@s")
         || key.ends_with("/sheetData/row/c@t")
+        || key.ends_with("/cols/col@style")
+        || key.ends_with("/cellStyleXfs/xf@xfId")
+        // (Not of the schema, which has `builtinId`: LibreOffice's bug
+        // files.)
+        || key.ends_with("/cellStyle@builtInId")
+        || key == "part docprops/custom.xml"
         || key.ends_with("/comment@shapeId")
         || key.ends_with("/styleSheet/dxfs")
         || key.ends_with("/TotalTime")
 }
 
 /// The elements that, empty, are as if they were not there.
-const EMPTY_AS_NONE: [&str; 13] = [
+const EMPTY_AS_NONE: [&str; 19] = [
+    "evenHeader",
+    "evenFooter",
+    "firstHeader",
+    "firstFooter",
+    "oddHeader",
+    "oddFooter",
     "headerFooter",
     "definedNames",
     "numFmts",
@@ -93,6 +105,17 @@ const EMPTY_AS_NONE: [&str; 13] = [
     "sheetFormatPr",
     "Properties",
 ];
+
+/// Whether an element is as if it were not there: one of
+/// `EMPTY_AS_NONE` with no attributes but `count`, no text, and only
+/// children such as it (`<sheetPr><pageSetUpPr/></sheetPr>`).
+fn empty_as_none(tree: &Tree, node: umya_spreadsheet::tree::Node) -> bool {
+    let local = tree.local_name(node).unwrap_or_default();
+    EMPTY_AS_NONE.contains(&local)
+        && tree.attributes(node).all(|(a, _)| tree.local(a) == "count")
+        && tree.child_elements(node).all(|child| empty_as_none(tree, child))
+        && tree.text(node).trim().is_empty()
+}
 
 /// Whether an attribute has the value it has when it is not written (the
 /// switches off, `val` of a font's bold or italic on).
@@ -114,6 +137,8 @@ fn default_value(element: &str, attr: &str, value: &str) -> bool {
         "filterPrivacy",
     ];
     (OFF.contains(&attr) && matches!(value, "0" | "false"))
+        // (`<border left="">`: not of the schema, and empty.)
+        || (element == "border" && value.is_empty())
         || (matches!(
             element,
             "b" | "i" | "strike" | "outline" | "shadow" | "condense" | "extend"
@@ -127,6 +152,10 @@ fn default_value(element: &str, attr: &str, value: &str) -> bool {
 /// `theme1.xml`).
 fn general(name: &str) -> String {
     let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
+    // (A sheet out of `xl/worksheets/` is written there.)
+    if folder == "xl" && file.starts_with("sheet") {
+        return general(&format!("xl/worksheets/{file}"));
+    }
     if folder.starts_with("xl/") && !file.chars().any(|c| c.is_ascii_digit()) {
         if let Some((stem, ext)) = file.split_once('.') {
             return format!("{folder}/{stem}N.{ext}");
@@ -164,6 +193,7 @@ fn counts(file: &[u8]) -> BTreeMap<String, usize> {
         .filter_map(|t| t.split('"').next())
         .find(|t| t.contains("theme/"))
         .map(|t| format!("xl/{}", t.trim_start_matches("/xl/")));
+    let mut empty_drawings = 0;
     for i in 0..archive.len() {
         let mut f = archive.by_index(i).unwrap();
         // (Some write the names of parts with `\\` and in other cases.)
@@ -176,8 +206,8 @@ fn counts(file: &[u8]) -> BTreeMap<String, usize> {
             continue;
         }
         let part = general(&name);
-        *out.entry(format!("part {part}")).or_insert(0) += 1;
         if !(name.ends_with(".xml") || name.ends_with(".vml")) {
+            *out.entry(format!("part {part}")).or_insert(0) += 1;
             continue;
         }
         let mut data = Vec::new();
@@ -186,14 +216,39 @@ fn counts(file: &[u8]) -> BTreeMap<String, usize> {
             lenient_br: name.ends_with(".vml"),
         };
         let Ok(tree) = Tree::parse_with(&data, options) else {
+            *out.entry(format!("part {part}")).or_insert(0) += 1;
             continue;
         };
         let Some(root) = tree.document_element() else {
+            *out.entry(format!("part {part}")).or_insert(0) += 1;
             continue;
         };
+        // (An empty drawing or list of persons is as none; the sheet's
+        // `drawing` that points to an empty drawing too.)
+        let root_name = tree.local_name(root).unwrap_or_default();
+        if matches!(root_name, "wsDr" | "personList") && tree.child_elements(root).next().is_none()
+        {
+            if root_name == "wsDr" {
+                empty_drawings += 1;
+            }
+            continue;
+        }
+        *out.entry(format!("part {part}")).or_insert(0) += 1;
         let mut stack = vec![(root, part.clone())];
+        let mut shapetypes = std::collections::HashSet::new();
         while let Some((node, above)) = stack.pop() {
             let local = tree.local_name(node).unwrap_or_default();
+            // (A VML shape type written again with the same id is the same:
+            // LibreOffice writes one for each note.)
+            if local == "shapetype" {
+                let id = tree
+                    .attributes(node)
+                    .find(|(a, _)| tree.local(*a) == "id")
+                    .map(|(_, v)| v.to_string());
+                if id.is_some_and(|id| !shapetypes.insert(id)) {
+                    continue;
+                }
+            }
             // (`mc:AlternateContent` and its `Choice` are not in the path:
             // written around an element or not, it is the same element.)
             let path = if matches!(local, "AlternateContent" | "Choice") {
@@ -202,25 +257,53 @@ fn counts(file: &[u8]) -> BTreeMap<String, usize> {
                 let path = format!("{above}/{local}");
                 // (An empty list or group of settings is as none; `<b/>` is
                 // not.)
-                let empty = EMPTY_AS_NONE.contains(&local)
-                    && tree.attributes(node).all(|(a, _)| tree.local(a) == "count")
-                    && tree.child_elements(node).next().is_none()
-                    && tree.text(node).trim().is_empty();
+                let empty = empty_as_none(&tree, node);
+                // (A `col` counts once for each column it covers: equal
+                // columns next to each other are written as one.)
+                let weight = if local == "col" {
+                    let number = |name: &str| {
+                        tree.attributes(node)
+                            .find(|(a, _)| tree.local(*a) == name)
+                            .and_then(|(_, v)| v.parse::<usize>().ok())
+                    };
+                    match (number("min"), number("max")) {
+                        (Some(min), Some(max)) if max >= min => (max - min + 1).min(16384),
+                        _ => 1,
+                    }
+                } else {
+                    1
+                };
                 if !empty {
-                    *out.entry(path.clone()).or_insert(0) += 1;
+                    *out.entry(path.clone()).or_insert(0) += weight;
                 }
                 for (attr, value) in tree.attributes(node) {
                     let attr = tree.local(attr);
                     if default_value(local, attr, value) {
                         continue;
                     }
-                    *out.entry(format!("{path}@{attr}")).or_insert(0) += 1;
+                    // (`xml:space="preserve"` only matters for a text that
+                    // starts or ends with white space.)
+                    if attr == "space" {
+                        let text = tree.text(node);
+                        if text.trim() == text {
+                            continue;
+                        }
+                    }
+                    *out.entry(format!("{path}@{attr}")).or_insert(0) += weight;
                 }
                 path
             };
             for child in tree.child_elements(node) {
                 stack.push((child, path.clone()));
             }
+        }
+    }
+    for key in [
+        "xl/worksheets/sheetN.xml/worksheet/drawing",
+        "xl/worksheets/sheetN.xml/worksheet/drawing@id",
+    ] {
+        if let Some(n) = out.get_mut(key) {
+            *n = n.saturating_sub(empty_drawings);
         }
     }
     out
@@ -249,6 +332,14 @@ fn the_test_workbooks_written_again_drop_only_what_is_listed() {
         .filter(|p| p.extension().is_some_and(|x| x == "xlsx" || x == "xlsm"))
         .collect();
     files.sort();
+    // (`ROUND_TRIP_ONLY=name` prints what one workbook drops.)
+    if let Some(only) = std::env::var_os("ROUND_TRIP_ONLY") {
+        let path = files.iter().find(|p| p.file_name() == Some(&only)).unwrap();
+        for drop in drops(&std::fs::read(path).unwrap()).unwrap() {
+            println!("{drop}");
+        }
+        return;
+    }
     let mut found = Vec::new();
     for path in &files {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
@@ -305,4 +396,17 @@ fn a_workbook_named_with_a_prefix_keeps_its_sheets() {
     // round_trip_drops.txt.)
     let book = reader::xlsx::read("tests/test_files/59021.xlsx").unwrap();
     assert_eq!(book.sheet(0).unwrap().value("A1"), "Destination");
+}
+
+/// A sheet declared in ISO-8859-1 and styles written with end tags
+/// (`<sz val="8"></sz>`), as a tool wrote LibreOffice's tdf76115.
+#[test]
+fn a_sheet_in_latin_1_and_styles_with_end_tags_are_read() {
+    let book = reader::xlsx::read("tests/test_files/tdf76115.xlsx").unwrap();
+    let sheet = book.sheet(0).unwrap();
+    assert_eq!(sheet.value("A1"), "Filial");
+    assert_eq!(sheet.value("B1"), "S\u{e9}rie");
+    let font = sheet.style("A2").font().unwrap();
+    assert_eq!(font.name(), "Segoe UI");
+    assert_eq!(font.size(), 8.0);
 }

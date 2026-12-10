@@ -357,6 +357,11 @@ impl CellValue {
         if let Some(v) = value.rich_text() {
             self.set_rich_text(v.clone());
         }
+        // (An empty item, `<si><t/></si>`, is an empty string: not a blank
+        // cell, which COUNTA and ISBLANK tell apart.)
+        if value.text().is_none() && value.rich_text().is_none() {
+            self.set_value_string("");
+        }
         self.phonetic = value.phonetic().map(|p| (value.plain_text().into(), p.into()));
         self
     }

@@ -466,12 +466,9 @@ impl KeptAnchor {
                 continue;
             }
             let Some(part) = &mut r.part else { continue };
-            let text = part.text();
-            let Some(i) = text.find(" relId=\"") else {
+            let Some(id) = part.attribute_value("relId") else {
                 continue;
             };
-            let rest = &text[i + " relId=\"".len()..];
-            let id = rest[..rest.find('"').unwrap_or(0)].to_string();
             let Some((_, rel_type, target, false, path)) = relationships.iter().find(|r| r.0 == id)
             else {
                 continue;
@@ -484,7 +481,7 @@ impl KeptAnchor {
             } else {
                 format!("rIdDgm{}", id.trim_start_matches("rId"))
             };
-            part.replace_text(&format!(" relId=\"{id}\""), &format!(" relId=\"{fixed}\""));
+            part.replace_attribute_value("relId", &id, &fixed);
             drawings.push(KeptAnchorRelationship {
                 id,
                 uses: Vec::new(),

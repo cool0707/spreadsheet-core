@@ -58,7 +58,7 @@ pub struct Theme {
 /// Prints nothing in `Debug`, for the model's `Debug` to tell whether it was
 /// changed.
 #[derive(Clone, Default)]
-struct KeptTheme(Option<Box<(Vec<u8>, u64)>>);
+struct KeptTheme(Option<Box<(crate::tree::Tree, u64)>>);
 
 impl std::fmt::Debug for KeptTheme {
     fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -69,16 +69,18 @@ impl std::fmt::Debug for KeptTheme {
 impl Theme {
     /// Keeps the part as it was read, for writing while the model is not
     /// changed.
-    pub(crate) fn set_kept(&mut self, data: Vec<u8>) {
+    pub(crate) fn set_kept(&mut self, data: &[u8]) {
+        let Ok(tree) = crate::tree::Tree::parse(data) else {
+            return;
+        };
         let hash = crate::structs::drawing::spreadsheet::KeptShape::hash_of(self);
-        self.kept = KeptTheme(Some(Box::new((data, hash))));
+        self.kept = KeptTheme(Some(Box::new((tree, hash))));
     }
 
     /// The part as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&[u8]> {
+    pub(crate) fn kept_unchanged(&self) -> Option<&crate::tree::Tree> {
         let kept = self.kept.0.as_deref()?;
-        (kept.1 == crate::structs::drawing::spreadsheet::KeptShape::hash_of(self))
-            .then_some(kept.0.as_slice())
+        (kept.1 == crate::structs::drawing::spreadsheet::KeptShape::hash_of(self)).then_some(&kept.0)
     }
 
     #[inline]

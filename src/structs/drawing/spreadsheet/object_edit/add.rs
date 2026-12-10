@@ -636,7 +636,7 @@ impl WorksheetDrawing {
             Slot::Kept(i) => &self.kept_anchor_collection()[i],
             _ => return None,
         };
-        Some(kept.chart_part()?.text().into_owned())
+        Some(kept.chart_part()?.text())
     }
 
     /// The part of the chart `id` replaced by `xml` (the relationships of

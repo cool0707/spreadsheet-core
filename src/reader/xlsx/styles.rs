@@ -19,16 +19,22 @@ pub fn read<R: io::Read + io::Seek>(
     arv: &mut zip::ZipArchive<R>,
     wb: &mut Workbook,
 ) -> Result<(), XlsxError> {
-    let r = io::BufReader::new(match super::driver::zip_by_name(arv, PKG_STYLES) {
-        Ok(v) => v,
+    let mut data = Vec::new();
+    match super::driver::zip_by_name(arv, PKG_STYLES) {
+        Ok(mut v) => {
+            io::Read::read_to_end(&mut v, &mut data)?;
+        }
         Err(zip::result::ZipError::FileNotFound) => {
             return Ok(());
         }
         Err(e) => {
             return Err(e.into());
         }
-    });
-    let mut reader = Reader::from_reader(r);
+    }
+    // (`<sz val="11"></sz>`, as some tools write the styles, read as
+    // `<sz val="11"/>`.)
+    let data = crate::reader::driver::collapse_empty_elements(&crate::reader::driver::xml_as_utf8(data));
+    let mut reader = Reader::from_reader(io::Cursor::new(data));
     reader.config_mut().trim_text(true);
 
     xml_read_loop!(

@@ -19,6 +19,8 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct WorkbookView {
     active_tab: UInt32Value,
+    /// The first sheet whose tab is shown (`firstSheet`).
+    first_sheet: UInt32Value,
     x_window: Int32Value,
     y_window: Int32Value,
     window_width: Int32Value,
@@ -42,6 +44,7 @@ impl Default for WorkbookView {
         window_height.set_value(8010);
         Self {
             active_tab: UInt32Value::default(),
+            first_sheet: UInt32Value::default(),
             x_window,
             y_window,
             window_width,
@@ -52,6 +55,19 @@ impl Default for WorkbookView {
     }
 }
 impl WorkbookView {
+    /// The first sheet whose tab is shown (scrolled to), by its position.
+    #[inline]
+    #[must_use]
+    pub fn first_sheet(&self) -> u32 {
+        self.first_sheet.value()
+    }
+
+    #[inline]
+    pub fn set_first_sheet(&mut self, value: u32) -> &mut Self {
+        self.first_sheet.set_value(value);
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn active_tab(&self) -> u32 {
@@ -173,6 +189,7 @@ impl WorkbookView {
         e: &BytesStart,
     ) {
         set_string_from_xml!(self, e, active_tab, "activeTab");
+        set_string_from_xml!(self, e, first_sheet, "firstSheet");
         set_string_from_xml!(self, e, x_window, "xWindow");
         set_string_from_xml!(self, e, y_window, "yWindow");
         set_string_from_xml!(self, e, window_width, "windowWidth");
@@ -211,9 +228,16 @@ impl WorkbookView {
         self
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, sheets: usize) {
         // selection
         let mut attributes: crate::structs::AttrCollection = Vec::new();
+
+        // (Not past the last sheet, as after sheets are removed.)
+        let first_sheet = self.first_sheet.value();
+        let first_sheet_str = first_sheet.to_string();
+        if first_sheet > 0 && (first_sheet as usize) < sheets {
+            attributes.push(("firstSheet", &first_sheet_str).into());
+        }
 
         let active_tab = self.active_tab.value_string();
         if self.active_tab.has_value() {

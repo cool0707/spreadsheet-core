@@ -697,6 +697,12 @@ impl Cell {
             }
         }
 
+        // (A cell without `r` is the one after the cell before it: the
+        // coordinate was set so before reading.)
+        if !r {
+            cell_reference = self.coordinate.to_string();
+        }
+
         if empty_flag {
             return;
         }
@@ -810,10 +816,11 @@ impl Cell {
         stylesheet: &mut Stylesheet,
         formula_shared_list: &HashMap<u32, (String, Option<String>)>,
         cell_metadata: &mut CellMetadata,
+        keep_empty: bool,
     ) {
         let empty_flag_value = self.cell_value.is_empty();
         let empty_flag_style = self.style.is_empty();
-        if empty_flag_value && empty_flag_style {
+        if empty_flag_value && empty_flag_style && !keep_empty {
             return;
         }
 
@@ -876,7 +883,16 @@ impl Cell {
         if self.cell_value.is_value_empty() {
             write_start_tag(writer, "v", vec![], true);
         } else {
-            write_start_tag(writer, "v", vec![], false);
+            // (A text result that starts or ends with white space keeps it.)
+            let value = self.value();
+            let preserve = self.data_type_crate() == "str"
+                && (value.starts_with(char::is_whitespace) || value.ends_with(char::is_whitespace));
+            let attributes: crate::structs::AttrCollection = if preserve {
+                vec![("xml:space", "preserve").into()]
+            } else {
+                vec![]
+            };
+            write_start_tag(writer, "v", attributes, false);
 
             // todo use typed value
             match self.data_type_crate() {
