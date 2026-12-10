@@ -193,6 +193,9 @@ pub(crate) fn read_drawing(
     ole_shapes: Option<&[u32]>,
 ) -> Option<WorksheetDrawing> {
     let relationships = drawing_relationships(rels);
+    // (Read by namespace: the model reads the names as Office writes them.)
+    let data = crate::helper::prefixes::office_prefixes(data);
+    let data = &*data;
     let mut reader = Reader::from_reader(data);
     let mut buf = Vec::new();
     // The root, and the namespaces it declares.

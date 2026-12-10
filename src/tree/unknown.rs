@@ -85,7 +85,7 @@ thread_local! {
 
 /// The prefixes Office writes, for a tree read without the namespaces
 /// declared around it.
-const WELL_KNOWN: [(&str, &str); 17] = [
+pub(crate) const WELL_KNOWN: [(&str, &str); 17] = [
     ("a", "http://schemas.openxmlformats.org/drawingml/2006/main"),
     (
         "r",
