@@ -88,6 +88,9 @@ pub use self::object_edit::*;
 mod absolute_anchor;
 pub use self::absolute_anchor::*;
 
+mod alternate_content;
+pub use self::alternate_content::*;
+
 mod anchor_content;
 pub(crate) use self::anchor_content::*;
 

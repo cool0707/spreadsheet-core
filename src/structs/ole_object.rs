@@ -14,14 +14,22 @@ use super::{
     StringValue,
 };
 use crate::{
-    helper::const_str::MC_NS,
+    helper::const_str::{
+        DRAWING_MAIN_NS,
+        MC_NS,
+    },
     reader::driver::{
         get_attribute,
         set_string_from_xml,
         xml_read_loop,
     },
     structs::{
-        drawing::spreadsheet::TwoCellAnchor,
+        drawing::spreadsheet::{
+            AlternateAnchors,
+            AlternateContent,
+            DrawingAnchor,
+            TwoCellAnchor,
+        },
         raw::RawRelationships,
         vml::Shape,
     },
@@ -220,6 +228,23 @@ impl OleObject {
     pub fn set_shape(&mut self, value: Shape) -> &mut Self {
         self.shape = value;
         self
+    }
+
+    /// The hidden mirror of the object in the drawing, as Excel 2010 and
+    /// later write it, of an object made with the model that has its anchor
+    /// (`two_cell_anchor`; one read is among the objects of the drawing).
+    pub(crate) fn mirror(&self) -> Option<AlternateContent> {
+        let a = &self.two_cell_anchor;
+        if a.shape().is_none() && a.picture().is_none() && a.group_shape().is_none() {
+            return None;
+        }
+        Some(AlternateContent::new(
+            AlternateAnchors::new(
+                &[("a14", DRAWING_MAIN_NS)],
+                vec![DrawingAnchor::Two(a.clone())],
+            ),
+            Some(AlternateAnchors::default()),
+        ))
     }
 
     #[inline]

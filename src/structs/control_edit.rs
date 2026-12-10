@@ -587,7 +587,7 @@ impl Controls {
                 }
             }
         }
-        self.drawing.place_mirror(mirror, sizes, b);
+        self.drawing.place_mirror(mirror, id, sizes, b);
         Ok(())
     }
 
@@ -832,9 +832,7 @@ impl Controls {
         };
         // The text of its mirror, formatted, its 配置 and 余白.
         if let Some(text) = &edit.text {
-            if !self.drawing.mirror_text(self.mirror(id), id, text) {
-                return Err(ControlError::Text);
-            }
+            self.drawing.mirror_text(self.mirror(id), id, text);
         }
         if styled.any()
             || edit.text_valign.is_some()
@@ -1288,7 +1286,8 @@ impl Worksheet {
 
     /// The objects of the drawing of the sheet in their order, as Excel
     /// lists them in `Shapes` (see [`WorksheetDrawing::listed_objects`]),
-    /// the mirrors of its embedded objects last (as they are written).
+    /// the mirrors of the embedded objects added (not read) last, as they
+    /// are written.
     #[must_use]
     pub fn listed_objects(&self) -> Vec<ListedObject> {
         let mut out = self.worksheet_drawing().listed_objects();

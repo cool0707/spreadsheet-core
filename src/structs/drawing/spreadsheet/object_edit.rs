@@ -22,6 +22,7 @@ use quick_xml::{
 
 use super::{
     ConnectionShape,
+    DrawingAnchor,
     EditAsValues,
     GraphicFrame,
     GroupItem,
@@ -1946,6 +1947,7 @@ pub(crate) enum Slot {
     Two(usize),
     One(usize),
     Absolute(usize),
+    Alternate(usize),
 }
 
 impl WorksheetDrawing {
@@ -1965,6 +1967,7 @@ impl WorksheetDrawing {
             Slot::Two(i) => self.two_cell_anchor_collection()[i].place,
             Slot::One(i) => self.one_cell_anchor_collection()[i].place,
             Slot::Absolute(i) => self.absolute_anchor_collection()[i].place,
+            Slot::Alternate(i) => self.alternate_content_collection()[i].place,
         }
     }
 
@@ -1983,6 +1986,7 @@ impl WorksheetDrawing {
             Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].place = place,
             Slot::One(i) => self.one_cell_anchor_collection_mut()[i].place = place,
             Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].place = place,
+            Slot::Alternate(i) => self.alternate_content_collection_mut()[i].place = place,
         }
     }
 
@@ -1996,6 +2000,7 @@ impl WorksheetDrawing {
         list.extend((0..self.two_cell_anchor_collection().len()).map(Slot::Two));
         list.extend((0..self.one_cell_anchor_collection().len()).map(Slot::One));
         list.extend((0..self.absolute_anchor_collection().len()).map(Slot::Absolute));
+        list.extend((0..self.alternate_content_collection().len()).map(Slot::Alternate));
         // (Stable: those of no place in the order above.)
         list.sort_by_key(|&s| self.place_of(s).0.unwrap_or(u32::MAX));
         list
@@ -2018,6 +2023,9 @@ impl WorksheetDrawing {
             Slot::Two(i) => content_id_name(&self.two_cell_anchor_collection()[i].content),
             Slot::One(i) => content_id_name(&self.one_cell_anchor_collection()[i].content),
             Slot::Absolute(i) => content_id_name(&self.absolute_anchor_collection()[i].content),
+            Slot::Alternate(i) => self.alternate_content_collection()[i]
+                .first()
+                .and_then(|a| content_id_name(a.content())),
             Slot::Kept(i) => tree_id_name(self.kept_anchor_collection()[i].tree()),
         }
     }
@@ -2025,16 +2033,10 @@ impl WorksheetDrawing {
     /// Whether an object is a form or `ActiveX` control.
     fn is_control(&self, slot: Slot) -> bool {
         match slot {
-            Slot::Two(i) => {
-                let a = &self.two_cell_anchor_collection()[i];
-                a.is_alternate_content()
-                    || a.shape().is_some_and(|s| {
-                        s.non_visual_shape_properties()
-                            .non_visual_drawing_properties()
-                            .control_shape_id()
-                            != 0
-                    })
-            }
+            Slot::Two(i) => mirrors_control(&self.two_cell_anchor_collection()[i].content),
+            Slot::Alternate(i) => self.alternate_content_collection()[i]
+                .anchors()
+                .any(|a| mirrors_control(a.content())),
             Slot::Kept(i) => {
                 let tree = self.kept_anchor_collection()[i].tree();
                 tree.descendants(tree.root())
@@ -2063,6 +2065,9 @@ impl WorksheetDrawing {
             }
             Slot::Absolute(i) => {
                 self.absolute_anchor_collection_mut().remove(i);
+            }
+            Slot::Alternate(i) => {
+                self.alternate_content_collection_mut().remove(i);
             }
         }
     }
@@ -2203,6 +2208,18 @@ impl WorksheetDrawing {
                     self.absolute_anchor_collection_mut()[i] = a;
                 }
             }
+            Slot::Alternate(i) => {
+                // (Each of its anchors: of the choice and of the fallback.)
+                let mut alternate = self.alternate_content_collection()[i].clone();
+                for anchor in alternate.anchors_mut() {
+                    edit_model(&mut anchor_model(anchor), sizes, edit)?;
+                    if let Some(p) = &edit.placement {
+                        make_two_cell(anchor, sizes)?;
+                        anchor_model(anchor).set_edit_as(p);
+                    }
+                }
+                self.alternate_content_collection_mut()[i] = alternate;
+            }
         }
         if let Some(order) = edit.order {
             self.reorder(slots.len(), at, order);
@@ -2271,24 +2288,43 @@ impl WorksheetDrawing {
         {
             return Err(EditError::InGroup);
         }
+        if let Slot::Alternate(i) = slot {
+            // (In each of its anchors that has it.)
+            let mut alternate = self.alternate_content_collection()[i].clone();
+            let mut emptied = false;
+            for anchor in alternate.anchors_mut() {
+                let mut path = Vec::new();
+                let held = anchor
+                    .content()
+                    .group_shape
+                    .as_deref()
+                    .is_some_and(|g| member_path(g, id, &mut path));
+                if !held {
+                    continue;
+                }
+                if edit.delete {
+                    let Some(top) = anchor.content_mut().group_shape.as_deref_mut() else {
+                        continue;
+                    };
+                    emptied |= remove_member(top, &path);
+                } else {
+                    edit_member(&mut anchor_model(anchor), &path, sizes, edit)?;
+                }
+            }
+            if emptied {
+                self.remove_slot(slot);
+            } else {
+                self.alternate_content_collection_mut()[i] = alternate;
+            }
+            return Ok(());
+        }
         if edit.delete {
             // (The groups it was the last object of go with it, the top one
             // with its anchor.)
-            let top = self.slot_group(slot).ok_or(EditError::NotFound)?;
-            let mut cut = path.len() - 1;
-            loop {
-                if group_at_ref(top, &path[..cut]).items().len() > 1 {
-                    break;
-                }
-                if cut == 0 {
-                    self.remove_slot(slot);
-                    return Ok(());
-                }
-                cut -= 1;
-            }
-            let (groups, item) = (&path[..cut], path[cut]);
             let top = self.slot_group_mut(slot).ok_or(EditError::NotFound)?;
-            group_at(top, groups).items_mut().remove(item);
+            if remove_member(top, &path) {
+                self.remove_slot(slot);
+            }
             return Ok(());
         }
         match slot {
@@ -2327,6 +2363,9 @@ impl WorksheetDrawing {
             Slot::Two(i) => self.two_cell_anchor_collection()[i].group_shape(),
             Slot::One(i) => self.one_cell_anchor_collection()[i].group_shape(),
             Slot::Absolute(i) => self.absolute_anchor_collection()[i].group_shape(),
+            Slot::Alternate(i) => self.alternate_content_collection()[i]
+                .first()
+                .and_then(|a| a.content().group_shape.as_deref()),
             Slot::Image(i) => {
                 let image = &self.image_collection()[i];
                 image
@@ -2343,6 +2382,9 @@ impl WorksheetDrawing {
             Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].group_shape_mut(),
             Slot::One(i) => self.one_cell_anchor_collection_mut()[i].group_shape_mut(),
             Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].group_shape_mut(),
+            Slot::Alternate(i) => self.alternate_content_collection_mut()[i]
+                .first_mut()
+                .and_then(|a| a.content_mut().group_shape.as_deref_mut()),
             Slot::Image(i) => {
                 let image = &mut self.image_collection_mut()[i];
                 if image.two_cell_anchor().is_some() {
@@ -2381,14 +2423,62 @@ fn two_cell_at(
     make(from, to)
 }
 
-// The mirrors of the controls.
-
-/// Whether an element as read is the mirror of the control `spid`
-/// (`_x0000_s1025`): it has its `a14:compatExt`.
-fn mirrors(tree: &Tree, node: Node, spid: &str) -> bool {
-    tree.descendants(node)
-        .any(|n| tree.local_name(n) == Some("compatExt") && tree.attribute(n, "spid") == Some(spid))
+/// The model of an anchor, to change it.
+fn anchor_model(a: &mut DrawingAnchor) -> Model<'_> {
+    match a {
+        DrawingAnchor::Two(a) => Model::Two(a),
+        DrawingAnchor::One(a) => Model::One(a),
+        DrawingAnchor::Absolute(a) => Model::Absolute(a),
+    }
 }
+
+/// An anchor of one cell or at a point of the sheet made one of two cells
+/// over the same box.
+fn make_two_cell(a: &mut DrawingAnchor, sizes: &Sizes) -> Result<(), EditError> {
+    let two = match a {
+        DrawingAnchor::Two(_) => return Ok(()),
+        DrawingAnchor::One(one) => to_two_cell(std::mem::take(one), sizes)?,
+        DrawingAnchor::Absolute(abs) => {
+            let b = Model::Absolute(abs)
+                .bx(sizes)
+                .ok_or(EditError::NoPosition)?;
+            let abs = std::mem::take(abs);
+            two_cell_at(sizes, b, |from, to| abs.into_two_cell(from, to))
+        }
+    };
+    *a = DrawingAnchor::Two(two);
+    Ok(())
+}
+
+/// The object at `path` of the group `top` taken away, with the groups it
+/// was the last object of; true when that is `top` itself.
+fn remove_member(top: &mut GroupShape, path: &[usize]) -> bool {
+    let mut cut = path.len() - 1;
+    loop {
+        if group_at_ref(top, &path[..cut]).items().len() > 1 {
+            break;
+        }
+        if cut == 0 {
+            return true;
+        }
+        cut -= 1;
+    }
+    group_at(top, &path[..cut]).items_mut().remove(path[cut]);
+    false
+}
+
+/// Whether the object of an anchor is the mirror of a control (or of an
+/// embedded object): a shape with an `a14:compatExt`.
+fn mirrors_control(c: &super::AnchorContent) -> bool {
+    c.shape.as_ref().is_some_and(|s| {
+        s.non_visual_shape_properties()
+            .non_visual_drawing_properties()
+            .control_shape_id()
+            != 0
+    })
+}
+
+// The mirrors of the controls.
 
 /// The names of the objects (`cNvPr`) of an element as read.
 fn tree_names(tree: &Tree, node: Node, out: &mut Vec<String>) {
@@ -2418,158 +2508,16 @@ fn group_names(g: &GroupShape, out: &mut Vec<String>) {
     }
 }
 
-/// Paragraphs of a text, one a line, with the paragraph and run
-/// properties `ppr` and `rpr` (of `src`; `None`: a run's of 11pt), or
-/// aligned `algn`.
-fn mirror_paragraphs(
-    tree: &mut Tree,
-    src: &Tree,
-    text: &str,
-    algn: &str,
-    ppr: Option<Node>,
-    rpr: Option<Node>,
-) -> Vec<Node> {
-    let run_attrs = |tree: &mut Tree, n: Node| {
-        for (k, v) in [
-            ("kumimoji", "1"),
-            ("lang", "ja-JP"),
-            ("altLang", "en-US"),
-            ("sz", "1100"),
-        ] {
-            tree.set_attribute(n, k, v);
-        }
-    };
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let mut out = Vec::new();
-    for line in text.split('\n') {
-        let p = tree.new_element("a:p");
-        match ppr.and_then(|n| tree.import(src, n)) {
-            Some(n) => tree.append(p, n),
-            None if !algn.is_empty() => {
-                let n = tree.new_element("a:pPr");
-                tree.set_attribute(n, "algn", algn);
-                tree.append(p, n);
-            }
-            None => {}
-        }
-        if line.is_empty() {
-            let end = tree.new_element("a:endParaRPr");
-            run_attrs(tree, end);
-            tree.append(p, end);
-        } else {
-            let r = tree.new_element("a:r");
-            let pr = if let Some(n) = rpr.and_then(|n| tree.import(src, n)) {
-                n
-            } else {
-                let n = tree.new_element("a:rPr");
-                run_attrs(tree, n);
-                n
-            };
-            tree.append(r, pr);
-            let t = tree.new_element("a:t");
-            let s = tree.new_text(line);
-            tree.append(t, s);
-            tree.append(r, t);
-            tree.append(p, r);
-        }
-        out.push(p);
-    }
-    out
-}
-
-/// The text of a shape as read replaced: its paragraphs, one a line, keep
-/// the first one's paragraph and run properties; a shape without a text
-/// body gets one, centered as a new shape's. False when its paragraphs are
-/// not of the prefix `a`.
-fn set_tree_text(tree: &mut Tree, sp: Node, text: &str) -> bool {
-    let src = tree.clone();
-    let Some(body) = child(tree, sp, "txBody") else {
-        let x = tree
-            .node_name(sp)
-            .map(|n| tree.prefix(n).to_string())
-            .unwrap_or_default();
-        let qname = if x.is_empty() {
-            "txBody".to_string()
-        } else {
-            format!("{x}:txBody")
-        };
-        let body = tree.new_element(&qname);
-        let pr = tree.new_element("a:bodyPr");
-        for (k, v) in [
-            ("vertOverflow", "clip"),
-            ("horzOverflow", "clip"),
-            ("rtlCol", "0"),
-            ("anchor", "ctr"),
-        ] {
-            tree.set_attribute(pr, k, v);
-        }
-        tree.append(body, pr);
-        let ls = tree.new_element("a:lstStyle");
-        tree.append(body, ls);
-        for p in mirror_paragraphs(tree, &src, text, "ctr", None, None) {
-            tree.append(body, p);
-        }
-        match tree.child_elements(sp).last() {
-            Some(last) => tree.insert_after(last, body),
-            None => tree.append(sp, body),
-        }
-        return true;
-    };
-    let paras: Vec<Node> = tree
-        .child_elements(body)
-        .filter(|&c| tree.local_name(c) == Some("p"))
-        .collect();
-    if paras
-        .first()
-        .and_then(|&p| tree.node_name(p))
-        .is_some_and(|n| tree.prefix(n) != "a")
-    {
-        return false;
-    }
-    let ppr = paras.first().and_then(|&p| child(tree, p, "pPr"));
-    let rpr = paras.iter().find_map(|&p| {
-        let r = child(tree, p, "r")?;
-        child(tree, r, "rPr")
-    });
-    let new = mirror_paragraphs(tree, &src, text, "", ppr, rpr);
-    if let (Some(&first), Some(&last)) = (paras.first(), paras.last()) {
-        let mut gone = vec![first];
-        let mut n = first;
-        while n != last {
-            match tree.next_sibling(n) {
-                Some(next) => {
-                    gone.push(next);
-                    n = next;
-                }
-                None => break,
-            }
-        }
-        for p in new {
-            tree.insert_before(first, p);
-        }
-        for n in gone {
-            tree.remove(n);
-        }
-    } else {
-        let last = tree.child_elements(body).last();
-        for p in new.into_iter().rev() {
-            match last {
-                Some(l) => tree.insert_after(l, p),
-                None => tree.append(body, p),
-            }
-        }
-    }
-    true
-}
-
 /// Where the mirror of a control is in a drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ControlMirror {
     /// It has none.
     None,
-    /// An anchor kept as read (of `kept_anchor_collection`).
-    Kept(usize),
-    /// An anchor of the model (of `two_cell_anchor_collection`).
+    /// An `mc:AlternateContent` (of `alternate_content_collection`), as
+    /// Excel 2010 and later write it.
+    Alternate(usize),
+    /// An anchor of the drawing's own (of `two_cell_anchor_collection`):
+    /// written so by another program.
     Model(usize),
 }
 
@@ -2583,64 +2531,49 @@ pub(crate) struct MirrorSettings<'a> {
     pub(crate) lock_text: Option<bool>,
 }
 
+/// Whether the object of an anchor is the mirror of the control `id`.
+fn mirrors_id(c: &super::AnchorContent, id: u32) -> bool {
+    c.shape.as_ref().is_some_and(|s| {
+        s.non_visual_shape_properties()
+            .non_visual_drawing_properties()
+            .control_shape_id()
+            == id
+    })
+}
+
 impl WorksheetDrawing {
     /// The mirror of the control whose shape is `id` (1025 of
     /// `_x0000_s1025`).
     pub(crate) fn control_mirror(&self, id: u32) -> ControlMirror {
-        let spid = format!("_x0000_s{id}");
         if let Some(i) = self
-            .kept_anchor_collection()
+            .alternate_content_collection()
             .iter()
-            .position(|k| mirrors(k.tree(), k.tree().root(), &spid))
+            .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
         {
-            return ControlMirror::Kept(i);
+            return ControlMirror::Alternate(i);
         }
         self.two_cell_anchor_collection()
             .iter()
-            .position(|a| {
-                a.shape().is_some_and(|s| {
-                    s.non_visual_shape_properties()
-                        .non_visual_drawing_properties()
-                        .control_shape_id()
-                        == id
-                })
-            })
+            .position(|a| mirrors_id(&a.content, id))
             .map_or(ControlMirror::None, ControlMirror::Model)
     }
 
     /// The number of the shape of the control whose mirror in the drawing
     /// is named `name` (1025 of `_x0000_s1025`).
     pub(crate) fn mirror_named(&self, name: &str) -> Option<u32> {
-        for kept in self.kept_anchor_collection() {
-            let tree = kept.tree();
-            for anchor in read_anchors(tree) {
-                let named = tree
-                    .descendants(anchor)
-                    .find(|&n| tree.local_name(n) == Some("cNvPr"))
-                    .and_then(|n| tree.attribute(n, "name"))
-                    == Some(name);
-                if !named {
-                    continue;
-                }
-                let spid = tree
-                    .descendants(anchor)
-                    .find(|&n| tree.local_name(n) == Some("compatExt"))
-                    .and_then(|n| tree.attribute(n, "spid"));
-                if let Some(id) = spid
-                    .and_then(|s| s.strip_prefix("_x0000_s"))
-                    .and_then(|n| n.parse().ok())
-                {
-                    return Some(id);
-                }
-            }
-        }
-        self.two_cell_anchor_collection().iter().find_map(|a| {
-            let nv = a
-                .shape()?
-                .non_visual_shape_properties()
-                .non_visual_drawing_properties();
-            (nv.control_shape_id() != 0 && nv.name() == name).then(|| nv.control_shape_id())
-        })
+        self.alternate_content_collection()
+            .iter()
+            .flat_map(super::AlternateContent::anchors)
+            .map(DrawingAnchor::content)
+            .chain(self.two_cell_anchor_collection().iter().map(|a| &a.content))
+            .find_map(|c| {
+                let nv = c
+                    .shape
+                    .as_ref()?
+                    .non_visual_shape_properties()
+                    .non_visual_drawing_properties();
+                (nv.control_shape_id() != 0 && nv.name() == name).then(|| nv.control_shape_id())
+            })
     }
 
     /// The names of the objects of the drawing (and of those in groups).
@@ -2652,113 +2585,55 @@ impl WorksheetDrawing {
                     let tree = self.kept_anchor_collection()[i].tree();
                     tree_names(tree, tree.root(), &mut out);
                 }
-                Slot::Two(i) => match self.two_cell_anchor_collection()[i].group_shape() {
+                _ => match self.slot_group(slot) {
                     Some(g) => group_names(g, &mut out),
                     None => out.extend(self.id_name(slot).map(|n| n.1)),
                 },
-                Slot::One(i) => match self.one_cell_anchor_collection()[i].group_shape() {
-                    Some(g) => group_names(g, &mut out),
-                    None => out.extend(self.id_name(slot).map(|n| n.1)),
-                },
-                _ => out.extend(self.id_name(slot).map(|n| n.1)),
             }
         }
         out
     }
 
-    /// Each anchor of the mirror `m` of the control `id` changed with `f`
-    /// (given the anchor and, of a shape as read, the tree and the shape;
-    /// of the model, its shape).
-    fn each_mirror_anchor(
-        &mut self,
-        m: ControlMirror,
-        id: u32,
-        f: &mut dyn FnMut(&mut dyn AnchorEdit),
-    ) {
+    /// Each anchor of the mirror `m` of the control `id` changed with `f`.
+    fn each_mirror_anchor(&mut self, m: ControlMirror, id: u32, f: &mut dyn FnMut(&mut Model<'_>)) {
         match m {
             ControlMirror::None => {}
-            ControlMirror::Kept(i) => {
-                let spid = format!("_x0000_s{id}");
-                let Some(kept) = self.kept_anchor_collection_mut().get_mut(i) else {
+            ControlMirror::Alternate(i) => {
+                let Some(alternate) = self.alternate_content_collection_mut().get_mut(i) else {
                     return;
                 };
-                let tree = kept.tree_mut();
-                for anchor in read_anchors(tree) {
-                    if !mirrors(tree, anchor, &spid) {
-                        continue;
+                for anchor in alternate.anchors_mut() {
+                    if mirrors_id(anchor.content(), id) {
+                        f(&mut anchor_model(anchor));
                     }
-                    f(&mut Read { tree, anchor });
-                }
-            }
-            ControlMirror::Model(i) => {
-                let Some(a) = self.two_cell_anchor_collection_mut().get_mut(i) else {
-                    return;
-                };
-                f(&mut Model::Two(a));
-            }
-        }
-    }
-
-    /// The mirror `m` moved and sized to the box `b` (px): every anchor of
-    /// it, and the transforms of their objects.
-    pub(crate) fn place_mirror(&mut self, m: ControlMirror, sizes: &Sizes, b: Bx) {
-        match m {
-            ControlMirror::None => {}
-            ControlMirror::Kept(i) => {
-                let Some(kept) = self.kept_anchor_collection_mut().get_mut(i) else {
-                    return;
-                };
-                let tree = kept.tree_mut();
-                for anchor in read_anchors(tree) {
-                    let mut a = Read { tree, anchor };
-                    a.set_bx(sizes, b);
-                    a.set_xfrm(b);
                 }
             }
             ControlMirror::Model(i) => {
                 if let Some(a) = self.two_cell_anchor_collection_mut().get_mut(i) {
-                    let mut a = Model::Two(a);
-                    a.set_bx(sizes, b);
-                    a.set_xfrm(b);
+                    f(&mut Model::Two(a));
                 }
             }
         }
     }
 
+    /// The mirror `m` of the control `id` moved and sized to the box `b`
+    /// (px): every anchor of it, and the transforms of their objects.
+    pub(crate) fn place_mirror(&mut self, m: ControlMirror, id: u32, sizes: &Sizes, b: Bx) {
+        self.each_mirror_anchor(m, id, &mut |a| {
+            a.set_bx(sizes, b);
+            a.set_xfrm(b);
+        });
+    }
+
     /// The names the mirror `m` of the control `id` has.
-    pub(crate) fn mirror_names(&self, m: ControlMirror, id: u32) -> Vec<String> {
-        match m {
-            ControlMirror::None => Vec::new(),
-            ControlMirror::Kept(i) => {
-                let spid = format!("_x0000_s{id}");
-                let Some(kept) = self.kept_anchor_collection().get(i) else {
-                    return Vec::new();
-                };
-                let tree = kept.tree();
-                let mut copy = tree.clone();
-                let mut out = Vec::new();
-                for anchor in read_anchors(tree) {
-                    if !mirrors(tree, anchor, &spid) {
-                        continue;
-                    }
-                    let a = Read {
-                        tree: &mut copy,
-                        anchor,
-                    };
-                    if let Some(pr) = a.c_nv_pr() {
-                        out.extend(a.tree.attribute(pr, "name").map(str::to_string));
-                    }
-                }
-                out
+    pub(crate) fn mirror_names(&mut self, m: ControlMirror, id: u32) -> Vec<String> {
+        let mut out = Vec::new();
+        self.each_mirror_anchor(m, id, &mut |a| {
+            if let Some(mut o) = a.obj() {
+                out.push(o.nv().name().to_string());
             }
-            ControlMirror::Model(i) => self
-                .two_cell_anchor_collection()
-                .get(i)
-                .and_then(two_nv)
-                .map(|nv| nv.name().to_string())
-                .into_iter()
-                .collect(),
-        }
+        });
+        out
     }
 
     /// The mirror `m` of the control `id` named `name`.
@@ -2767,43 +2642,13 @@ impl WorksheetDrawing {
     }
 
     /// The text of the mirror `m` of the control `id` replaced (its
-    /// shapes'). False when it cannot be.
-    pub(crate) fn mirror_text(&mut self, m: ControlMirror, id: u32, text: &str) -> bool {
-        match m {
-            ControlMirror::None => true,
-            ControlMirror::Model(i) => {
-                if let Some(a) = self.two_cell_anchor_collection_mut().get_mut(i) {
-                    if let Some(sp) = a.shape_mut() {
-                        set_text(sp, text);
-                    }
-                }
-                true
+    /// shapes').
+    pub(crate) fn mirror_text(&mut self, m: ControlMirror, id: u32, text: &str) {
+        self.each_mirror_anchor(m, id, &mut |a| {
+            if let Some(Obj::Shape(sp)) = a.obj() {
+                set_text(sp, text);
             }
-            ControlMirror::Kept(i) => {
-                let spid = format!("_x0000_s{id}");
-                let Some(kept) = self.kept_anchor_collection_mut().get_mut(i) else {
-                    return true;
-                };
-                let tree = kept.tree_mut();
-                let mut done = true;
-                for anchor in read_anchors(tree) {
-                    if !mirrors(tree, anchor, &spid) {
-                        continue;
-                    }
-                    let sp = {
-                        let a = Read {
-                            tree: &mut *tree,
-                            anchor,
-                        };
-                        a.object().filter(|&o| a.tree.local_name(o) == Some("sp"))
-                    };
-                    if let Some(sp) = sp {
-                        done &= set_tree_text(tree, sp, text);
-                    }
-                }
-                done
-            }
-        }
+        });
     }
 
     /// The settings of the mirror `m` of the control `id` changed: its
@@ -2813,9 +2658,7 @@ impl WorksheetDrawing {
     pub(crate) fn mirror_settings(&mut self, m: ControlMirror, id: u32, s: MirrorSettings<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(p) = s.placement {
-                if a.is_two_cell() {
-                    a.set_edit_as(p);
-                }
+                a.set_edit_as(p);
             }
             if s.print.is_some() || s.locked.is_some() {
                 a.set_client(s.print, s.locked);
@@ -2828,82 +2671,26 @@ impl WorksheetDrawing {
         });
     }
 
-    /// The mirror `m` of a control kept as read (a mirror of the model
-    /// written and read as a tree, in its place).
-    fn mirror_kept(&mut self, m: ControlMirror) -> ControlMirror {
-        use crate::helper::const_str::{
-            DRAWING_MAIN_NS,
-            DRAWINGML_MAIN_NS,
-            MC_NS,
-            SHEET_DRAWING_NS,
-        };
-        let ControlMirror::Model(i) = m else {
-            return m;
-        };
-        let Some(a) = self.two_cell_anchor_collection().get(i) else {
-            return ControlMirror::None;
-        };
-        let names = [
-            ("xdr", SHEET_DRAWING_NS),
-            ("a", DRAWINGML_MAIN_NS),
-            ("mc", MC_NS),
-            ("a14", DRAWING_MAIN_NS),
-        ];
-        let mut writer = Writer::new(Cursor::new(Vec::new()));
-        {
-            let _declared = crate::tree::WrittenScope::enter(&names);
-            let mut rels = crate::writer::relationships::PartRelationships::new();
-            a.write_to(&mut writer, &mut rels, 0);
-        }
-        let out = writer.into_inner().into_inner();
-        let Ok(mut tree) = Tree::parse(&out) else {
-            return m;
-        };
-        tree.set_context(crate::tree::Context::new(names));
-        let mut kept = super::KeptAnchor::made(tree);
-        kept.place = a.place;
-        self.two_cell_anchor_collection_mut().remove(i);
-        self.kept_anchor_collection_mut().push(kept);
-        ControlMirror::Kept(self.kept_anchor_collection().len() - 1)
-    }
-
     /// The text of the mirror `m` of the form button `id` formatted as its
     /// VML text box: its runs' font, its paragraphs' alignment, its body's
     /// vertical anchor and insets.
     pub(crate) fn mirror_format(&mut self, m: ControlMirror, id: u32, f: &MirrorFormat<'_>) {
-        let m = self.mirror_kept(m);
-        let ControlMirror::Kept(i) = m else {
-            return;
-        };
-        let spid = format!("_x0000_s{id}");
-        let Some(kept) = self.kept_anchor_collection_mut().get_mut(i) else {
-            return;
-        };
-        let tree = kept.tree_mut();
-        for anchor in read_anchors(tree) {
-            if !mirrors(tree, anchor, &spid) {
-                continue;
+        self.each_mirror_anchor(m, id, &mut |a| {
+            if let Some(Obj::Shape(sp)) = a.obj() {
+                if let Some(body) = sp.text_body_mut() {
+                    format_text(body, f);
+                }
             }
-            let sp = {
-                let a = Read {
-                    tree: &mut *tree,
-                    anchor,
-                };
-                a.object().filter(|&o| a.tree.local_name(o) == Some("sp"))
-            };
-            if let Some(sp) = sp {
-                format_tree_text(tree, sp, f);
-            }
-        }
+        });
     }
 
     /// The mirror `m` taken away.
     pub(crate) fn remove_mirror(&mut self, m: ControlMirror) {
         match m {
             ControlMirror::None => {}
-            ControlMirror::Kept(i) => {
-                if i < self.kept_anchor_collection().len() {
-                    self.kept_anchor_collection_mut().remove(i);
+            ControlMirror::Alternate(i) => {
+                if i < self.alternate_content_collection().len() {
+                    self.alternate_content_collection_mut().remove(i);
                 }
             }
             ControlMirror::Model(i) => {
@@ -2919,7 +2706,7 @@ impl WorksheetDrawing {
     pub(crate) fn reorder_mirror(&mut self, m: ControlMirror, order: Order) {
         let slot = match m {
             ControlMirror::None => return,
-            ControlMirror::Kept(i) => Slot::Kept(i),
+            ControlMirror::Alternate(i) => Slot::Alternate(i),
             ControlMirror::Model(i) => Slot::Two(i),
         };
         let slots = self.slots();
@@ -2952,9 +2739,47 @@ fn set_attrs(tree: &mut Tree, node: Node, attrs: &[(&str, Option<String>)]) {
     }
 }
 
-/// The text of a shape (`sp`, as read) formatted as `f` says.
+/// A text body of the model formatted as `f` says: on the body written,
+/// read again.
+fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
+    use crate::helper::const_str::{
+        DRAWINGML_MAIN_NS,
+        SHEET_DRAWING_NS,
+    };
+    let names = [("xdr", SHEET_DRAWING_NS), ("a", DRAWINGML_MAIN_NS)];
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    {
+        let _declared = crate::tree::WrittenScope::enter(&names);
+        body.write_to(&mut writer);
+    }
+    let Ok(mut tree) = Tree::parse(writer.get_ref().get_ref()) else {
+        return;
+    };
+    let Some(top) = tree.document_element() else {
+        return;
+    };
+    format_tree_text(&mut tree, top, f);
+    let xml = tree.to_xml();
+    let mut reader = Reader::from_str(&xml);
+    reader.config_mut().trim_text(true);
+    let _scope = crate::tree::NamespaceScope::enter_with(&crate::tree::Context::new(names));
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e)) => {
+                let mut read = TextBody::default();
+                read.set_attributes(&mut reader, e);
+                *body = read;
+                return;
+            }
+            Ok(Event::Eof) | Err(_) => return,
+            _ => {}
+        }
+    }
+}
+
+/// A text body (`body`, `xdr:txBody` as written) formatted as `f` says.
 #[allow(clippy::cast_possible_truncation)]
-fn format_tree_text(tree: &mut Tree, sp: Node, f: &MirrorFormat<'_>) {
+fn format_tree_text(tree: &mut Tree, body: Node, f: &MirrorFormat<'_>) {
     const FILLS: &[&str] = &[
         "noFill",
         "solidFill",
@@ -2963,9 +2788,6 @@ fn format_tree_text(tree: &mut Tree, sp: Node, f: &MirrorFormat<'_>) {
         "pattFill",
         "grpFill",
     ];
-    let Some(body) = child(tree, sp, "txBody") else {
-        return;
-    };
     let paragraphs: Vec<Node> = tree
         .child_elements(body)
         .filter(|&c| tree.local_name(c) == Some("p"))
@@ -3190,6 +3012,12 @@ impl WorksheetDrawing {
                 Slot::Two(i) => two(&self.two_cell_anchor_collection()[i]),
                 Slot::One(i) => one(&self.one_cell_anchor_collection()[i]),
                 Slot::Absolute(i) => (None, model(self.absolute_anchor_collection()[i].shape())),
+                Slot::Alternate(i) => match self.alternate_content_collection()[i].first() {
+                    Some(DrawingAnchor::Two(a)) => two(a),
+                    Some(DrawingAnchor::One(a)) => one(a),
+                    Some(DrawingAnchor::Absolute(a)) => (None, model(a.shape())),
+                    None => (None, String::new()),
+                },
                 Slot::Kept(i) => kept_listed(self.kept_anchor_collection()[i].tree()),
             };
             out.push(ListedObject {

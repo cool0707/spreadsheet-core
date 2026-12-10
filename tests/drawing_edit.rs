@@ -735,3 +735,101 @@ fn objects_anchored_to_the_sheet_with_relationships_are_formatted_and_moved() {
     assert!(group.contains("Pic in group"), "{group}");
     assert!(group.contains("Shape in group"), "{group}");
 }
+
+/// An object Excel 2010 and later draw from the `mc:Choice`, the others
+/// from the `mc:Fallback`.
+const ALTERNATE: &str = r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14"><xdr:twoCellAnchor><xdr:from><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>10</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="10" name="Alt 9" descr="Choice only"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="4876800" y="190500"/><a:ext cx="1219200" cy="381000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr anchor="t"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1200"/><a:t>Choice</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor></mc:Choice><mc:Fallback><xdr:twoCellAnchor><xdr:from><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>10</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="10" name="Alt 9"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="4876800" y="190500"/><a:ext cx="1219200" cy="381000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr anchor="t"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1200"/><a:t>Fallback</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor></mc:Fallback></mc:AlternateContent>"#;
+
+fn book_with_alternate() -> Workbook {
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{RECT}{ALTERNATE}{PLAIN}</xdr:wsDr>"#
+    );
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    reader::xlsx::read_reader(Cursor::new(file), true).unwrap()
+}
+
+#[test]
+fn the_anchors_of_an_alternate_content_are_read_into_the_model() {
+    let book = book_with_alternate();
+    let all = anchors(&book);
+    assert_eq!(all.len(), 3, "{all:#?}");
+    assert_eq!(all[1], ALTERNATE);
+    let drawing = book.sheet(0).unwrap().worksheet_drawing();
+    let alternates = drawing.alternate_content_collection();
+    assert_eq!(alternates.len(), 1);
+    let alternate = &alternates[0];
+    assert_eq!(alternate.choices()[0].requires(), "a14");
+    let names: Vec<&str> = alternate
+        .anchors()
+        .map(|a| {
+            a.shape()
+                .unwrap()
+                .non_visual_shape_properties()
+                .non_visual_drawing_properties()
+                .name()
+        })
+        .collect();
+    assert_eq!(names, ["Alt 9", "Alt 9"]);
+    let listed = drawing.listed_objects();
+    let names: Vec<&str> = listed.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["Rect 2", "Alt 9", "Plain 7"]);
+}
+
+#[test]
+fn the_choice_and_the_fallback_are_changed_alike() {
+    let mut book = book_with_alternate();
+    let e = ObjectEdit {
+        place: Some(ObjectPlace::Cells {
+            from_col: 2,
+            from_row: 3,
+            to_col:   4,
+            to_row:   3,
+        }),
+        text: Some("New".into()),
+        rename: Some("Renamed".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Alt 9"), &e).unwrap();
+    let all = anchors(&book);
+    let a = &all[1];
+    assert!(a.starts_with("<mc:AlternateContent"), "{a}");
+    assert!(a.contains(r#"<mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">"#), "{a}");
+    assert_eq!(a.matches(&marker(2, 0, 3, 0)).count(), 2, "{a}");
+    assert_eq!(a.matches(&marker(5, 0, 4, 0)).count(), 2, "{a}");
+    assert_eq!(a.matches(r#"name="Renamed""#).count(), 2, "{a}");
+    assert_eq!(a.matches("<a:t>New</a:t>").count(), 2, "{a}");
+    assert!(
+        !a.contains("Choice</a:t>") && !a.contains("Fallback</a:t>"),
+        "{a}"
+    );
+    // What only the choice had, kept.
+    assert_eq!(a.matches(r#"descr="Choice only""#).count(), 1, "{a}");
+
+    let e = ObjectEdit {
+        order: Some(Order::Front),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Renamed"), &e).unwrap();
+    assert!(anchors(&book)[2].starts_with("<mc:AlternateContent"));
+
+    let e = ObjectEdit {
+        delete: true,
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(10), &e).unwrap();
+    let all = anchors(&book);
+    assert_eq!(all.len(), 2, "{all:#?}");
+    assert!(all.iter().all(|a| !a.contains("AlternateContent")));
+}
+
+#[test]
+fn the_anchors_of_an_alternate_content_move_with_the_rows() {
+    let mut book = book_with_alternate();
+    let name = book.sheet(0).unwrap().name().to_string();
+    book.insert_new_row(&name, 1, 2);
+    let a = &anchors(&book)[1];
+    assert_eq!(a.matches(&marker(8, 0, 3, 0)).count(), 2, "{a}");
+    assert_eq!(a.matches(&marker(10, 0, 5, 0)).count(), 2, "{a}");
+}

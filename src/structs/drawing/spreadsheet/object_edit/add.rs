@@ -38,10 +38,10 @@ use crate::{
     structs::{
         Image,
         drawing::spreadsheet::{
+            DrawingAnchor,
             GroupItem,
             KeptAnchor,
             Place,
-            ShapeAnchor,
         },
         kept_parts::KeptPart,
         raw::{
@@ -834,7 +834,7 @@ impl WorksheetDrawing {
                     "<xdr:twoCellAnchor>{markers}{object}<xdr:clientData/></xdr:twoCellAnchor>"
                 );
                 let kept = KeptAnchor::made(anchor_tree(&xml)?);
-                let Ok(ShapeAnchor::Two(mut anchor)) = kept.into_model_shape(None) else {
+                let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(None) else {
                     return Err(AddError::Xml);
                 };
                 anchor.place = at;
@@ -864,7 +864,7 @@ impl WorksheetDrawing {
                 let mut rels = RawRelationships::default();
                 rels.add_relationship_list(rel);
                 let kept = KeptAnchor::made(anchor_tree(&xml)?);
-                let Ok(ShapeAnchor::Two(mut anchor)) = kept.into_model_shape(Some(&rels)) else {
+                let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(Some(&rels)) else {
                     return Err(AddError::Xml);
                 };
                 // (Written by the model, with the relationship of its picture.)
@@ -930,7 +930,8 @@ impl WorksheetDrawing {
                 })
             })
             .ok_or(AddError::NotFound)?;
-        if self.is_control(slot) || matches!(slot, Slot::Chart(_)) {
+        // (Nor what is in an `mc:AlternateContent`.)
+        if self.is_control(slot) || matches!(slot, Slot::Chart(_) | Slot::Alternate(_)) {
             return Err(AddError::NotCopied);
         }
         // The objects and their new ids.
@@ -1029,7 +1030,7 @@ impl WorksheetDrawing {
                 a.place = at;
                 self.absolute_anchor_collection_mut().push(a);
             }
-            Slot::Chart(_) => return Err(AddError::NotCopied),
+            Slot::Chart(_) | Slot::Alternate(_) => return Err(AddError::NotCopied),
         }
         let place = if let Some(p) = place {
             p.clone()

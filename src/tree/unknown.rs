@@ -185,6 +185,15 @@ impl WrittenScope {
             before: WRITTEN.replace(Context::new(declared.iter().copied())),
         }
     }
+
+    /// The namespaces given declared too, with those declared already (an
+    /// element inside the part declares them).
+    pub(crate) fn add(declared: &[(&str, &str)]) -> Self {
+        let now = WRITTEN.with_borrow(|w| w.with(declared.iter().copied()));
+        Self {
+            before: WRITTEN.replace(now),
+        }
+    }
 }
 
 impl Drop for WrittenScope {

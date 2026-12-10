@@ -32,9 +32,9 @@ use crate::{
             FORM_KINDS,
         },
         drawing::spreadsheet::{
+            AlternateContent,
             Bx,
             EMU_PX,
-            KeptAnchor,
             ObjectPlace,
             WorksheetDrawing,
             box_of,
@@ -49,10 +49,7 @@ use crate::{
         },
         vml::KeptVmlShape,
     },
-    tree::{
-        Context,
-        Tree,
-    },
+    tree::Context,
 };
 
 /// The type of the shapes of controls in VML, as Excel writes it.
@@ -538,14 +535,13 @@ fn entry(
     SheetControl::made(&xml, part).ok_or(ControlError::Xml)
 }
 
-/// The tree of a mirror made here, in the drawing.
-fn mirror_anchor(xml: &str) -> Result<KeptAnchor, ControlError> {
-    let mut tree = Tree::parse(xml.as_bytes()).map_err(|_| ControlError::Xml)?;
-    tree.set_context(Context::new([
+/// A mirror made here (its XML, `mirror_xml`), read into the model.
+fn mirror_model(xml: &str) -> Result<AlternateContent, ControlError> {
+    let _scope = crate::tree::NamespaceScope::enter_with(&Context::new([
         ("xdr", SHEET_DRAWING_NS),
         ("a", DRAWINGML_MAIN_NS),
     ]));
-    Ok(KeptAnchor::made(tree))
+    AlternateContent::read(xml.as_bytes(), None).ok_or(ControlError::Xml)
 }
 
 /// A VML shape made here.
@@ -846,13 +842,11 @@ impl Worksheet {
             let part = ControlPart::Form(form, "xl/ctrlProps/ctrlProp1.xml".into());
             let (Ok(entry), Ok(mirror)) = (
                 entry(sizes, id, &name, &settings, &anchor_attrs, b, part),
-                mirror_anchor(&mirror),
+                mirror_model(&mirror),
             ) else {
                 continue;
             };
-            self.worksheet_drawing_mut()
-                .kept_anchor_collection_mut()
-                .push(mirror);
+            self.worksheet_drawing_mut().add_alternate_content(mirror);
             self.sheet_controls_mut().list_mut().push(entry);
         }
     }
@@ -922,7 +916,7 @@ impl Worksheet {
         let shape = vml(&vml_shape(k, id, &style, &vml_anchor(sizes, b), c, &text))?;
         let form =
             FormControlProperties::parse(props_xml(k, c).as_bytes()).ok_or(ControlError::Xml)?;
-        let mirror = mirror_anchor(&mirror_xml(sizes, id, &name, k, &text, b, &c.font))?;
+        let mirror = mirror_model(&mirror_xml(sizes, id, &name, k, &text, b, &c.font))?;
         let print = if k.key == "button" {
             " print=\"0\""
         } else {
@@ -951,9 +945,7 @@ impl Worksheet {
         )?;
         self.keep_control_shapetype();
         self.vml_controls_mut().push(shape);
-        self.worksheet_drawing_mut()
-            .kept_anchor_collection_mut()
-            .push(mirror);
+        self.worksheet_drawing_mut().add_alternate_content(mirror);
         self.sheet_controls_mut().list_mut().push(entry);
         Ok((id, name))
     }
