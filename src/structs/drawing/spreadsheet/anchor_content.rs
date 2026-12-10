@@ -52,6 +52,17 @@ pub(crate) struct AnchorContent {
 const CHART_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
 impl AnchorContent {
+    /// Whether its object is the mirror of a control (or of an embedded
+    /// object): a shape with an `a14:compatExt`.
+    pub(crate) fn mirrors_control(&self) -> bool {
+        self.shape.as_ref().is_some_and(|s| {
+            s.non_visual_shape_properties()
+                .non_visual_drawing_properties()
+                .control_shape_id()
+                != 0
+        })
+    }
+
     /// Reads the child `e` of an anchor when it is its object or its client
     /// data; whether it was. `charts`: a chart's frame is read into the
     /// model (in an anchor of two cells), else kept as read.

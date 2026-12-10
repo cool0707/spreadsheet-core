@@ -1767,10 +1767,9 @@ impl WorksheetDrawing {
     /// Whether an object is a form or `ActiveX` control.
     fn is_control(&self, slot: Slot) -> bool {
         match slot {
-            Slot::Two(i) => mirrors_control(&self.two_cell_anchor_collection()[i].content),
             Slot::Alternate(i) => self.alternate_content_collection()[i]
                 .anchors()
-                .any(|a| mirrors_control(a.content())),
+                .any(|a| a.content().mirrors_control()),
             _ => false,
         }
     }
@@ -2164,17 +2163,6 @@ fn remove_member(top: &mut GroupShape, path: &[usize]) -> bool {
     false
 }
 
-/// Whether the object of an anchor is the mirror of a control (or of an
-/// embedded object): a shape with an `a14:compatExt`.
-fn mirrors_control(c: &super::AnchorContent) -> bool {
-    c.shape.as_ref().is_some_and(|s| {
-        s.non_visual_shape_properties()
-            .non_visual_drawing_properties()
-            .control_shape_id()
-            != 0
-    })
-}
-
 // The mirrors of the controls.
 
 /// The names of the objects (`cNvPr`) of an element as read.
@@ -2211,11 +2199,9 @@ pub(crate) enum ControlMirror {
     /// It has none.
     None,
     /// An `mc:AlternateContent` (of `alternate_content_collection`), as
-    /// Excel 2010 and later write it.
+    /// Excel 2010 and later write it (those written without one are read
+    /// into one).
     Alternate(usize),
-    /// An anchor of the drawing's own (of `two_cell_anchor_collection`):
-    /// written so by another program.
-    Model(usize),
 }
 
 /// The settings of a control's mirror changed: オブジェクトの位置関係 (an
@@ -2242,17 +2228,10 @@ impl WorksheetDrawing {
     /// The mirror of the control whose shape is `id` (1025 of
     /// `_x0000_s1025`).
     pub(crate) fn control_mirror(&self, id: u32) -> ControlMirror {
-        if let Some(i) = self
-            .alternate_content_collection()
+        self.alternate_content_collection()
             .iter()
             .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
-        {
-            return ControlMirror::Alternate(i);
-        }
-        self.two_cell_anchor_collection()
-            .iter()
-            .position(|a| mirrors_id(&a.content, id))
-            .map_or(ControlMirror::None, ControlMirror::Model)
+            .map_or(ControlMirror::None, ControlMirror::Alternate)
     }
 
     /// The number of the shape of the control whose mirror in the drawing
@@ -2262,7 +2241,6 @@ impl WorksheetDrawing {
             .iter()
             .flat_map(super::AlternateContent::anchors)
             .map(DrawingAnchor::content)
-            .chain(self.two_cell_anchor_collection().iter().map(|a| &a.content))
             .find_map(|c| {
                 let nv = c
                     .shape
@@ -2297,11 +2275,6 @@ impl WorksheetDrawing {
                     if mirrors_id(anchor.content(), id) {
                         f(&mut anchor_model(anchor));
                     }
-                }
-            }
-            ControlMirror::Model(i) => {
-                if let Some(a) = self.two_cell_anchor_collection_mut().get_mut(i) {
-                    f(&mut Model::Two(a));
                 }
             }
         }
@@ -2384,11 +2357,6 @@ impl WorksheetDrawing {
                     self.alternate_content_collection_mut().remove(i);
                 }
             }
-            ControlMirror::Model(i) => {
-                if i < self.two_cell_anchor_collection().len() {
-                    self.two_cell_anchor_collection_mut().remove(i);
-                }
-            }
         }
     }
 
@@ -2398,7 +2366,6 @@ impl WorksheetDrawing {
         let slot = match m {
             ControlMirror::None => return,
             ControlMirror::Alternate(i) => Slot::Alternate(i),
-            ControlMirror::Model(i) => Slot::Two(i),
         };
         let slots = self.slots();
         if let Some(at) = slots.iter().position(|&s| s == slot) {

@@ -285,6 +285,16 @@ impl Read<'_> {
             };
             anchor = other;
         }
+        if anchor.content().mirrors_control() {
+            // The mirror of a control (or of an embedded object) another
+            // program wrote without its `mc:AlternateContent`: wrapped as
+            // Excel writes it (for Excel 2010 and later only).
+            anchor.set_place(place);
+            let mut alternate = super::AlternateContent::mirror_of(anchor);
+            alternate.place = place;
+            drawing.add_alternate_content(alternate);
+            return;
+        }
         let mut images = Vec::new();
         anchor.content().images(&mut images);
         let anchor = if let Some(kept) = self.kept(raw, &images) {
