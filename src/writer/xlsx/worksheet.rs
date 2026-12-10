@@ -71,13 +71,18 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     write_worksheet_header(&mut writer);
     write_worksheet_properties(&mut writer, worksheet, has_macros);
     write_dimension_and_views(&mut writer, worksheet);
-    write_columns_and_rows(
-        &mut writer,
-        worksheet,
-        shared_string_table,
-        stylesheet,
-        cell_metadata,
-    );
+    if writer_mng.drawings_only() {
+        // (The sheet for its drawings only: no rows, no cells.)
+        write_start_tag(&mut writer, "sheetData", vec![], true);
+    } else {
+        write_columns_and_rows(
+            &mut writer,
+            worksheet,
+            shared_string_table,
+            stylesheet,
+            cell_metadata,
+        );
+    }
     write_worksheet_features(&mut writer, worksheet, stylesheet);
     write_worksheet_extensions(&mut writer, worksheet);
 

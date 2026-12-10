@@ -96,6 +96,18 @@ const SCROLL_BAR: &[Field] = &[
     (13, "Orientation", 4),
 ];
 
+/// The font of a control (what follows the record of a `CommandButton`,
+/// `Label` or `MorphData`, after its pictures).
+const TEXT_PROPS: &[Field] = &[
+    (0, "FontName", 4),
+    (1, "FontEffects", 4),
+    (2, "FontHeight", 4),
+    (4, "FontCharSet", 1),
+    (5, "FontPitchAndFamily", 1),
+    (6, "ParagraphAlign", 1),
+    (7, "FontWeight", 2),
+];
+
 /// The size in the `ExtraDataBlock`.
 const SIZE: &str = "#Size";
 
@@ -115,6 +127,7 @@ fn spec(class: &str) -> Option<Spec> {
         ),
         "SpinButton" => (SPIN_BUTTON, false, &[(3, SIZE)]),
         "ScrollBar" => (SCROLL_BAR, false, &[(3, SIZE)]),
+        "TextProps" => (TEXT_PROPS, false, &[(0, "FontName")]),
         _ => return None,
     })
 }
@@ -127,6 +140,7 @@ fn spec_class(class: &str) -> Option<&'static str> {
         "MorphData",
         "SpinButton",
         "ScrollBar",
+        "TextProps",
     ]
     .into_iter()
     .find(|c| *c == class)
@@ -187,12 +201,15 @@ impl Stream {
     pub(crate) fn read(class: &str, data: &[u8]) -> Option<Stream> {
         let (fields, mask64, extra) = spec(class)?;
         let class = spec_class(class)?;
-        // A control's data starts with its CLSID (16 bytes).
-        let (head, d) = if data.len() > 16 && data[16..].starts_with(&[0, 2]) {
-            (data[..16].to_vec(), &data[16..])
-        } else {
-            (Vec::new(), data)
-        };
+        // A control's data starts with its CLSID (16 bytes); a font
+        // (`TextProps`) has none, and its bytes 16.. can look like a record's
+        // start (an ANSI font: character set 0, then the pitch 2).
+        let (head, d) =
+            if class != "TextProps" && data.len() > 16 && data[16..].starts_with(&[0, 2]) {
+                (data[..16].to_vec(), &data[16..])
+            } else {
+                (Vec::new(), data)
+            };
         if d.len() < 8 || d[0] != 0 || d[1] != 2 {
             return None;
         }
@@ -317,7 +334,6 @@ impl Stream {
     }
 
     /// A string of the `ExtraDataBlock` (`Caption`, `Value`).
-    #[cfg(test)]
     pub(crate) fn string(&self, name: &str) -> Option<String> {
         let raw = self.strings.get(name)?;
         let packed = self.values.get(name).copied().unwrap_or(0);
@@ -361,5 +377,151 @@ impl Stream {
             self.mask |= 1 << bit;
             self.size = Some((w, h));
         }
+    }
+}
+
+/// The mask bits of a class's pictures (`Picture`, `MouseIcon`): its
+/// `StreamData` has them before its font.
+fn picture_bits(class: &str) -> &'static [u8] {
+    match class {
+        "CommandButton" => &[7, 10],
+        "Label" => &[10, 12],
+        "MorphData" => &[27, 28],
+        _ => &[],
+    }
+}
+
+/// `VariousPropertyBits` (MS-OFORMS): 有効 (`Enabled`), 背景が不透明
+/// (`BackStyle`), 折り返し (`WordWrap`), 自動サイズ (`AutoSize`).
+pub(crate) const ENABLED: i64 = 1 << 1;
+pub(crate) const BACK_STYLE: i64 = 1 << 3;
+pub(crate) const WORD_WRAP: i64 = 1 << 23;
+pub(crate) const AUTO_SIZE: i64 = 1 << 28;
+
+/// `FontEffects` of a font (MS-OFORMS `TextProps`): 太字, 斜体, 下線,
+/// 取り消し線.
+pub(crate) const BOLD: i64 = 1;
+pub(crate) const ITALIC: i64 = 2;
+pub(crate) const UNDERLINE: i64 = 4;
+pub(crate) const STRIKE: i64 = 8;
+
+/// The `VariousPropertyBits` a class has when its record leaves them out
+/// (MS-OFORMS).
+fn default_bits(class: &str) -> i64 {
+    match class {
+        "Label" => 0x0080_001b,
+        "MorphData" => 0x2c80_481b,
+        _ => 0x1b,
+    }
+}
+
+/// The colors (`OLE_COLOR`) a Microsoft Forms type has as Excel puts it on a
+/// sheet: (`ForeColor`, `BackColor`). A text, list or combo box, a check box,
+/// an option button and a label: the window's; the others: the button
+/// face's.
+pub(crate) fn default_colors(forms: &str) -> (u32, u32) {
+    match forms {
+        "TextBox" | "ListBox" | "ComboBox" | "CheckBox" | "OptionButton" | "Label" => {
+            (0x8000_0008, 0x8000_0005)
+        }
+        _ => (0x8000_0012, 0x8000_000F),
+    }
+}
+
+/// An `OLE_COLOR` of `#RRGGBB` (`0x00BBGGRR`).
+pub(crate) fn ole_of(hex: &str) -> Option<u32> {
+    let h = hex.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff))
+}
+
+/// A font (`TextProps`) as a control stores it: its face, height (twips),
+/// character set and pitch.
+pub type StoredFont<'a> = (&'a str, i64, i64, i64);
+
+impl Stream {
+    /// Where the font starts in what follows the record (after its
+    /// pictures).
+    fn font_at(&self) -> Option<usize> {
+        let mut pos = 0usize;
+        for bit in picture_bits(self.class) {
+            if self.mask & (1 << bit) == 0 {
+                continue;
+            }
+            let size = u32_at(&self.rest, pos + 20)? as usize;
+            pos = pos.checked_add(24 + size)?;
+            if pos > self.rest.len() {
+                return None;
+            }
+        }
+        Some(pos)
+    }
+
+    /// The font changed by `f` (`fresh` when it has none, as the VBA editor
+    /// stores one). False for a class without a font or one whose font is
+    /// not read.
+    pub(crate) fn change_font(
+        &mut self,
+        fresh: StoredFont<'_>,
+        f: impl FnOnce(&mut Stream),
+    ) -> bool {
+        if !matches!(self.class, "CommandButton" | "Label" | "MorphData") {
+            return false;
+        }
+        let Some(at) = self.font_at() else {
+            return false;
+        };
+        let tail = &self.rest[at..];
+        let (mut font, after) = if tail.is_empty() {
+            let mut font = Stream {
+                class:   "TextProps",
+                head:    Vec::new(),
+                mask:    0,
+                values:  HashMap::new(),
+                strings: HashMap::new(),
+                size:    None,
+                rest:    Vec::new(),
+            };
+            let (name, height, charset, pitch) = fresh;
+            font.set_string("FontName", name);
+            font.set_number("FontHeight", height);
+            font.set_number("FontCharSet", charset);
+            font.set_number("FontPitchAndFamily", pitch);
+            (font, Vec::new())
+        } else {
+            let Some(mut font) = Stream::read("TextProps", tail) else {
+                return false;
+            };
+            let after = std::mem::take(&mut font.rest);
+            (font, after)
+        };
+        f(&mut font);
+        let mut rest = self.rest[..at].to_vec();
+        rest.extend(font.write());
+        rest.extend(after);
+        self.rest = rest;
+        true
+    }
+
+    /// `VariousPropertyBits` (the class's default when the record leaves
+    /// them out).
+    pub(crate) fn bits(&self) -> i64 {
+        self.number("VariousPropertyBits")
+            .map_or_else(|| default_bits(self.class), |b| b & 0xffff_ffff)
+    }
+
+    /// A bit of `VariousPropertyBits` set or cleared.
+    pub(crate) fn set_bit(&mut self, bit: i64, on: bool) {
+        let b = self.bits();
+        self.set_number("VariousPropertyBits", if on { b | bit } else { b & !bit });
+    }
+
+    /// A number stored as it is (unsigned: a color).
+    #[allow(clippy::cast_possible_wrap)]
+    pub(crate) fn set_raw(&mut self, name: &str, v: u32) {
+        self.set_number(name, i64::from(v as i32));
     }
 }

@@ -20,10 +20,18 @@ pub mod raw;
 pub mod vml;
 
 mod activex_stream;
+mod control_add;
 mod control_edit;
+pub use control_add::{
+    ActiveXData,
+    NewActiveX,
+    NewFormControl,
+};
 pub use control_edit::{
+    ControlDefaults,
     ControlEdit,
     ControlError,
+    ControlFormat,
     LinkedValue,
 };
 

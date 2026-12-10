@@ -59,6 +59,9 @@ pub struct WriterManager<W: io::Seek + io::Write> {
     /// Parts kept as read that more than one part refers to (a pivot cache:
     /// the workbook and its pivot tables): name read -> name written.
     shared_parts:          std::collections::HashMap<String, String>,
+    /// Only what the drawings of the sheets need is written: the sheets
+    /// without their rows and cells (`write_drawing_parts`).
+    drawings_only:         bool,
 }
 
 impl<W: io::Seek + io::Write> WriterManager<W> {
@@ -73,6 +76,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             pivot_cache_hash_list: Vec::new(),
             content_types: Vec::new(),
             shared_parts: std::collections::HashMap::new(),
+            drawings_only: false,
         }
     }
 
@@ -90,6 +94,16 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     #[inline]
     pub fn finish(self) -> ZipResult<W> {
         self.arv.finish()
+    }
+
+    #[inline]
+    pub(crate) fn set_drawings_only(&mut self, value: bool) {
+        self.drawings_only = value;
+    }
+
+    #[inline]
+    pub(crate) fn drawings_only(&self) -> bool {
+        self.drawings_only
     }
 
     #[inline]

@@ -380,6 +380,207 @@ impl KeptVmlShape {
         true
     }
 
+    /// Its text box (`v:textbox`).
+    fn textbox(&self) -> Option<Node> {
+        let shape = self.shape()?;
+        self.tree
+            .child_elements(shape)
+            .find(|&c| self.tree.local_name(c) == Some("textbox"))
+    }
+
+    /// The plain text of `node`: its texts, a line break for each `br`.
+    fn plain(&self, node: Node) -> String {
+        let mut out = String::new();
+        for n in self.tree.descendants(node) {
+            match self.tree.kind(n) {
+                Some(crate::tree::Kind::Text | crate::tree::Kind::CData) => {
+                    out.push_str(self.tree.content(n).unwrap_or(""));
+                }
+                Some(crate::tree::Kind::Element)
+                    if self
+                        .tree
+                        .local_name(n)
+                        .is_some_and(|l| l.eq_ignore_ascii_case("br")) =>
+                {
+                    out.push('\n');
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The plain text of its text box, when it has one.
+    pub(crate) fn box_text(&self) -> Option<String> {
+        self.textbox().map(|tb| self.plain(tb))
+    }
+
+    /// Whether it has a text box.
+    pub(crate) fn has_box(&self) -> bool {
+        self.textbox().is_some()
+    }
+
+    /// Its text box's paragraphs (`div`) replaced by those of `text` (else
+    /// of the text it has), a line each, in the font and alignment `st`
+    /// gives, the others as its first paragraph has them (the face
+    /// `default_face` where it names none, 11pt, black, left).
+    pub(crate) fn style_box(
+        &mut self,
+        text: Option<&str>,
+        st: &crate::structs::control_edit::BoxStyle,
+        default_face: &str,
+    ) -> bool {
+        let Some(tb) = self.textbox() else {
+            return false;
+        };
+        let tree = &self.tree;
+        let divs: Vec<Node> = tree
+            .child_elements(tb)
+            .filter(|&c| tree.local_name(c) == Some("div"))
+            .collect();
+        let lines: Vec<String> = match text {
+            Some(t) => t
+                .replace("\r\n", "\n")
+                .split('\n')
+                .map(str::to_string)
+                .collect(),
+            None if divs.is_empty() => vec![self.plain(tb).trim().to_string()],
+            None => divs.iter().map(|&d| self.plain(d)).collect(),
+        };
+        let font = divs.first().and_then(|&d| {
+            tree.descendants(d)
+                .find(|&c| c != d && tree.local_name(c) == Some("font"))
+        });
+        let attr = |k: &str| font.and_then(|f| tree.attribute(f, k)).map(str::to_string);
+        let has = |t: &str| {
+            font.is_some_and(|f| {
+                tree.descendants(f)
+                    .any(|c| c != f && tree.local_name(c) == Some(t))
+            })
+        };
+        let face = st
+            .face
+            .clone()
+            .or_else(|| attr("face"))
+            .unwrap_or_else(|| default_face.to_string());
+        #[allow(clippy::cast_possible_truncation)]
+        let size = st
+            .size
+            .map(|p| (p * 20.0).round() as i64)
+            .or_else(|| attr("size").and_then(|v| v.parse().ok()))
+            .unwrap_or(220);
+        let color = match &st.color {
+            Some(Some(c)) => format!("#{c}"),
+            Some(None) => "#000000".to_string(),
+            None => attr("color").unwrap_or_else(|| "#000000".to_string()),
+        };
+        let align = st.align.clone().unwrap_or_else(|| {
+            divs.first()
+                .and_then(|&d| tree.attribute(d, "style"))
+                .and_then(|s| {
+                    s.split(';').find_map(|p| {
+                        p.trim()
+                            .strip_prefix("text-align:")
+                            .map(|a| a.trim().to_string())
+                    })
+                })
+                .unwrap_or_else(|| "left".to_string())
+        });
+        let tags: Vec<&str> = [
+            (st.bold.unwrap_or_else(|| has("b")), "b"),
+            (st.italic.unwrap_or_else(|| has("i")), "i"),
+            (st.underline.unwrap_or_else(|| has("u")), "u"),
+            (st.strike.unwrap_or_else(|| has("s")), "s"),
+        ]
+        .into_iter()
+        .filter(|t| t.0)
+        .map(|t| t.1)
+        .collect();
+        let open = tags
+            .iter()
+            .map(|t| format!("<{t}>"))
+            .collect::<Vec<_>>()
+            .concat();
+        let close = tags
+            .iter()
+            .rev()
+            .map(|t| format!("</{t}>"))
+            .collect::<Vec<_>>()
+            .concat();
+        let face = quick_xml::escape::escape(face.as_str()).into_owned();
+        let xml = lines
+            .iter()
+            .map(|line| {
+                format!(
+                    "<div style=\"text-align:{align}\"><font face=\"{face}\" size=\"{size}\" \
+                     color=\"{color}\">{open}{}{close}</font></div>",
+                    quick_xml::escape::escape(line.as_str())
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let Ok(src) = Tree::parse(format!("<w>{xml}</w>").as_bytes()) else {
+            return false;
+        };
+        let Some(w) = src.document_element() else {
+            return false;
+        };
+        for c in self.tree.children(tb).collect::<Vec<_>>() {
+            self.tree.remove(c);
+        }
+        for d in src.child_elements(w).collect::<Vec<_>>() {
+            if let Some(n) = self.tree.import(&src, d) {
+                self.tree.append(tb, n);
+            }
+        }
+        true
+    }
+
+    /// A text box (`xml`: a `v:textbox` with the prefixes of the drawing)
+    /// put before its `x:ClientData`.
+    pub(crate) fn put_box(&mut self, xml: &str) -> bool {
+        let Some(shape) = self.shape() else {
+            return false;
+        };
+        let Ok(mut src) = Tree::parse(xml.as_bytes()) else {
+            return false;
+        };
+        src.set_context(self.tree.context().clone());
+        let Some(top) = src.document_element() else {
+            return false;
+        };
+        let Some(n) = self.tree.import(&src, top) else {
+            return false;
+        };
+        match self.client_data() {
+            Some(data) => self.tree.insert_before(data, n),
+            None => self.tree.append(shape, n),
+        }
+        true
+    }
+
+    /// 余白: its `o:insetmode` (`auto`, else `custom`) and its text box's
+    /// `inset` (pt; `four` where given, else what it has).
+    pub(crate) fn set_insets(&mut self, auto: bool, four: [Option<f64>; 4]) {
+        let Some(shape) = self.shape() else {
+            return;
+        };
+        self.tree
+            .set_attribute(shape, "o:insetmode", if auto { "auto" } else { "custom" });
+        let Some(tb) = self.textbox() else {
+            return;
+        };
+        if auto {
+            self.tree.remove_attribute(tb, "inset");
+            return;
+        }
+        let now = vml_insets(self.tree.attribute(tb, "inset"));
+        let v: Vec<String> = (0..4)
+            .map(|i| format!("{}pt", (four[i].unwrap_or(now[i]) * 100.0).round() / 100.0))
+            .collect();
+        self.tree.set_attribute(tb, "inset", v.join(","));
+    }
+
     /// Moves it with the rows and columns inserted or removed (its
     /// `x:Anchor`).
     pub(crate) fn move_position(&mut self, shift: &Shift) {
@@ -465,4 +666,32 @@ impl KeptVmlShape {
         }
         crate::tree::write_tree(&tree, writer);
     }
+}
+
+/// The insets of a VML text box (`inset`: left, top, right, bottom) in
+/// points; those it does not give: VML's (0.1in, 0.05in).
+fn vml_insets(inset: Option<&str>) -> [f64; 4] {
+    let mut out = [7.2, 3.6, 7.2, 3.6];
+    for (i, v) in inset.unwrap_or("").split(',').take(4).enumerate() {
+        let v = v.trim();
+        if v.is_empty() {
+            continue;
+        }
+        let (num, unit) = v
+            .find(|c: char| c.is_ascii_alphabetic())
+            .map_or((v, ""), |k| (&v[..k], &v[k..]));
+        let Ok(n) = num.trim().parse::<f64>() else {
+            continue;
+        };
+        out[i] = match unit {
+            "pt" => n,
+            "in" => n * 72.0,
+            "mm" => n * 72.0 / 25.4,
+            "cm" => n * 72.0 / 2.54,
+            "px" => n * 0.75,
+            // (A number alone: EMU.)
+            _ => n / 12700.0,
+        };
+    }
+    out
 }

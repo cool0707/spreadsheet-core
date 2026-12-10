@@ -17,6 +17,7 @@ use umya_spreadsheet::{
         drawing::spreadsheet::{
             AddError,
             AddObject,
+            ListedObject,
             NewObject,
             ObjectEdit,
             ObjectName,
@@ -387,5 +388,49 @@ fn an_object_is_duplicated_with_new_ids_and_names() {
         all[1].contains(r#"<a:stCxn id="4" idx="6"/>"#),
         "{}",
         all[1]
+    );
+}
+
+#[test]
+fn the_objects_are_listed_with_their_texts_and_cells() {
+    // A shape of two lines (a line break) and a field among its runs.
+    const LINES: &str = r#"<xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>10</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="8" name="四角形 7"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="64" y="160"/><a:ext cx="128" cy="40"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>上</a:t></a:r><a:br/><a:r><a:t>下</a:t></a:r></a:p><a:p><a:fld id="{1}" type="datetime1"><a:t>2026/1/1</a:t></a:fld><a:r><a:t> まで</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"#;
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{CHART}{GROUP}{LINES}</xdr:wsDr>"#
+    );
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    let mut book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+    let ws = book.sheet_mut(0).unwrap();
+    let add = AddObject {
+        object: NewObject::Shape {
+            kind: "ellipse".into(),
+            text: "新しい".into(),
+            flip: (false, false),
+        },
+        place:  Some(at(6, 4)),
+        name:   ObjectName::Numbered("楕円".into()),
+        id:     None,
+    };
+    let id = ws
+        .worksheet_drawing_mut()
+        .add_object(&sizes(), &add)
+        .unwrap();
+    let listed = |id: u32, name: &str, text: &str, from: (u32, u32)| ListedObject {
+        id,
+        name: name.into(),
+        text: text.into(),
+        from: Some(from),
+        control: false,
+    };
+    assert_eq!(
+        ws.listed_objects(),
+        [
+            listed(2, "グラフ 1", "", (4, 17)),
+            listed(6, "グループ化 5", "", (5, 1)),
+            listed(8, "四角形 7", "上\n下\n2026/1/1 まで", (1, 8)),
+            listed(id, &format!("楕円 {}", id - 1), "新しい", (6, 4)),
+        ]
     );
 }

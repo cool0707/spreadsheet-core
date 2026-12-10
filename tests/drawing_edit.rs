@@ -524,3 +524,87 @@ fn what_is_not_there_is_not_changed() {
     };
     assert_eq!(edit(&mut book, Which::Id(6), &e), Err(EditError::NotShape));
 }
+
+#[test]
+fn the_text_of_objects_kept_as_read_is_changed_in_place() {
+    // A group of an absolute anchor (kept as read).
+    const KEPT_GROUP: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="952500" cy="476250"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="20" name="Kept group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/><a:chOff x="0" y="0"/><a:chExt cx="952500" cy="476250"/></a:xfrm></xdr:grpSpPr><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="21" name="In group"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="1200"/><a:t>前</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="22" name="Line in group"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="0"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom></xdr:spPr></xdr:cxnSp></xdr:grpSp><xdr:clientData/></xdr:absoluteAnchor>"#;
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{CHART}{KEPT_GROUP}</xdr:wsDr>"#
+    );
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    let mut book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+    let text = |t: &str| ObjectEdit {
+        text: Some(t.into()),
+        ..Default::default()
+    };
+    // The text of the shape of the group: its run's properties kept.
+    edit(&mut book, Which::Id(21), &text("後\n二行")).unwrap();
+    let a = anchor_of(&book, "Kept group");
+    assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
+    assert!(
+        a.contains(r#"<a:rPr lang="ja-JP" sz="1200"/><a:t>後</a:t>"#),
+        "{a}"
+    );
+    assert!(a.contains("<a:t>二行</a:t>"), "{a}");
+    // A line of the group holds no text; its format is not changed here.
+    assert_eq!(
+        edit(&mut book, Which::Id(22), &text("x")),
+        Err(EditError::NoText)
+    );
+    let fill = ObjectEdit {
+        fill: Some(Some("FF0000".into())),
+        ..Default::default()
+    };
+    // Its format, its name, its place (the group grows, its anchor with it), as
+    // the model's groups.
+    edit(&mut book, Which::Id(21), &fill).unwrap();
+    let rename = ObjectEdit {
+        rename: Some("改名".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(21), &rename).unwrap();
+    let a = anchor_of(&book, "Kept group");
+    assert!(a.contains(r#"<a:srgbClr val="FF0000"/>"#), "{a}");
+    assert!(a.contains(r#"name="改名""#), "{a}");
+    assert!(a.contains("<a:t>後</a:t>"), "{a}");
+    let moved = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    0,
+            row:    3,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
+            height: None,
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(21), &moved).unwrap();
+    let a = anchor_of(&book, "Kept group");
+    assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
+    // (Row 3 at 60 px: 571500 EMU; down to 571500 + 476250.)
+    assert!(a.contains(r#"<a:off x="0" y="571500"/>"#), "{a}");
+    assert!(a.contains(r#"<xdr:ext cx="952500" cy="1047750"/>"#), "{a}");
+    assert_eq!(
+        edit(
+            &mut book,
+            Which::Id(21),
+            &ObjectEdit {
+                order: Some(Order::Front),
+                ..Default::default()
+            }
+        ),
+        Err(EditError::InGroup)
+    );
+    // Deleted: the group with its last object, the anchor with it.
+    let delete = ObjectEdit {
+        delete: true,
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(22), &delete).unwrap();
+    assert!(!anchor_of(&book, "Kept group").contains("Line in group"));
+    edit(&mut book, Which::Id(21), &delete).unwrap();
+    assert!(!anchors(&book).iter().any(|a| a.contains("Kept group")));
+}

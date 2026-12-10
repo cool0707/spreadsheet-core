@@ -18,18 +18,31 @@ use crate::{
     structs::{
         Worksheet,
         activex_stream::{
+            AUTO_SIZE,
+            BACK_STYLE,
+            BOLD,
+            ENABLED,
+            ITALIC,
+            STRIKE,
             Stream,
+            UNDERLINE,
+            WORD_WRAP,
+            default_colors,
             forms_type,
+            ole_of,
         },
         drawing::spreadsheet::{
             Bx,
             ControlMirror,
             EditAsValues,
+            ListedObject,
+            MirrorFormat,
             MirrorSettings,
             ObjectPlace,
             Order,
             WorksheetDrawing,
             box_of,
+            listed_mirror,
             marker_at,
             marker_point,
             on_sheet,
@@ -48,46 +61,174 @@ use crate::{
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControlEdit {
     /// Moved and sized.
-    pub place:      Option<ObjectPlace>,
+    pub place:       Option<ObjectPlace>,
     /// Deleted, with its parts (the rest is not changed).
-    pub delete:     bool,
+    pub delete:      bool,
     /// Its text (a button's, a check box's...: one paragraph a line); an
     /// `ActiveX` control's caption, or the value of a text, list or combo
     /// box.
-    pub text:       Option<String>,
+    pub text:        Option<String>,
     /// The cell it is linked to (`$B$2`, `Sheet2!$B$2`; `Some(None)`: none).
-    pub link:       Option<Option<String>>,
+    pub link:        Option<Option<String>>,
     /// The cells of the items of a list or combo box.
-    pub items:      Option<Option<String>>,
+    pub items:       Option<Option<String>>,
     /// A check box or option button checked.
-    pub checked:    Option<bool>,
+    pub checked:     Option<bool>,
     /// The item selected in a list or combo box (1 for the first; 0: none).
-    pub selected:   Option<i64>,
+    pub selected:    Option<i64>,
     /// A spin button's or scroll bar's value, least and greatest, step and
     /// page (0 to 30000).
-    pub value:      Option<i64>,
-    pub min:        Option<i64>,
-    pub max:        Option<i64>,
-    pub step:       Option<i64>,
-    pub page:       Option<i64>,
+    pub value:       Option<i64>,
+    pub min:         Option<i64>,
+    pub max:         Option<i64>,
+    pub step:        Option<i64>,
+    pub page:        Option<i64>,
     /// オブジェクトの位置関係: how it moves and sizes with the cells.
-    pub placement:  Option<EditAsValues>,
+    pub placement:   Option<EditAsValues>,
     /// オブジェクトを印刷する.
-    pub print:      Option<bool>,
+    pub print:       Option<bool>,
     /// ロック.
-    pub locked:     Option<bool>,
+    pub locked:      Option<bool>,
     /// 文字列のロック (of a control with a text).
-    pub lock_text:  Option<bool>,
+    pub lock_text:   Option<bool>,
     /// 代替テキスト (empty: none).
-    pub alt_text:   Option<String>,
+    pub alt_text:    Option<String>,
     /// Its new name: one no other object of the sheet has (an `ActiveX`
     /// control's is the name VBA knows it by, so an identifier).
-    pub rename:     Option<String>,
-    pub hidden:     Option<bool>,
+    pub rename:      Option<String>,
+    pub hidden:      Option<bool>,
     /// The macro it runs when clicked (a form control's; `Some(None)`: none).
-    pub macro_name: Option<Option<String>>,
+    pub macro_name:  Option<Option<String>>,
     /// Its place among the objects drawn over one another (its mirror's).
-    pub order:      Option<Order>,
+    pub order:       Option<Order>,
+    /// 文字の配置 of a form button: across (`left`, `center`, `right`,
+    /// `justify`, `distributed`) and down (`top`, `center`, `bottom`,
+    /// `justify`, `distributed`).
+    pub text_align:  Option<String>,
+    pub text_valign: Option<String>,
+    /// 余白 of a form button (pt: left, top, right, bottom; `None`: as it
+    /// is), and 自動 (the margins Excel gives).
+    pub inset:       Option<[Option<f64>; 4]>,
+    pub inset_auto:  Option<bool>,
+    /// コントロールの書式設定: a form button's font, an `ActiveX` control's
+    /// font, colors and properties.
+    pub format:      Option<ControlFormat>,
+    /// What is written where a control has nothing (by the language of the
+    /// workbook).
+    pub defaults:    ControlDefaults,
+}
+
+/// The font of a control's text, and the properties of an `ActiveX`
+/// control (`None`: as it is). Colors: `RRGGBB` (`Some(None)`: the kind's
+/// own).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ControlFormat {
+    pub font_name:  Option<String>,
+    /// Points.
+    pub font_size:  Option<f64>,
+    pub bold:       Option<bool>,
+    pub italic:     Option<bool>,
+    pub underline:  Option<bool>,
+    pub strike:     Option<bool>,
+    pub fore_color: Option<Option<String>>,
+    /// `BackColor`, `BackStyle` (opaque), `Enabled`, `WordWrap`, `AutoSize`
+    /// of an `ActiveX` control.
+    pub back_color: Option<Option<String>>,
+    pub opaque:     Option<bool>,
+    pub enabled:    Option<bool>,
+    pub word_wrap:  Option<bool>,
+    pub auto_size:  Option<bool>,
+}
+
+impl ControlFormat {
+    fn font_asked(&self) -> bool {
+        self.font_name.is_some()
+            || self.font_size.is_some()
+            || self.bold.is_some()
+            || self.italic.is_some()
+            || self.underline.is_some()
+            || self.strike.is_some()
+    }
+
+    /// What only `ActiveX` controls have.
+    fn activex_only(&self) -> bool {
+        self.back_color.is_some()
+            || self.opaque.is_some()
+            || self.enabled.is_some()
+            || self.word_wrap.is_some()
+            || self.auto_size.is_some()
+    }
+}
+
+/// What is written where a control has nothing, by the language of the
+/// workbook (empty: Excel's in English).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ControlDefaults {
+    /// The face a form control's text is shown in when its text box names
+    /// none (Excel's: ＭＳ Ｐゴシック in Japanese, Calibri; 11pt).
+    pub text_face:   String,
+    /// The font of a text box put on a form control that has none (face,
+    /// points: the system UI font at 10pt).
+    pub ui_font:     (String, f64),
+    /// The font an `ActiveX` control without one is given when its font is
+    /// changed, as the VBA editor stores it (face, height in twips,
+    /// character set, pitch and family).
+    pub stored_font: (String, i64, i64, i64),
+}
+
+impl ControlDefaults {
+    fn text_face(&self) -> &str {
+        if self.text_face.is_empty() {
+            "Calibri"
+        } else {
+            &self.text_face
+        }
+    }
+
+    fn ui_font(&self) -> (String, f64) {
+        if self.ui_font.0.is_empty() {
+            ("Segoe UI".into(), 10.0)
+        } else {
+            self.ui_font.clone()
+        }
+    }
+
+    fn stored_font(&self) -> (&str, i64, i64, i64) {
+        if self.stored_font.0.is_empty() {
+            ("Tahoma", 160, 0, 2)
+        } else {
+            let f = &self.stored_font;
+            (f.0.as_str(), f.1, f.2, f.3)
+        }
+    }
+}
+
+/// The font and alignment a form button's text is given (`None`: as it
+/// is).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BoxStyle {
+    pub(crate) face:      Option<String>,
+    pub(crate) size:      Option<f64>,
+    #[allow(clippy::option_option)]
+    pub(crate) color:     Option<Option<String>>,
+    pub(crate) bold:      Option<bool>,
+    pub(crate) italic:    Option<bool>,
+    pub(crate) underline: Option<bool>,
+    pub(crate) strike:    Option<bool>,
+    pub(crate) align:     Option<String>,
+}
+
+impl BoxStyle {
+    pub(crate) fn any(&self) -> bool {
+        self.face.is_some()
+            || self.size.is_some()
+            || self.color.is_some()
+            || self.bold.is_some()
+            || self.italic.is_some()
+            || self.underline.is_some()
+            || self.strike.is_some()
+            || self.align.is_some()
+    }
 }
 
 impl ControlEdit {
@@ -105,7 +246,12 @@ impl ControlEdit {
     }
 
     fn formatted(&self) -> bool {
-        self.placement.is_some()
+        self.text_align.is_some()
+            || self.text_valign.is_some()
+            || self.inset.is_some()
+            || self.inset_auto.is_some()
+            || self.format.is_some()
+            || self.placement.is_some()
             || self.print.is_some()
             || self.locked.is_some()
             || self.lock_text.is_some()
@@ -156,6 +302,12 @@ pub enum ControlError {
     Text,
     /// Its `x:ClientData` has nothing in it.
     Vml,
+    /// There is no such kind of control.
+    Kind,
+    /// The sheet's VML drawing has no more numbers for shapes.
+    Full,
+    /// What was made of it is not XML.
+    Xml,
 }
 
 impl fmt::Display for ControlError {
@@ -175,6 +327,9 @@ impl fmt::Display for ControlError {
             Self::Data => f.write_str("cannot read or change its data"),
             Self::Text => f.write_str("cannot write its text as it is kept"),
             Self::Vml => f.write_str("its x:ClientData has nothing in it"),
+            Self::Kind => f.write_str("no such kind of control"),
+            Self::Full => f.write_str("the sheet's VML drawing has no more numbers for shapes"),
+            Self::Xml => f.write_str("what was made of it is not XML"),
         }
     }
 }
@@ -182,7 +337,7 @@ impl fmt::Display for ControlError {
 impl std::error::Error for ControlError {}
 
 /// The kinds of form controls (VML's `ObjectType`).
-const FORM_KINDS: [&str; 9] = [
+pub(crate) const FORM_KINDS: [&str; 9] = [
     "Button", "Checkbox", "Radio", "Label", "GBox", "List", "Drop", "Spin", "Scroll",
 ];
 
@@ -237,6 +392,27 @@ fn cells_of(range: &str) -> i64 {
         (Some(w), Some(h)) if pa.0.is_some() || pa.1.is_some() => w * h,
         _ => 0,
     }
+}
+
+/// A text box put on a control that has none: `text` in `face` at `pt`
+/// points, a paragraph a line (left aligned).
+fn new_textbox(text: &str, face: &str, pt: f64) -> String {
+    #[allow(clippy::cast_possible_truncation)]
+    let size = (pt * 20.0).round() as i64;
+    let face = quick_xml::escape::escape(face);
+    let lines = text
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(|l| {
+            format!(
+                "<div style=\"text-align:left\"><font face=\"{face}\" size=\"{size}\" \
+                 color=\"#000000\">{}</font></div>",
+                quick_xml::escape::escape(l)
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    format!("<v:textbox style=\"mso-direction-alt:auto\" o:singleclick=\"f\">{lines}</v:textbox>")
 }
 
 /// A VML anchor: the columns and rows with the offsets in pixels.
@@ -474,6 +650,29 @@ impl Controls {
         if edit.lock_text.is_some() && !has(&object, "text") {
             return Err(ControlError::Lacks("text"));
         }
+        // Its format: a button's font, 配置 and 余白 (Excel's コントロールの
+        // 書式設定 has them for a button only). What an `ActiveX` control
+        // has besides.
+        let fmt = edit.format.clone().unwrap_or_default();
+        let button = object == "Button";
+        for (on, ok, what) in [
+            (fmt.font_asked() || fmt.fore_color.is_some(), button, "font"),
+            (
+                edit.text_align.is_some() || edit.text_valign.is_some(),
+                button,
+                "text alignment",
+            ),
+            (
+                edit.inset.is_some() || edit.inset_auto.is_some(),
+                button,
+                "margins",
+            ),
+            (fmt.activex_only(), false, "properties of ActiveX controls"),
+        ] {
+            if on && !ok {
+                return Err(ControlError::Lacks(what));
+            }
+        }
 
         // The value in its range.
         let now = |p: &str, c: &str, d: i64| -> i64 {
@@ -536,6 +735,35 @@ impl Controls {
         for (p, c, v) in &numbers {
             set.push((p, c, Some(v.to_string())));
         }
+        // 配置: VML's `Left`, `Center`, ...; the properties' `left`, ...
+        let capital = |v: &str| {
+            let mut c = v.chars();
+            c.next()
+                .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+                .unwrap_or_default()
+        };
+        let mut props_extra: Vec<(&str, Option<String>)> = Vec::new();
+        if let Some(a) = &edit.text_align {
+            set.push(("", "TextHAlign", Some(capital(a))));
+            props_extra.push(("textHAlign", Some(a.clone())));
+        }
+        if let Some(a) = &edit.text_valign {
+            set.push(("", "TextVAlign", Some(capital(a))));
+            props_extra.push(("textVAlign", Some(a.clone())));
+        }
+        if let Some(on) = edit.lock_text {
+            props_extra.push(("lockText", on.then(|| "1".to_string())));
+        }
+        let styled = BoxStyle {
+            face:      fmt.font_name.clone(),
+            size:      fmt.font_size,
+            color:     fmt.fore_color.clone(),
+            bold:      fmt.bold,
+            italic:    fmt.italic,
+            underline: fmt.underline,
+            strike:    fmt.strike,
+            align:     edit.text_align.clone(),
+        };
         let link = edit
             .link
             .clone()
@@ -548,15 +776,33 @@ impl Controls {
             for (_, name, value) in &set {
                 s.set_client_value(name, value.as_deref());
             }
-            if let Some(text) = &edit.text {
-                if !s.set_box_text(text) {
+            if edit.text.is_some() || styled.any() {
+                let text = edit.text.as_deref();
+                let done = if !s.has_box() {
+                    // (A text box put on it, styled as it is asked.)
+                    let (face, pt) = edit.defaults.ui_font();
+                    s.put_box(&new_textbox(text.unwrap_or_default(), &face, pt))
+                        && (!styled.any() || s.style_box(text, &styled, edit.defaults.text_face()))
+                } else if styled.any() {
+                    s.style_box(text, &styled, edit.defaults.text_face())
+                } else {
+                    s.set_box_text(text.unwrap_or_default())
+                };
+                if !done {
                     return Err(ControlError::Text);
                 }
+            }
+            if edit.inset.is_some() || edit.inset_auto.is_some() {
+                let auto = edit.inset_auto.unwrap_or(false) && edit.inset.is_none();
+                s.set_insets(auto, edit.inset.unwrap_or([None; 4]));
             }
         }
         // The properties (the checked state as `Checked`).
         if let Some(f) = self.list.get_mut(id).and_then(SheetControl::form_mut) {
             for (p, _, v) in &set {
+                if p.is_empty() {
+                    continue;
+                }
                 let v = if *p == "checked" {
                     v.as_ref().map(|_| "Checked".to_string())
                 } else {
@@ -564,8 +810,8 @@ impl Controls {
                 };
                 f.set(p, v.as_deref());
             }
-            if let Some(on) = edit.lock_text {
-                f.set("lockText", on.then_some("1"));
+            for (p, v) in &props_extra {
+                f.set(p, v.as_deref());
             }
         }
         // The linked cell: a check box's state, a list's item, a spin
@@ -584,11 +830,24 @@ impl Controls {
                 .map(|n| (l.clone(), n.2.to_string())),
             _ => None,
         };
-        // The text of its mirror.
+        // The text of its mirror, formatted, its 配置 and 余白.
         if let Some(text) = &edit.text {
             if !self.drawing.mirror_text(self.mirror(id), id, text) {
                 return Err(ControlError::Text);
             }
+        }
+        if styled.any()
+            || edit.text_valign.is_some()
+            || edit.inset.is_some()
+            || edit.inset_auto.is_some()
+        {
+            let f = MirrorFormat {
+                style:      Some(&styled),
+                valign:     edit.text_valign.as_deref(),
+                inset:      edit.inset,
+                inset_auto: edit.inset_auto,
+            };
+            self.drawing.mirror_format(self.mirror(id), id, &f);
         }
         self.sheet_settings(id, edit)?;
         if edit.placement.is_some()
@@ -633,8 +892,33 @@ impl Controls {
         if edit.selected.is_some() {
             return Err(ControlError::Lacks("selected"));
         }
-        if edit.lock_text.is_some() {
-            return Err(ControlError::Lacks("lock_text"));
+        if edit.lock_text.is_some()
+            || edit.text_align.is_some()
+            || edit.text_valign.is_some()
+            || edit.inset.is_some()
+            || edit.inset_auto.is_some()
+        {
+            return Err(ControlError::Lacks("text locking, alignment and margins"));
+        }
+        let fmt = edit.format.clone().unwrap_or_default();
+        let bar = matches!(forms, "SpinButton" | "ScrollBar");
+        for (on, without, what) in [
+            (fmt.font_asked(), bar, "font"),
+            (fmt.opaque.is_some(), bar, "BackStyle"),
+            (
+                fmt.word_wrap.is_some(),
+                bar || matches!(forms, "ListBox" | "ComboBox"),
+                "WordWrap",
+            ),
+            (
+                fmt.auto_size.is_some(),
+                bar || forms == "ListBox",
+                "AutoSize",
+            ),
+        ] {
+            if on && without {
+                return Err(ControlError::Lacks(what));
+            }
         }
 
         // The properties kept in its data: (name, value).
@@ -656,10 +940,13 @@ impl Controls {
         };
         let numbers_asked = edit.numbers() || edit.page.is_some();
         if numbers_asked {
-            let Some(st) = &stream else {
-                return Err(ControlError::Data);
+            let now = |name: &str, d: i64| match &stream {
+                Some(st) => st.number(name).unwrap_or(d),
+                None => part
+                    .bag_value(name)
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(d),
             };
-            let now = |name: &str, d: i64| st.number(name).unwrap_or(d);
             let min = edit.min.unwrap_or_else(|| now("Min", 0));
             let max = edit
                 .max
@@ -683,22 +970,85 @@ impl Controls {
                 props.push(("LargeChange", p.to_string()));
             }
         }
-        if !props.is_empty() {
+        if edit.format.is_some() {
             let Some(st) = &mut stream else {
                 return Err(ControlError::Data);
             };
-            for (name, v) in &props {
-                if matches!(*name, "Caption" | "Value") {
-                    st.set_string(name, v);
-                } else {
-                    st.set_number(name, v.parse().unwrap_or(0));
+            let (fore, back) = default_colors(forms);
+            if let Some(c) = &fmt.fore_color {
+                st.set_raw("ForeColor", c.as_deref().and_then(ole_of).unwrap_or(fore));
+            }
+            if let Some(c) = &fmt.back_color {
+                st.set_raw("BackColor", c.as_deref().and_then(ole_of).unwrap_or(back));
+            }
+            for (on, bit) in [
+                (fmt.opaque, BACK_STYLE),
+                (fmt.enabled, ENABLED),
+                (fmt.word_wrap, WORD_WRAP),
+                (fmt.auto_size, AUTO_SIZE),
+            ] {
+                if let Some(on) = on {
+                    st.set_bit(bit, on);
                 }
             }
-            let data = st.write();
-            if let Some(ControlPart::ActiveX(part)) =
-                self.list.get_mut(id).and_then(SheetControl::part_mut)
-            {
-                part.set_data(data);
+            #[allow(clippy::cast_possible_truncation)]
+            let changed = !fmt.font_asked()
+                || st.change_font(edit.defaults.stored_font(), |f| {
+                    if let Some(n) = &fmt.font_name {
+                        f.set_string("FontName", n);
+                    }
+                    if let Some(pt) = fmt.font_size {
+                        f.set_number("FontHeight", (pt * 20.0).round() as i64);
+                    }
+                    let effects = [
+                        (fmt.bold, BOLD),
+                        (fmt.italic, ITALIC),
+                        (fmt.underline, UNDERLINE),
+                        (fmt.strike, STRIKE),
+                    ];
+                    if effects.iter().any(|e| e.0.is_some()) {
+                        let mut e = f.number("FontEffects").unwrap_or(0);
+                        for (on, bit) in effects {
+                            match on {
+                                Some(true) => e |= bit,
+                                Some(false) => e &= !bit,
+                                None => {}
+                            }
+                        }
+                        f.set_number("FontEffects", e);
+                    }
+                    // Excel reads bold from the weight (400 without one),
+                    // not from the effects: written as Excel writes it.
+                    if let Some(b) = fmt.bold {
+                        f.set_number("FontWeight", if b { 700 } else { 400 });
+                    }
+                });
+            if !changed {
+                return Err(ControlError::Data);
+            }
+        }
+        if !props.is_empty() || edit.format.is_some() {
+            let part = self.list.get_mut(id).and_then(SheetControl::part_mut);
+            let Some(ControlPart::ActiveX(part)) = part else {
+                return Err(ControlError::NotFound);
+            };
+            match &mut stream {
+                Some(st) => {
+                    for (name, v) in &props {
+                        if matches!(*name, "Caption" | "Value") {
+                            st.set_string(name, v);
+                        } else {
+                            st.set_number(name, v.parse().unwrap_or(0));
+                        }
+                    }
+                    part.set_data(st.write());
+                }
+                None if persistence == "persistPropertyBag" => {
+                    if !part.set_bag_values(&props) {
+                        return Err(ControlError::Data);
+                    }
+                }
+                None => return Err(ControlError::Data),
             }
         }
 
@@ -934,6 +1284,44 @@ impl Worksheet {
             .find(|c| c.name() == Some(name))
             .map(SheetControl::shape_id)
             .or_else(|| self.worksheet_drawing().mirror_named(name))
+    }
+
+    /// The objects of the drawing of the sheet in their order, as Excel
+    /// lists them in `Shapes` (see [`WorksheetDrawing::listed_objects`]),
+    /// the mirrors of its embedded objects last (as they are written).
+    #[must_use]
+    pub fn listed_objects(&self) -> Vec<ListedObject> {
+        let mut out = self.worksheet_drawing().listed_objects();
+        out.extend(
+            self.ole_objects()
+                .ole_object()
+                .iter()
+                .filter_map(|o| listed_mirror(o.two_cell_anchor())),
+        );
+        out
+    }
+
+    /// The text of the control whose shape is `id` (1025 of `_x0000_s1025`)
+    /// as it shows: a form control's of its text box, an `ActiveX`
+    /// control's caption. None when it has none.
+    #[must_use]
+    pub fn control_text(&self, id: u32) -> Option<String> {
+        if let Some(ControlPart::ActiveX(part)) =
+            self.sheet_controls().get(id).and_then(SheetControl::part)
+        {
+            let (class, _) =
+                crate::drawingml::controls::class_of(&part.class_id().unwrap_or_default());
+            return part
+                .data()
+                .filter(|_| is_stream(&part.persistence().unwrap_or_default()))
+                .and_then(|d| Stream::read(class, d))
+                .and_then(|st| st.string("Caption"))
+                .or_else(|| part.bag_value("Caption"));
+        }
+        self.vml_controls()
+            .iter()
+            .find(|s| s.shape_id() == id)
+            .and_then(KeptVmlShape::box_text)
     }
 
     /// The control whose shape is `id` (1025 of `_x0000_s1025`) changed as
