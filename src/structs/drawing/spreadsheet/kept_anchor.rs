@@ -317,10 +317,14 @@ pub(crate) fn read_drawing(
                             let anchor = kept.attach_to(anchor, place);
                             drawing.add_shape_anchor(anchor, place);
                         }
-                        // (One with pictures the model would write is
-                        // dropped, as the model drops it.)
+                        // (One the model does not read keeps its pictures
+                        // as parts of its own.)
                         None if !model_images => drawing.kept_anchor_collection_mut().push(kept),
-                        None => {}
+                        None => {
+                            if kept.own_pictures(rels, store) {
+                                drawing.kept_anchor_collection_mut().push(kept);
+                            }
+                        }
                     }
                 }
                 continue;
@@ -555,6 +559,27 @@ impl KeptAnchor {
         })
     }
 
+    /// Its pictures the model would write made parts of its own, from the
+    /// relationships of the drawing (`rels`, which hold them as read): for
+    /// an anchor the model does not read. False when one is not there.
+    fn own_pictures(&mut self, rels: Option<&RawRelationships>, store: &PartStore) -> bool {
+        for r in &mut self.relationships {
+            if r.model_image.is_none() {
+                continue;
+            }
+            let Some(file) = rels
+                .and_then(|x| x.find_relationship_by_rid(&r.id))
+                .map(crate::structs::raw::RawRelationship::raw_file)
+                .filter(|f| !f.file_target().is_empty())
+            else {
+                return false;
+            };
+            r.part = Some(store.part_of(file.file_target(), file.file_data().to_vec()));
+            r.model_image = None;
+        }
+        true
+    }
+
     /// An anchor made here: `tree`, whose context declares the namespaces
     /// it uses (those of the root of the drawing), with no relationships.
     pub(crate) fn made(tree: Tree) -> Self {
@@ -589,16 +614,44 @@ impl KeptAnchor {
         }
     }
 
-    /// The nodes the ids of its relationships are in (in prefixed
-    /// attributes).
-    pub(crate) fn used_nodes(&self) -> Vec<Node> {
-        let tree = &self.tree;
-        tree.descendants(tree.root())
-            .filter(|&node| {
-                tree.attributes(node).any(|(name, value)| {
-                    !tree.prefix(name).is_empty()
-                        && self.relationships.iter().any(|r| r.id == value)
-                })
+    /// Its relationships, for reading its objects into the model (which
+    /// reads its pictures by them; each file named as its target).
+    pub(crate) fn read_relationships(&self) -> RawRelationships {
+        let mut raw = RawRelationships::default();
+        for r in &self.relationships {
+            let mut file = crate::structs::raw::RawFile::default();
+            file.set_file_target(r.target.as_str());
+            if let Some(part) = &r.part {
+                file.set_file_data(&part.data());
+            }
+            let mut rel = crate::structs::raw::RawRelationship::default();
+            rel.set_id(r.id.as_str())
+                .set_type(r.rel_type.as_str())
+                .set_target(r.target.as_str())
+                .set_raw_file(file);
+            if r.external {
+                rel.set_target_mode("External");
+            }
+            raw.add_relationship_list(rel);
+        }
+        raw
+    }
+
+    /// Gives `rels` (the relationships of an object of it written by the
+    /// model) its relationships with the ids read: a picture the model
+    /// writes ([`crate::structs::MediaObject::rid`]) gets the id it was read
+    /// with. Returns the ids.
+    pub(crate) fn add_read_relationships(&self, rels: &mut PartRelationships) -> Vec<String> {
+        self.relationships
+            .iter()
+            .map(|r| {
+                let target = if r.rel_type.ends_with("/image") && !r.external {
+                    let name = r.target.rsplit('/').next().unwrap_or(&r.target);
+                    format!("../media/{name}")
+                } else {
+                    r.target.clone()
+                };
+                rels.add_read(&r.id, &r.rel_type, &target, r.external)
             })
             .collect()
     }
