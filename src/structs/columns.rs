@@ -216,7 +216,9 @@ impl Columns {
         if column.phonetic.value() {
             attributes.push(("phonetic", "1").into());
         }
-        attributes.push(("customWidth", "1").into());
+        if column.custom_width {
+            attributes.push(("customWidth", "1").into());
+        }
         let xf_index_str: String;
         let xf_index = stylesheet.set_style(column.style());
         if xf_index > 0 {

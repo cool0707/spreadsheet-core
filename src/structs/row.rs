@@ -287,8 +287,12 @@ impl Row {
         stylesheet: &Stylesheet,
         formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
         empty_flag: bool,
+        previous_row: &mut u32,
     ) {
+        // (A row without `r` is the one after the row before it.)
+        self.row_num.set_value(*previous_row + 1);
         set_string_from_xml!(self, e, row_num, "r");
+        *previous_row = self.row_num.value();
         set_string_from_xml!(self, e, height, "ht");
         set_string_from_xml!(self, e, thick_top, "thickTop");
         set_string_from_xml!(self, e, thick_bot, "thickBot");
@@ -313,11 +317,14 @@ impl Row {
             return;
         }
 
+        let row = self.row_num.value();
+        let mut previous_col = 0;
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
                 if e.name().into_inner() == b"c" {
                     let mut obj = Cell::default();
+                    obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
                     obj.set_attributes(
                         reader,
                         e,
@@ -326,12 +333,14 @@ impl Row {
                         true,
                         formula_shared_list
                     );
+                    previous_col = obj.coordinate().col_num();
                     cells.set_fast(obj);
                 }
             },
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"c" {
                     let mut obj = Cell::default();
+                    obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
                     obj.set_attributes(
                         reader,
                         e,
@@ -340,6 +349,7 @@ impl Row {
                         false,
                         formula_shared_list
                     );
+                    previous_col = obj.coordinate().col_num();
                     cells.set_fast(obj);
                 }
             },

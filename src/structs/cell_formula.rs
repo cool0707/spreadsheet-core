@@ -47,6 +47,9 @@ use crate::{
 
 #[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
 pub struct CellFormula {
+    /// `aca`: an array formula always calculated (one with a volatile
+    /// function).
+    always_calculate_array: BooleanValue,
     bx:             BooleanValue,
     calculate_cell: BooleanValue,
     data_table_2d:  BooleanValue,
@@ -187,6 +190,19 @@ impl CellFormula {
     #[inline]
     pub fn set_bx(&mut self, value: bool) -> &mut Self {
         self.bx.set_value(value);
+        self
+    }
+
+    /// Whether the array formula is always calculated (`aca`).
+    #[inline]
+    #[must_use]
+    pub fn always_calculate_array(&self) -> bool {
+        self.always_calculate_array.value()
+    }
+
+    #[inline]
+    pub fn set_always_calculate_array(&mut self, value: bool) -> &mut Self {
+        self.always_calculate_array.set_value(value);
         self
     }
 
@@ -414,6 +430,7 @@ impl CellFormula {
         cell_reference_str: &str,
         formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
     ) {
+        set_string_from_xml!(self, e, always_calculate_array, "aca");
         set_string_from_xml!(self, e, bx, "bx");
         set_string_from_xml!(self, e, calculate_cell, "ca");
         set_string_from_xml!(self, e, data_table_2d, "dt2D");
@@ -516,6 +533,10 @@ impl CellFormula {
             attributes.push(("t", CellFormulaValues::Array.value_string()).into());
         } else if self.formula_type.has_value() {
             attributes.push(("t", formula_type_str).into());
+        }
+        let always_calculate_array_str = self.always_calculate_array.value_string();
+        if is_array && self.always_calculate_array.has_value() {
+            attributes.push(("aca", always_calculate_array_str).into());
         }
 
         let input_1deleted_str = self.input_1deleted.value_string();

@@ -450,20 +450,16 @@ impl ClientData {
     }
 
     /// Where it is, as written: (`x:Anchor`, `x:Row`, `x:Column`).
-    pub(crate) fn position_xml(&self) -> (String, Option<String>, Option<String>) {
-        fn xml(f: impl FnOnce(&mut Writer<Cursor<Vec<u8>>>)) -> String {
-            let mut writer = Writer::new(Cursor::new(Vec::new()));
-            f(&mut writer);
-            String::from_utf8(writer.into_inner().into_inner()).unwrap_or_default()
-        }
+    /// Where it is, as the texts of its `x:Anchor`, `x:Row` and `x:Column`.
+    pub(crate) fn position_text(&self) -> (String, Option<String>, Option<String>) {
         (
-            xml(|w| self.anchor.write_to(w)),
+            self.anchor.text(),
             self.comment_row_target
                 .as_ref()
-                .map(|v| xml(|w| v.write_to(w))),
+                .map(|v| v.value().to_string()),
             self.comment_column_target
                 .as_ref()
-                .map(|v| xml(|w| v.write_to(w))),
+                .map(|v| v.value().to_string()),
         )
     }
 

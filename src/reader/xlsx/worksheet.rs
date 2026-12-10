@@ -57,7 +57,7 @@ pub(crate) fn read(
                 &mut archive,
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )?;
-            let reader = io::BufReader::new(source);
+            let reader = crate::reader::driver::utf8_reader(source);
             return read_from_reader(
                 worksheet,
                 reader,
@@ -126,6 +126,7 @@ fn read_from_reader<R: io::BufRead>(
     );
     reader.config_mut().trim_text(true);
     let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
+    let mut previous_row = 0;
     xml_read_loop!(
         reader,
         Event::Start(ref e) => match e.name().into_inner() {
@@ -162,6 +163,7 @@ fn read_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     false,
+                    &mut previous_row,
                 );
                 worksheet.set_row_dimension(obj);
             }
@@ -189,21 +191,17 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.kept_relationships_mut().set_namespaces(e);
             }
             b"controls" => {
-                let context = crate::tree::Context::new(
-                    worksheet
-                        .kept_relationships()
-                        .namespaces()
-                        .iter()
-                        .map(|(k, v)| (k.strip_prefix("xmlns:").unwrap_or(k), v.as_str())),
-                );
+                let context = worksheet.kept_relationships().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
                     *worksheet.sheet_controls_mut() = crate::structs::SheetControls::read(&tree);
                 }
             }
             name if KEPT_ELEMENTS.contains(&name) => {
-                let xml = crate::reader::driver::read_raw_element(&mut reader, e, false);
-                let name = String::from_utf8_lossy(name).to_string();
-                worksheet.kept_relationships_mut().add_xml(&name, xml);
+                let context = worksheet.kept_relationships().context();
+                if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
+                    let name = String::from_utf8_lossy(name).to_string();
+                    worksheet.kept_relationships_mut().add_tree(&name, tree);
+                }
             }
             // An extension of the sheet the model does not read (sparklines,
             // slicers, timelines...): kept as read. Those of conditional
@@ -213,8 +211,10 @@ fn read_from_reader<R: io::BufRead>(
                 Some("{78C0D931-6437-407d-A8EE-F0AAD7539E65}" | "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}")
             ) =>
             {
-                let xml = crate::reader::driver::read_raw_element(&mut reader, e, false);
-                worksheet.kept_relationships_mut().add_xml("ext", xml);
+                let context = worksheet.kept_relationships().context();
+                if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
+                    worksheet.kept_relationships_mut().add_tree("ext", tree);
+                }
             }
             b"x14:conditionalFormattings" => {
                 for obj in ConditionalFormatting::read_x14_collection(
@@ -304,6 +304,7 @@ fn read_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     true,
+                    &mut previous_row,
                 );
                 worksheet.set_row_dimension(obj);
             }
@@ -329,9 +330,11 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.header_footer_mut().set_options(e);
             }
             name if KEPT_ELEMENTS.contains(&name) => {
-                let xml = crate::reader::driver::read_raw_element(&mut reader, e, true);
-                let name = String::from_utf8_lossy(name).to_string();
-                worksheet.kept_relationships_mut().add_xml(&name, xml);
+                let context = worksheet.kept_relationships().context();
+                if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, true, &context) {
+                    let name = String::from_utf8_lossy(name).to_string();
+                    worksheet.kept_relationships_mut().add_tree(&name, tree);
+                }
             }
             // How the furigana of the sheet are shown.
             b"phoneticPr" => {
@@ -387,7 +390,7 @@ pub(crate) fn read_lite(
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )
             .unwrap();
-            let reader = io::BufReader::new(source);
+            let reader = crate::reader::driver::utf8_reader(source);
             return read_lite_from_reader(reader, false, shared_string_table, stylesheet);
         }
     }
@@ -415,6 +418,7 @@ fn read_lite_from_reader<R: io::BufRead>(
 
     let mut cells = Cells::default();
     let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
+    let mut previous_row = 0;
     xml_read_loop!(
         reader,
         Event::Start(ref e) => {
@@ -428,6 +432,7 @@ fn read_lite_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     false,
+                    &mut previous_row,
                 );
             }
         },
@@ -442,6 +447,7 @@ fn read_lite_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     true,
+                    &mut previous_row,
                 );
             }
         },
@@ -468,7 +474,7 @@ where
                 &mut archive,
                 raw_data_of_worksheet.worksheet_file().file_target(),
             )?;
-            let reader = io::BufReader::new(source);
+            let reader = crate::reader::driver::utf8_reader(source);
             read_cells_stream_from_reader(reader, false, shared_string_table, stylesheet, callback);
             return Ok(());
         }
@@ -501,13 +507,18 @@ fn read_cells_stream_from_reader<R, F>(
     );
     reader.config_mut().trim_text(true);
     let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
+    let mut previous_row = 0;
 
     xml_read_loop!(
         reader,
         Event::Start(ref e) => {
             if e.name().into_inner() == b"row" {
+                previous_row = get_attribute(e, b"r")
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .unwrap_or(previous_row + 1);
                 read_row_cells_stream(
                     &mut reader,
+                    previous_row,
                     shared_string_table,
                     stylesheet,
                     &mut formula_shared_list,
@@ -521,6 +532,7 @@ fn read_cells_stream_from_reader<R, F>(
 
 fn read_row_cells_stream<R, F>(
     reader: &mut Reader<R>,
+    row: u32,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
     formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
@@ -529,11 +541,13 @@ fn read_row_cells_stream<R, F>(
     R: io::BufRead,
     F: FnMut(&Cell),
 {
+    let mut previous_col = 0;
     xml_read_loop!(
         reader,
         Event::Empty(ref e) => {
             if e.name().into_inner() == b"c" {
                 let mut obj = Cell::default();
+                obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
                 obj.set_attributes(
                     reader,
                     e,
@@ -542,12 +556,14 @@ fn read_row_cells_stream<R, F>(
                     true,
                     formula_shared_list,
                 );
+                previous_col = obj.coordinate().col_num();
                 callback(&obj);
             }
         },
         Event::Start(ref e) => {
             if e.name().into_inner() == b"c" {
                 let mut obj = Cell::default();
+                obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
                 obj.set_attributes(
                     reader,
                     e,
@@ -556,6 +572,7 @@ fn read_row_cells_stream<R, F>(
                     false,
                     formula_shared_list,
                 );
+                previous_col = obj.coordinate().col_num();
                 callback(&obj);
             }
         },

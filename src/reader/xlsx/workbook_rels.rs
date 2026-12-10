@@ -37,7 +37,8 @@ pub(crate) fn read<R: io::Read + io::Seek>(
 
     xml_read_loop!(
         reader,
-        Event::Empty(ref e) => {
+        // (Also `<Relationship ...></Relationship>`, as some tools write it.)
+        Event::Empty(ref e) | Event::Start(ref e) => {
             let (namespace, local_name) = reader.resolver().resolve_element(e.name());
             if namespace == ResolveResult::Bound(Namespace(REL_NS.as_bytes()))
                 && local_name.as_ref() == b"Relationship"

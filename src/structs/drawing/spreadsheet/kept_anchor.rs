@@ -466,12 +466,9 @@ impl KeptAnchor {
                 continue;
             }
             let Some(part) = &mut r.part else { continue };
-            let text = part.text();
-            let Some(i) = text.find(" relId=\"") else {
+            let Some(id) = part.attribute_value("relId") else {
                 continue;
             };
-            let rest = &text[i + " relId=\"".len()..];
-            let id = rest[..rest.find('"').unwrap_or(0)].to_string();
             let Some((_, rel_type, target, false, path)) = relationships.iter().find(|r| r.0 == id)
             else {
                 continue;
@@ -484,7 +481,7 @@ impl KeptAnchor {
             } else {
                 format!("rIdDgm{}", id.trim_start_matches("rId"))
             };
-            part.replace_text(&format!(" relId=\"{id}\""), &format!(" relId=\"{fixed}\""));
+            part.replace_attribute_value("relId", &id, &fixed);
             drawings.push(KeptAnchorRelationship {
                 id,
                 uses: Vec::new(),
@@ -673,19 +670,41 @@ impl KeptAnchor {
                 }
                 _ => None,
             }));
+        // (Kept only when the model would not write it as it was read.)
         match read {
             Ok(Some(ShapeAnchor::Two(mut anchor))) => {
                 anchor.place = self.place;
-                anchor.set_kept(self);
+                if !self.written_alike(|w| anchor.write_to(w, &mut Vec::new(), 0)) {
+                    anchor.set_kept(self);
+                }
                 Ok(ShapeAnchor::Two(anchor))
             }
             Ok(Some(ShapeAnchor::One(mut anchor))) => {
                 anchor.place = self.place;
-                anchor.set_kept(self);
+                if !self.written_alike(|w| anchor.write_to(w, &mut Vec::new())) {
+                    anchor.set_kept(self);
+                }
                 Ok(ShapeAnchor::One(anchor))
             }
             _ => Err(self),
         }
+    }
+
+    /// Whether the model (written by `model`) writes the anchor as it was
+    /// read: the same elements, attributes (but the ids of relationships)
+    /// and text, and the anchor refers to no part but the pictures the
+    /// model writes.
+    fn written_alike(&self, model: impl FnOnce(&mut Writer<Cursor<Vec<u8>>>)) -> bool {
+        if self.relationships.iter().any(|r| r.model_image.is_none()) {
+            return false;
+        }
+        let mut writer = Writer::new(Cursor::new(Vec::new()));
+        model(&mut writer);
+        let Ok(mut written) = Tree::parse(writer.get_ref().get_ref()) else {
+            return false;
+        };
+        written.set_context(self.tree.context().clone());
+        outline(&self.tree) == outline(&written)
     }
 
     /// Writes the parts of the chart; returns, for each relationship of the
@@ -866,3 +885,35 @@ struct Marker {
 /// kept parts are listed in `rel_list` as ("KEPT", n): the n-th of
 /// `kept_targets`.
 pub(crate) const KEPT: &str = "KEPT";
+
+/// The elements of a tree (by depth, namespace and local name), their
+/// attributes (but namespace declarations and the ids of relationships) and the
+/// text that is not white space, in order.
+fn outline(tree: &Tree) -> Vec<String> {
+    let mut out = Vec::new();
+    for node in tree.descendants(tree.root()) {
+        if let Some(local) = tree.local_name(node) {
+            let mut attrs: Vec<String> = tree
+                .attributes(node)
+                .filter(|(k, _)| {
+                    let q = tree.qname(*k);
+                    !q.starts_with("xmlns")
+                        && !matches!(q, "r:id" | "r:embed" | "r:link" | "r:pict")
+                })
+                .map(|(k, v)| format!("{}={v}", tree.qname(k)))
+                .collect();
+            attrs.sort();
+            let depth = std::iter::successors(tree.parent(node), |&p| tree.parent(p)).count();
+            out.push(format!(
+                "{depth} {{{}}}{local} {}",
+                tree.node_namespace(node).unwrap_or_default(),
+                attrs.join(" ")
+            ));
+        } else if let Some(text) = tree.content(node) {
+            if !text.trim().is_empty() {
+                out.push(format!("'{text}'"));
+            }
+        }
+    }
+    out
+}

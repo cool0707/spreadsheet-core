@@ -56,6 +56,9 @@ pub struct BodyProperties {
     /// The attributes not modelled above (`vert`, `upright`, `numCol`...), as
     /// read.
     other_attributes:      Vec<(Box<str>, Box<str>)>,
+    /// The children not modelled above (`a:scene3d`, `a:sp3d`, `a:flatTx`,
+    /// `a:extLst`), as read.
+    unknown:               crate::tree::Unknown,
 }
 
 impl BodyProperties {
@@ -344,15 +347,23 @@ impl BodyProperties {
             return;
         }
 
+        let mut unknown = crate::tree::UnknownReader::default();
+        let mut in_warp = false;
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
+                if !in_warp {
+                    unknown.seen(e);
+                }
                 match e.name().into_inner() {
                     b"a:spAutoFit" => {
                         let obj = ShapeAutoFit::default();
                         ShapeAutoFit::set_attributes(reader, e);
                         self.set_shape_auto_fit(obj);
+                        if !is_empty {
+                            reader.read_to_end_into(e.name(), &mut Vec::new()).ok();
+                        }
                     }
                     b"a:noAutofit" | b"a:normAutofit" => {
                         let name = String::from_utf8_lossy(e.name().into_inner()).into();
@@ -366,6 +377,9 @@ impl BodyProperties {
                             })
                             .collect();
                         self.other_auto_fit = Some((name, attrs));
+                        if !is_empty {
+                            reader.read_to_end_into(e.name(), &mut Vec::new()).ok();
+                        }
                     }
                     b"a:prstTxWarp" => {
                         let prst = e
@@ -376,28 +390,63 @@ impl BodyProperties {
                             .map(|a| get_attribute_value(&a).unwrap())
                             .unwrap_or_default();
                         self.preset_text_warp = Some((prst.into(), AdjustValueList::default()));
+                        in_warp = !is_empty;
                     }
-                    b"a:avLst" if !is_empty => {
+                    b"a:avLst" if in_warp => {
                         if let Some((_, list)) = &mut self.preset_text_warp {
-                            list.set_attributes(reader, e);
+                            if !is_empty {
+                                list.set_attributes(reader, e);
+                            }
                         }
                     }
-                    _ => (),
+                    _ if in_warp => {
+                        if !is_empty {
+                            reader.read_to_end_into(e.name(), &mut Vec::new()).ok();
+                        }
+                    }
+                    _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
-                if e.name().into_inner() == b"a:bodyPr" {
-                     return
+                match e.name().into_inner() {
+                    b"a:prstTxWarp" => in_warp = false,
+                    b"a:bodyPr" => {
+                        self.unknown = unknown.finish();
+                        return;
+                    }
+                    _ => {}
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "a:bodyPr")
         );
     }
 
+    /// The children the struct does not model, as read.
+    #[must_use]
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
+    }
+
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
+    }
+
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
+        /// The children, in the order of the schema.
+        const ORDER: [&str; 8] = [
+            "a:prstTxWarp",
+            "a:noAutofit",
+            "a:normAutofit",
+            "a:spAutoFit",
+            "a:scene3d",
+            "a:sp3d",
+            "a:flatTx",
+            "a:extLst",
+        ];
         let empty_flag = &(self.shape_auto_fit.is_none()
             && self.other_auto_fit.is_none()
-            && self.preset_text_warp.is_none());
+            && self.preset_text_warp.is_none()
+            && self.unknown.is_empty());
 
         // a:bodyPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -453,8 +502,10 @@ impl BodyProperties {
         write_start_tag(writer, "a:bodyPr", attributes, *empty_flag);
 
         if !*empty_flag {
+            let mut unknown = self.unknown.ordered(&ORDER);
             // a:prstTxWarp
             if let Some((prst, list)) = &self.preset_text_warp {
+                unknown.before(writer, "a:prstTxWarp");
                 write_start_tag(
                     writer,
                     "a:prstTxWarp",
@@ -465,11 +516,14 @@ impl BodyProperties {
                 write_end_tag(writer, "a:prstTxWarp");
             }
             if self.shape_auto_fit.is_some() {
+                unknown.before(writer, "a:spAutoFit");
                 ShapeAutoFit::write_to(writer);
             } else if let Some((name, attrs)) = &self.other_auto_fit {
+                unknown.before(writer, name);
                 let attrs = attrs.iter().map(|(k, v)| (&**k, &**v).into()).collect();
                 write_start_tag(writer, &**name, attrs, true);
             }
+            unknown.finish(writer);
 
             write_end_tag(writer, "a:bodyPr");
         }

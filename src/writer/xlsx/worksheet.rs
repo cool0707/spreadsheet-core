@@ -67,6 +67,15 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
+    // (The elements kept as read do not declare what the root does.)
+    let _scope = crate::tree::WrittenScope::enter(&[
+        ("", SHEET_MAIN_NS),
+        ("r", REL_OFC_NS),
+        ("xdr", SHEET_DRAWING_NS),
+        ("x14", SHEET_MS_MAIN_NS),
+        ("mc", MC_NS),
+        ("x14ac", SHEETML_AC_NS),
+    ]);
 
     write_worksheet_header(&mut writer);
     write_worksheet_properties(&mut writer, worksheet, has_macros);
@@ -358,8 +367,8 @@ fn write_worksheet_extensions(writer: &mut InternalWriter, worksheet: &Worksheet
     write_tables_and_objects(writer, worksheet, r_id);
 
     let cf2010 = worksheet.conditional_formatting_2010_collection();
-    let kept = worksheet.kept_relationships().xml("ext");
-    if worksheet.data_validations_2010().is_some() || !cf2010.is_empty() || !kept.is_empty() {
+    let kept = worksheet.kept_relationships().has("ext");
+    if worksheet.data_validations_2010().is_some() || !cf2010.is_empty() || kept {
         write_start_tag(writer, "extLst", vec![], false);
         if !cf2010.is_empty() {
             write_start_tag(
@@ -382,18 +391,14 @@ fn write_worksheet_extensions(writer: &mut InternalWriter, worksheet: &Worksheet
             v.write_to(writer);
         }
         // the extensions kept as read (sparklines, slicers, timelines...)
-        for xml in kept {
-            crate::writer::driver::write_text_node_no_escape(writer, xml);
-        }
+        worksheet.kept_relationships().write_trees("ext", writer);
         write_end_tag(writer, "extLst");
     }
 }
 
 /// Writes the elements named `name` kept as they were read.
 fn write_kept(writer: &mut InternalWriter, worksheet: &Worksheet, name: &str) {
-    for xml in worksheet.kept_relationships().xml(name) {
-        crate::writer::driver::write_text_node_no_escape(writer, xml);
-    }
+    worksheet.kept_relationships().write_trees(name, writer);
 }
 
 /// Writes rows and their contained cells to the worksheet.
@@ -470,6 +475,9 @@ fn write_row_with_cells(
 
         row.write_to(writer, stylesheet, &spans, false);
 
+        // (In a row with a style, a cell without one has the default style,
+        // not the row's: it is written even when it has nothing else.)
+        let keep_empty = !row.style().is_empty();
         for cell in cells_in_row {
             cell.write_to(
                 writer,
@@ -477,6 +485,7 @@ fn write_row_with_cells(
                 stylesheet,
                 formula_shared_list,
                 cell_metadata,
+                keep_empty,
             );
         }
 

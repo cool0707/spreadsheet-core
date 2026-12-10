@@ -828,6 +828,21 @@ impl Tree {
         empty: bool,
         context: &Context,
     ) -> Result<Self, TreeError> {
+        Self::read_element_with(reader, start, empty, context, ReadOptions::default())
+    }
+
+    /// As [`Self::read_element`], with `options` (VML's `<br>`).
+    ///
+    /// # Errors
+    ///
+    /// When it is not XML, or the input ends before the element does.
+    pub fn read_element_with<R: io::BufRead>(
+        reader: &mut Reader<R>,
+        start: &BytesStart<'_>,
+        empty: bool,
+        context: &Context,
+        options: ReadOptions,
+    ) -> Result<Self, TreeError> {
         let mut tree = Self::new();
         tree.context = context.clone();
         let element = tree.read_start(start, TOP)?;
@@ -836,7 +851,7 @@ impl Tree {
                 reader,
                 buf: Vec::new(),
             };
-            tree.read_into(&mut source, element, true, ReadOptions::default())?;
+            tree.read_into(&mut source, element, true, options)?;
         }
         tree.fit();
         Ok(tree)

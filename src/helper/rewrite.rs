@@ -210,6 +210,157 @@ fn attributes(rw: &mut dyn XmlRewrite, e: &BytesStart<'_>) -> Option<BytesStart<
     Some(out)
 }
 
+/// A tree (the XML of an element kept as read) rewritten by `rw`, as
+/// [`rewrite_xml`] rewrites XML; whether something changed.
+pub(crate) fn rewrite_tree(tree: &mut crate::tree::Tree, rw: &mut dyn XmlRewrite) -> bool {
+    let mut changed = false;
+    let nodes: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| tree.is_element(n))
+        .collect();
+    for node in nodes {
+        let element = tree.local_name(node).unwrap_or_default().to_string();
+        rw.element(element.as_bytes());
+        let values: Vec<(String, String, String)> = tree
+            .attributes(node)
+            .map(|(name, value)| {
+                (
+                    tree.qname(name).to_string(),
+                    tree.local(name).to_string(),
+                    value.to_string(),
+                )
+            })
+            .collect();
+        let source = element == "worksheetSource";
+        let location = element == "location";
+        let sheet = values
+            .iter()
+            .find(|(_, local, _)| local == "sheet")
+            .map(|(_, _, v)| v.clone());
+        for (qname, local, value) in &values {
+            let new = if let Some(new) = rw.attribute(element.as_bytes(), local.as_bytes(), value) {
+                (new != *value).then_some(new)
+            } else if source && local == "sheet" {
+                rw.source_sheet(value)
+            } else if source && local == "ref" {
+                sheet
+                    .as_deref()
+                    .and_then(|sheet| rw.area(Some(sheet), value, false))
+            } else if location && local == "ref" {
+                rw.area(None, value, false)
+            } else if FORMULA_ATTRIBUTES.contains(&local.as_bytes()) {
+                rw.formula(value)
+            } else {
+                None
+            };
+            if let Some(new) = new {
+                tree.set_attribute(node, qname, new);
+                changed = true;
+            }
+        }
+        if matches!(element.as_str(), "f" | "sqref") && tree.child_elements(node).next().is_none() {
+            let text = tree.text(node).into_owned();
+            let new = if element == "f" {
+                rw.formula(&text)
+            } else {
+                rw.area(None, &text, true)
+            };
+            if let Some(new) = new {
+                tree.set_text(node, new);
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+/// A tree with the elements [`KeptAreaXml`] emptied taken away, and the
+/// counts of the page breaks left; whether it
+/// changed.
+pub(crate) fn remove_marked_tree(tree: &mut crate::tree::Tree) -> bool {
+    const MARKED: [(&str, &str); 6] = [
+        ("protectedRange", "sqref"),
+        ("ignoredError", "sqref"),
+        ("cellWatch", "r"),
+        ("cellSmartTags", "r"),
+        ("filterColumn", "colId"),
+        ("brk", "id"),
+    ];
+    let gone: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| {
+            let Some(local) = tree.local_name(n) else {
+                return false;
+            };
+            MARKED.iter().any(|(name, attr)| {
+                *name == local
+                    && tree
+                        .attributes(n)
+                        .any(|(a, v)| tree.local(a) == *attr && v.is_empty())
+            })
+        })
+        .collect();
+    if gone.is_empty() {
+        return false;
+    }
+    for node in gone {
+        tree.remove(node);
+    }
+    // The counts of the page breaks.
+    let lists: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| matches!(tree.local_name(n), Some("rowBreaks" | "colBreaks")))
+        .collect();
+    for list in lists {
+        let breaks: Vec<_> = tree
+            .child_elements(list)
+            .filter(|&b| tree.local_name(b) == Some("brk"))
+            .collect();
+        let manual = breaks
+            .iter()
+            .filter(|&&b| matches!(tree.attribute(b, "man"), Some("1" | "true")))
+            .count();
+        for (attr, n) in [("count", breaks.len()), ("manualBreakCount", manual)] {
+            if tree.attribute(list, attr).is_some() {
+                tree.set_attribute(list, attr, n.to_string());
+            }
+        }
+    }
+    true
+}
+
+/// A tree kept with the sparklines whose cells are all removed (an empty
+/// `sqref`) taken away, and the groups left with none; whether it changed.
+pub(crate) fn remove_emptied_tree(tree: &mut crate::tree::Tree) -> bool {
+    let empty_sparklines: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| tree.local_name(n) == Some("sparkline"))
+        .filter(|&n| {
+            tree.child_elements(n)
+                .any(|c| tree.local_name(c) == Some("sqref") && tree.text(c).trim().is_empty())
+        })
+        .collect();
+    if empty_sparklines.is_empty() {
+        return false;
+    }
+    for node in empty_sparklines {
+        tree.remove(node);
+    }
+    let empty_groups: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| tree.local_name(n) == Some("sparklineGroup"))
+        .filter(|&n| {
+            tree.child_elements(n).any(|c| {
+                tree.local_name(c) == Some("sparklines") && tree.child_elements(c).next().is_none()
+            })
+        })
+        .collect();
+    for node in empty_groups {
+        tree.remove(node);
+    }
+    true
+}
+
 /// Formulas rewritten in XML by a [`FormulaFn`], the references without a
 /// sheet name referring to `host`.
 pub(crate) struct FormulaXml<'a, 'b> {
@@ -592,126 +743,6 @@ impl XmlRewrite for KeptAreaXml<'_> {
             _ => None,
         }
     }
-}
-
-/// XML with the elements [`KeptAreaXml`] emptied taken away (a range users
-/// may edit, an error not to flag, a watch... all of whose cells are
-/// removed, the filter of a column removed, a page break in rows removed),
-/// and the counts of the page breaks left; `None` when there are none.
-pub(crate) fn remove_marked(xml: &str) -> Option<String> {
-    const MARKED: [(&str, &str); 6] = [
-        ("protectedRange", "sqref"),
-        ("ignoredError", "sqref"),
-        ("cellWatch", "r"),
-        ("cellSmartTags", "r"),
-        ("filterColumn", "colId"),
-        ("brk", "id"),
-    ];
-    let mut out = xml.to_string();
-    let mut changed = false;
-    for (name, attr) in MARKED {
-        let open = format!("<{name} ");
-        let mark = format!(" {attr}=\"\"");
-        let mut from = 0;
-        while let Some(i) = out[from..].find(&open).map(|i| i + from) {
-            let Some(tag_end) = out[i..].find('>').map(|j| i + j) else {
-                break;
-            };
-            if !out[i..tag_end].contains(&mark) {
-                from = tag_end;
-                continue;
-            }
-            let end = if out[..tag_end].ends_with('/') {
-                tag_end + 1
-            } else {
-                let close = format!("</{name}>");
-                match out[tag_end..].find(&close) {
-                    Some(j) => tag_end + j + close.len(),
-                    None => break,
-                }
-            };
-            out.replace_range(i..end, "");
-            changed = true;
-            from = i;
-        }
-    }
-    if !changed {
-        return None;
-    }
-    // The counts of the page breaks.
-    for name in ["rowBreaks", "colBreaks"] {
-        let open = format!("<{name}");
-        let close = format!("</{name}>");
-        let mut from = 0;
-        while let Some(i) = out[from..].find(&open).map(|i| i + from) {
-            let Some(tag_end) = out[i..].find('>').map(|j| i + j) else {
-                break;
-            };
-            let end = out[tag_end..].find(&close).map_or(tag_end, |j| tag_end + j);
-            let inner = &out[tag_end..end];
-            let count = inner.matches("<brk ").count();
-            let manual = inner
-                .split("<brk ")
-                .skip(1)
-                .filter(|b| b[..b.find('>').unwrap_or(0)].contains("man=\"1\""))
-                .count();
-            let mut tag = out[i..tag_end].to_string();
-            for (attr, n) in [("count", count), ("manualBreakCount", manual)] {
-                let key = format!(" {attr}=\"");
-                if let Some(k) = tag.find(&key) {
-                    let start = k + key.len();
-                    let len = tag[start..].find('"').unwrap_or(0);
-                    tag.replace_range(start..start + len, &n.to_string());
-                }
-            }
-            out.replace_range(i..tag_end, &tag);
-            from = i + tag.len();
-        }
-    }
-    Some(out)
-}
-
-/// XML kept with the sparklines whose cells are all removed (an empty
-/// `sqref`) taken away, and the groups left with none; `None` when there
-/// are none.
-pub(crate) fn remove_emptied(xml: &str) -> Option<String> {
-    let empty = |x: &str| x.contains("<xm:sqref></xm:sqref>") || x.contains("<xm:sqref/>");
-    if !empty(xml) {
-        return None;
-    }
-    let mut out = xml.to_string();
-    let mut changed = false;
-    for (open, close) in [("<x14:sparkline>", "</x14:sparkline>")] {
-        let mut from = 0;
-        while let Some(i) = out[from..].find(open).map(|i| i + from) {
-            let Some(j) = out[i..].find(close).map(|j| i + j + close.len()) else {
-                break;
-            };
-            if empty(&out[i..j]) {
-                out.replace_range(i..j, "");
-                changed = true;
-            } else {
-                from = j;
-            }
-        }
-    }
-    // Groups with no sparkline left.
-    let mut from = 0;
-    while let Some(i) = out[from..].find("<x14:sparklineGroup ").map(|i| i + from) {
-        let close = "</x14:sparklineGroup>";
-        let Some(j) = out[i..].find(close).map(|j| i + j + close.len()) else {
-            break;
-        };
-        if out[i..j].contains("<x14:sparklines></x14:sparklines>")
-            || out[i..j].contains("<x14:sparklines/>")
-        {
-            out.replace_range(i..j, "");
-            changed = true;
-        } else {
-            from = j;
-        }
-    }
-    changed.then_some(out)
 }
 
 #[cfg(test)]

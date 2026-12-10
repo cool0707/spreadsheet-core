@@ -24,10 +24,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     theme: &Theme,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    if let Some(data) = theme.kept_unchanged() {
-        writer_mng.add_bin(PKG_THEME, data)?;
-        return Ok(());
-    }
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
     // XML header
     writer
@@ -37,6 +33,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             Some("yes"),
         )))
         .unwrap();
+
+    // (As it was read, while the model is not changed: with the white space
+    // after the declaration it had.)
+    if let Some(tree) = theme.kept_unchanged() {
+        tree.write(&mut writer)?;
+        return writer_mng.add_writer(PKG_THEME, writer);
+    }
     write_new_line(&mut writer);
 
     // a:theme

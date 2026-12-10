@@ -373,6 +373,8 @@ impl RgbColorModelHex {
         empty_flag: bool,
     ) {
         self.val.set_value_string(get_attribute(e, b"val").unwrap());
+        // (`a14:legacySpreadsheetColorIndex` and its `mc:Ignorable`.)
+        self.transforms.unknown.read_attributes(e, &[b"val"]);
 
         if empty_flag {
             return;
@@ -401,25 +403,18 @@ impl RgbColorModelHex {
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // a:srgbClr
+        let mut attributes: crate::structs::AttrCollection =
+            vec![("val", self.val.value_str()).into()];
+        self.transforms.unknown.write_attributes(&mut attributes);
         if self.with_inner_params() {
-            write_start_tag(
-                writer,
-                "a:srgbClr",
-                vec![("val", self.val.value_str()).into()],
-                false,
-            );
+            write_start_tag(writer, "a:srgbClr", attributes, false);
 
             self.transforms
                 .write(writer, |writer, i| self.write_transform(writer, i));
 
             write_end_tag(writer, "a:srgbClr");
         } else {
-            write_start_tag(
-                writer,
-                "a:srgbClr",
-                vec![("val", self.val.value_str()).into()],
-                true,
-            );
+            write_start_tag(writer, "a:srgbClr", attributes, true);
         }
     }
 }

@@ -113,15 +113,22 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
     - 色: `a:solidFill` とスタイルの参照（`a:lnRef` など）の、モデルにない種類の色（`a:prstClr`・`a:scrgbClr`・`a:hslClr`）。色の変換（`a:lumMod` など）は読んだ順に書き、モデルにない変換（`a:hueMod`・`a:gamma` など）も持つ（`SchemeColor::unknown`・`RgbColorModelHex::unknown`）。変換は書く順に効くので順を変えると色が変わる。
     - 効果: `a:glow`・`a:outerShdw` のモデルにない色と属性（`Glow::unknown`・`OuterShadow::unknown`）、`a:prstClr` の `a:alpha` 以外の変換（`PresetColor::unknown`。中身の無い `<a:prstClr/>` を読めず、図形ごとモデルに入らなかった）。
     - 線（`Outline::unknown`: `a:pattFill`・`a:custDash`・`a:extLst`）。スキーマの順に書くようにした（`a:prstDash` を矢印の後に書いていた）。
-    - 画像の `a:blip`（`Blip::unknown`: 透明度・グレースケール・明るさ・アート効果 `a14:imgProps`）。読んだものには `a14:useLocalDpi` を足さない。
+    - 画像の `a:blip`（`Blip::unknown`: 透明度・グレースケール・明るさ・アート効果 `a14:imgProps`）。読んだものには `a14:useLocalDpi` を足さない。`xdr:blipFill`（`BlipFill::unknown`: 並べて敷く `a:tile`、属性の `dpi`。`a:stretch` の無かったものには書かない。モデルで `stretch` を設定すると `a:tile` は消える）。
+    - 文字の `a:bodyPr`（`BodyProperties::unknown`: `a:scene3d`・`a:sp3d`・`a:flatTx`・`a:extLst`。スキーマの順に書く）。`xdr:txBody` はスキーマ上 `a:bodyPr`・`a:lstStyle`・`a:p` だけなので欄は無い。
     - グループ: 中身を描く順の 1 つの列で持つ（`GroupShape::items`、`GroupItem`: 図形・画像・コネクタ・グループ・モデルにないもの）。コネクタと入れ子のグループが落ち、図形と画像の順が変わっていた。`xdr:cNvGrpSpPr`（`a:grpSpLocks` を読んでいなかった）、`xdr:grpSpPr` の塗りと効果も。
     - コネクタ: `xdr:cNvPr` に子があると読んでいなかった（id と名前が落ちた）。`a:cxnSpLocks`。
     - 図形の属性: `textlink`（`Shape::text_link`）・`fLocksText`（`Shape::locks_text`）。読んだものに無い `macro`・`textlink`・`xdr:style`・`a:avLst` は書かない（新しく作ったものには Excel のように書く）。
     - 属性の値の改行とタブは文字参照（`&#xA;`）で書く（そのまま書くと読む側で空白になる。画像の代替テキストの改行が消えていた）。
   - リレーション: モデルが読まない木の中の `r:id` など（図形のリンク `a:hlinkClick`、グループの中のグラフ）は、読んだときのアンカー（`KeptShape`）のリレーションを指す。図形を変えてモデルから書くときも、そのリレーション（と部品）を新しい id で書き、木を書くときに属性の id をそれに置き換える（`tree::RelationshipIds`）。以前は変えた図形のリンクが消えていた。
   - まだのもの: コントロールの写しとグラフ（`graphicFrame`）は対象外（ROADMAP の 74 の後の段）。
-- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。
-- まだ文字列やバイト列のもの: 部品（`KeptPart`。グラフ・ピボット・スライサーなど）、シートとブックの要素（`KeptRelationships::add_xml`、`helper/rewrite.rs` の `KeptAreaXml`）、メモの枠（`vml::Shape` の `KeptVml`）、テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、`read_raw_element` で持つ要素（ふりがな・フィルターの条件）。
+- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、描画のアンカー（`KeptAnchor`）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
+  - シートとブックの、読んだまま持つ要素（`KeptRelationships`: `extLst`・`controls` の外の要素・ユーザー設定のビュー・範囲の編集の許可など）。部品のルートで宣言された名前空間を `Context` に持って読み、書くときは部品のルートが宣言するもの（`WrittenScope`）を除く。リレーションの id は `RelationshipIds` で書き出す id に置き換える。行・列の挿入と削除（`KeptAreaXml`）とシートの名前の変更は `helper/rewrite.rs` の `rewrite_tree`・`remove_marked_tree`・`remove_emptied_tree` が木の上で行う。
+  - メモの枠（`vml::Shape` の `KeptVml`。位置 `x:Anchor`・`x:Row`・`x:Column` と id はモデルから設定する）と、読んだ `v:shapetype`。
+  - テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、フィルターの条件（`FilterColumn`。`read_raw_element` から）。
+  - 読んだまま持つ部品（`KeptPart`: グラフとそのスタイル・色、ピボットテーブルとキャッシュの定義、スライサー・タイムライン、コントロールのプロパティ、ActiveX のパート、SmartArt、外部リンク、接続とクエリ）。XML の宣言とその後の空白は読んだまま持ち（木にすると改行が正規化されるため）、数式の参照の付け替え（`c:f`）・シートの名前の変更・範囲の書き換えは木の上で行う。4 MiB を超える XML と、ピボットのキャッシュのレコード（大きく、何も書き換えない）、XML でないもの（ActiveX のデータ、埋め込み）はバイト列のまま。テストのブックの部品は大きいもので 32 KB（グラフ）。
+- まだ文字列やバイト列のもの: 上の大きい部品、ふりがな（`read_raw_element`。文字列ごとに木を作るほどではなく、形を変える編集もない）、モデルが文字列で組み立てるシートの `controls` 要素。
+- 読んだまま持つアンカー（`KeptShape`）: 図形・画像のアンカーは、読んだときにモデルから書いてみて、読んだとおり（要素・リレーションの id のほかの属性・テキスト。属性の順と空の要素の書き方は問わない）になり、モデルの画像のほかに部品を参照しないなら、読んだままの木を持たない（`KeptAnchor::written_alike`）。テストのブックの 636 個のうち 635 個がモデルだけで持たれる。そうでないもの（モデルが落とすもののある図形、リンクなどのリレーションを持つ図形）は、今までどおりモデルが変わるまで読んだまま書く。
+- 読み込みの入口はまだ 2 つ（`take_anchors` が描画を 1 度流し読みしてアンカーを切り出し、モデルがもう 1 度読む）。
 
 ### 2.4 描画のオブジェクトの編集
 
@@ -302,9 +309,10 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 | 優先 | 落ちるもの | 中身 |
 |---|---|---|
 | — | `.xlsb` | 読めない。RAS の `crates/ras-ovba` が VBA の部分だけを読む |
-| 中 | 列の幅（`cols`）・列のスタイル、`f@aca`、図形の色の `legacySpreadsheetColorIndex`、LibreOffice のメモの VML の `shapetype`、LibreOffice の条件付き書式の配置、空のセル | `tests/round_trip_drops.txt` の各行。害の有無はまだ調べていない |
+| — | 部品の欠けたブックの、参照先のない SmartArt（`layout`・`quickStyle`・`colors` の部品が無い）・どこからも参照されない埋め込み・メモの無い VML の図形 | `tests/round_trip_drops.txt` に残る唯一のブック `activex_controls.xlsm`（手で作ったテスト用のもの）。Excel が保存するブックでは起きない |
 
 2026-12-10 から、テストのブックをすべて読み書きして落ちる要素と属性を数えるテスト（`tests/round_trip_drops.rs`。5 章）が、上の表の残りを `tests/round_trip_drops.txt` に持つ。
+同じ日に、その一覧にあったものを直した（列の幅の `customWidth`、配列数式の `aca`、書式のある行の空のセル、空の共有文字列、前後に空白のある `str` の値の `xml:space`、`r` の無い行とセル（前の行・列の次として読む）、文書のプロパティの `lastPrinted`・`language`・`contentStatus`・`identifier`、ブックの表示の `firstSheet`、差分の書式の空の `alignment`、`srgbClr` の知らない属性 `a14:legacySpreadsheetColorIndex`、UTF-8 以外で宣言した部品（UTF-8 に直して読む）、終了タグ付きで書いた空の要素のスタイルとリレーション）。
 新しく落ちるものが出たら失敗し、直して落ちなくなったものはその一覧から消す。
 
 読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`edit_lines` でも `insert_new_row` などでも）:
@@ -317,7 +325,8 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 比較には出るが、直さなくてよい。
 
 - `xl/calcChain.xml`（Excel が作り直す）、サムネイル（`docProps/thumbnail.*`）、空の描画。
-- 既定値と同じ属性（`b val="1"`→`<b/>`、`quotePrefix="0"`、`headerRowCount="1"`、LibreOffice の `hidden="false"` など）。
+- 既定値と同じ属性（`b val="1"`→`<b/>`、`quotePrefix="0"`、`headerRowCount="1"`、LibreOffice の `hidden="false"` など）、ほかで決まる属性（`col@style` の無い列、`cellStyleXfs` の `xf@xfId`、`cellStyle@builtInId`）、前後に空白の無いテキストの `xml:space`。
+- 同じ設定の隣り合う列が 1 つの `col` にまとまること（列の数で数える）、同じ id の VML の `shapetype` の重複。
 - 空の要素（`dxfs`、`numFmts`、`definedNames`、`evenHeader` など）。
 - 接頭辞の違い（`x:sheet`→`sheet`、`wsDr`→`xdr:wsDr`）、部品の名前の番号（`theme.xml`→`theme1.xml`）。
 - インライン文字列（`<is>`）が共有文字列になること。
@@ -340,8 +349,8 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
   - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
   - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。重なり順と、グラフの参照するリレーション。
-  - `tests/round_trip_drops.rs`: テストのブックをすべて読み書きして、部品ごとに要素（局所名の経路）と属性の数が減ったものを数える（並び・スタイルと共有文字列の番号・リレーションの id・`mc:AlternateContent` で包むかどうかに左右されない。4.1 のものは数えない）。減ったものは `tests/round_trip_drops.txt` にあるものだけであること。一覧を書き直すときは `UPDATE_ROUND_TRIP_DROPS=1`。
-  - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
+  - `tests/round_trip_drops.rs`: テストのブックをすべて読み書きして、部品ごとに要素（局所名の経路）と属性の数が減ったものを数える（並び・スタイルと共有文字列の番号・リレーションの id・`mc:AlternateContent` で包むかどうかに左右されない。4.1 のものは数えない）。減ったものは `tests/round_trip_drops.txt` にあるものだけであること。一覧を書き直すときは `UPDATE_ROUND_TRIP_DROPS=1`、1 冊だけの落ちるものを見るときは `ROUND_TRIP_ONLY=ファイル名`。
+  - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる。属性の順と空の要素の書き方は問わない）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、シートの `controls` と部品、行・列の挿入と削除、数式の書き換え。
   - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）、オブジェクトの一覧（順・文字・左上のセル）。
   - `tests/control_edit.rs`: コントロールの編集（位置・削除・文字・設定・プロパティ・表示とマクロ・重なり順・名前、ActiveX のキャプションと大きさ）が 4 つの部品に書かれること。フォームコントロールの追加（4 つの部品、断ったときは変えない、読み直した一覧と文字）。

@@ -38,6 +38,31 @@ fn parts(file: &[u8]) -> BTreeMap<String, Vec<u8>> {
 /// The children of the root of `xml`, each as XML that stands alone, with
 /// the ids of relationships (`r:id="rId3"`, `o:relid`) left out of the
 /// comparison; sorted.
+/// `<a x="1"></a>` as `<a x="1"/>` (the same element).
+fn collapse_empty(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(i) = rest.find("></") {
+        let head = &rest[..i];
+        let open = head.rfind('<').unwrap_or(0);
+        let name = head[open + 1..]
+            .split(|c: char| c.is_whitespace())
+            .next()
+            .unwrap_or("");
+        let close = format!("></{name}>");
+        if !name.is_empty() && !name.starts_with('/') && rest[i..].starts_with(&close) {
+            out.push_str(head);
+            out.push_str("/>");
+            rest = &rest[i + close.len()..];
+        } else {
+            out.push_str(&rest[..i + 1]);
+            rest = &rest[i + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn children(
     xml: &[u8],
     options: ReadOptions,
@@ -72,8 +97,21 @@ fn children(
                 ) && value.starts_with("rId");
                 id.then(|| "rId".to_string())
             });
+            // (Attributes in any order: the model writes them in its own.)
+            let mut attributes: Vec<(String, String)> = one
+                .attributes(node)
+                .map(|(k, v)| (one.qname(k).to_string(), v.to_string()))
+                .filter(|(k, _)| !k.starts_with("xmlns"))
+                .collect();
+            attributes.sort();
+            for (k, _) in &attributes {
+                one.remove_attribute(node, k);
+            }
+            for (k, v) in &attributes {
+                one.set_attribute(node, k, v);
+            }
         }
-        list.push(one.canonical_xml());
+        list.push(collapse_empty(&one.canonical_xml()));
     }
     list.sort();
     list

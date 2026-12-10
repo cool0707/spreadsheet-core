@@ -51,6 +51,17 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     write_new_line(&mut writer);
 
     // workbook
+    // (The elements kept as read do not declare what the root does.)
+    let _scope = crate::tree::WrittenScope::enter(&[
+        ("", SHEET_MAIN_NS),
+        ("r", REL_OFC_NS),
+        ("mc", MC_NS),
+        ("x15", X15_NS),
+        ("xr", SHEET_MS_REVISION_NS),
+        ("xr2", XR2_NS),
+        ("xr6", XR6_NS),
+        ("xr10", XR10_NS),
+    ]);
     write_start_tag(
         &mut writer,
         "workbook",
@@ -104,7 +115,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     write_start_tag(&mut writer, "bookViews", vec![], false);
 
     // workbookView
-    wb.workbook_view().write_to(&mut writer);
+    wb.workbook_view().write_to(&mut writer, wb.sheet_count());
 
     write_end_tag(&mut writer, "bookViews");
 
@@ -200,7 +211,5 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
 /// Writes the elements named `name` kept as they were read.
 fn write_kept(wb: &Workbook, writer: &mut Writer<io::Cursor<Vec<u8>>>, name: &str) {
-    for xml in wb.kept_relationships().xml(name) {
-        crate::writer::driver::write_text_node_no_escape(writer, xml);
-    }
+    wb.kept_relationships().write_trees(name, writer);
 }

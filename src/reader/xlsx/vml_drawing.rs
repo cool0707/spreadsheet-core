@@ -28,10 +28,8 @@ pub(crate) fn read(
     let mut ole_index = 0;
     let mut comment_index = 0;
     let mut buf = Vec::new();
-    // The namespaces of the root but those the writer declares on its own
-    // (`xmlns:w10`...), for the shapes kept to declare those they use.
-    let mut namespaces: Vec<(String, String)> = Vec::new();
-    // All of them, (prefix, URI): for the shapes kept as trees.
+    // The namespaces of the root, (prefix, URI): for the shapes kept as
+    // trees.
     let mut context = crate::tree::Context::default();
 
     loop {
@@ -48,7 +46,7 @@ pub(crate) fn read(
                 {
                     worksheet
                         .kept_relationships_mut()
-                        .add_xml("v:shapetype", xml.trim_start().to_string());
+                        .add_xml("v:shapetype", xml.trim_start());
                 }
                 continue;
             }
@@ -66,10 +64,7 @@ pub(crate) fn read(
                         .get(before..after)
                         .and_then(|x| std::str::from_utf8(x).ok())
                     {
-                        obj.set_kept(&crate::structs::declare_namespaces(
-                            xml.trim_start(),
-                            &namespaces,
-                        ));
+                        obj.set_kept(xml.trim_start(), &context);
                     }
                     if let Some(comment) = worksheet.comments_mut().get_mut(comment_index) {
                         comment.set_shape(obj);
@@ -108,18 +103,18 @@ pub(crate) fn read(
             }
             b"xml" => {
                 context = crate::tree::declarations(&e);
-                namespaces = crate::structs::root_namespaces(&e)
-                    .into_iter()
-                    .filter(|(k, _)| !matches!(k.as_str(), "xmlns:v" | "xmlns:o" | "xmlns:x"))
-                    .collect();
             }
             // The types of the shapes, for the frames of comments of other
             // shapes than Excel's text box.
             b"v:shapetype" => {
-                let xml = crate::reader::driver::read_raw_element(&mut reader, &e, false);
-                worksheet
-                    .kept_relationships_mut()
-                    .add_xml("v:shapetype", xml);
+                let options = crate::tree::ReadOptions { lenient_br: true };
+                if let Ok(tree) =
+                    crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options)
+                {
+                    worksheet
+                        .kept_relationships_mut()
+                        .add_tree("v:shapetype", tree);
+                }
             }
             _ => {}
         }

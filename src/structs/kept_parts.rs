@@ -289,7 +289,7 @@ impl PartStore {
         Some(KeptPart {
             path: path.to_string(),
             content_type: self.content_type(path),
-            data,
+            content: Content::new(path, data),
             relationships,
         })
     }
@@ -301,8 +301,74 @@ pub(crate) struct KeptPart {
     /// Its name in the file read (`xl/charts/chart1.xml`).
     path:          String,
     content_type:  String,
-    data:          Vec<u8>,
+    content:       Content,
     relationships: Vec<KeptRelationship>,
+}
+
+/// The content of a part kept: the XML as a tree, or the bytes as read (of
+/// the parts that are not XML, are not well formed, or are too big to be
+/// worth a tree: the records of a pivot cache, which nothing changes).
+#[derive(Clone, Debug)]
+enum Content {
+    Bytes(Vec<u8>),
+    Xml {
+        /// The XML declaration as read (`<?xml version="1.0"...?>`), or empty.
+        declaration: String,
+        tree:        Box<crate::tree::Tree>,
+    },
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Self::Bytes(Vec::new())
+    }
+}
+
+/// The size above which an XML part is kept as bytes.
+const MAX_TREE_SIZE: usize = 4 << 20;
+
+impl Content {
+    fn new(path: &str, data: Vec<u8>) -> Self {
+        if !extension(path).eq_ignore_ascii_case("xml")
+            || path.contains("/pivotCacheRecords")
+            || data.len() > MAX_TREE_SIZE
+        {
+            return Self::Bytes(data);
+        }
+        let data = crate::reader::driver::xml_as_utf8(data);
+        // The declaration with the white space after it, as read (a tree
+        // would have its line ends normalized).
+        let mut start = 0;
+        if data.starts_with(b"<?xml") {
+            if let Some(end) = data.windows(2).position(|w| w == b"?>") {
+                start = end + 2;
+                while data.get(start).is_some_and(u8::is_ascii_whitespace) {
+                    start += 1;
+                }
+            }
+        }
+        let Ok(declaration) = std::str::from_utf8(&data[..start]) else {
+            return Self::Bytes(data);
+        };
+        match crate::tree::Tree::parse(&data[start..]) {
+            Ok(tree) if tree.document_element().is_some() => Self::Xml {
+                declaration: declaration.to_string(),
+                tree:        Box::new(tree),
+            },
+            _ => Self::Bytes(data),
+        }
+    }
+
+    fn bytes(&self) -> std::borrow::Cow<'_, [u8]> {
+        match self {
+            Self::Bytes(data) => std::borrow::Cow::Borrowed(data),
+            Self::Xml { declaration, tree } => {
+                let mut out = declaration.clone();
+                out.push_str(&tree.to_xml());
+                std::borrow::Cow::Owned(out.into_bytes())
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -345,7 +411,7 @@ impl KeptPart {
         if shared {
             writer_mng.set_shared_part(&self.path, &path);
         }
-        writer_mng.add_bin(&path, &self.data)?;
+        writer_mng.add_bin(&path, &self.content.bytes())?;
         writer_mng.add_content_type(&path, &self.content_type);
         if self.relationships.is_empty() {
             return Ok(path);
@@ -373,10 +439,16 @@ impl KeptPart {
     /// formulas of the series, `c:f` and `cx:f`) for rows and columns
     /// inserted (`remove` false) or removed there.
     pub(crate) fn adjust_references(&mut self, sheet_name: &str, shift: &Shift) {
-        if extension(&self.path).eq_ignore_ascii_case("xml") {
-            if let Some(data) = adjust_formulas(&self.data, sheet_name, shift) {
-                self.data = data;
+        match &mut self.content {
+            Content::Xml { tree, .. } => {
+                adjust_formulas_tree(tree, sheet_name, shift);
             }
+            Content::Bytes(data) if extension(&self.path).eq_ignore_ascii_case("xml") => {
+                if let Some(new) = adjust_formulas(data, sheet_name, shift) {
+                    *data = new;
+                }
+            }
+            Content::Bytes(_) => {}
         }
         for relationship in &mut self.relationships {
             if let Some(part) = &mut relationship.part {
@@ -391,10 +463,16 @@ impl KeptPart {
         if self.path.starts_with("xl/externalLinks/") {
             return;
         }
-        if extension(&self.path).eq_ignore_ascii_case("xml") {
-            if let Some(data) = rename.xml(&self.data) {
-                self.data = data;
+        match &mut self.content {
+            Content::Xml { tree, .. } => {
+                rename.tree(tree);
             }
+            Content::Bytes(data) if extension(&self.path).eq_ignore_ascii_case("xml") => {
+                if let Some(new) = rename.xml(data) {
+                    *data = new;
+                }
+            }
+            Content::Bytes(_) => {}
         }
         for relationship in &mut self.relationships {
             if let Some(part) = &mut relationship.part {
@@ -409,10 +487,16 @@ impl KeptPart {
         if self.path.starts_with("xl/externalLinks/") {
             return;
         }
-        if extension(&self.path).eq_ignore_ascii_case("xml") {
-            if let Some(data) = crate::helper::rewrite::rewrite_xml(&self.data, rw) {
-                self.data = data;
+        match &mut self.content {
+            Content::Xml { tree, .. } => {
+                crate::helper::rewrite::rewrite_tree(tree, rw);
             }
+            Content::Bytes(data) if extension(&self.path).eq_ignore_ascii_case("xml") => {
+                if let Some(new) = crate::helper::rewrite::rewrite_xml(data, rw) {
+                    *data = new;
+                }
+            }
+            Content::Bytes(_) => {}
         }
         for relationship in &mut self.relationships {
             if let Some(part) = &mut relationship.part {
@@ -426,8 +510,8 @@ impl KeptPart {
     pub(crate) fn new(path: &str, content_type: &str, data: Vec<u8>) -> Self {
         Self {
             path: path.to_string(),
+            content: Content::new(path, data),
             content_type: content_type.to_string(),
-            data,
             relationships: Vec::new(),
         }
     }
@@ -445,12 +529,36 @@ impl KeptPart {
         self
     }
 
-    pub(crate) fn data(&self) -> &[u8] {
-        &self.data
+    /// The content as it will be written.
+    pub(crate) fn data(&self) -> std::borrow::Cow<'_, [u8]> {
+        self.content.bytes()
+    }
+
+    /// The content, when it is kept as bytes (not as a tree).
+    pub(crate) fn bytes(&self) -> Option<&[u8]> {
+        match &self.content {
+            Content::Bytes(data) => Some(data),
+            Content::Xml { .. } => None,
+        }
+    }
+
+    /// The XML, when it is kept as a tree.
+    pub(crate) fn tree(&self) -> Option<&crate::tree::Tree> {
+        match &self.content {
+            Content::Xml { tree, .. } => Some(tree),
+            Content::Bytes(_) => None,
+        }
+    }
+
+    pub(crate) fn tree_mut(&mut self) -> Option<&mut crate::tree::Tree> {
+        match &mut self.content {
+            Content::Xml { tree, .. } => Some(tree),
+            Content::Bytes(_) => None,
+        }
     }
 
     pub(crate) fn set_data(&mut self, data: Vec<u8>) {
-        self.data = data;
+        self.content = Content::new(&self.path, data);
     }
 
     /// Its name in the file read.
@@ -475,15 +583,36 @@ impl KeptPart {
     }
 
     /// The content as text.
-    pub(crate) fn text(&self) -> std::borrow::Cow<'_, str> {
-        String::from_utf8_lossy(&self.data)
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8_lossy(&self.content.bytes()).into_owned()
     }
 
-    /// Replaces `from` by `to` in the content.
-    pub(crate) fn replace_text(&mut self, from: &str, to: &str) {
-        let text = self.text();
-        if text.contains(from) {
-            self.data = text.replace(from, to).into_bytes();
+    /// The value of the first attribute of the local name `local` in the
+    /// XML (`relId`).
+    pub(crate) fn attribute_value(&self, local: &str) -> Option<String> {
+        let tree = self.tree()?;
+        tree.descendants(tree.root()).find_map(|n| {
+            tree.attributes(n)
+                .find(|(a, _)| tree.local(*a) == local && !tree.qname(*a).starts_with("xmlns"))
+                .map(|(_, v)| v.to_string())
+        })
+    }
+
+    /// The attributes of the local name `local` whose value is `from` given
+    /// the value `to`.
+    pub(crate) fn replace_attribute_value(&mut self, local: &str, from: &str, to: &str) {
+        let Some(tree) = self.tree_mut() else { return };
+        let found: Vec<_> = tree
+            .descendants(tree.root())
+            .flat_map(|n| {
+                tree.attributes(n)
+                    .filter(|(a, v)| tree.local(*a) == local && *v == from)
+                    .map(|(a, _)| (n, tree.qname(a).to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for (node, qname) in found {
+            tree.set_attribute(node, &qname, to);
         }
     }
 }
@@ -499,8 +628,8 @@ impl KeptPart {
 pub(crate) struct KeptRelationships {
     /// (id read, type, the part).
     list: Vec<(String, String, KeptPart)>,
-    /// (name of the element, its XML as read).
-    xml:  Vec<(String, String)>,
+    /// (name of the element, the element as read).
+    xml:  Vec<(String, crate::tree::Tree)>,
     /// The namespaces the root of the part read declared (`xmlns:xr2`...):
     /// the elements kept may use them.
     namespaces: Vec<(String, String)>,
@@ -547,8 +676,20 @@ impl KeptRelationships {
 
     /// Whether an element kept refers to the relationship `id` (`r:id`).
     pub(crate) fn refers_to(&self, id: &str) -> bool {
-        let attr = format!("r:id=\"{id}\"");
-        self.xml.iter().any(|(_, xml)| xml.contains(&attr))
+        self.xml.iter().any(|(_, tree)| {
+            tree.descendants(tree.root())
+                .any(|n| tree.attribute(n, "r:id") == Some(id))
+        })
+    }
+
+    /// The namespaces the root of the part read declared, for reading the
+    /// elements kept in them.
+    pub(crate) fn context(&self) -> crate::tree::Context {
+        crate::tree::Context::new(
+            self.namespaces
+                .iter()
+                .map(|(k, v)| (k.strip_prefix("xmlns:").unwrap_or(k), v.as_str())),
+        )
     }
 
     /// The namespaces the root of the part read declared: (`xmlns:x`, URI).
@@ -556,8 +697,21 @@ impl KeptRelationships {
         &self.namespaces
     }
 
-    pub(crate) fn add_xml(&mut self, name: &str, xml: String) {
-        self.xml.push((name.to_string(), xml));
+    /// Keeps the element `xml` (named `name`), read in the namespaces of the
+    /// root.
+    pub(crate) fn add_xml(&mut self, name: &str, xml: &str) {
+        let options = crate::tree::ReadOptions {
+            lenient_br: name.starts_with("v:"),
+        };
+        if let Ok(mut tree) = crate::tree::Tree::parse_with(xml.as_bytes(), options) {
+            tree.set_context(self.context());
+            self.xml.push((name.to_string(), tree));
+        }
+    }
+
+    /// Keeps the element `tree` (named `name`).
+    pub(crate) fn add_tree(&mut self, name: &str, tree: crate::tree::Tree) {
+        self.xml.push((name.to_string(), tree));
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -569,10 +723,8 @@ impl KeptRelationships {
         for (_, _, part) in &mut self.list {
             part.rename_sheet(rename);
         }
-        for (_, xml) in &mut self.xml {
-            if let Some(new) = rename.xml(xml.as_bytes()) {
-                *xml = String::from_utf8(new).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
-            }
+        for (_, tree) in &mut self.xml {
+            rename.tree(tree);
         }
     }
 
@@ -586,12 +738,9 @@ impl KeptRelationships {
 
     /// Rewrites the elements kept (not the parts).
     pub(crate) fn rewrite_elements(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
-        for (_, xml) in &mut self.xml {
-            if let Some(new) = crate::helper::rewrite::rewrite_xml(xml.as_bytes(), rw) {
-                *xml = String::from_utf8(new).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
-                if let Some(kept) = crate::helper::rewrite::remove_emptied(xml) {
-                    *xml = kept;
-                }
+        for (_, tree) in &mut self.xml {
+            if crate::helper::rewrite::rewrite_tree(tree, rw) {
+                crate::helper::rewrite::remove_emptied_tree(tree);
             }
         }
     }
@@ -603,20 +752,18 @@ impl KeptRelationships {
     /// left with nothing in it.
     pub(crate) fn shift_elements(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         const MOVED: [&str; 6] = ["protectedRanges", "customSheetViews", "sortState", "scenarios", "cellWatches", "smartTags"];
-        self.xml.retain_mut(|(name, xml)| {
+        self.xml.retain_mut(|(name, tree)| {
             if !MOVED.contains(&name.as_str()) {
                 return true;
             }
             let mut rw = crate::helper::rewrite::KeptAreaXml::new(edit);
-            if let Some(new) = crate::helper::rewrite::rewrite_xml(xml.as_bytes(), &mut rw) {
-                *xml = String::from_utf8(new).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
-            }
-            if let Some(kept) = crate::helper::rewrite::remove_marked(xml) {
-                *xml = kept;
-            }
+            crate::helper::rewrite::rewrite_tree(tree, &mut rw);
+            crate::helper::rewrite::remove_marked_tree(tree);
             // (These hold one or more of their children.)
             !matches!(name.as_str(), "protectedRanges" | "cellWatches" | "smartTags")
-                || has_child(xml)
+                || tree
+                    .document_element()
+                    .is_some_and(|e| tree.child_elements(e).next().is_some())
         });
     }
 
@@ -627,13 +774,12 @@ impl KeptRelationships {
             if !rel_type.ends_with("/pivotTable") {
                 continue;
             }
-            let xml = String::from_utf8_lossy(&part.data);
-            if let Some(i) = xml.find("<location ") {
-                let rest = &xml[i..];
-                let end = rest.find('>').unwrap_or(rest.len());
-                if let Some(r) = rest[..end].split(" ref=\"").nth(1).and_then(|r| r.split('"').next()) {
-                    out.push(r.to_string());
-                }
+            let Some(tree) = part.tree() else { continue };
+            let location = tree
+                .document_element()
+                .and_then(|root| tree.child_elements(root).find(|&c| tree.local_name(c) == Some("location")));
+            if let Some(r) = location.and_then(|l| tree.attribute(l, "ref")) {
+                out.push(r.to_string());
             }
         }
         out
@@ -651,13 +797,37 @@ impl KeptRelationships {
         self.with_new_ids(&self.with_namespaces(xml))
     }
 
-    /// The elements kept with this name, with the ids they are written with.
-    pub(crate) fn xml(&self, name: &str) -> Vec<String> {
-        self.xml
+    /// The elements kept with this name, as read.
+    pub(crate) fn trees<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a crate::tree::Tree> {
+        self.xml.iter().filter(move |(n, _)| n == name).map(|(_, t)| t)
+    }
+
+    /// The type of VML shapes kept with the id `id` (`_x0000_t201`).
+    pub(crate) fn shapetype(&self, id: &str) -> Option<&crate::tree::Tree> {
+        self.trees("v:shapetype").find(|t| {
+            t.document_element()
+                .is_some_and(|e| t.attribute(e, "id") == Some(id))
+        })
+    }
+
+    /// Whether elements with this name are kept.
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.trees(name).next().is_some()
+    }
+
+    /// Writes the elements kept with this name, with the ids of the
+    /// relationships they are written with.
+    pub(crate) fn write_trees<W: io::Write>(&self, name: &str, writer: &mut Writer<W>) {
+        let ids: Vec<(Box<str>, String)> = self
+            .list
             .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, xml)| self.with_new_ids(&self.with_namespaces(xml)))
-            .collect()
+            .enumerate()
+            .map(|(n, (read, _, _))| (read.as_str().into(), Self::new_id(n)))
+            .collect();
+        let _ids = crate::tree::RelationshipIds::enter(ids);
+        for tree in self.trees(name) {
+            crate::tree::write_tree(tree, writer);
+        }
     }
 
     /// The XML with the ids read (`r:id="rId3"`) replaced by those the
@@ -747,15 +917,6 @@ pub(crate) fn is_sheet_kept_target(rel_type: &str) -> bool {
         rel_type.rsplit('/').next(),
         Some("image" | "printerSettings" | "customProperty" | "vmlDrawing")
     )
-}
-
-/// Whether an element (as XML) has an element in it.
-fn has_child(xml: &str) -> bool {
-    let Some(end) = xml.find('>') else { return false };
-    if xml[..end].ends_with('/') {
-        return false;
-    }
-    xml[end + 1..].trim_start().find('<').is_some_and(|i| !xml[end + 1..].trim_start()[i..].starts_with("</"))
 }
 
 /// The namespaces (`xmlns:xr9`...) a root element declares, but the default one.
@@ -906,6 +1067,23 @@ fn adjust_formulas(data: &[u8], sheet_name: &str, shift: &Shift) -> Option<Vec<u
         writer.write_event(event).ok()?;
     }
     changed.then(|| writer.into_inner().into_inner())
+}
+
+/// The tree of a part with the references in its formulas (`c:f`, `cx:f`)
+/// moved as [`adjust_formula`]; whether it changed.
+fn adjust_formulas_tree(tree: &mut crate::tree::Tree, sheet_name: &str, shift: &Shift) -> bool {
+    let formulas: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| tree.local_name(n) == Some("f") && tree.child_elements(n).next().is_none())
+        .collect();
+    let mut changed = false;
+    for node in formulas {
+        if let Some(new) = adjust_formula(&tree.text(node), sheet_name, shift) {
+            tree.set_text(node, new);
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// A formula (as in `c:f`: `Sheet1!$B$2:$B$5`, `(Sheet1!$A$1,Sheet1!$C$1)`)
