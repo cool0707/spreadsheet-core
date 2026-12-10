@@ -181,6 +181,41 @@ impl Paragraph {
         );
     }
 
+    /// Its text as it shows: its runs and fields, a line break a new line.
+    pub(crate) fn plain_text(&self) -> String {
+        let kept = |out: &mut String, t: &crate::tree::Tree| {
+            let Some(top) = t.document_element() else {
+                return;
+            };
+            match t.local_name(top) {
+                Some("br") => out.push('\n'),
+                Some("fld") => {
+                    if let Some(n) = t.children(top).find(|&n| t.local_name(n) == Some("t")) {
+                        out.push_str(&t.text(n));
+                    }
+                }
+                _ => {}
+            }
+        };
+        let placed: Vec<_> = self.unknown.placed().collect();
+        let mut out = String::new();
+        // (Those before the runs, then each run with those after it.)
+        for (after, t) in &placed {
+            if !matches!(after, Some(("a:r", _))) {
+                kept(&mut out, t);
+            }
+        }
+        for (i, run) in self.run.iter().enumerate() {
+            out.push_str(run.text());
+            for (after, t) in &placed {
+                if *after == Some(("a:r", u32::try_from(i).unwrap_or(u32::MAX))) {
+                    kept(&mut out, t);
+                }
+            }
+        }
+        out
+    }
+
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // a:p
         write_start_tag(writer, "a:p", vec![], false);

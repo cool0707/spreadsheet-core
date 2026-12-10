@@ -2838,6 +2838,75 @@ impl WorksheetDrawing {
         });
     }
 
+    /// The mirror `m` of a control kept as read (a mirror of the model
+    /// written and read as a tree, in its place).
+    fn mirror_kept(&mut self, m: ControlMirror) -> ControlMirror {
+        use crate::helper::const_str::{
+            DRAWING_MAIN_NS,
+            DRAWINGML_MAIN_NS,
+            MC_NS,
+            SHEET_DRAWING_NS,
+        };
+        let ControlMirror::Model(i) = m else {
+            return m;
+        };
+        let Some(a) = self.two_cell_anchor_collection().get(i) else {
+            return ControlMirror::None;
+        };
+        let names = [
+            ("xdr", SHEET_DRAWING_NS),
+            ("a", DRAWINGML_MAIN_NS),
+            ("mc", MC_NS),
+            ("a14", DRAWING_MAIN_NS),
+        ];
+        let mut writer = Writer::new(Cursor::new(Vec::new()));
+        {
+            let _declared = crate::tree::WrittenScope::enter(&names);
+            let mut rels = Vec::new();
+            a.write_to(&mut writer, &mut rels, 0);
+        }
+        let out = writer.into_inner().into_inner();
+        let Ok(mut tree) = Tree::parse(&out) else {
+            return m;
+        };
+        tree.set_context(crate::tree::Context::new(names));
+        let mut kept = super::KeptAnchor::made(tree);
+        kept.place = a.place;
+        self.two_cell_anchor_collection_mut().remove(i);
+        self.kept_anchor_collection_mut().push(kept);
+        ControlMirror::Kept(self.kept_anchor_collection().len() - 1)
+    }
+
+    /// The text of the mirror `m` of the form button `id` formatted as its
+    /// VML text box: its runs' font, its paragraphs' alignment, its body's
+    /// vertical anchor and insets.
+    pub(crate) fn mirror_format(&mut self, m: ControlMirror, id: u32, f: &MirrorFormat<'_>) {
+        let m = self.mirror_kept(m);
+        let ControlMirror::Kept(i) = m else {
+            return;
+        };
+        let spid = format!("_x0000_s{id}");
+        let Some(kept) = self.kept_anchor_collection_mut().get_mut(i) else {
+            return;
+        };
+        let tree = kept.tree_mut();
+        for anchor in read_anchors(tree) {
+            if !mirrors(tree, anchor, &spid) {
+                continue;
+            }
+            let sp = {
+                let a = Read {
+                    tree: &mut *tree,
+                    anchor,
+                };
+                a.object().filter(|&o| a.tree.local_name(o) == Some("sp"))
+            };
+            if let Some(sp) = sp {
+                format_tree_text(tree, sp, f);
+            }
+        }
+    }
+
     /// The mirror `m` taken away.
     pub(crate) fn remove_mirror(&mut self, m: ControlMirror) {
         match m {
@@ -2868,4 +2937,332 @@ impl WorksheetDrawing {
             self.reorder(slots.len(), at, order);
         }
     }
+}
+
+/// How the text of a control's mirror is formatted (`None`: as it is): its
+/// font and alignment, its vertical anchor, its insets (pt; `inset_auto`:
+/// Excel's).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MirrorFormat<'a> {
+    pub(crate) style:      Option<&'a crate::structs::control_edit::BoxStyle>,
+    pub(crate) valign:     Option<&'a str>,
+    pub(crate) inset:      Option<[Option<f64>; 4]>,
+    pub(crate) inset_auto: Option<bool>,
+}
+
+/// An element's attributes set (`None`: taken away).
+fn set_attrs(tree: &mut Tree, node: Node, attrs: &[(&str, Option<String>)]) {
+    for (k, v) in attrs {
+        match v {
+            Some(v) => tree.set_attribute(node, k, v),
+            None => {
+                tree.remove_attribute(node, k);
+            }
+        }
+    }
+}
+
+/// The text of a shape (`sp`, as read) formatted as `f` says.
+#[allow(clippy::cast_possible_truncation)]
+fn format_tree_text(tree: &mut Tree, sp: Node, f: &MirrorFormat<'_>) {
+    const FILLS: &[&str] = &[
+        "noFill",
+        "solidFill",
+        "gradFill",
+        "blipFill",
+        "pattFill",
+        "grpFill",
+    ];
+    let Some(body) = child(tree, sp, "txBody") else {
+        return;
+    };
+    let paragraphs: Vec<Node> = tree
+        .child_elements(body)
+        .filter(|&c| tree.local_name(c) == Some("p"))
+        .collect();
+    let a = paragraphs
+        .first()
+        .and_then(|&p| tree.node_qname(p))
+        .and_then(|q| q.split_once(':'))
+        .map_or("a:".to_string(), |(p, _)| format!("{p}:"));
+    if let Some(bp) = child(tree, body, "bodyPr") {
+        let mut attrs: Vec<(&str, Option<String>)> = Vec::new();
+        if let Some(v) = f.valign {
+            let anchor = match v {
+                "top" => "t",
+                "bottom" => "b",
+                "justify" => "just",
+                "distributed" => "dist",
+                _ => "ctr",
+            };
+            attrs.push(("anchor", Some(anchor.to_string())));
+        }
+        if f.inset.is_some() || f.inset_auto.is_some() {
+            let auto = f.inset_auto.unwrap_or(false) && f.inset.is_none();
+            let four = f.inset.unwrap_or([None; 4]);
+            for (i, k) in ["lIns", "tIns", "rIns", "bIns"].into_iter().enumerate() {
+                let v = if auto {
+                    Some(27432)
+                } else {
+                    four[i].map(|pt| (pt * 12700.0).round() as i64)
+                };
+                if let Some(v) = v {
+                    attrs.push((k, Some(v.to_string())));
+                }
+            }
+        }
+        set_attrs(tree, bp, &attrs);
+    }
+    let Some(st) = f.style else {
+        return;
+    };
+    let algn = st.align.as_deref().map(|v| {
+        match v {
+            "center" => "ctr",
+            "right" => "r",
+            "justify" => "just",
+            "distributed" => "dist",
+            _ => "l",
+        }
+        .to_string()
+    });
+    let flag = |on: Option<bool>| on.map(|b| if b { "1" } else { "0" }.to_string());
+    let rattrs: Vec<(&str, Option<String>)> = [
+        (
+            "sz",
+            st.size.map(|p| ((p * 100.0).round() as i64).to_string()),
+        ),
+        ("b", flag(st.bold)),
+        ("i", flag(st.italic)),
+        (
+            "u",
+            st.underline
+                .map(|u| if u { "sng" } else { "none" }.to_string()),
+        ),
+        (
+            "strike",
+            st.strike
+                .map(|u| if u { "sngStrike" } else { "noStrike" }.to_string()),
+        ),
+    ]
+    .into_iter()
+    .filter(|v| v.1.is_some())
+    .collect();
+    let fill = st
+        .color
+        .as_ref()
+        .map(|c| c.clone().unwrap_or_else(|| "000000".to_string()));
+    let face = st.face.clone();
+    let fonted = !rattrs.is_empty() || fill.is_some() || face.is_some();
+    let run_props = |tree: &mut Tree, rpr: Node| {
+        set_attrs(tree, rpr, &rattrs);
+        let kids: Vec<Node> = tree.child_elements(rpr).collect();
+        for c in kids {
+            let l = tree.local_name(c).unwrap_or_default();
+            if (fill.is_some() && FILLS.contains(&l))
+                || (face.is_some() && matches!(l, "latin" | "ea" | "cs"))
+            {
+                tree.remove(c);
+            }
+        }
+        if let Some(color) = &fill {
+            let sf = tree.new_element(&format!("{a}solidFill"));
+            let clr = tree.new_element(&format!("{a}srgbClr"));
+            tree.set_attribute(clr, "val", color);
+            tree.append(sf, clr);
+            // (After its line, else first.)
+            let ln = tree
+                .child_elements(rpr)
+                .filter(|&c| tree.local_name(c) == Some("ln"))
+                .last();
+            match ln {
+                Some(ln) => tree.insert_after(ln, sf),
+                None => tree.prepend(rpr, sf),
+            }
+        }
+        if let Some(face) = &face {
+            let late = tree.child_elements(rpr).find(|&c| {
+                matches!(
+                    tree.local_name(c),
+                    Some("sym" | "hlinkClick" | "hlinkMouseOver" | "rtl" | "extLst")
+                )
+            });
+            for tag in ["latin", "ea"] {
+                let n = tree.new_element(&format!("{a}{tag}"));
+                tree.set_attribute(n, "typeface", face);
+                match late {
+                    Some(l) => tree.insert_before(l, n),
+                    None => tree.append(rpr, n),
+                }
+            }
+        }
+    };
+    for p in paragraphs {
+        if let Some(al) = &algn {
+            if let Some(ppr) = child(tree, p, "pPr") {
+                tree.set_attribute(ppr, "algn", al);
+            } else {
+                let n = tree.new_element(&format!("{a}pPr"));
+                tree.set_attribute(n, "algn", al);
+                tree.prepend(p, n);
+            }
+        }
+        if !fonted {
+            continue;
+        }
+        let runs: Vec<Node> = tree
+            .child_elements(p)
+            .filter(|&c| tree.local_name(c) == Some("r"))
+            .collect();
+        for r in runs {
+            let rpr = child(tree, r, "rPr").unwrap_or_else(|| {
+                let n = tree.new_element(&format!("{a}rPr"));
+                tree.set_attribute(n, "lang", "ja-JP");
+                tree.set_attribute(n, "altLang", "en-US");
+                tree.prepend(r, n);
+                n
+            });
+            run_props(tree, rpr);
+        }
+        if let Some(end) = child(tree, p, "endParaRPr") {
+            run_props(tree, end);
+        }
+    }
+}
+
+/// An object of the drawing as it is found by what it shows (see
+/// [`WorksheetDrawing::listed_objects`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedObject {
+    /// Its id (`cNvPr/@id`; a control's mirror's, its shape's number).
+    pub id:      u32,
+    /// Its name (`cNvPr/@name`).
+    pub name:    String,
+    /// The text of a shape (its paragraphs a line each); empty for the
+    /// others.
+    pub text:    String,
+    /// The cell its top left corner is in (column, row; from 0), of an
+    /// anchor of cells.
+    pub from:    Option<(u32, u32)>,
+    /// The mirror of a form or `ActiveX` control.
+    pub control: bool,
+}
+
+impl WorksheetDrawing {
+    /// The objects of the drawing in their order (the one in front last),
+    /// as Excel lists them in `Shapes`: those of its top (not those in a
+    /// group), the mirrors of the controls with them.
+    #[must_use]
+    pub fn listed_objects(&self) -> Vec<ListedObject> {
+        let mut out = Vec::new();
+        for slot in self.slots() {
+            let Some((id, name)) = self.id_name(slot) else {
+                continue;
+            };
+            let control = self.is_control(slot);
+            let model = |shape: Option<&Shape>| {
+                shape
+                    .and_then(Shape::text_body)
+                    .map(|b| {
+                        b.paragraph()
+                            .iter()
+                            .map(Paragraph::plain_text)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default()
+            };
+            let two = |a: &TwoCellAnchor| {
+                (
+                    Some((a.from_marker().col(), a.from_marker().row())),
+                    model(a.shape()),
+                )
+            };
+            let one = |a: &OneCellAnchor| {
+                (
+                    Some((a.from_marker().col(), a.from_marker().row())),
+                    model(a.shape()),
+                )
+            };
+            let (from, text) = match slot {
+                Slot::Chart(i) => (
+                    two(self.chart_collection()[i].two_cell_anchor()).0,
+                    String::new(),
+                ),
+                Slot::Image(i) => {
+                    let image = &self.image_collection()[i];
+                    image
+                        .two_cell_anchor()
+                        .map(two)
+                        .or_else(|| image.one_cell_anchor().map(one))
+                        .unwrap_or_default()
+                }
+                Slot::Two(i) => two(&self.two_cell_anchor_collection()[i]),
+                Slot::One(i) => one(&self.one_cell_anchor_collection()[i]),
+                Slot::Kept(i) => kept_listed(self.kept_anchor_collection()[i].tree()),
+            };
+            out.push(ListedObject {
+                id,
+                name,
+                text: if control { String::new() } else { text },
+                from,
+                control,
+            });
+        }
+        out
+    }
+}
+
+/// The mirror of an embedded object (written after the objects of the
+/// drawing) as it is listed.
+pub(crate) fn listed_mirror(a: &TwoCellAnchor) -> Option<ListedObject> {
+    let (id, name) = id_name(two_nv(a)?);
+    Some(ListedObject {
+        id,
+        name: name.to_string(),
+        text: String::new(),
+        from: Some((a.from_marker().col(), a.from_marker().row())),
+        control: true,
+    })
+}
+
+/// The cell of the top left corner and the text of an anchor kept as read
+/// (the last of an `mc:AlternateContent`: the one every reader reads).
+fn kept_listed(tree: &Tree) -> (Option<(u32, u32)>, String) {
+    let Some(&anchor) = read_anchors(tree).last() else {
+        return (None, String::new());
+    };
+    let child = |n: Node, local: &str| {
+        tree.child_elements(n)
+            .find(|&c| tree.local_name(c) == Some(local))
+    };
+    let from = child(anchor, "from").and_then(|f| {
+        let num = |l: &str| child(f, l).and_then(|n| tree.text(n).trim().parse::<u32>().ok());
+        Some((num("col")?, num("row")?))
+    });
+    let text = child(anchor, "sp")
+        .and_then(|sp| child(sp, "txBody"))
+        .map(|body| {
+            tree.child_elements(body)
+                .filter(|&p| tree.local_name(p) == Some("p"))
+                .map(|p| {
+                    let mut line = String::new();
+                    for r in tree.child_elements(p) {
+                        match tree.local_name(r) {
+                            Some("r" | "fld") => {
+                                if let Some(t) = child(r, "t") {
+                                    line.push_str(&tree.text(t));
+                                }
+                            }
+                            Some("br") => line.push('\n'),
+                            _ => {}
+                        }
+                    }
+                    line
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default();
+    (from, text)
 }

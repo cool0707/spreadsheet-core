@@ -432,6 +432,19 @@ impl KeptPart {
         }
     }
 
+    /// With a relationship (`rId1`, `rId2`...) of the type `rel_type` to
+    /// `part`, whose name is `target` from it.
+    pub(crate) fn with_related(mut self, rel_type: &str, target: &str, part: KeptPart) -> Self {
+        self.relationships.push(KeptRelationship {
+            id:       format!("rId{}", self.relationships.len() + 1),
+            rel_type: rel_type.to_string(),
+            target:   target.to_string(),
+            external: false,
+            part:     Some(Box::new(part)),
+        });
+        self
+    }
+
     pub(crate) fn data(&self) -> &[u8] {
         &self.data
     }

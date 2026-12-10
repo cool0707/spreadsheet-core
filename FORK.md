@@ -41,7 +41,7 @@
 - フォームコントロールと ActiveX コントロールは、4 つの部品を型付きの欄と知らない木で持つ: シートの `controls`（`SheetControls`。`controlPr` と `anchor` は型付き）、
   フォームコントロールのプロパティ（`ctrlProps`。`FormControlProperties`: スキーマの属性を順に）、ActiveX の部品とデータ（`ActiveXPart`。クラスと保存の仕方、`.bin`）、
   VML の図形（`Worksheet::vml_controls`。`KeptVmlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
-  変えるのは `Worksheet::edit_control`（2.6）。新しく作るのはまだ RAS の `patch`（`ras book edit` の `control` / `activeX`）。
+  変えるのは `Worksheet::edit_control`（2.6）、新しく作るのは `Workbook::add_form_control` / `add_activex_control`（2.8）。
 - RAS の `crates/ras-ovba` には、バイトを保つ OPC パッケージの操作が残る。`pack` / `unpack`、シートの操作、`.xlsb` の読み取りなど。これらは変更のないパートを元のバイトのまま残すために、わざとこのクレートのモデルを通さない。
 
 ### 2.2 モデルから読めるもの
@@ -151,6 +151,9 @@ RAS の `patch` の図形・絵・グラフの作成と複製を、このクレ�
   置き場所は与えたものか、元の箱の 16 ピクセル右下。コントロール、グラフの枠、グラフの枠を持つもの・`mc:AlternateContent` の読んだまま持つものは `AddError::NotCopied`。
 - グラフの部品: `chart_frames()`（グラフの枠の id と名前）、`chart_xml(id)`（部品の XML）、`set_chart_xml(id, xml)`（書き換える。モデルのグラフは読んだまま持つアンカーに移して書く）。
 - `Worksheet::control_named(name)`: 名前でコントロールの図形の番号を探す（シートの `controls`、無ければ描画の写し）。
+- `Worksheet::listed_objects()` / `WorksheetDrawing::listed_objects()`: 描画のオブジェクトを Excel の `Shapes` の順に（`ListedObject`: id・名前・図形の文字・左上のセル・コントロールの写しか）。
+  グループの中のものは並べない。埋め込みオブジェクトの写しは最後（書く順）。図形の文字は段落ごとに 1 行、改行（`a:br`）とフィールド（`a:fld`）も入れる（`Paragraph` は読まない子として持つ）。
+  `Worksheet::control_text(shape_id)`: コントロールの見せる文字（フォームコントロールはテキスト ボックス、ActiveX はキャプション）。RAS は `find`（見せるものでオブジェクトを探す）をこれで行う。
 
 ### 2.6 コントロールの編集
 
@@ -169,8 +172,14 @@ RAS の `patch` のコントロールの編集（各部品への書き分け）�
 - プロパティ: 印刷・ロック（`controlPr` に「0」）、代替テキスト、オブジェクトの位置関係（`anchor` の `moveWithCells`・`sizeWithCells`）、文字列のロック（プロパティの `lockText`）。
   VML は `x:MoveWithCells`・`x:SizeWithCells`・`x:Locked`・`x:PrintObject`・`x:LockText` を消して、要るものを `x:ClientData` の先頭に書く。写しは `editAs`・`clientData`・`fLocksText`。
 - 表示（VML の `style` の `visibility:hidden`）、マクロ（`controlPr` の `macro` と VML の `x:FmlaMacro`）、重なり順（写しの順）、名前（`controls`、写し、ActiveX は名前の付いた VML の図形。ActiveX の名前は識別子。ほかのオブジェクトの名前は `ControlError::NameTaken`）。
-- まだのもの（RAS の `patch` が行う）: シートに VML だけのフォームコントロールがあるとき（`ControlError::VmlAlone`。Excel は 4 つの部品に書き直す）、ボタンのフォント・配置・余白、ActiveX の書式（フォント・色・`VariousPropertyBits`）、
-  テキスト ボックスや段落の無いコントロールの文字（ブックの言語で決まるフォントで作る）、`persistPropertyBag` の ActiveX。
+- ボタンの書式（`ControlEdit::format` の `ControlFormat`、`text_align`・`text_valign`・`inset`・`inset_auto`）: VML のテキスト ボックスの `div` と `font`（フォント・大きさ・色・太字・斜体・下線・取り消し線・配置）、
+  `x:TextHAlign`・`x:TextVAlign`、`v:textbox` の `inset` と `o:insetmode`、プロパティの `textHAlign`・`textVAlign`、写しの `bodyPr`・`pPr`・`rPr`（`MirrorFormat`）。ボタン以外のフォームコントロールは `ControlError::Lacks`。
+- ActiveX の書式: ストリームの `ForeColor`・`BackColor`、`VariousPropertyBits` の `BackStyle`・`Enabled`・`WordWrap`・`AutoSize`、フォント（`TextProps` か標準のフォントの `FontName`・`FontHeight`・`FontEffects`・`FontWeight`）。
+  フォントを持たないものは `ControlDefaults::stored_font`（VBA の既定。ブックの言語で決まる）から作る。`persistPropertyBag` の ActiveX は部品の XML の `ocxPr` を書き換える（`ActiveXPart::bag_value` / `set_bag_values`）。
+- テキスト ボックスの無いフォームコントロールに文字を入れるときは、`ControlDefaults::ui_font` で作る（ブックの言語で決まる）。
+- シートに VML だけのフォームコントロールがあるとき、`edit_control` は `ControlError::VmlAlone` を返す。先に `Worksheet::has_controls_in_vml_alone()` を見て
+  `complete_controls(&Sizes, ui_font)` で Excel 2010 が保存するように 4 つの部品に書き直す（`controls` の項目、`ctrlProps`、写し。Excel が保存で行うこと）。
+
 
 ### 2.7 描画の部品だけを書く
 
@@ -178,6 +187,17 @@ RAS の `patch` のコントロールの編集（各部品への書き分け）�
 指定したシートとそのオブジェクトの部品（描画・グラフ・絵・VML・コントロールのプロパティ・ActiveX・埋め込み）、テーマ、ブックとそのリレーションだけを書いた小さい xlsx。
 シートはセル（`sheetData`）を書かない（`WriterManager::set_drawings_only`）。ピボットのキャッシュは書かない。部品の名前と中身はブック全体を書いたときと同じ（テスト `tests/drawing_parts.rs` で比べる）。
 RAS は、モデルの描画のオブジェクトとコントロールの状態（`Book::shapes_state`・`controls_state`）をこれから読む: 全体を書くより速く、パーサーは描画を読むものをそのまま使う。
+
+### 2.8 コントロールの追加
+
+RAS の `patch` のコントロールの作成（`ras book edit` の `control` / `activeX`）を、このクレートのモデルの上に移したもの。Excel 2021 が作るものと同じ 4 つの部品を作り、ほかのオブジェクトの上に置く。
+シートに VML だけのフォームコントロールがあれば、先に 2.6 の `complete_controls` で書き直す。失敗したときは何も変えない。
+
+- `Workbook::add_form_control(sheet, &Sizes, &NewFormControl, ui_font) -> Result<(shape_id, name), ControlError>`: ボタン・チェック ボックス・オプション ボタン・ラベル・グループ ボックス・
+  リスト ボックス・コンボ ボックス・スピン ボタン・スクロール バー。VML の図形（シートの VML のブロックの空いている番号。無ければブック全体で次のブロック）、`controls` の項目、`ctrlProps` の部品、写し。
+  名前は与えたものか Excel の英語の名前と番号（`Button 1`）。文字・マクロ・リンクするセル・入力範囲・チェック・値・範囲・フォントを書く。
+- `Workbook::add_activex_control(sheet, &Sizes, &NewActiveX, data: &ActiveXData, ui_font) -> Result<(shape_id, name), ControlError>`: Microsoft Forms 2.0 のコントロール。
+  `activeX` の部品（`persistStreamInit`）と `.bin`、`controls` の項目、VML の図形（`ObjectType` が `Pict`）、写し。名前は与えたものか型名と番号（`CommandButton1`）。データ（MS-OFORMS のストリーム）は呼ぶ側が作る（`data` に名前と大きさを渡す）。
 
 ## 3. 保存で落ちないようにしたもの
 
@@ -316,7 +336,7 @@ RAS は、モデルの描画のオブジェクトとコントロールの状態�
   - `tests/round_trip_drops.rs`: テストのブックをすべて読み書きして、部品ごとに要素（局所名の経路）と属性の数が減ったものを数える（並び・スタイルと共有文字列の番号・リレーションの id・`mc:AlternateContent` で包むかどうかに左右されない。4.1 のものは数えない）。減ったものは `tests/round_trip_drops.txt` にあるものだけであること。一覧を書き直すときは `UPDATE_ROUND_TRIP_DROPS=1`。
   - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、シートの `controls` と部品、行・列の挿入と削除、数式の書き換え。
-  - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）。
-  - `tests/control_edit.rs`: コントロールの編集（位置・削除・文字・設定・プロパティ・表示とマクロ・重なり順・名前、ActiveX のキャプションと大きさ）が 4 つの部品に書かれること。
+  - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）、オブジェクトの一覧（順・文字・左上のセル）。
+  - `tests/control_edit.rs`: コントロールの編集（位置・削除・文字・設定・プロパティ・表示とマクロ・重なり順・名前、ActiveX のキャプションと大きさ）が 4 つの部品に書かれること。フォームコントロールの追加（4 つの部品、断ったときは変えない、読み直した一覧と文字）。
   - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。
   - `tests/model_fixes.rs`: モデルの読み方・設定の直し（ハイパーリンクの列の幅など）。

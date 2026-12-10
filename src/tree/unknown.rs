@@ -329,6 +329,17 @@ impl Unknown {
             .is_none_or(|d| d.attributes.is_empty() && d.children.is_empty())
     }
 
+    /// The child elements kept, in the order read, each with where it was:
+    /// after the `n`-th (from 0) child named so that the struct knows, or
+    /// before all of them.
+    pub(crate) fn placed(&self) -> impl Iterator<Item = (Option<(&str, u32)>, &Tree)> {
+        self.0.iter().flat_map(|d| {
+            d.children
+                .iter()
+                .map(|c| (c.after.as_ref().map(|(n, i)| (&**n, *i)), &c.tree))
+        })
+    }
+
     /// The child elements kept, in the order read.
     pub fn children(&self) -> impl Iterator<Item = &Tree> {
         self.0

@@ -522,6 +522,11 @@ impl ActiveXPart {
         &self.0
     }
 
+    /// The part `part` made here.
+    pub(crate) fn made(part: KeptPart) -> Self {
+        Self(part)
+    }
+
     /// An attribute of its root (`ax:ocx`) by its local name.
     fn root_attribute(&self, local: &str) -> Option<String> {
         let tree = Tree::parse(self.0.data()).ok()?;
@@ -531,6 +536,62 @@ impl ActiveXPart {
             .find(|(n, _)| tree.local(*n) == local && !tree.qname(*n).starts_with("xmlns"))
             .map(|(_, v)| v.to_string());
         value
+    }
+
+    /// A property kept in the part (`ax:ocxPr` of `persistPropertyBag`).
+    #[must_use]
+    pub fn bag_value(&self, name: &str) -> Option<String> {
+        let tree = Tree::parse(self.0.data()).ok()?;
+        let root = tree.document_element()?;
+        let value = tree.child_elements(root).find_map(|c| {
+            let attr = |k: &str| {
+                tree.attributes(c)
+                    .find(|(n, _)| tree.local(*n) == k)
+                    .map(|(_, v)| v.to_string())
+            };
+            (tree.local_name(c) == Some("ocxPr") && attr("name").as_deref() == Some(name))
+                .then(|| attr("value"))?
+        });
+        value
+    }
+
+    /// Properties kept in the part set (`ax:ocxPr`, after the others when
+    /// it has none of the name). False when the part is not read.
+    pub fn set_bag_values(&mut self, values: &[(&str, String)]) -> bool {
+        let Ok(mut tree) = Tree::parse(self.0.data()) else {
+            return false;
+        };
+        let Some(root) = tree.document_element() else {
+            return false;
+        };
+        let p = tree
+            .node_qname(root)
+            .and_then(|q| q.split_once(':'))
+            .map_or(String::new(), |(p, _)| format!("{p}:"));
+        for (name, v) in values {
+            let found = tree.child_elements(root).find(|&c| {
+                tree.local_name(c) == Some("ocxPr")
+                    && tree
+                        .attributes(c)
+                        .any(|(n, val)| tree.local(n) == "name" && val == *name)
+            });
+            let item = tree.new_element(&format!("{p}ocxPr"));
+            tree.set_attribute(item, &format!("{p}name"), name);
+            tree.set_attribute(item, &format!("{p}value"), v);
+            match found {
+                Some(old) => {
+                    tree.insert_before(old, item);
+                    tree.remove(old);
+                }
+                None => tree.append(root, item),
+            }
+        }
+        let mut xml = String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n",
+        );
+        xml.push_str(&tree.to_xml());
+        self.0.set_data(xml.into_bytes());
+        true
     }
 
     /// The control's class (`ax:classid`: `{8BD21D40-EC42-11CE-9E0D-00AA006002F3}`).
@@ -615,6 +676,15 @@ impl SheetControl {
             Some(ControlPart::Form(f, _)) => Some(f),
             _ => None,
         }
+    }
+
+    /// A control made here: the first of the `<controls>` `xml` (which
+    /// declares the namespaces it uses), with its part.
+    pub(crate) fn made(xml: &str, part: ControlPart) -> Option<Self> {
+        let tree = Tree::parse(xml.as_bytes()).ok()?;
+        let mut c = SheetControls::read(&tree).list.into_iter().next()?;
+        c.part = Some(part);
+        Some(c)
     }
 
     fn read(tree: &Tree, node: Node, alternate: Option<(String, bool)>) -> Self {

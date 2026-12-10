@@ -17,6 +17,7 @@ use umya_spreadsheet::{
     structs::{
         ControlEdit,
         ControlError,
+        NewFormControl,
         drawing::spreadsheet::{
             EditAsValues,
             ObjectPlace,
@@ -495,4 +496,70 @@ fn a_check_box_is_checked_and_given_a_text() {
     let shape = vml_shape(&vml, 1027);
     assert!(shape.contains("<x:Checked>1</x:Checked>"), "{shape}");
     assert!(shape.contains(">済</font>"), "{shape}");
+}
+
+#[test]
+fn a_form_control_is_put_in_all_its_places_and_read_back() {
+    let mut book = read(&file("excel_features.xlsx"));
+    let before = book.sheet(2).unwrap().listed_objects();
+    let ui = ("Yu Gothic UI".to_string(), 10.0);
+    let new = NewFormControl {
+        kind: "checkBox".into(),
+        place: Some(ObjectPlace::At {
+            col:    7,
+            row:    17,
+            dx:     0.0,
+            dy:     0.0,
+            width:  Some(100.0),
+            height: Some(22.0),
+        }),
+        text: Some("済み".into()),
+        link: Some("$I$18".into()),
+        checked: true,
+        font: ui.clone(),
+        ..NewFormControl::default()
+    };
+    let (id, name) = book.add_form_control(2, &sizes(), &new, &ui).unwrap();
+    // A number none of the sheet's shapes has, a name of its own.
+    assert!(
+        before.iter().all(|o| o.id != id && o.name != name),
+        "{id} {name}"
+    );
+    // (As Excel names it in the language of the workbook: `チェック 6`.)
+    assert!(name.starts_with("チェック "), "{name}");
+    // Refused: nothing changed.
+    let wrong = NewFormControl {
+        kind: "dial".into(),
+        ..new.clone()
+    };
+    let kept = book.sheet(2).unwrap().listed_objects();
+    assert_eq!(
+        book.add_form_control(2, &sizes(), &wrong, &ui),
+        Err(ControlError::Kind)
+    );
+    assert_eq!(book.sheet(2).unwrap().listed_objects(), kept);
+    let files = parts(&book);
+    let (sheet, vml, drawing) = sheet3(&files);
+    let shape = vml_shape(&vml, id);
+    assert!(shape.contains("ObjectType=\"Checkbox\""), "{shape}");
+    assert!(shape.contains("<x:Checked>1</x:Checked>"), "{shape}");
+    assert!(shape.contains("済み"), "{shape}");
+    assert!(entry(&sheet, id).contains(&format!("name=\"{name}\"")));
+    assert!(mirror(&drawing, id).contains(&format!("name=\"{name}\"")));
+    assert!(texts(&files, "xl/ctrlProps/").contains("fmlaLink=\"$I$18\""));
+    // Read back: listed in front of the others, with its text.
+    let mut out = Vec::new();
+    writer::xlsx::write_writer(&book, &mut out).unwrap();
+    let again = read(&out);
+    let ws = again.sheet(2).unwrap();
+    let last = ws
+        .listed_objects()
+        .into_iter()
+        .rfind(|o| o.control)
+        .unwrap();
+    assert_eq!(
+        (last.id, last.name.as_str(), last.from),
+        (id, name.as_str(), Some((7, 17)))
+    );
+    assert_eq!(ws.control_text(id).as_deref(), Some("済み"));
 }
