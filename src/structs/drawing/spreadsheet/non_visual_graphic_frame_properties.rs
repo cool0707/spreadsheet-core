@@ -123,15 +123,23 @@ impl NonVisualGraphicFrameProperties {
                             .set_attributes(reader, e, true);
                     },
                     b"xdr:cNvGraphicFramePr" => {
-                        NonVisualGraphicFrameDrawingProperties::set_attributes(reader, e);
+                        self.non_visual_graphic_frame_drawing_properties
+                            .set_attributes(reader, e, true);
                     },
                     _ => (),
                 }
             },
             Event::Start(ref e) => {
-                if e.name().into_inner() == b"xdr:cNvPr" {
-                    self.non_visual_drawing_properties
-                        .set_attributes(reader, e, false);
+                match e.name().into_inner() {
+                    b"xdr:cNvPr" => {
+                        self.non_visual_drawing_properties
+                            .set_attributes(reader, e, false);
+                    },
+                    b"xdr:cNvGraphicFramePr" => {
+                        self.non_visual_graphic_frame_drawing_properties
+                            .set_attributes(reader, e, false);
+                    },
+                    _ => (),
                 }
             },
             Event::End(ref e) => {
@@ -151,7 +159,8 @@ impl NonVisualGraphicFrameProperties {
         self.non_visual_drawing_properties.write_to(writer, 0);
 
         // xdr:cNvGraphicFramePr
-        NonVisualGraphicFrameDrawingProperties::write_to(writer);
+        self.non_visual_graphic_frame_drawing_properties
+            .write_to(writer);
 
         write_end_tag(writer, "xdr:nvGraphicFramePr");
     }

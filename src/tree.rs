@@ -2160,6 +2160,7 @@ pub(crate) use unknown::{
     NamespaceScope,
     RelationshipIds,
     UnknownReader,
+    WELL_KNOWN,
     WrittenScope,
     declarations,
     read_element as read_kept,

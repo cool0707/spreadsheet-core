@@ -280,10 +280,12 @@ fn a_copy_of_a_control_changed_through_the_model_stays_one() {
     let mut book = read(&src);
     let sheet = book.sheet_mut(2).unwrap();
     let mut changed = 0;
-    for anchor in sheet
+    let anchors = sheet
         .worksheet_drawing_mut()
-        .two_cell_anchor_collection_mut()
-    {
+        .alternate_content_collection_mut()
+        .iter_mut()
+        .flat_map(|a| a.anchors_mut());
+    for anchor in anchors {
         let Some(shape) = anchor.shape_mut() else {
             continue;
         };

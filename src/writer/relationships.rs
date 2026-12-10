@@ -63,16 +63,19 @@ struct Relationship {
 /// The relationships of a part being written.
 #[derive(Debug, Default)]
 pub(crate) struct PartRelationships {
-    list:   Vec<Relationship>,
+    list:       Vec<Relationship>,
     /// The ids given or kept for relationships to come.
-    taken:  HashSet<String>,
+    taken:      HashSet<String>,
     /// The ids read and those they are written with.
-    reads:  Vec<(Box<str>, String)>,
+    reads:      Vec<(Box<str>, String)>,
     /// The number of the next id to try (`rId<n>`).
-    next:   u32,
+    next:       u32,
     /// The targets of the charts of a drawing, in the order the drawing
     /// writes them.
-    charts: VecDeque<String>,
+    charts:     VecDeque<String>,
+    /// The id of the relationship of the next chart, when it is one of a
+    /// part kept as read (added with it).
+    kept_chart: Option<String>,
 }
 
 impl PartRelationships {
@@ -142,11 +145,21 @@ impl PartRelationships {
     /// The target of the next chart of a drawing, and the id of the
     /// relationship to it.
     pub(crate) fn add_chart(&mut self) -> String {
+        if let Some(id) = self.kept_chart.take() {
+            return id;
+        }
         let target = self.charts.pop_front().unwrap_or_default();
         // (Each chart has a relationship of its own.)
         let id = self.fresh_id();
         self.push(&id, crate::helper::const_str::CHART_NS, &target, false);
         id
+    }
+
+    /// The next chart written refers to the part kept as read whose
+    /// relationship has the id `id` (instead of the next of `charts`);
+    /// `None`: to the next of `charts` again.
+    pub(crate) fn use_kept_chart(&mut self, id: Option<String>) {
+        self.kept_chart = id;
     }
 
     /// Takes the id for the relationship read as `read`: it when it is free

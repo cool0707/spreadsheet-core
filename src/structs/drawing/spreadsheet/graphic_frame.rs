@@ -38,6 +38,8 @@ pub struct GraphicFrame {
     non_visual_graphic_frame_properties: NonVisualGraphicFrameProperties,
     transform:                           Transform,
     graphic:                             Graphic,
+    /// The attributes it has that are not read (`fPublished`).
+    unknown:                             crate::tree::Unknown,
 }
 
 impl GraphicFrame {
@@ -167,6 +169,7 @@ impl GraphicFrame {
         drawing_relationships: Option<&RawRelationships>,
     ) {
         set_string_from_xml!(self, e, r#macro, "macro");
+        self.unknown.read_attributes(e, &[b"macro"]);
 
         xml_read_loop!(
             reader,
@@ -201,12 +204,10 @@ impl GraphicFrame {
         rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:graphicFrame
-        write_start_tag(
-            writer,
-            "xdr:graphicFrame",
-            vec![("macro", self.r#macro.value_str()).into()],
-            false,
-        );
+        let mut attributes: crate::structs::AttrCollection =
+            vec![("macro", self.r#macro.value_str()).into()];
+        self.unknown.write_attributes(&mut attributes);
+        write_start_tag(writer, "xdr:graphicFrame", attributes, false);
 
         // xdr:nvGraphicFramePr
         self.non_visual_graphic_frame_properties.write_to(writer);

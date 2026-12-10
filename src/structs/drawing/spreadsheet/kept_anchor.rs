@@ -20,8 +20,7 @@ use crate::{
         WriterManager,
         XlsxError,
         drawing::spreadsheet::{
-            OneCellAnchor,
-            TwoCellAnchor,
+            DrawingAnchor,
             WorksheetDrawing,
         },
         kept_parts::{
@@ -53,14 +52,7 @@ const CHART_URIS: [&[u8]; 6] = [
     b"http://schemas.openxmlformats.org/drawingml/2006/diagram",
 ];
 
-/// An anchor of a shape read into the model.
-pub(crate) enum ShapeAnchor {
-    Two(TwoCellAnchor),
-    One(OneCellAnchor),
-    Absolute(super::AbsoluteAnchor),
-}
-
-impl ShapeAnchor {
+impl DrawingAnchor {
     /// Whether it holds a chart's frame the model reads (whose chart is
     /// written with the charts of the drawing: an anchor of a chart).
     fn holds_chart(&self) -> bool {
@@ -141,58 +133,25 @@ fn drawing_relationships(rels: Option<&RawRelationships>) -> DrawingRelationship
         .collect()
 }
 
-/// What a child of the root of a drawing holds.
-#[allow(clippy::struct_excessive_bools)]
-#[derive(Default)]
-struct ChildKind {
-    chart:     bool,
-    /// An anchor (two cells, one cell, absolute) with a shape or a picture
-    /// in it.
-    shape:     bool,
-    /// A frame, an embedded object (`a14:compatExt` of one) or a part of
-    /// ink: left to the model.
-    other:     bool,
-    /// The shape of a form control or an `ActiveX` control (`a14:compatExt`
-    /// of a shape the sheet's `oleObjects` does not have): the hidden copy
-    /// Excel 2010 and later keep of it, inside an `mc:AlternateContent`.
-    control:   bool,
-    /// The child is an `mc:AlternateContent` (around an anchor).
-    alternate: bool,
-    /// An embedded object's shape (`a14:compatExt` of one).
-    ole:       bool,
-}
-
-impl ChildKind {
-    fn kept_shape(&self) -> bool {
-        self.shape && !self.other && !self.chart && (!self.alternate || self.control)
-    }
-
-    /// An anchor of an object the model does not read (a part of ink...),
-    /// not in an `mc:AlternateContent`: the model reads the anchor, and
-    /// keeps the object as read.
-    fn kept_object(&self) -> bool {
-        self.other && !self.ole && !self.chart && !self.alternate
-    }
-}
-
 /// Reads a drawing (`xl/drawings/drawing1.xml`) into the model, in one
-/// pass: each child of the root is read by the model from the file as it
-/// is, and those that hold charts and shapes are kept as read as well
-/// (with the parts the charts are made of), while the model would not
-/// write them so. An anchor that refers to a part the file does not have
-/// is the model's only, and so are the shapes of the embedded objects
-/// (whose numbers are `ole_shapes`; `None`: not known, every shape with an
-/// `a14:compatExt` is the model's), which the model reads with them; an
-/// anchor the model does not read (of other prefixes) is
-/// only kept. `None` when the drawing has no root.
+/// pass: each child of the root (an anchor, an `mc:AlternateContent` of
+/// anchors) is read by the model from the file as it is, and kept as read
+/// as well (with the parts it refers to) while the model would not write it
+/// so: a chart always (the model leaves out much of a chart), the others
+/// when the model leaves out some of them or they hold an object the model
+/// does not read. One that refers to a part the file does not have is the
+/// model's only, or left out when it holds an object the model does not
+/// read (whose references would be broken). `None` when the drawing has no
+/// root.
 pub(crate) fn read_drawing(
     data: &[u8],
     rels: Option<&RawRelationships>,
     store: &PartStore,
-    ole_objects: &mut crate::structs::OleObjects,
-    ole_shapes: Option<&[u32]>,
 ) -> Option<WorksheetDrawing> {
     let relationships = drawing_relationships(rels);
+    // (Read by namespace: the model reads the names as Office writes them.)
+    let data = crate::helper::prefixes::office_prefixes(data);
+    let data = &*data;
     let mut reader = Reader::from_reader(data);
     let mut buf = Vec::new();
     // The root, and the namespaces it declares.
@@ -204,241 +163,191 @@ pub(crate) fn read_drawing(
             Ok(_) => {}
         }
     };
-    let root_namespaces = crate::tree::declarations(&root);
+    let read = Read {
+        root_namespaces: crate::tree::declarations(&root),
+        relationships,
+        rels,
+        store,
+    };
     // (For what the model keeps as read.)
     let _scope = crate::tree::NamespaceScope::enter(&root);
     let mut drawing = WorksheetDrawing::default();
-    let mut ole_index = 0;
-    // The depth below the root; the child of the root being read: where
-    // it starts, its number, what it holds.
-    let mut depth = 0usize;
-    let mut child_start = 0u64;
-    let mut child_no: u32 = 0;
     let mut children: u32 = 0;
-    let mut kind = ChildKind::default();
-    let mut child_is_anchor = false;
-
     loop {
-        let before = reader.buffer_position();
+        let start = reader.buffer_position();
         buf.clear();
-        let event = match reader.read_event_into(&mut buf) {
-            Ok(Event::Eof) | Err(_) => break,
-            Ok(event) => event,
-        };
-        let mut child_end = false;
-        match &event {
-            Event::Start(e) | Event::Empty(e) => {
-                let empty = matches!(event, Event::Empty(_));
-                let local = e.local_name().into_inner();
-                if depth == 0 {
-                    child_start = before;
-                    child_no = children;
-                    children += 1;
-                    kind = ChildKind::default();
-                    child_is_anchor = matches!(
-                        local,
-                        b"twoCellAnchor" | b"oneCellAnchor" | b"absoluteAnchor"
-                    );
-                    kind.alternate = local == b"AlternateContent";
-                }
-                let shape_depth = if kind.alternate { 3 } else { 1 };
-                if depth == shape_depth
-                    && (child_is_anchor || kind.alternate)
-                    && matches!(local, b"sp" | b"grpSp" | b"cxnSp" | b"pic")
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = e.name().into_inner().to_vec();
+                if reader
+                    .read_to_end_into(quick_xml::name::QName(&name), &mut Vec::new())
+                    .is_err()
                 {
-                    kind.shape = true;
-                }
-                if matches!(local, b"graphicFrame" | b"contentPart") {
-                    kind.other = true;
-                }
-                if local == b"compatExt" {
-                    let spid = e
-                        .attributes()
-                        .flatten()
-                        .find(|a| a.key.as_ref() == b"spid")
-                        .and_then(|a| {
-                            String::from_utf8_lossy(&a.value)
-                                .strip_prefix("_x0000_s")
-                                .and_then(|n| n.parse::<u32>().ok())
-                        });
-                    match spid {
-                        Some(id) if ole_shapes.is_some_and(|o| !o.contains(&id)) => {
-                            kind.control = true;
-                        }
-                        _ => {
-                            kind.other = true;
-                            kind.ole = true;
-                        }
-                    }
-                }
-                if local == b"graphicData" {
-                    if let Some(uri) = e.attributes().flatten().find(|a| a.key.as_ref() == b"uri") {
-                        if CHART_URIS.contains(&uri.value.as_ref()) {
-                            kind.chart = true;
-                        }
-                    }
-                }
-                if !empty {
-                    depth += 1;
-                } else if depth == 0 {
-                    child_end = true;
-                }
-            }
-            Event::End(_) => {
-                if depth == 0 {
-                    // The end of the root.
                     break;
                 }
-                depth -= 1;
-                if depth == 0 {
-                    child_end = true;
-                }
             }
-            _ => {}
-        }
-        if !child_end {
-            continue;
+            Ok(Event::Empty(_)) => {}
+            // (The end of the root.)
+            Ok(Event::End(_) | Event::Eof) | Err(_) => break,
+            Ok(_) => continue,
         }
         let (Ok(start), Ok(end)) = (
-            usize::try_from(child_start),
+            usize::try_from(start),
             usize::try_from(reader.buffer_position()),
         ) else {
             break;
         };
-        let raw = &data[start..end];
-        let place = Place(Some(child_no));
-        if kind.chart || kind.kept_shape() || kind.kept_object() {
-            if let Some(mut kept) =
-                KeptAnchor::new(raw, &root_namespaces, &relationships, store, !kind.chart)
-            {
-                kept.place = place;
-                if kind.chart {
-                    // A chart of a kind the model knows is read into it as
-                    // well (and written as it was read while it is not
-                    // changed).
-                    match read_model_chart(raw, rels) {
-                        Some(mut anchor) => {
-                            anchor.place = place;
-                            let mut chart = Chart::default();
-                            chart.set_two_cell_anchor(anchor);
-                            chart.set_kept(kept);
-                            drawing.add_chart_collection(chart);
-                        }
-                        // Another object (a diagram, a chart the model does
-                        // not read as one: in a group, at a point of the
-                        // sheet): the model reads the anchor, and keeps the
-                        // object as read. (One in an `mc:AlternateContent`
-                        // is only kept.)
-                        None => match read_model_shape(raw, rels)
-                            .filter(|a| !kind.alternate && !a.holds_chart())
-                        {
-                            Some(anchor) => {
-                                let anchor = kept.attach_to(anchor, place);
-                                drawing.add_shape_anchor(anchor, place);
-                            }
-                            None => drawing.kept_anchor_collection_mut().push(kept),
-                        },
-                    }
-                } else {
-                    // A shape is read into the model, and written as it was
-                    // read while it is not changed, when the model would not
-                    // write it so.
-                    let model_images = kept.model_images().any(|i| i.is_some());
-                    match read_model_shape(raw, rels) {
-                        Some(anchor) => {
-                            let anchor = kept.attach_to(anchor, place);
-                            drawing.add_shape_anchor(anchor, place);
-                        }
-                        // (One the model does not read keeps its pictures
-                        // as parts of its own.)
-                        None if !model_images => drawing.kept_anchor_collection_mut().push(kept),
-                        None => {
-                            if kept.own_pictures(rels, store) {
-                                drawing.kept_anchor_collection_mut().push(kept);
-                            }
-                        }
-                    }
-                }
-                continue;
-            }
-        }
-        drawing.read_child(raw, place, rels, ole_objects, &mut ole_index);
+        let place = Place(Some(children));
+        children += 1;
+        read.child(&mut drawing, &data[start..end], place);
     }
     Some(drawing)
 }
 
-/// The anchor of a chart of a kind the model knows, read into the model
-/// from its XML (`xml`) in the drawing.
-fn read_model_chart(xml: &[u8], rels: Option<&RawRelationships>) -> Option<TwoCellAnchor> {
-    let mut reader = Reader::from_reader(xml);
-    reader.config_mut().trim_text(true);
-    let start = match reader.read_event() {
-        Ok(Event::Start(e)) => e.into_owned(),
-        _ => return None,
-    };
-    if start.local_name().into_inner() != b"twoCellAnchor" {
-        return None;
-    }
-    // The model reads the elements by their names with the prefix that
-    // Excel uses (or none).
-    let prefix = start.name().prefix().map(|p| p.into_inner().to_vec());
-    if !matches!(prefix.as_deref(), None | Some(b"xdr")) {
-        return None;
-    }
-    let _scope = crate::tree::NamespaceScope::enter(&start);
-    let anchor = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut anchor = TwoCellAnchor::default();
-        anchor.set_attributes(&mut reader, &start, rels);
-        anchor
-    }))
-    .ok()?;
-    (anchor.is_support() && anchor.is_chart()).then_some(anchor)
+/// What a drawing is read with.
+struct Read<'a> {
+    /// The namespaces the root of the drawing declares.
+    root_namespaces: Context,
+    relationships:   DrawingRelationships,
+    rels:            Option<&'a RawRelationships>,
+    store:           &'a PartStore,
 }
 
-/// The anchor of a shape read into the model from its XML (`xml`) in the
-/// drawing: through an `mc:AlternateContent` (that of a control) to the
-/// anchor in its `mc:Choice`. `None` for one the model does not read (an
-/// anchor of other prefixes).
-fn read_model_shape(xml: &[u8], rels: Option<&RawRelationships>) -> Option<ShapeAnchor> {
+impl Read<'_> {
+    /// The child `raw` of the root of the drawing, which was at `place`,
+    /// read into `drawing` (left out when the model does not read it: not
+    /// an anchor, or not well formed).
+    fn child(&self, drawing: &mut WorksheetDrawing, raw: &[u8], place: Place) {
+        let mut reader = Reader::from_reader(raw);
+        reader.config_mut().trim_text(true);
+        let start = loop {
+            match reader.read_event() {
+                Ok(Event::Start(e)) => break e.into_owned(),
+                Ok(Event::Eof | Event::Empty(_)) | Err(_) => return,
+                Ok(_) => {}
+            }
+        };
+        if start.local_name().into_inner() == b"AlternateContent" {
+            let Some(mut alternate) = super::AlternateContent::read(raw, self.rels) else {
+                return;
+            };
+            alternate.place = place;
+            let mut images = Vec::new();
+            for anchor in alternate.anchors() {
+                anchor.content().images(&mut images);
+            }
+            match self.kept(raw, &images) {
+                Some(kept) => {
+                    if !kept.written_alike(|w| alternate.write_to(w, &mut PartRelationships::new()))
+                    {
+                        alternate.set_kept(kept);
+                    }
+                }
+                // (What it keeps as read would refer to a part the file does
+                // not have.)
+                None if alternate.anchors().any(|a| a.content().other.is_some()) => return,
+                None => {}
+            }
+            drawing.add_alternate_content(alternate);
+            return;
+        }
+        let Some(mut anchor) = read_anchor(&mut reader, &start, self.rels, true) else {
+            return;
+        };
+        if anchor.holds_chart() {
+            let DrawingAnchor::Two(two) = &anchor else {
+                return;
+            };
+            if two.is_support() {
+                // A chart of a kind the model knows: written as it was read
+                // while it is not changed.
+                let DrawingAnchor::Two(mut two) = anchor else {
+                    return;
+                };
+                two.place = place;
+                let mut chart = Chart::default();
+                chart.set_two_cell_anchor(two);
+                if let Some(kept) = self.kept(raw, &[]) {
+                    chart.set_kept(kept);
+                }
+                drawing.add_chart_collection(chart);
+                return;
+            }
+            // One whose plot area the model does not write: the model reads
+            // the anchor, and keeps the frame as read.
+            let mut reader = Reader::from_reader(raw);
+            reader.config_mut().trim_text(true);
+            let Ok(Event::Start(start)) = reader.read_event().map(Event::into_owned) else {
+                return;
+            };
+            let Some(other) = read_anchor(&mut reader, &start, self.rels, false) else {
+                return;
+            };
+            anchor = other;
+        }
+        let mut images = Vec::new();
+        anchor.content().images(&mut images);
+        let anchor = if let Some(kept) = self.kept(raw, &images) {
+            kept.attach_to(anchor, place)
+        } else if anchor.content().other.is_some() {
+            // An object kept as read that refers to a part the file does not
+            // have: left out.
+            return;
+        } else {
+            let mut anchor = anchor;
+            anchor.set_place(place);
+            anchor
+        };
+        drawing.add_shape_anchor(anchor, place);
+    }
+
+    /// The child `raw` of the root as read, with the parts it refers to;
+    /// the pictures `images` (and only they) are the model's. `None` when
+    /// it refers to a part the file does not have.
+    fn kept(&self, raw: &[u8], images: &[&crate::structs::MediaObject]) -> Option<KeptAnchor> {
+        let images: Vec<&str> = images.iter().map(|m| m.image_name()).collect();
+        KeptAnchor::new(
+            raw,
+            &self.root_namespaces,
+            &self.relationships,
+            self.store,
+            self.rels,
+            &images,
+        )
+    }
+}
+
+/// An anchor read into the model from its XML (`xml`). `None` for one the
+/// model does not read.
+fn model_anchor(xml: &[u8], rels: Option<&RawRelationships>) -> Option<DrawingAnchor> {
     let mut reader = Reader::from_reader(xml);
     reader.config_mut().trim_text(true);
-    // The namespaces the elements around the shape declare, for what the
-    // model keeps as read.
-    let mut scopes = Vec::new();
     let start = loop {
         match reader.read_event() {
-            Ok(Event::Start(e))
-                if matches!(e.name().into_inner(), b"mc:AlternateContent" | b"mc:Choice") =>
-            {
-                scopes.push(crate::tree::NamespaceScope::enter(&e));
-            }
             Ok(Event::Start(e)) => break e.into_owned(),
-            _ => return None,
+            Ok(Event::Eof | Event::Empty(_)) | Err(_) => return None,
+            Ok(_) => {}
         }
     };
-    scopes.push(crate::tree::NamespaceScope::enter(&start));
-    let prefix = start.name().prefix().map(|p| p.into_inner().to_vec());
-    if !matches!(prefix.as_deref(), None | Some(b"xdr")) {
-        return None;
-    }
-    let local = start.local_name().into_inner().to_vec();
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match local.as_slice() {
-        b"twoCellAnchor" => {
-            let mut anchor = TwoCellAnchor::default();
-            anchor.set_attributes(&mut reader, &start, rels);
-            Some(ShapeAnchor::Two(anchor))
+    read_anchor(&mut reader, &start, rels, true)
+}
+
+/// Reads the anchor `start` (just read by `reader`) into the model; `charts`:
+/// a chart's frame read into the model (else kept as read). `None` for one
+/// the model does not read.
+fn read_anchor<R: io::BufRead>(
+    reader: &mut Reader<R>,
+    start: &quick_xml::events::BytesStart<'_>,
+    rels: Option<&RawRelationships>,
+    charts: bool,
+) -> Option<DrawingAnchor> {
+    let _scope = crate::tree::NamespaceScope::enter(start);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if charts {
+            DrawingAnchor::read(reader, start, rels)
+        } else {
+            DrawingAnchor::read_without_charts(reader, start, rels)
         }
-        b"oneCellAnchor" => {
-            let mut anchor = OneCellAnchor::default();
-            anchor.set_attributes(&mut reader, &start, rels);
-            Some(ShapeAnchor::One(anchor))
-        }
-        b"absoluteAnchor" => {
-            let mut anchor = super::AbsoluteAnchor::default();
-            anchor.set_attributes(&mut reader, &start, rels);
-            Some(ShapeAnchor::Absolute(anchor))
-        }
-        _ => None,
     }))
     .ok()
     .flatten()
@@ -517,12 +426,18 @@ impl KeptShape {
 }
 
 impl KeptAnchor {
+    /// An anchor read (`raw`), with the relationships of the drawing it
+    /// refers to and their parts: those of `store`, the pictures the model
+    /// writes (whose files are named `model_images`), else the pictures
+    /// of the drawing read (`rels`). `None` when it refers to another part
+    /// the file does not have.
     fn new(
         raw: &[u8],
         root_namespaces: &Context,
         relationships: &DrawingRelationships,
         store: &PartStore,
-        model_images: bool,
+        rels: Option<&RawRelationships>,
+        model_images: &[&str],
     ) -> Option<Self> {
         let mut tree = Tree::parse(raw).ok()?;
         // The namespaces it has from the root, for it to stand alone.
@@ -546,14 +461,23 @@ impl KeptAnchor {
                     continue;
                 }
                 let mut model_image = None;
+                let file = path.rsplit('/').next().unwrap_or(path);
                 let part = if *external {
                     None
                 } else if let Some(part) = store.part(path) {
                     Some(part)
-                } else if model_images && rel_type.ends_with("/image") {
+                } else if rel_type.ends_with("/image") && model_images.contains(&file) {
                     // Written by the model, which reads the picture too.
-                    model_image = Some(path.rsplit('/').next().unwrap_or(path).to_string());
+                    model_image = Some(file.to_string());
                     None
+                } else if rel_type.ends_with("/image") {
+                    // A picture of what the model does not read: a part of
+                    // its own.
+                    let file = rels
+                        .and_then(|x| x.find_relationship_by_rid(id))
+                        .map(crate::structs::raw::RawRelationship::raw_file)
+                        .filter(|f| !f.file_target().is_empty())?;
+                    Some(store.part_of(file.file_target(), file.file_data().to_vec()))
                 } else {
                     return None;
                 };
@@ -603,27 +527,6 @@ impl KeptAnchor {
             place: Place::default(),
             relationships: list,
         })
-    }
-
-    /// Its pictures the model would write made parts of its own, from the
-    /// relationships of the drawing (`rels`, which hold them as read): for
-    /// an anchor the model does not read. False when one is not there.
-    fn own_pictures(&mut self, rels: Option<&RawRelationships>, store: &PartStore) -> bool {
-        for r in &mut self.relationships {
-            if r.model_image.is_none() {
-                continue;
-            }
-            let Some(file) = rels
-                .and_then(|x| x.find_relationship_by_rid(&r.id))
-                .map(crate::structs::raw::RawRelationship::raw_file)
-                .filter(|f| !f.file_target().is_empty())
-            else {
-                return false;
-            };
-            r.part = Some(store.part_of(file.file_target(), file.file_data().to_vec()));
-            r.model_image = None;
-        }
-        true
     }
 
     /// An anchor made here: `tree`, whose context declares the namespaces
@@ -678,6 +581,14 @@ impl KeptAnchor {
             .and_then(|r| r.part.as_ref())
     }
 
+    /// The id (as read) of the relationship of the chart it holds.
+    pub(crate) fn chart_id(&self) -> Option<&str> {
+        self.relationships
+            .iter()
+            .find(|r| r.rel_type.ends_with("/chart") && r.part.is_some())
+            .map(|r| r.id.as_str())
+    }
+
     pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
         self.relationships
             .iter_mut()
@@ -693,9 +604,9 @@ impl KeptAnchor {
     pub(crate) fn into_model_shape(
         self,
         rels: Option<&RawRelationships>,
-    ) -> Result<ShapeAnchor, Self> {
+    ) -> Result<DrawingAnchor, Self> {
         let xml = self.tree.to_xml();
-        match read_model_shape(xml.as_bytes(), rels) {
+        match model_anchor(xml.as_bytes(), rels) {
             Some(anchor) => {
                 let place = self.place;
                 Ok(self.attach_to(anchor, place))
@@ -704,31 +615,49 @@ impl KeptAnchor {
         }
     }
 
+    /// The anchor as the model has it, at `place`, its object (a chart's
+    /// frame...) kept as read: this anchor kept for writing it, with the
+    /// parts it refers to. `None` for one the model does not read.
+    pub(crate) fn into_model_frame(self, place: Place) -> Option<DrawingAnchor> {
+        let xml = self.tree.to_xml();
+        let mut reader = Reader::from_reader(xml.as_bytes());
+        reader.config_mut().trim_text(true);
+        let start = loop {
+            match reader.read_event() {
+                Ok(Event::Start(e)) => break e.into_owned(),
+                Ok(Event::Eof | Event::Empty(_)) | Err(_) => return None,
+                Ok(_) => {}
+            }
+        };
+        let anchor = read_anchor(&mut reader, &start, None, false)?;
+        Some(self.attach_to(anchor, place))
+    }
+
     /// The model's anchor `anchor` of this one, at `place`, with this one
     /// kept for writing while the model is not changed, when the model
     /// would not write it as it was read.
-    fn attach_to(self, anchor: ShapeAnchor, place: Place) -> ShapeAnchor {
+    fn attach_to(self, anchor: DrawingAnchor, place: Place) -> DrawingAnchor {
         match anchor {
-            ShapeAnchor::Two(mut anchor) => {
+            DrawingAnchor::Two(mut anchor) => {
                 anchor.place = place;
                 if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new(), 0)) {
                     anchor.set_kept(self);
                 }
-                ShapeAnchor::Two(anchor)
+                DrawingAnchor::Two(anchor)
             }
-            ShapeAnchor::One(mut anchor) => {
+            DrawingAnchor::One(mut anchor) => {
                 anchor.place = place;
                 if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
                     anchor.set_kept(self);
                 }
-                ShapeAnchor::One(anchor)
+                DrawingAnchor::One(anchor)
             }
-            ShapeAnchor::Absolute(mut anchor) => {
+            DrawingAnchor::Absolute(mut anchor) => {
                 anchor.place = place;
                 if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
                     anchor.set_kept(self);
                 }
-                ShapeAnchor::Absolute(anchor)
+                DrawingAnchor::Absolute(anchor)
             }
         }
     }
@@ -832,11 +761,9 @@ impl KeptAnchor {
     fn marker_nodes(&self) -> Vec<Marker> {
         let mut list = Vec::new();
         for node in self.tree.descendants(self.tree.root()) {
-            let to = match self.tree.local_name(node) {
-                Some("from") => false,
-                Some("to") => true,
-                _ => continue,
-            };
+            if !matches!(self.tree.local_name(node), Some("from" | "to")) {
+                continue;
+            }
             let part = |name: &str| {
                 self.tree
                     .child_elements(node)
@@ -846,7 +773,6 @@ impl KeptAnchor {
                 |n: Option<Node>| n.and_then(|n| self.tree.text(n).trim().parse::<u32>().ok());
             let (col, row) = (part("col"), part("row"));
             list.push(Marker {
-                to,
                 col: col.zip(number(col)),
                 row: row.zip(number(row)),
             });
@@ -855,7 +781,8 @@ impl KeptAnchor {
     }
 
     /// Moves the anchor for rows and columns inserted or removed in its
-    /// sheet (the cells of `xdr:from` and `xdr:to`).
+    /// sheet (the cells of `xdr:from` and `xdr:to`), as the model of it
+    /// moves (see [`KeptShape`]).
     pub(crate) fn move_position(&mut self, shift: &Shift) {
         for marker in self.marker_nodes() {
             let lines = [
@@ -871,30 +798,6 @@ impl KeptAnchor {
                 if new != num {
                     self.tree.set_text(node, new.to_string());
                 }
-            }
-        }
-    }
-
-    /// Whether the anchor goes with rows or columns removed: when all of it
-    /// is in them.
-    pub(crate) fn is_removed(&self, shift: &Shift) -> bool {
-        let markers = self.marker_nodes();
-        let cell = |m: &Marker| (m.col.map_or(0, |c| c.1), m.row.map_or(0, |r| r.1));
-        let Some(from) = markers.iter().find(|m| !m.to).map(cell) else {
-            return false;
-        };
-        let gone = |num: u32, root: u32, offset: u32| {
-            offset != 0 && root != 0 && num + 1 >= root && num + 1 < root + offset
-        };
-        match markers.iter().find(|m| m.to).map(cell) {
-            Some(to) => {
-                // Both corners in the same removed columns or rows.
-                (gone(from.0, shift.root_col, shift.col) && gone(to.0, shift.root_col, shift.col))
-                    || (gone(from.1, shift.root_row, shift.row)
-                        && gone(to.1, shift.root_row, shift.row))
-            }
-            None => {
-                gone(from.0, shift.root_col, shift.col) || gone(from.1, shift.root_row, shift.row)
             }
         }
     }
@@ -954,7 +857,6 @@ impl KeptAnchor {
 /// A corner of an anchor (`xdr:from`, or `xdr:to`): the elements of its
 /// column and row, with their numbers (0-based).
 struct Marker {
-    to:  bool,
     col: Option<(Node, u32)>,
     row: Option<(Node, u32)>,
 }

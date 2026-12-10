@@ -180,12 +180,6 @@ fn charts_the_model_does_not_read_are_kept() {
     let sheet = book.sheet_by_name("売上").unwrap();
     assert!(sheet.worksheet_drawing().chart_collection().is_empty());
     // (Their anchors are read by the model, which keeps each chart as read.)
-    assert!(
-        sheet
-            .worksheet_drawing()
-            .kept_anchor_collection()
-            .is_empty()
-    );
     assert_eq!(
         sheet.worksheet_drawing().one_cell_anchor_collection().len(),
         9
@@ -198,15 +192,19 @@ fn charts_the_model_does_not_read_are_kept() {
         contents(&after, "xl/charts/")
     );
     assert_linked(&after);
-    // The anchors are as they were, declaring the namespace they had from
-    // the root of the drawing.
+    // The anchors are as they were (read by namespace: the drawing's is the
+    // default namespace of the file, written with Office's prefix).
     let drawing = text(&after, "xl/drawings/drawing1.xml");
     assert_eq!(
-        drawing.matches("<oneCellAnchor xmlns=").count(),
+        drawing.matches("<xdr:oneCellAnchor>").count(),
         9,
         "{drawing}"
     );
-    assert!(drawing.contains("<from><col>5</col><colOff>0</colOff><row>1</row>"));
+    assert!(
+        drawing.contains(
+            "<xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>"
+        )
+    );
 
     // And once more.
     let again = parts(&write(&read(&write(&book))));
@@ -279,7 +277,9 @@ fn inserted_rows_move_kept_charts_and_their_references() {
     let after = parts(&write(&book));
     let drawing = text(&after, "xl/drawings/drawing1.xml");
     assert!(
-        drawing.contains("<from><col>5</col><colOff>0</colOff><row>4</row>"),
+        drawing.contains(
+            "<xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row>"
+        ),
         "{drawing}"
     );
     let rels = relationships(&after, "xl/drawings/drawing1.xml");

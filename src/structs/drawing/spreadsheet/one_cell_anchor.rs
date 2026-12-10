@@ -240,12 +240,17 @@ impl OneCellAnchor {
             .flatten()
     }
 
-    /// The anchor as it was read, while the model has not been changed.
+    /// The anchor as it was read (whether the model was changed or not).
+    pub(crate) fn kept(&self) -> Option<&super::KeptAnchor> {
+        self.kept.anchor()
+    }
+
     /// The anchor as it was read (whether the model was changed or not).
     pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
         self.kept.kept_mut()
     }
 
+    /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
         self.kept.unchanged(super::KeptShape::hash_of(self))
     }

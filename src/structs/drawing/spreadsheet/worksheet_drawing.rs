@@ -1,14 +1,11 @@
 // xdr:wsDr
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::Event,
-};
+use quick_xml::Writer;
 
 use super::{
     AbsoluteAnchor,
+    AlternateContent,
     ConnectionShape,
     GraphicFrame,
     KeptAnchor,
@@ -30,7 +27,6 @@ use crate::{
         WriterManager,
         XlsxError,
         kept_parts::Shift,
-        raw::RawRelationships,
     },
     traits::{
         AdjustmentCoordinate,
@@ -47,8 +43,9 @@ use crate::{
 
 /// A thing the drawing writes.
 pub(crate) enum ToWrite<'a> {
-    /// A chart from the model.
-    Chart(&'a Chart),
+    /// A chart from the model; with the anchor read when its part is
+    /// written as it was read (the model's chart not changed since).
+    Chart(&'a Chart, Option<&'a KeptAnchor>),
     /// An anchor as it was read.
     Kept(&'a KeptAnchor),
     /// Anchors from the model, with the anchor read when it was changed
@@ -57,6 +54,7 @@ pub(crate) enum ToWrite<'a> {
     Two(&'a TwoCellAnchor, Option<&'a KeptAnchor>),
     One(&'a OneCellAnchor, Option<&'a KeptAnchor>),
     Absolute(&'a AbsoluteAnchor, Option<&'a KeptAnchor>),
+    Alternate(&'a AlternateContent, Option<&'a KeptAnchor>),
 }
 
 impl<'a> ToWrite<'a> {
@@ -64,25 +62,27 @@ impl<'a> ToWrite<'a> {
     pub(crate) fn kept(&self) -> Option<&'a KeptAnchor> {
         match *self {
             Self::Kept(kept) => Some(kept),
-            Self::Image(_, kept)
+            Self::Chart(_, kept)
+            | Self::Image(_, kept)
             | Self::Two(_, kept)
             | Self::One(_, kept)
-            | Self::Absolute(_, kept) => kept,
-            Self::Chart(_) => None,
+            | Self::Absolute(_, kept)
+            | Self::Alternate(_, kept) => kept,
         }
     }
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct WorksheetDrawing {
-    image_collection:           Vec<Image>,
-    chart_collection:           Vec<Chart>,
-    one_cell_anchor_collection: Vec<OneCellAnchor>,
-    two_cell_anchor_collection: Vec<TwoCellAnchor>,
+    image_collection:             Vec<Image>,
+    chart_collection:             Vec<Chart>,
+    one_cell_anchor_collection:   Vec<OneCellAnchor>,
+    two_cell_anchor_collection:   Vec<TwoCellAnchor>,
     /// The objects placed at a point of the sheet.
-    absolute_anchor_collection: Vec<AbsoluteAnchor>,
-    /// The anchors that hold charts, as they were read.
-    kept_anchor_collection:     Vec<KeptAnchor>,
+    absolute_anchor_collection:   Vec<AbsoluteAnchor>,
+    /// The `mc:AlternateContent` elements of anchors (the mirrors of the
+    /// controls and of the embedded objects, the newer kinds of charts...).
+    alternate_content_collection: Vec<AlternateContent>,
 }
 
 impl WorksheetDrawing {
@@ -322,11 +322,31 @@ impl WorksheetDrawing {
     #[must_use]
     pub fn has_drawing_object(&self) -> bool {
         !self.chart_collection.is_empty()
-            || !self.kept_anchor_collection.is_empty()
             || !self.image_collection.is_empty()
             || !self.one_cell_anchor_collection.is_empty()
             || !self.two_cell_anchor_collection.is_empty()
             || !self.absolute_anchor_collection.is_empty()
+            || !self.alternate_content_collection.is_empty()
+    }
+
+    /// The `mc:AlternateContent` elements of anchors: the hidden mirrors of
+    /// the controls and of the embedded objects, the charts of the newer
+    /// kinds, the slicers...
+    #[inline]
+    #[must_use]
+    pub fn alternate_content_collection(&self) -> &[AlternateContent] {
+        &self.alternate_content_collection
+    }
+
+    #[inline]
+    pub fn alternate_content_collection_mut(&mut self) -> &mut Vec<AlternateContent> {
+        &mut self.alternate_content_collection
+    }
+
+    #[inline]
+    pub fn add_alternate_content(&mut self, value: AlternateContent) -> &mut Self {
+        self.alternate_content_collection.push(value);
+        self
     }
 
     /// The objects placed at a point of the sheet (`xdr:absoluteAnchor`).
@@ -355,6 +375,13 @@ impl WorksheetDrawing {
         for a in &self.absolute_anchor_collection {
             a.content.images(&mut out);
         }
+        for a in self
+            .alternate_content_collection
+            .iter()
+            .flat_map(AlternateContent::anchors)
+        {
+            a.content().images(&mut out);
+        }
         out
     }
 
@@ -362,7 +389,7 @@ impl WorksheetDrawing {
     /// anchors keep (with the parts they refer to: the charts and diagrams
     /// of their objects the model does not read).
     fn all_kept_mut(&mut self) -> Vec<&mut KeptAnchor> {
-        let mut out: Vec<&mut KeptAnchor> = self.kept_anchor_collection.iter_mut().collect();
+        let mut out: Vec<&mut KeptAnchor> = Vec::new();
         for image in &mut self.image_collection {
             let k = if image.two_cell_anchor().is_some() {
                 image
@@ -390,6 +417,11 @@ impl WorksheetDrawing {
                 .iter_mut()
                 .filter_map(AbsoluteAnchor::kept_mut),
         );
+        out.extend(
+            self.alternate_content_collection
+                .iter_mut()
+                .filter_map(AlternateContent::kept_mut),
+        );
         out
     }
 
@@ -413,15 +445,6 @@ impl WorksheetDrawing {
         }
     }
 
-    /// The anchors holding the charts read from the file, kept as they were
-    /// (with the parts of the charts) and written back as they were.
-    #[inline]
-    #[must_use]
-    pub fn kept_anchor_collection(&self) -> &[KeptAnchor] {
-        &self.kept_anchor_collection
-    }
-
-    #[inline]
     /// Lets go of the anchors of shapes and pictures kept as read, so that
     /// they are written from the model: for testing what the model leaves
     /// out.
@@ -444,10 +467,9 @@ impl WorksheetDrawing {
         for a in &mut self.absolute_anchor_collection {
             a.forget_kept();
         }
-    }
-
-    pub(crate) fn kept_anchor_collection_mut(&mut self) -> &mut Vec<KeptAnchor> {
-        &mut self.kept_anchor_collection
+        for a in &mut self.alternate_content_collection {
+            a.forget_kept();
+        }
     }
 
     /// What the drawing writes, in the order it writes them: the order of
@@ -461,12 +483,9 @@ impl WorksheetDrawing {
                 place,
                 match chart.kept_unchanged() {
                     Some(kept) => ToWrite::Kept(kept),
-                    None => ToWrite::Chart(chart),
+                    None => ToWrite::Chart(chart, chart.kept_part()),
                 },
             ));
-        }
-        for kept in &self.kept_anchor_collection {
-            list.push((kept.place, ToWrite::Kept(kept)));
         }
         for image in &self.image_collection {
             let place = image
@@ -509,6 +528,15 @@ impl WorksheetDrawing {
                 },
             ));
         }
+        for alternate in &self.alternate_content_collection {
+            list.push((
+                alternate.place,
+                match alternate.kept_unchanged() {
+                    Some(kept) => ToWrite::Kept(kept),
+                    None => ToWrite::Alternate(alternate, alternate.kept_changed()),
+                },
+            ));
+        }
         // (Stable: those of no place in the order above.)
         list.sort_by_key(|(place, _)| place.0.unwrap_or(u32::MAX));
         list.into_iter().map(|(_, w)| w).collect()
@@ -518,7 +546,7 @@ impl WorksheetDrawing {
     /// those changed since), in the order `write_to` writes them.
     pub(crate) fn charts_to_write(&self) -> impl Iterator<Item = &Chart> {
         self.to_write().into_iter().filter_map(|w| match w {
-            ToWrite::Chart(chart) => Some(chart),
+            ToWrite::Chart(chart, None) => Some(chart),
             _ => None,
         })
     }
@@ -664,102 +692,10 @@ impl WorksheetDrawing {
         self.picture_collection_mut()
     }
 
-    /// Reads a child of the root of the drawing read (`xml`, as it is in the
-    /// file), which was there at `place`, into the model: an anchor, or an
-    /// `mc:AlternateContent` around one (that of an embedded object is the
-    /// object's: the `ole_index`th of `ole_objects`).
-    pub(crate) fn read_child(
-        &mut self,
-        xml: &[u8],
-        place: Place,
-        drawing_relationships: Option<&RawRelationships>,
-        ole_objects: &mut OleObjects,
-        ole_index: &mut usize,
-    ) {
-        let mut reader = Reader::from_reader(xml);
-        reader.config_mut().trim_text(true);
-        let mut is_alternate_content = false;
-        let mut buf = Vec::new();
-        loop {
-            buf.clear();
-            let e = match reader.read_event_into(&mut buf) {
-                Ok(Event::Start(e)) => e.into_owned(),
-                Ok(Event::End(e)) => {
-                    if e.name().into_inner() == b"mc:AlternateContent" {
-                        is_alternate_content = false;
-                    }
-                    continue;
-                }
-                Ok(Event::Eof) | Err(_) => return,
-                Ok(_) => continue,
-            };
-            match e.name().into_inner() {
-                b"mc:AlternateContent" => {
-                    is_alternate_content = true;
-                }
-                b"xdr:oneCellAnchor" | b"oneCellAnchor" => {
-                    if is_alternate_content {
-                        continue;
-                    }
-                    let mut obj = OneCellAnchor::default();
-                    obj.set_attributes(&mut reader, &e, drawing_relationships);
-                    obj.place = place;
-                    // (An object the model does not read refers to what only
-                    // the anchor read keeps: not without it.)
-                    if obj.content.other.is_some() {
-                        continue;
-                    }
-                    if obj.is_image() {
-                        let mut image = Image::default();
-                        image.set_one_cell_anchor(obj);
-                        self.add_image(image);
-                    } else {
-                        self.add_one_cell_anchor_collection(obj);
-                    }
-                }
-                b"xdr:twoCellAnchor" | b"twoCellAnchor" => {
-                    let os = ole_objects.ole_object_mut();
-                    if is_alternate_content && !os.is_empty() {
-                        if let Some(o) = os.get_mut(*ole_index) {
-                            o.two_cell_anchor_mut().set_is_alternate_content(true);
-                            o.two_cell_anchor_mut().set_attributes(
-                                &mut reader,
-                                &e,
-                                drawing_relationships,
-                            );
-                        }
-                        *ole_index += 1;
-                        continue;
-                    }
-                    let mut obj = TwoCellAnchor::default();
-                    obj.set_attributes(&mut reader, &e, drawing_relationships);
-                    obj.place = place;
-                    if obj.content.other.is_some() {
-                        continue;
-                    }
-                    if obj.is_support() {
-                        if obj.is_chart() {
-                            let mut chart = Chart::default();
-                            chart.set_two_cell_anchor(obj);
-                            self.add_chart_collection(chart);
-                        } else if obj.is_image() {
-                            let mut image = Image::default();
-                            image.set_two_cell_anchor(obj);
-                            self.add_image(image);
-                        } else {
-                            self.add_two_cell_anchor_collection(obj);
-                        }
-                    }
-                }
-                _ => (),
-            }
-        }
-    }
-
     /// Adds the anchor of a shape or a picture read, which was at `place`.
-    pub(crate) fn add_shape_anchor(&mut self, anchor: super::ShapeAnchor, place: Place) {
+    pub(crate) fn add_shape_anchor(&mut self, anchor: super::DrawingAnchor, place: Place) {
         match anchor {
-            super::ShapeAnchor::Two(mut anchor) => {
+            super::DrawingAnchor::Two(mut anchor) => {
                 anchor.place = place;
                 if anchor.is_image() {
                     let mut image = Image::default();
@@ -769,7 +705,7 @@ impl WorksheetDrawing {
                     self.add_two_cell_anchor_collection(anchor);
                 }
             }
-            super::ShapeAnchor::One(mut anchor) => {
+            super::DrawingAnchor::One(mut anchor) => {
                 anchor.place = place;
                 if anchor.is_image() {
                     let mut image = Image::default();
@@ -779,7 +715,7 @@ impl WorksheetDrawing {
                     self.add_one_cell_anchor_collection(anchor);
                 }
             }
-            super::ShapeAnchor::Absolute(mut anchor) => {
+            super::DrawingAnchor::Absolute(mut anchor) => {
                 anchor.place = place;
                 self.absolute_anchor_collection.push(anchor);
             }
@@ -834,21 +770,38 @@ impl WorksheetDrawing {
             // the anchor read by their ids read.
             let _ids =
                 crate::tree::RelationshipIds::enter(renamed.get(n).cloned().unwrap_or_default());
+            // A chart whose part is written as it was read: the frame
+            // refers to it.
+            let kept_chart = match &item {
+                ToWrite::Chart(_, kept) => *kept,
+                ToWrite::Two(anchor, kept) if anchor.graphic_frame().is_some() => *kept,
+                _ => None,
+            };
+            let kept_chart = kept_chart.and_then(KeptAnchor::chart_id).map(|read| {
+                renamed
+                    .get(n)
+                    .and_then(|r| r.iter().find(|(r, _)| &**r == read))
+                    .map_or_else(|| read.to_string(), |(_, id)| id.clone())
+            });
+            rels.use_kept_chart(kept_chart);
             match item {
-                ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rels, 0),
+                ToWrite::Chart(chart, _) => chart.two_cell_anchor().write_to(writer, rels, 0),
                 ToWrite::Kept(anchor) => anchor.write_to(writer),
                 ToWrite::Image(image, _) => image.write_to(writer, rels),
                 ToWrite::Two(anchor, _) => anchor.write_to(writer, rels, 0),
                 ToWrite::One(anchor, _) => anchor.write_to(writer, rels),
                 ToWrite::Absolute(anchor, _) => anchor.write_to(writer, rels),
+                ToWrite::Alternate(alternate, _) => alternate.write_to(writer, rels),
             }
+            rels.use_kept_chart(None);
         }
 
-        // mc:AlternateContent
-        //        let mut ole_id = 1000 + 25;
+        // The mirrors of the embedded objects made with the model (those
+        // read are among the objects above).
         for ole_object in ole_objects.ole_object() {
-            ole_object.two_cell_anchor().write_to(writer, rels, 0);
-            //            ole_id += 1;
+            if let Some(mirror) = ole_object.mirror() {
+                mirror.write_to(writer, rels);
+            }
         }
 
         write_end_tag(writer, "xdr:wsDr");
@@ -862,15 +815,13 @@ impl AdjustmentCoordinate for WorksheetDrawing {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   false,
-        };
-        for anchor in &mut self.kept_anchor_collection {
-            anchor.move_position(&shift);
+        for alternate in &mut self.alternate_content_collection {
+            alternate.adjustment_insert_coordinate(
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
         }
         for anchor in &mut self.one_cell_anchor_collection {
             anchor.adjustment_insert_coordinate(
@@ -913,17 +864,16 @@ impl AdjustmentCoordinate for WorksheetDrawing {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   true,
-        };
-        self.kept_anchor_collection
-            .retain(|k| !k.is_removed(&shift));
-        for anchor in &mut self.kept_anchor_collection {
-            anchor.move_position(&shift);
+        self.alternate_content_collection.retain(|k| {
+            !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
+        });
+        for alternate in &mut self.alternate_content_collection {
+            alternate.adjustment_remove_coordinate(
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
         }
         self.one_cell_anchor_collection.retain(|k| {
             !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
@@ -991,6 +941,15 @@ impl AdjustmentCoordinateWithSheet for WorksheetDrawing {
         for anchor in self.all_kept_mut() {
             anchor.adjust_references(sheet_name, &shift);
         }
+        for alternate in &mut self.alternate_content_collection {
+            alternate.adjustment_insert_coordinate_with_sheet(
+                sheet_name,
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
+        }
         // chart
         for chart in &mut self.chart_collection {
             chart.adjustment_insert_coordinate_with_sheet(
@@ -1021,6 +980,15 @@ impl AdjustmentCoordinateWithSheet for WorksheetDrawing {
         };
         for anchor in self.all_kept_mut() {
             anchor.adjust_references(sheet_name, &shift);
+        }
+        for alternate in &mut self.alternate_content_collection {
+            alternate.adjustment_remove_coordinate_with_sheet(
+                sheet_name,
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
         }
         // chart
         for chart in &mut self.chart_collection {

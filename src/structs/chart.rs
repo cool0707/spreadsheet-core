@@ -134,13 +134,16 @@ use crate::{
 /// ```
 #[derive(Clone, Debug)]
 pub struct Chart {
+    /// For a chart read from a file, the anchor keeps the anchor and the
+    /// parts of the chart as they were read: while the model stays as it
+    /// was then, the chart is written so (the model leaves out much of a
+    /// chart).
     two_cell_anchor:  Box<TwoCellAnchor>,
     default_language: String,
-    /// For a chart read from a file: the anchor and the parts of the chart
-    /// as they were read, and what the model was like then. While the model
-    /// stays so, the chart is written as it was read (the model leaves out
-    /// much of a chart).
-    kept:             Option<Box<(KeptAnchor, u64)>>,
+    /// What the chart of the model was like when it was read: while it
+    /// stays so, the part of the chart is written as it was read (the
+    /// anchor, changed, from the model).
+    kept_space:       Option<u64>,
 }
 
 impl Default for Chart {
@@ -149,74 +152,79 @@ impl Default for Chart {
         Self {
             two_cell_anchor:  Box::new(TwoCellAnchor::default()),
             default_language: "en-GB".into(),
-            kept:             None,
+            kept_space:       None,
         }
     }
 }
 impl Chart {
-    /// What the model is like (the anchor with the chart in it).
-    fn model_hash(&self) -> u64 {
-        use std::hash::{
-            Hash,
-            Hasher,
-        };
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        format!("{:?}", self.two_cell_anchor).hash(&mut hasher);
-        hasher.finish()
-    }
-
     /// Keeps the anchor and the parts of the chart as they were read.
     pub(crate) fn set_kept(&mut self, kept: KeptAnchor) -> &mut Self {
-        let hash = self.model_hash();
-        self.kept = Some(Box::new((kept, hash)));
+        self.two_cell_anchor.set_kept(kept);
+        self.kept_space = Some(self.space_hash());
         self
     }
 
-    /// The anchor as it was read (with the changes `adjust_both` made to
-    /// it too), and whether the model is otherwise as it was then.
+    /// What the chart of the model is like.
+    fn space_hash(&self) -> u64 {
+        crate::structs::drawing::spreadsheet::KeptShape::hash_of(self.chart_space())
+    }
+
+    /// The anchor as it was read, while the chart of the model is as it was
+    /// then: its part of the chart is written as it was read.
+    pub(crate) fn kept_part(&self) -> Option<&KeptAnchor> {
+        let kept = self.two_cell_anchor.kept()?;
+        (self.kept_space == Some(self.space_hash()) && kept.chart_part().is_some()).then_some(kept)
+    }
+
+    /// The anchor of the chart, its part as it was read (see
+    /// [`Self::kept_part`]): to be put among the anchors of the drawing.
+    pub(crate) fn into_kept_frame(self) -> Option<TwoCellAnchor> {
+        self.kept_part()?;
+        Some(*self.two_cell_anchor)
+    }
+
+    /// Changes the model (with `model`) and the chart as read (with `kept`)
+    /// alike: each still written as read when it was before.
+    fn adjust_with_kept(&mut self, model: impl FnOnce(&mut TwoCellAnchor), kept: impl FnOnce(&mut KeptAnchor)) {
+        let part = self.kept_part().is_some();
+        self.two_cell_anchor.adjust_both(model, kept);
+        if part {
+            self.kept_space = Some(self.space_hash());
+        }
+    }
+
+    /// The anchor as it was read (with the changes made to it alike), and
+    /// whether the model is otherwise as it was then.
     pub(crate) fn kept_anchor(&self) -> Option<(&KeptAnchor, bool)> {
         let unchanged = self.kept_unchanged().is_some();
-        self.kept.as_deref().map(|k| (&k.0, unchanged))
+        self.two_cell_anchor.kept().map(|k| (k, unchanged))
     }
 
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
-        let kept = self.kept.as_deref()?;
-        (kept.1 == self.model_hash()).then_some(&kept.0)
-    }
-
-    /// Changes the model and what was kept alike: what was kept is still
-    /// written when the model was not changed otherwise.
-    pub(crate) fn adjust_both(&mut self, model: impl FnOnce(&mut TwoCellAnchor), kept: impl FnOnce(&mut KeptAnchor)) {
-        let unchanged = self.kept_unchanged().is_some();
-        model(&mut self.two_cell_anchor);
-        if let Some(k) = self.kept.as_deref_mut() {
-            kept(&mut k.0);
-        }
-        if unchanged {
-            let hash = self.model_hash();
-            if let Some(k) = self.kept.as_deref_mut() {
-                k.1 = hash;
-            }
-        }
+        self.two_cell_anchor.kept_unchanged()
     }
 
     /// Renames a sheet in the references of the chart as it was read, which
     /// is what is written while the model is not changed otherwise (the
     /// formulas of the model are left as they are).
     pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        self.adjust_both(|_| {}, |k| k.rename_sheet(rename));
+        self.two_cell_anchor
+            .adjust_both(|_| {}, |k| k.rename_sheet(rename));
     }
 
     /// Rewrites the formulas of the chart as it was read (those of the
     /// model are left as they are, as with a rename).
     pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        self.adjust_both(|_| {}, |k| k.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host, f }));
+        self.two_cell_anchor.adjust_both(
+            |_| {},
+            |k| k.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host, f }),
+        );
     }
 
     /// Rewrites the XML kept of the chart (the parts it refers to).
     pub(crate) fn rewrite_kept(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
-        self.adjust_both(|_| {}, |k| k.rewrite_xml(rw));
+        self.two_cell_anchor.adjust_both(|_| {}, |k| k.rewrite_xml(rw));
     }
 
     #[inline]
@@ -2365,16 +2373,12 @@ impl AdjustmentCoordinate for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   false,
-        };
-        self.adjust_both(
-            |a| a.adjustment_insert_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num),
-            |k| k.move_position(&shift),
+        // (The anchor kept moves with it.)
+        self.two_cell_anchor.adjustment_insert_coordinate(
+            root_col_num,
+            offset_col_num,
+            root_row_num,
+            offset_row_num,
         );
     }
 
@@ -2386,16 +2390,12 @@ impl AdjustmentCoordinate for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   true,
-        };
-        self.adjust_both(
-            |a| a.adjustment_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num),
-            |k| k.move_position(&shift),
+        // (The anchor kept moves with it.)
+        self.two_cell_anchor.adjustment_remove_coordinate(
+            root_col_num,
+            offset_col_num,
+            root_row_num,
+            offset_row_num,
         );
     }
 
@@ -2432,7 +2432,7 @@ impl AdjustmentCoordinateWithSheet for Chart {
             row:      offset_row_num,
             remove:   false,
         };
-        self.adjust_both(
+        self.adjust_with_kept(
             |a| {
                 a.adjustment_insert_coordinate_with_sheet(
                     sheet_name,
@@ -2462,7 +2462,7 @@ impl AdjustmentCoordinateWithSheet for Chart {
             row:      offset_row_num,
             remove:   true,
         };
-        self.adjust_both(
+        self.adjust_with_kept(
             |a| {
                 a.adjustment_remove_coordinate_with_sheet(
                     sheet_name,
