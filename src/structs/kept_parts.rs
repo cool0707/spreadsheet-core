@@ -16,7 +16,6 @@ use std::{
     collections::HashMap,
     io::{
         self,
-        Cursor,
         Read,
     },
 };
@@ -24,14 +23,7 @@ use std::{
 use quick_xml::{
     Reader,
     Writer,
-    escape::{
-        partial_escape,
-        unescape,
-    },
-    events::{
-        BytesText,
-        Event,
-    },
+    events::Event,
 };
 
 use crate::{
@@ -306,8 +298,9 @@ pub(crate) struct KeptPart {
 }
 
 /// The content of a part kept: the XML as a tree, or the bytes as read (of
-/// the parts that are not XML, are not well formed, or are too big to be
-/// worth a tree: the records of a pivot cache, which nothing changes).
+/// the parts that are not XML or are not well formed, and of the records of
+/// a pivot cache: big, with values only, which nothing changes). Nothing
+/// rewrites the bytes.
 #[derive(Clone, Debug)]
 enum Content {
     Bytes(Vec<u8>),
@@ -324,14 +317,10 @@ impl Default for Content {
     }
 }
 
-/// The size above which an XML part is kept as bytes.
-const MAX_TREE_SIZE: usize = 4 << 20;
-
 impl Content {
     fn new(path: &str, data: Vec<u8>) -> Self {
         if !extension(path).eq_ignore_ascii_case("xml")
             || path.contains("/pivotCacheRecords")
-            || data.len() > MAX_TREE_SIZE
         {
             return Self::Bytes(data);
         }
@@ -442,11 +431,6 @@ impl KeptPart {
             Content::Xml { tree, .. } => {
                 adjust_formulas_tree(tree, sheet_name, shift);
             }
-            Content::Bytes(data) if extension(&self.path).eq_ignore_ascii_case("xml") => {
-                if let Some(new) = adjust_formulas(data, sheet_name, shift) {
-                    *data = new;
-                }
-            }
             Content::Bytes(_) => {}
         }
         for relationship in &mut self.relationships {
@@ -466,11 +450,6 @@ impl KeptPart {
             Content::Xml { tree, .. } => {
                 rename.tree(tree);
             }
-            Content::Bytes(data) if extension(&self.path).eq_ignore_ascii_case("xml") => {
-                if let Some(new) = rename.xml(data) {
-                    *data = new;
-                }
-            }
             Content::Bytes(_) => {}
         }
         for relationship in &mut self.relationships {
@@ -489,11 +468,6 @@ impl KeptPart {
         match &mut self.content {
             Content::Xml { tree, .. } => {
                 crate::helper::rewrite::rewrite_tree(tree, rw);
-            }
-            Content::Bytes(data) if extension(&self.path).eq_ignore_ascii_case("xml") => {
-                if let Some(new) = crate::helper::rewrite::rewrite_xml(data, rw) {
-                    *data = new;
-                }
             }
             Content::Bytes(_) => {}
         }
@@ -926,77 +900,6 @@ impl Shift {
     }
 }
 
-/// The content with the text of the `f` elements (formulas of the series)
-/// moved, or `None` when nothing changed.
-fn adjust_formulas(data: &[u8], sheet_name: &str, shift: &Shift) -> Option<Vec<u8>> {
-    // Leave parts with no formulas (`<c:f>`, `<f>`) as they are.
-    if !data.windows(2).any(|w| w == b"f>") {
-        return None;
-    }
-    let mut reader = Reader::from_reader(data);
-    let mut writer = Writer::new(Cursor::new(Vec::new()));
-    let mut buf = Vec::new();
-    let mut changed = false;
-    // The text of the open `f` element (escaped), when one is open.
-    let mut formula: Option<String> = None;
-    loop {
-        buf.clear();
-        let event = match reader.read_event_into(&mut buf) {
-            Ok(Event::Eof) => break,
-            Ok(event) => event,
-            Err(_) => return None,
-        };
-        if let Some(text) = &mut formula {
-            match &event {
-                Event::Text(t) => {
-                    text.push_str(&String::from_utf8_lossy(t));
-                    continue;
-                }
-                Event::GeneralRef(r) => {
-                    text.push('&');
-                    text.push_str(&String::from_utf8_lossy(r));
-                    text.push(';');
-                    continue;
-                }
-                Event::End(e) if e.local_name().into_inner() == b"f" => {
-                    let raw = formula.take().unwrap_or_default();
-                    let new = unescape(&raw)
-                        .ok()
-                        .and_then(|plain| adjust_formula(&plain, sheet_name, shift));
-                    match new {
-                        Some(new) => {
-                            changed = true;
-                            writer
-                                .write_event(Event::Text(BytesText::from_escaped(partial_escape(
-                                    &new,
-                                ))))
-                                .ok()?;
-                        }
-                        None => {
-                            writer
-                                .write_event(Event::Text(BytesText::from_escaped(raw)))
-                                .ok()?;
-                        }
-                    }
-                }
-                _ => {
-                    // Something else inside: keep the formula as it was.
-                    let raw = formula.take().unwrap_or_default();
-                    writer
-                        .write_event(Event::Text(BytesText::from_escaped(raw)))
-                        .ok()?;
-                }
-            }
-        } else if let Event::Start(e) = &event {
-            if e.local_name().into_inner() == b"f" {
-                formula = Some(String::new());
-            }
-        }
-        writer.write_event(event).ok()?;
-    }
-    changed.then(|| writer.into_inner().into_inner())
-}
-
 /// The tree of a part with the references in its formulas (`c:f`, `cx:f`)
 /// moved as [`adjust_formula`]; whether it changed.
 fn adjust_formulas_tree(tree: &mut crate::tree::Tree, sheet_name: &str, shift: &Shift) -> bool {
@@ -1386,9 +1289,12 @@ mod tests {
             r#"<c:val><c:numRef><c:f>'A&amp;B'!$B$2:$B$4</c:f><c:numCache><c:formatCode>General</c:formatCode></c:numCache></c:numRef></c:val>"#,
             r#"</c:ser></c:chartSpace>"#,
         );
-        let out = adjust_formulas(xml.as_bytes(), "A&B", &insert_rows(2, 1)).unwrap();
-        let out = String::from_utf8(out).unwrap();
-        assert_eq!(out, xml.replace("$B$2:$B$4", "$B$3:$B$5"));
-        assert!(adjust_formulas(xml.as_bytes(), "Other", &insert_rows(2, 1)).is_none());
+        let adjust = |sheet: &str| {
+            let mut part = KeptPart::new("xl/charts/chart1.xml", "", xml.as_bytes().to_vec());
+            part.adjust_references(sheet, &insert_rows(2, 1));
+            String::from_utf8(part.data().into_owned()).unwrap()
+        };
+        assert_eq!(adjust("A&B"), xml.replace("$B$2:$B$4", "$B$3:$B$5"));
+        assert_eq!(adjust("Other"), xml);
     }
 }
