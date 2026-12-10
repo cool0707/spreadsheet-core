@@ -558,8 +558,53 @@ fn the_text_of_objects_kept_as_read_is_changed_in_place() {
         fill: Some(Some("FF0000".into())),
         ..Default::default()
     };
+    // Its format, its name, its place (the group grows, its anchor with it), as
+    // the model's groups.
+    edit(&mut book, Which::Id(21), &fill).unwrap();
+    let rename = ObjectEdit {
+        rename: Some("改名".into()),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(21), &rename).unwrap();
+    let a = anchor_of(&book, "Kept group");
+    assert!(a.contains(r#"<a:srgbClr val="FF0000"/>"#), "{a}");
+    assert!(a.contains(r#"name="改名""#), "{a}");
+    assert!(a.contains("<a:t>後</a:t>"), "{a}");
+    let moved = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    0,
+            row:    3,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
+            height: None,
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(21), &moved).unwrap();
+    let a = anchor_of(&book, "Kept group");
+    assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
+    // (Row 3 at 60 px: 571500 EMU; down to 571500 + 476250.)
+    assert!(a.contains(r#"<a:off x="0" y="571500"/>"#), "{a}");
+    assert!(a.contains(r#"<xdr:ext cx="952500" cy="1047750"/>"#), "{a}");
     assert_eq!(
-        edit(&mut book, Which::Id(21), &fill),
-        Err(EditError::KeptOnly)
+        edit(
+            &mut book,
+            Which::Id(21),
+            &ObjectEdit {
+                order: Some(Order::Front),
+                ..Default::default()
+            }
+        ),
+        Err(EditError::InGroup)
     );
+    // Deleted: the group with its last object, the anchor with it.
+    let delete = ObjectEdit {
+        delete: true,
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(22), &delete).unwrap();
+    assert!(!anchor_of(&book, "Kept group").contains("Line in group"));
+    edit(&mut book, Which::Id(21), &delete).unwrap();
+    assert!(!anchors(&book).iter().any(|a| a.contains("Kept group")));
 }

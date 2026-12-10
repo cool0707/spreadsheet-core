@@ -239,9 +239,9 @@ pub enum EditError {
     /// An object the model keeps only as it was read (an absolute anchor,
     /// one in an `mc:AlternateContent`, a chart of a newer kind, a slicer…):
     /// moved, sized, put elsewhere among the others, renamed, hidden, its
-    /// properties set and deleted; a shape's text and format changed (of a
-    /// shape that refers to a relationship, and of one in a group, its text
-    /// only).
+    /// properties set and deleted; a shape's text and format changed, and an
+    /// object of its group (of one that refers to a relationship, the text
+    /// of a shape only).
     KeptOnly,
     /// Its position cannot be read.
     NoPosition,
@@ -1184,6 +1184,148 @@ fn edit_read_object(
     tree.insert_before(obj, node);
     tree.remove(obj);
     Ok(())
+}
+
+/// The object `id` of a group of an anchor kept as read changed as one of
+/// the model's groups is (see [`edit_member`]): the group is read into the
+/// model, changed and written back in its place, the anchor given the
+/// group's new box. One whose group refers to a relationship of the anchor
+/// gets its text alone (in the tree). Returns whether the anchor goes (the
+/// last object of its group deleted).
+fn edit_kept_member(
+    tree: &mut Tree,
+    sizes: &Sizes,
+    id: u32,
+    edit: &ObjectEdit,
+    used: &[Node],
+) -> Result<bool, EditError> {
+    use crate::helper::const_str::{
+        DRAWINGML_MAIN_NS,
+        SHEET_DRAWING_NS,
+    };
+    let is_member = |tree: &Tree, n: Node| {
+        tree.local_name(n) == Some("cNvPr")
+            && tree.attribute(n, "id").and_then(|v| v.parse::<u32>().ok()) == Some(id)
+    };
+    let mut found = false;
+    for anchor in read_anchors(tree) {
+        let Some(obj) = (Read { tree, anchor }).object() else {
+            continue;
+        };
+        let Some(pr) = tree.descendants(obj).find(|&n| is_member(tree, n)) else {
+            continue;
+        };
+        found = true;
+        if tree.local_name(obj) != Some("grpSp") {
+            return Err(EditError::NotFound);
+        }
+        // (What refers to a relationship of the anchor stays as read: the
+        // text of a shape of the group is changed in the tree.)
+        if tree.descendants(obj).any(|n| used.contains(&n)) {
+            let only_text = ObjectEdit {
+                text: edit.text.clone(),
+                ..ObjectEdit::default()
+            };
+            let sp = tree
+                .parent(pr)
+                .and_then(|nv| tree.parent(nv))
+                .filter(|&sp| tree.local_name(sp) == Some("sp"));
+            match (&edit.text, sp) {
+                (Some(text), Some(sp)) if *edit == only_text => {
+                    if !set_tree_text(tree, sp, text) {
+                        return Err(EditError::KeptOnly);
+                    }
+                    continue;
+                }
+                (Some(_), None) if *edit == only_text => return Err(EditError::NoText),
+                _ => return Err(EditError::KeptOnly),
+            }
+        }
+        let b = (Read { tree, anchor })
+            .bx(sizes)
+            .ok_or(EditError::NoPosition)?;
+        let marker = |tag: &str| {
+            format!(
+                "<xdr:{tag}><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:\
+                 row><xdr:rowOff>0</xdr:rowOff></xdr:{tag}>"
+            )
+        };
+        let xml = format!(
+            "<xdr:twoCellAnchor \
+             xmlns:xdr=\"{SHEET_DRAWING_NS}\">{}{}{}<xdr:clientData/></xdr:twoCellAnchor>",
+            marker("from"),
+            marker("to"),
+            tree.node_xml(obj, true)
+        );
+        let read = Tree::parse(xml.as_bytes()).map_err(|_| EditError::KeptOnly)?;
+        let Ok(super::ShapeAnchor::Two(mut a)) =
+            super::KeptAnchor::made(read).into_model_shape(None)
+        else {
+            return Err(EditError::KeptOnly);
+        };
+        Model::Two(&mut a).set_bx(sizes, b);
+        let Some(top) = a.group_shape() else {
+            return Err(EditError::KeptOnly);
+        };
+        let mut path = Vec::new();
+        if !member_path(top, id, &mut path) {
+            return Err(EditError::NotFound);
+        }
+        if edit.delete {
+            // (The groups it was the last object of go with it, the top one
+            // with its anchor.)
+            let mut cut = path.len() - 1;
+            loop {
+                if group_at_ref(top, &path[..cut]).items().len() > 1 {
+                    break;
+                }
+                if cut == 0 {
+                    return Ok(true);
+                }
+                cut -= 1;
+            }
+            let (groups, item) = (&path[..cut], path[cut]);
+            let top = a.group_shape_mut().ok_or(EditError::NotFound)?;
+            group_at(top, groups).items_mut().remove(item);
+        } else {
+            edit_member(&mut Model::Two(&mut a), &path, sizes, edit)?;
+        }
+        let new_box = Model::Two(&mut a)
+            .bx(sizes)
+            .filter(|_| edit.place.is_some());
+        let mut writer = Writer::new(Cursor::new(Vec::new()));
+        {
+            let _declared = crate::tree::WrittenScope::enter(&[
+                ("xdr", SHEET_DRAWING_NS),
+                ("a", DRAWINGML_MAIN_NS),
+            ]);
+            let mut rels = Vec::new();
+            a.group_shape()
+                .ok_or(EditError::KeptOnly)?
+                .write_to(&mut writer, &mut rels);
+        }
+        let out = writer.into_inner().into_inner();
+        let mut written = Tree::parse(&out).map_err(|_| EditError::KeptOnly)?;
+        written.set_context(crate::tree::Context::new([
+            ("xdr", SHEET_DRAWING_NS),
+            ("a", DRAWINGML_MAIN_NS),
+        ]));
+        let top = written.document_element().ok_or(EditError::KeptOnly)?;
+        let node = tree.import(&written, top).ok_or(EditError::KeptOnly)?;
+        tree.insert_before(obj, node);
+        tree.remove(obj);
+        // The anchor where the group now is (it grows with what goes out of
+        // it).
+        if let Some(nb) = new_box {
+            let mut r = Read { tree, anchor };
+            r.set_bx(sizes, nb);
+        }
+    }
+    if found {
+        Ok(false)
+    } else {
+        Err(EditError::NotFound)
+    }
 }
 
 /// An anchor of the model changed, but for its kind (made one of two cells
@@ -2288,28 +2430,23 @@ impl WorksheetDrawing {
                             && tree.attribute(n, "id").and_then(|v| v.parse::<u32>().ok())
                                 == Some(id)
                     });
-                    if let Some(pr) = held {
-                        // Its text changed in the tree (the rest is refused).
-                        let only_text = ObjectEdit {
-                            text: edit.text.clone(),
-                            ..ObjectEdit::default()
-                        };
-                        let sp = tree
-                            .parent(pr)
-                            .and_then(|nv| tree.parent(nv))
-                            .filter(|&sp| tree.local_name(sp) == Some("sp"));
-                        return match (&edit.text, sp) {
-                            (Some(text), Some(sp)) if *edit == only_text => {
-                                let tree = self.kept_anchor_collection_mut()[i].tree_mut();
-                                if set_tree_text(tree, sp, text) {
-                                    Ok(())
-                                } else {
-                                    Err(EditError::KeptOnly)
-                                }
-                            }
-                            (Some(_), None) if *edit == only_text => Err(EditError::NoText),
-                            _ => Err(EditError::KeptOnly),
-                        };
+                    if held.is_some() {
+                        if edit.placement.is_some()
+                            || edit.print.is_some()
+                            || edit.locked.is_some()
+                            || edit.order.is_some()
+                        {
+                            return Err(EditError::InGroup);
+                        }
+                        let mut kept = self.kept_anchor_collection()[i].clone();
+                        let used = kept.used_nodes();
+                        let gone = edit_kept_member(kept.tree_mut(), sizes, id, edit, &used)?;
+                        if gone {
+                            self.remove_slot(slot);
+                        } else {
+                            self.kept_anchor_collection_mut()[i] = kept;
+                        }
+                        return Ok(());
                     }
                     None
                 }
