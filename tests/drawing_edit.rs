@@ -1,7 +1,7 @@
 //! Changing the objects of a drawing as Excel does
 //! (`WorksheetDrawing::edit_object`): a drawing with a chart, a shape with
 //! text, a group of a shape and a line, a shape anchored to one cell and one
-//! anchored to the sheet (kept as read), in a workbook; changed, written and
+//! anchored to the sheet, in a workbook; changed, written and
 //! read back.
 
 use std::io::{
@@ -403,7 +403,7 @@ fn a_chart_is_moved_and_written_as_read() {
 }
 
 #[test]
-fn an_object_kept_as_read_is_moved_and_formatted() {
+fn an_object_anchored_to_the_sheet_is_moved_and_formatted() {
     let mut book = book();
     let e = ObjectEdit {
         place: Some(ObjectPlace::At {
@@ -441,6 +441,27 @@ fn an_object_kept_as_read_is_moved_and_formatted() {
     assert!(a.contains(r#"<a:srgbClr val="FF0000"/>"#), "{a}");
     assert!(a.contains(r#"<xdr:pos x="609600" y="190500"/>"#), "{a}");
     assert!(a.contains(r#"hidden="1""#), "{a}");
+    // Placed with the cells: an anchor of two cells over the same box.
+    let e = ObjectEdit {
+        placement: Some(EditAsValues::OneCell),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Abs 8"), &e).unwrap();
+    let a = anchor_of(&book, "Abs 8");
+    assert!(
+        a.starts_with(r#"<xdr:twoCellAnchor editAs="oneCell">"#),
+        "{a}"
+    );
+    assert!(
+        a.contains(
+            "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:\
+             rowOff>0</xdr:rowOff></xdr:from>"
+        ),
+        "{a}"
+    );
+    assert!(a.contains("<a:t>x</a:t>"), "{a}");
+    let drawing = book.sheet(0).unwrap().worksheet_drawing();
+    assert!(drawing.absolute_anchor_collection().is_empty());
 }
 
 #[test]
@@ -526,8 +547,8 @@ fn what_is_not_there_is_not_changed() {
 }
 
 #[test]
-fn the_text_of_objects_kept_as_read_is_changed_in_place() {
-    // A group of an absolute anchor (kept as read).
+fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
+    // A group of an absolute anchor.
     const KEPT_GROUP: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="952500" cy="476250"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="20" name="Kept group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/><a:chOff x="0" y="0"/><a:chExt cx="952500" cy="476250"/></a:xfrm></xdr:grpSpPr><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="21" name="In group"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="1200"/><a:t>前</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="22" name="Line in group"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="0"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom></xdr:spPr></xdr:cxnSp></xdr:grpSp><xdr:clientData/></xdr:absoluteAnchor>"#;
     let drawing = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -610,9 +631,9 @@ fn the_text_of_objects_kept_as_read_is_changed_in_place() {
 }
 
 #[test]
-fn objects_kept_as_read_with_relationships_are_formatted_and_moved() {
+fn objects_anchored_to_the_sheet_with_relationships_are_formatted_and_moved() {
     // A shape filled with a picture and linked to an address, and a group of
-    // a picture and a shape, of absolute anchors (kept as read).
+    // a picture and a shape, of absolute anchors.
     const FILLED: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="952500" cy="476250"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="30" name="Filled"><a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId3"/></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="1200"/><a:t>前</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>"#;
     const GROUP: &str = r#"<xdr:absoluteAnchor><xdr:pos x="0" y="952500"/><xdr:ext cx="952500" cy="476250"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="40" name="Pictured group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="952500"/><a:ext cx="952500" cy="476250"/><a:chOff x="0" y="952500"/><a:chExt cx="952500" cy="476250"/></a:xfrm></xdr:grpSpPr><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="41" name="Pic in group"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="952500"/><a:ext cx="476250" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="42" name="Shape in group"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="476250" y="952500"/><a:ext cx="476250" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp><xdr:clientData/></xdr:absoluteAnchor>"#;
     let drawing = format!(

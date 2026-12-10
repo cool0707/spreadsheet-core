@@ -57,6 +57,15 @@ const CHART_URIS: [&[u8]; 6] = [
 pub(crate) enum ShapeAnchor {
     Two(TwoCellAnchor),
     One(OneCellAnchor),
+    Absolute(super::AbsoluteAnchor),
+}
+
+impl ShapeAnchor {
+    /// Whether it holds a chart's frame the model reads (whose chart is
+    /// written with the charts of the drawing: an anchor of a chart).
+    fn holds_chart(&self) -> bool {
+        matches!(self, Self::Two(a) if a.content.graphic_frame.is_some())
+    }
 }
 
 /// Where an anchor was in the drawing read: the number of the child of the
@@ -149,11 +158,20 @@ struct ChildKind {
     control:   bool,
     /// The child is an `mc:AlternateContent` (around an anchor).
     alternate: bool,
+    /// An embedded object's shape (`a14:compatExt` of one).
+    ole:       bool,
 }
 
 impl ChildKind {
     fn kept_shape(&self) -> bool {
         self.shape && !self.other && !self.chart && (!self.alternate || self.control)
+    }
+
+    /// An anchor of an object the model does not read (a part of ink...),
+    /// not in an `mc:AlternateContent`: the model reads the anchor, and
+    /// keeps the object as read.
+    fn kept_object(&self) -> bool {
+        self.other && !self.ole && !self.chart && !self.alternate
     }
 }
 
@@ -165,7 +183,7 @@ impl ChildKind {
 /// is the model's only, and so are the shapes of the embedded objects
 /// (whose numbers are `ole_shapes`; `None`: not known, every shape with an
 /// `a14:compatExt` is the model's), which the model reads with them; an
-/// anchor the model does not read (an absolute anchor, other prefixes) is
+/// anchor the model does not read (of other prefixes) is
 /// only kept. `None` when the drawing has no root.
 pub(crate) fn read_drawing(
     data: &[u8],
@@ -247,7 +265,10 @@ pub(crate) fn read_drawing(
                         Some(id) if ole_shapes.is_some_and(|o| !o.contains(&id)) => {
                             kind.control = true;
                         }
-                        _ => kind.other = true,
+                        _ => {
+                            kind.other = true;
+                            kind.ole = true;
+                        }
                     }
                 }
                 if local == b"graphicData" {
@@ -286,7 +307,7 @@ pub(crate) fn read_drawing(
         };
         let raw = &data[start..end];
         let place = Place(Some(child_no));
-        if kind.chart || kind.kept_shape() {
+        if kind.chart || kind.kept_shape() || kind.kept_object() {
             if let Some(mut kept) =
                 KeptAnchor::new(raw, &root_namespaces, &relationships, store, !kind.chart)
             {
@@ -303,7 +324,20 @@ pub(crate) fn read_drawing(
                             chart.set_kept(kept);
                             drawing.add_chart_collection(chart);
                         }
-                        None => drawing.kept_anchor_collection_mut().push(kept),
+                        // Another object (a diagram, a chart the model does
+                        // not read as one: in a group, at a point of the
+                        // sheet): the model reads the anchor, and keeps the
+                        // object as read. (One in an `mc:AlternateContent`
+                        // is only kept.)
+                        None => match read_model_shape(raw, rels)
+                            .filter(|a| !kind.alternate && !a.holds_chart())
+                        {
+                            Some(anchor) => {
+                                let anchor = kept.attach_to(anchor, place);
+                                drawing.add_shape_anchor(anchor, place);
+                            }
+                            None => drawing.kept_anchor_collection_mut().push(kept),
+                        },
                     }
                 } else {
                     // A shape is read into the model, and written as it was
@@ -311,8 +345,6 @@ pub(crate) fn read_drawing(
                     // write it so.
                     let model_images = kept.model_images().any(|i| i.is_some());
                     match read_model_shape(raw, rels) {
-                        // (Its pictures are the model's only in pictures.)
-                        Some(anchor) if model_images => drawing.add_shape_anchor(anchor, place),
                         Some(anchor) => {
                             let anchor = kept.attach_to(anchor, place);
                             drawing.add_shape_anchor(anchor, place);
@@ -366,7 +398,7 @@ fn read_model_chart(xml: &[u8], rels: Option<&RawRelationships>) -> Option<TwoCe
 /// The anchor of a shape read into the model from its XML (`xml`) in the
 /// drawing: through an `mc:AlternateContent` (that of a control) to the
 /// anchor in its `mc:Choice`. `None` for one the model does not read (an
-/// absolute anchor, other prefixes).
+/// anchor of other prefixes).
 fn read_model_shape(xml: &[u8], rels: Option<&RawRelationships>) -> Option<ShapeAnchor> {
     let mut reader = Reader::from_reader(xml);
     reader.config_mut().trim_text(true);
@@ -401,6 +433,11 @@ fn read_model_shape(xml: &[u8], rels: Option<&RawRelationships>) -> Option<Shape
             anchor.set_attributes(&mut reader, &start, rels);
             Some(ShapeAnchor::One(anchor))
         }
+        b"absoluteAnchor" => {
+            let mut anchor = super::AbsoluteAnchor::default();
+            anchor.set_attributes(&mut reader, &start, rels);
+            Some(ShapeAnchor::Absolute(anchor))
+        }
         _ => None,
     }))
     .ok()
@@ -414,7 +451,7 @@ fn read_model_shape(xml: &[u8], rels: Option<&RawRelationships>) -> Option<Shape
 /// Prints nothing in `Debug`, for the model's `Debug` to tell whether it
 /// was changed.
 #[derive(Clone, Default)]
-pub(crate) struct KeptShape(Option<Box<(KeptAnchor, u64)>>);
+pub(crate) struct KeptShape(Option<Box<(KeptAnchor, Option<u64>)>>);
 
 impl std::fmt::Debug for KeptShape {
     fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -442,14 +479,14 @@ impl KeptShape {
     }
 
     pub(crate) fn set(&mut self, kept: KeptAnchor, hash: u64) {
-        self.0 = Some(Box::new((kept, hash)));
+        self.0 = Some(Box::new((kept, Some(hash))));
     }
 
     /// The anchor as it was read, while the model (whose hash is `hash`) is
     /// what it was then.
     pub(crate) fn unchanged(&self, hash: u64) -> Option<&KeptAnchor> {
         let kept = self.0.as_deref()?;
-        (kept.1 == hash).then_some(&kept.0)
+        (kept.1 == Some(hash)).then_some(&kept.0)
     }
 
     /// The anchor as it was read, whether the model was changed or not.
@@ -465,7 +502,16 @@ impl KeptShape {
     /// as kept when it was before.
     pub(crate) fn rehash(&mut self, was_unchanged: bool, hash: u64) {
         if let (true, Some(k)) = (was_unchanged, self.0.as_deref_mut()) {
-            k.1 = hash;
+            k.1 = Some(hash);
+        }
+    }
+
+    /// Written from the model from now on, whatever it is like (what it
+    /// holds that the model does not read still refers to the relationships
+    /// of the anchor as read).
+    pub(crate) fn forget(&mut self) {
+        if let Some(k) = self.0.as_deref_mut() {
+            k.1 = None;
         }
     }
 }
@@ -614,48 +660,6 @@ impl KeptAnchor {
         }
     }
 
-    /// Its relationships, for reading its objects into the model (which
-    /// reads its pictures by them; each file named as its target).
-    pub(crate) fn read_relationships(&self) -> RawRelationships {
-        let mut raw = RawRelationships::default();
-        for r in &self.relationships {
-            let mut file = crate::structs::raw::RawFile::default();
-            file.set_file_target(r.target.as_str());
-            if let Some(part) = &r.part {
-                file.set_file_data(&part.data());
-            }
-            let mut rel = crate::structs::raw::RawRelationship::default();
-            rel.set_id(r.id.as_str())
-                .set_type(r.rel_type.as_str())
-                .set_target(r.target.as_str())
-                .set_raw_file(file);
-            if r.external {
-                rel.set_target_mode("External");
-            }
-            raw.add_relationship_list(rel);
-        }
-        raw
-    }
-
-    /// Gives `rels` (the relationships of an object of it written by the
-    /// model) its relationships with the ids read: a picture the model
-    /// writes ([`crate::structs::MediaObject::rid`]) gets the id it was read
-    /// with. Returns the ids.
-    pub(crate) fn add_read_relationships(&self, rels: &mut PartRelationships) -> Vec<String> {
-        self.relationships
-            .iter()
-            .map(|r| {
-                let target = if r.rel_type.ends_with("/image") && !r.external {
-                    let name = r.target.rsplit('/').next().unwrap_or(&r.target);
-                    format!("../media/{name}")
-                } else {
-                    r.target.clone()
-                };
-                rels.add_read(&r.id, &r.rel_type, &target, r.external)
-            })
-            .collect()
-    }
-
     /// The names of the parts it refers to, as read.
     pub(crate) fn each_part_path(&self, f: &mut dyn FnMut(&str)) {
         for r in &self.relationships {
@@ -683,7 +687,7 @@ impl KeptAnchor {
 
     /// The anchor of a shape as the model of this crate has it (keeping
     /// this anchor for writing while the model is not changed). `Err` for
-    /// one the model does not read (an absolute anchor, other prefixes),
+    /// one the model does not read (of other prefixes),
     /// which is only kept.
     #[allow(clippy::result_large_err, reason = "the anchor is given back")]
     pub(crate) fn into_model_shape(
@@ -718,6 +722,13 @@ impl KeptAnchor {
                     anchor.set_kept(self);
                 }
                 ShapeAnchor::One(anchor)
+            }
+            ShapeAnchor::Absolute(mut anchor) => {
+                anchor.place = place;
+                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
+                    anchor.set_kept(self);
+                }
+                ShapeAnchor::Absolute(anchor)
             }
         }
     }
@@ -1046,17 +1057,20 @@ mod tests {
         let mut book = crate::reader::xlsx::read_reader(Cursor::new(data), true).unwrap();
         let sheet = book.sheet_mut(0).unwrap();
         let drawing = sheet.worksheet_drawing_mut();
+        // (The model reads its anchor, and keeps the diagram as read.)
         let diagram = drawing
-            .kept_anchor_collection_mut()
+            .two_cell_anchor_collection()
             .iter()
-            .find(|k| {
-                k.relationships
-                    .iter()
-                    .any(|r| r.rel_type.ends_with("/diagramData"))
+            .find(|a| {
+                a.kept_unchanged().is_some_and(|k| {
+                    k.relationships
+                        .iter()
+                        .any(|r| r.rel_type.ends_with("/diagramData"))
+                })
             })
             .unwrap()
             .clone();
-        drawing.kept_anchor_collection_mut().push(diagram);
+        drawing.add_two_cell_anchor_collection(diagram);
 
         let mut written = Cursor::new(Vec::new());
         crate::writer::xlsx::write_writer(&book, &mut written).unwrap();

@@ -50,13 +50,8 @@ pub struct TwoCellAnchor {
     edit_as:              EnumValue<EditAsValues>,
     from_marker:          MarkerType,
     to_marker:            MarkerType,
-    group_shape:          Option<Box<GroupShape>>,
-    graphic_frame:        Option<Box<GraphicFrame>>,
-    shape:                Option<Box<Shape>>,
-    connection_shape:     Option<Box<ConnectionShape>>,
-    picture:              Option<Box<Picture>>,
     is_alternate_content: BooleanValue,
-    client_data:          ClientData,
+    pub(crate) content:   super::AnchorContent,
     /// The anchor as it was read, written while the model is not changed.
     kept:                 super::KeptShape,
     /// Where it was in the drawing read.
@@ -146,7 +141,7 @@ impl TwoCellAnchor {
     #[inline]
     #[must_use]
     pub fn group_shape(&self) -> Option<&GroupShape> {
-        self.group_shape.as_deref()
+        self.content.group_shape.as_deref()
     }
 
     #[inline]
@@ -158,7 +153,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn group_shape_mut(&mut self) -> Option<&mut GroupShape> {
-        self.group_shape.as_deref_mut()
+        self.content.group_shape.as_deref_mut()
     }
 
     #[inline]
@@ -169,14 +164,14 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn set_group_shape(&mut self, value: GroupShape) -> &mut Self {
-        self.group_shape = Some(Box::new(value));
+        self.content.group_shape = Some(Box::new(value));
         self
     }
 
     #[inline]
     #[must_use]
     pub fn graphic_frame(&self) -> Option<&GraphicFrame> {
-        self.graphic_frame.as_deref()
+        self.content.graphic_frame.as_deref()
     }
 
     #[inline]
@@ -188,7 +183,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
-        self.graphic_frame.as_deref_mut()
+        self.content.graphic_frame.as_deref_mut()
     }
 
     #[inline]
@@ -199,14 +194,14 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn set_graphic_frame(&mut self, value: GraphicFrame) -> &mut Self {
-        self.graphic_frame = Some(Box::new(value));
+        self.content.graphic_frame = Some(Box::new(value));
         self
     }
 
     #[inline]
     #[must_use]
     pub fn shape(&self) -> Option<&Shape> {
-        self.shape.as_deref()
+        self.content.shape.as_deref()
     }
 
     #[inline]
@@ -218,7 +213,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn shape_mut(&mut self) -> Option<&mut Shape> {
-        self.shape.as_deref_mut()
+        self.content.shape.as_deref_mut()
     }
 
     #[inline]
@@ -229,14 +224,14 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn set_shape(&mut self, value: Shape) -> &mut Self {
-        self.shape = Some(Box::new(value));
+        self.content.shape = Some(Box::new(value));
         self
     }
 
     #[inline]
     #[must_use]
     pub fn connection_shape(&self) -> Option<&ConnectionShape> {
-        self.connection_shape.as_deref()
+        self.content.connection_shape.as_deref()
     }
 
     #[inline]
@@ -248,7 +243,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn connection_shape_mut(&mut self) -> Option<&mut ConnectionShape> {
-        self.connection_shape.as_deref_mut()
+        self.content.connection_shape.as_deref_mut()
     }
 
     #[inline]
@@ -259,14 +254,14 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn set_connection_shape(&mut self, value: ConnectionShape) -> &mut Self {
-        self.connection_shape = Some(Box::new(value));
+        self.content.connection_shape = Some(Box::new(value));
         self
     }
 
     #[inline]
     #[must_use]
     pub fn picture(&self) -> Option<&Picture> {
-        self.picture.as_deref()
+        self.content.picture.as_deref()
     }
 
     #[inline]
@@ -278,7 +273,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn picture_mut(&mut self) -> Option<&mut Picture> {
-        self.picture.as_deref_mut()
+        self.content.picture.as_deref_mut()
     }
 
     #[inline]
@@ -289,7 +284,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub fn set_picture(&mut self, value: Picture) -> &mut Self {
-        self.picture = Some(Box::new(value));
+        self.content.picture = Some(Box::new(value));
         self
     }
 
@@ -314,7 +309,7 @@ impl TwoCellAnchor {
 
     #[inline]
     pub(crate) fn is_support(&self) -> bool {
-        match self.graphic_frame.as_ref() {
+        match self.content.graphic_frame.as_ref() {
             Some(v) => v
                 .graphic()
                 .graphic_data()
@@ -328,24 +323,24 @@ impl TwoCellAnchor {
 
     #[inline]
     pub(crate) fn is_chart(&self) -> bool {
-        self.graphic_frame.is_some()
+        self.content.graphic_frame.is_some()
     }
 
     #[inline]
     pub(crate) fn is_image(&self) -> bool {
-        self.picture.is_some() || self.group_shape.is_some()
+        self.content.picture.is_some() || self.content.group_shape.is_some()
     }
 
     /// Whether the object is printed and locked with the sheet.
     #[inline]
     #[must_use]
     pub fn client_data(&self) -> &ClientData {
-        &self.client_data
+        &self.content.client_data
     }
 
     #[inline]
     pub fn client_data_mut(&mut self) -> &mut ClientData {
-        &mut self.client_data
+        &mut self.content.client_data
     }
 
     /// Keeps the anchor as it was read, for writing while the model is not
@@ -373,7 +368,7 @@ impl TwoCellAnchor {
 
     /// Writes the anchor from the model only.
     pub(crate) fn forget_kept(&mut self) {
-        self.kept = super::KeptShape::default();
+        self.kept.forget();
     }
 
     /// The anchor as it was read, when the model was changed since: what
@@ -386,6 +381,11 @@ impl TwoCellAnchor {
     }
 
     /// The anchor as it was read, while the model has not been changed.
+    /// The anchor as it was read (whether the model was changed or not).
+    pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
+        self.kept.kept_mut()
+    }
+
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
         self.kept.unchanged(super::KeptShape::hash_of(self))
     }
@@ -416,47 +416,19 @@ impl TwoCellAnchor {
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
-                if matches!(e.name().into_inner(), b"xdr:clientData" | b"clientData") {
-                    self.client_data.set_attributes(e);
-                }
+                self.content.read_child(reader, e, true, drawing_relationships, true);
             },
             Event::Start(ref e) => {
                 match e.name().into_inner() {
-                b"xdr:clientData" | b"clientData" => {
-                    self.client_data.set_attributes(e);
-                }
                 b"xdr:from" | b"from" => {
                     self.from_marker.set_attributes(reader, e);
                 }
                 b"xdr:to" | b"to" => {
                     self.to_marker.set_attributes(reader, e);
                 }
-                b"xdr:grpSp" | b"grpSp" => {
-                    let mut obj = GroupShape::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_group_shape(obj);
+                _ => {
+                    self.content.read_child(reader, e, false, drawing_relationships, true);
                 }
-                b"xdr:graphicFrame" | b"graphicFrame" => {
-                    let mut obj = GraphicFrame::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_graphic_frame(obj);
-                }
-                b"xdr:sp" | b"sp" => {
-                    let mut obj = Shape::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_shape(obj);
-                }
-                b"xdr:cxnSp" | b"cxnSp" => {
-                    let mut obj = ConnectionShape::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_connection_shape(obj);
-                }
-                b"xdr:pic" | b"pic" => {
-                    let mut obj = Picture::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_picture(obj);
-                }
-                _ => (),
                 }
             },
             Event::End(ref e) => {
@@ -477,7 +449,7 @@ impl TwoCellAnchor {
         // (A control's copy is written as Excel writes it, inside an
         // `mc:AlternateContent`.)
         let alternate = self.is_alternate_content()
-            || self.shape.as_ref().is_some_and(|s| {
+            || self.content.shape.as_ref().is_some_and(|s| {
                 s.non_visual_shape_properties()
                     .non_visual_drawing_properties()
                     .control_shape_id()
@@ -517,38 +489,7 @@ impl TwoCellAnchor {
         // xdr:to
         self.to_marker.write_to_to(writer);
 
-        // xdr:grpSp
-        if let Some(v) = &self.group_shape {
-            v.write_to(writer, rels);
-        }
-
-        // xdr:graphicFrame
-        if let Some(v) = &self.graphic_frame {
-            v.write_to(writer, rels);
-        }
-
-        // xdr:sp
-        if let Some(v) = &self.shape {
-            v.write_to(writer, rels, ole_id);
-        }
-
-        // xdr:cxnSp
-        if let Some(v) = &self.connection_shape {
-            v.write_to(writer, rels);
-        }
-
-        // xdr:pic
-        if let Some(v) = &self.picture {
-            v.write_to(writer, rels);
-        }
-
-        // xdr:clientData
-        write_start_tag(
-            writer,
-            "xdr:clientData",
-            self.client_data.attributes(),
-            true,
-        );
+        self.content.write_to(writer, rels, ole_id);
 
         write_end_tag(writer, "xdr:twoCellAnchor");
 
@@ -656,7 +597,7 @@ impl AdjustmentCoordinateWithSheet for TwoCellAnchor {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        if let Some(v) = &mut self.graphic_frame {
+        if let Some(v) = &mut self.content.graphic_frame {
             v.adjustment_insert_coordinate_with_sheet(
                 sheet_name,
                 root_col_num,
@@ -676,7 +617,7 @@ impl AdjustmentCoordinateWithSheet for TwoCellAnchor {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        if let Some(v) = &mut self.graphic_frame {
+        if let Some(v) = &mut self.content.graphic_frame {
             v.adjustment_remove_coordinate_with_sheet(
                 sheet_name,
                 root_col_num,

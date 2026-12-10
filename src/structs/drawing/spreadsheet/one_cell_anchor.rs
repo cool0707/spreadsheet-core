@@ -30,16 +30,13 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct OneCellAnchor {
-    from_marker:      MarkerType,
-    extent:           Extent,
-    group_shape:      Option<Box<GroupShape>>,
-    shape:            Option<Box<Shape>>,
-    picture:          Option<Box<Picture>>,
-    client_data:      ClientData,
+    from_marker:        MarkerType,
+    extent:             Extent,
+    pub(crate) content: super::AnchorContent,
     /// The anchor as it was read, written while the model is not changed.
-    kept:             super::KeptShape,
+    kept:               super::KeptShape,
     /// Where it was in the drawing read.
-    pub(crate) place: super::Place,
+    pub(crate) place:   super::Place,
 }
 
 impl OneCellAnchor {
@@ -106,7 +103,7 @@ impl OneCellAnchor {
     #[inline]
     #[must_use]
     pub fn group_shape(&self) -> Option<&GroupShape> {
-        self.group_shape.as_deref()
+        self.content.group_shape.as_deref()
     }
 
     #[inline]
@@ -118,7 +115,7 @@ impl OneCellAnchor {
 
     #[inline]
     pub fn group_shape_mut(&mut self) -> Option<&mut GroupShape> {
-        self.group_shape.as_deref_mut()
+        self.content.group_shape.as_deref_mut()
     }
 
     #[inline]
@@ -129,14 +126,14 @@ impl OneCellAnchor {
 
     #[inline]
     pub fn set_group_shape(&mut self, value: GroupShape) -> &mut Self {
-        self.group_shape = Some(Box::new(value));
+        self.content.group_shape = Some(Box::new(value));
         self
     }
 
     #[inline]
     #[must_use]
     pub fn shape(&self) -> Option<&Shape> {
-        self.shape.as_deref()
+        self.content.shape.as_deref()
     }
 
     #[inline]
@@ -148,7 +145,7 @@ impl OneCellAnchor {
 
     #[inline]
     pub fn shape_mut(&mut self) -> Option<&mut Shape> {
-        self.shape.as_deref_mut()
+        self.content.shape.as_deref_mut()
     }
 
     #[inline]
@@ -159,14 +156,14 @@ impl OneCellAnchor {
 
     #[inline]
     pub fn set_shape(&mut self, value: Shape) -> &mut OneCellAnchor {
-        self.shape = Some(Box::new(value));
+        self.content.shape = Some(Box::new(value));
         self
     }
 
     #[inline]
     #[must_use]
     pub fn picture(&self) -> Option<&Picture> {
-        self.picture.as_deref()
+        self.content.picture.as_deref()
     }
 
     #[inline]
@@ -178,7 +175,7 @@ impl OneCellAnchor {
 
     #[inline]
     pub fn picture_mut(&mut self) -> Option<&mut Picture> {
-        self.picture.as_deref_mut()
+        self.content.picture.as_deref_mut()
     }
 
     #[inline]
@@ -189,25 +186,25 @@ impl OneCellAnchor {
 
     #[inline]
     pub fn set_picture(&mut self, value: Picture) -> &mut Self {
-        self.picture = Some(Box::new(value));
+        self.content.picture = Some(Box::new(value));
         self
     }
 
     #[inline]
     pub(crate) fn is_image(&self) -> bool {
-        self.picture.is_some() || self.group_shape.is_some()
+        self.content.picture.is_some() || self.content.group_shape.is_some()
     }
 
     /// Whether the object is printed and locked with the sheet.
     #[inline]
     #[must_use]
     pub fn client_data(&self) -> &ClientData {
-        &self.client_data
+        &self.content.client_data
     }
 
     #[inline]
     pub fn client_data_mut(&mut self) -> &mut ClientData {
-        &mut self.client_data
+        &mut self.content.client_data
     }
 
     /// Keeps the anchor as it was read, for writing while the model is not
@@ -223,16 +220,7 @@ impl OneCellAnchor {
         let mut two = super::TwoCellAnchor::default();
         two.set_from_marker(from);
         two.set_to_marker(to);
-        if let Some(v) = self.group_shape {
-            two.set_group_shape(*v);
-        }
-        if let Some(v) = self.shape {
-            two.set_shape(*v);
-        }
-        if let Some(v) = self.picture {
-            two.set_picture(*v);
-        }
-        *two.client_data_mut() = self.client_data;
+        two.content = self.content;
         two.place = self.place;
         two.take_kept_of(&self.kept);
         two
@@ -240,7 +228,7 @@ impl OneCellAnchor {
 
     /// Writes the anchor from the model only.
     pub(crate) fn forget_kept(&mut self) {
-        self.kept = super::KeptShape::default();
+        self.kept.forget();
     }
 
     /// The anchor as it was read, when the model was changed since: what
@@ -253,6 +241,11 @@ impl OneCellAnchor {
     }
 
     /// The anchor as it was read, while the model has not been changed.
+    /// The anchor as it was read (whether the model was changed or not).
+    pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
+        self.kept.kept_mut()
+    }
+
     pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
         self.kept.unchanged(super::KeptShape::hash_of(self))
     }
@@ -285,30 +278,16 @@ impl OneCellAnchor {
                     b"xdr:from" | b"from" => {
                         self.from_marker.set_attributes(reader, e);
                     }
-                    b"xdr:grpSp" | b"grpSp" => {
-                        let mut obj = GroupShape::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        self.set_group_shape(obj);
+                    _ => {
+                        self.content.read_child(reader, e, false, drawing_relationships, false);
                     }
-                    b"xdr:sp" | b"sp" => {
-                        let mut obj = Shape::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        self.set_shape(obj);
-                    }
-                    b"xdr:pic" | b"pic" => {
-                        let mut obj = Picture::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
-                        self.set_picture(obj);
-                    }
-                    _ => (),
                 }
             },
             Event::Empty(ref e) => {
-                if matches!(e.name().into_inner(), b"xdr:clientData" | b"clientData") {
-                    self.client_data.set_attributes(e);
-                }
                 if matches!(e.name().into_inner(), b"xdr:ext" | b"ext") {
                     self.extent.set_attributes(reader, e);
+                } else {
+                    self.content.read_child(reader, e, true, drawing_relationships, false);
                 }
             },
             Event::End(ref e) => {
@@ -334,28 +313,7 @@ impl OneCellAnchor {
         // xdr:ext
         self.extent.write_to(writer);
 
-        // xdr:grpSp
-        if let Some(v) = &self.group_shape {
-            v.write_to(writer, rels);
-        }
-
-        // xdr:sp
-        if let Some(v) = &self.shape {
-            v.write_to(writer, rels, 0);
-        }
-
-        // xdr:pic
-        if let Some(v) = &self.picture {
-            v.write_to(writer, rels);
-        }
-
-        // xdr:clientData
-        write_start_tag(
-            writer,
-            "xdr:clientData",
-            self.client_data.attributes(),
-            true,
-        );
+        self.content.write_to(writer, rels, 0);
 
         write_end_tag(writer, "xdr:oneCellAnchor");
     }

@@ -22,6 +22,7 @@ use super::{
     Which,
     WorksheetDrawing,
     box_of,
+    content_obj,
     emu,
     item_obj,
     marker_at,
@@ -1017,6 +1018,16 @@ impl WorksheetDrawing {
                 }
                 a.place = at;
                 self.add_one_cell_anchor_collection(a);
+            }
+            Slot::Absolute(i) => {
+                let mut a = self.absolute_anchor_collection()[i].clone();
+                b = Model::Absolute(&mut a).bx(sizes);
+                copy_objects(content_obj(&mut a.content), &mut renumber)?;
+                if let Some(o) = content_obj(&mut a.content) {
+                    renumber.joins(o);
+                }
+                a.place = at;
+                self.absolute_anchor_collection_mut().push(a);
             }
             Slot::Chart(_) => return Err(AddError::NotCopied),
         }

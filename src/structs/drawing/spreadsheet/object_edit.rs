@@ -236,12 +236,11 @@ pub enum EditError {
     NotFound,
     /// A form or `ActiveX` control: changed with the controls of the sheet.
     Control,
-    /// An object the model keeps only as it was read (an absolute anchor,
-    /// one in an `mc:AlternateContent`, a chart of a newer kind, a slicer…):
-    /// moved, sized, put elsewhere among the others, renamed, hidden, its
-    /// properties set and deleted; a shape's text and format changed, and an
-    /// object of its group (of one that refers to a relationship, the text
-    /// of a shape only).
+    /// An object the model keeps only as it was read (one in an
+    /// `mc:AlternateContent`, a chart of a newer kind, a slicer…): moved,
+    /// sized, put elsewhere among the others, renamed, hidden, its
+    /// properties set and deleted, but not its text, its format or the
+    /// objects of its group.
     KeptOnly,
     /// Its position cannot be read.
     NoPosition,
@@ -523,32 +522,31 @@ impl Obj<'_> {
     }
 }
 
+/// The object of an anchor (`None`: one the model does not read).
+fn content_obj(c: &mut super::AnchorContent) -> Option<Obj<'_>> {
+    if let Some(v) = c.shape.as_deref_mut() {
+        return Some(Obj::Shape(v));
+    }
+    if let Some(v) = c.connection_shape.as_deref_mut() {
+        return Some(Obj::Connector(v));
+    }
+    if let Some(v) = c.group_shape.as_deref_mut() {
+        return Some(Obj::Group(v));
+    }
+    if let Some(v) = c.picture.as_deref_mut() {
+        return Some(Obj::Picture(v));
+    }
+    c.graphic_frame.as_deref_mut().map(Obj::Frame)
+}
+
 /// The object of an anchor of two cells.
 fn two_obj(a: &mut TwoCellAnchor) -> Option<Obj<'_>> {
-    if a.shape().is_some() {
-        return a.shape_mut().map(Obj::Shape);
-    }
-    if a.connection_shape().is_some() {
-        return a.connection_shape_mut().map(Obj::Connector);
-    }
-    if a.group_shape().is_some() {
-        return a.group_shape_mut().map(Obj::Group);
-    }
-    if a.picture().is_some() {
-        return a.picture_mut().map(Obj::Picture);
-    }
-    a.graphic_frame_mut().map(Obj::Frame)
+    content_obj(&mut a.content)
 }
 
 /// The object of an anchor of one cell.
 fn one_obj(a: &mut OneCellAnchor) -> Option<Obj<'_>> {
-    if a.shape().is_some() {
-        return a.shape_mut().map(Obj::Shape);
-    }
-    if a.group_shape().is_some() {
-        return a.group_shape_mut().map(Obj::Group);
-    }
-    a.picture_mut().map(Obj::Picture)
+    content_obj(&mut a.content)
 }
 
 /// The object of an item of a group (`None`: one not read).
@@ -567,54 +565,74 @@ fn id_name(nv: &NonVisualDrawingProperties) -> (u32, &str) {
     (nv.id(), nv.name())
 }
 
-fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
-    if let Some(v) = a.shape() {
+/// The `cNvPr` of the object of an anchor (`None`: one the model does not
+/// read).
+fn content_nv(c: &super::AnchorContent) -> Option<&NonVisualDrawingProperties> {
+    if let Some(v) = &c.shape {
         return Some(
             v.non_visual_shape_properties()
                 .non_visual_drawing_properties(),
         );
     }
-    if let Some(v) = a.connection_shape() {
+    if let Some(v) = &c.connection_shape {
         return Some(
             v.non_visual_connection_shape_properties()
                 .non_visual_drawing_properties(),
         );
     }
-    if let Some(v) = a.group_shape() {
+    if let Some(v) = &c.group_shape {
         return Some(
             v.non_visual_group_shape_properties()
                 .non_visual_drawing_properties(),
         );
     }
-    if let Some(v) = a.picture() {
+    if let Some(v) = &c.picture {
         return Some(
             v.non_visual_picture_properties()
                 .non_visual_drawing_properties(),
         );
     }
-    a.graphic_frame().map(|v| {
+    c.graphic_frame.as_ref().map(|v| {
         v.non_visual_graphic_frame_properties()
             .non_visual_drawing_properties()
     })
 }
 
+fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
+    content_nv(&a.content)
+}
+
 fn one_nv(a: &OneCellAnchor) -> Option<&NonVisualDrawingProperties> {
-    if let Some(v) = a.shape() {
-        return Some(
-            v.non_visual_shape_properties()
-                .non_visual_drawing_properties(),
-        );
-    }
-    if let Some(v) = a.group_shape() {
-        return Some(
-            v.non_visual_group_shape_properties()
-                .non_visual_drawing_properties(),
-        );
-    }
-    a.picture().map(|v| {
-        v.non_visual_picture_properties()
-            .non_visual_drawing_properties()
+    content_nv(&a.content)
+}
+
+/// The `cNvPr` of an object kept as read (that of its non-visual
+/// properties, the first).
+fn tree_c_nv_pr(tree: &Tree) -> Option<Node> {
+    tree.descendants(tree.root()).find(|&n| {
+        tree.local_name(n) == Some("cNvPr")
+            && tree
+                .parent(n)
+                .and_then(|p| tree.local_name(p))
+                .is_some_and(|l| l.starts_with("nv"))
     })
+}
+
+/// The id and name of an object kept as read.
+fn tree_id_name(tree: &Tree) -> Option<(u32, String)> {
+    let pr = tree_c_nv_pr(tree)?;
+    Some((
+        tree.attribute(pr, "id")?.parse().ok()?,
+        tree.attribute(pr, "name").unwrap_or("").to_string(),
+    ))
+}
+
+/// The id and name of the object of an anchor.
+fn content_id_name(c: &super::AnchorContent) -> Option<(u32, String)> {
+    match content_nv(c) {
+        Some(nv) => Some((nv.id(), nv.name().to_string())),
+        None => tree_id_name(c.other.as_deref()?),
+    }
 }
 
 // Anchors.
@@ -647,14 +665,27 @@ trait AnchorEdit {
 enum Model<'a> {
     Two(&'a mut TwoCellAnchor),
     One(&'a mut OneCellAnchor),
+    Absolute(&'a mut super::AbsoluteAnchor),
 }
 
 impl Model<'_> {
-    fn obj(&mut self) -> Option<Obj<'_>> {
+    fn content(&mut self) -> &mut super::AnchorContent {
         match self {
-            Self::Two(a) => two_obj(a),
-            Self::One(a) => one_obj(a),
+            Self::Two(a) => &mut a.content,
+            Self::One(a) => &mut a.content,
+            Self::Absolute(a) => &mut a.content,
         }
+    }
+
+    fn obj(&mut self) -> Option<Obj<'_>> {
+        content_obj(self.content())
+    }
+
+    /// The `cNvPr` of an object the model does not read.
+    fn other_c_nv_pr(&mut self) -> Option<(&mut Tree, Node)> {
+        let tree = self.content().other.as_deref_mut()?;
+        let pr = tree_c_nv_pr(tree)?;
+        Some((tree, pr))
     }
 }
 
@@ -679,6 +710,17 @@ impl AnchorEdit for Model<'_> {
                 );
                 (start.0, start.1, start.0 + width, start.1 + height)
             }
+            Self::Absolute(anchor) => {
+                let (x, y) = anchor.position();
+                #[allow(clippy::cast_precision_loss)]
+                let (x, y, width, height) = (
+                    x as f64 / EMU_PX,
+                    y as f64 / EMU_PX,
+                    anchor.extent().cx() as f64 / EMU_PX,
+                    anchor.extent().cy() as f64 / EMU_PX,
+                );
+                (x, y, x + width, y + height)
+            }
         })
     }
 
@@ -691,6 +733,11 @@ impl AnchorEdit for Model<'_> {
             }
             Self::One(a) => {
                 set_marker(a.from_marker_mut(), sizes, b.0, b.1);
+                a.extent_mut().set_cx(emu(b.2 - b.0));
+                a.extent_mut().set_cy(emu(b.3 - b.1));
+            }
+            Self::Absolute(a) => {
+                a.set_position(emu(b.0), emu(b.1));
                 a.extent_mut().set_cx(emu(b.2 - b.0));
                 a.extent_mut().set_cy(emu(b.3 - b.1));
             }
@@ -718,10 +765,7 @@ impl AnchorEdit for Model<'_> {
     }
 
     fn set_client(&mut self, print: Option<bool>, locked: Option<bool>) {
-        let data = match self {
-            Self::Two(a) => a.client_data_mut(),
-            Self::One(a) => a.client_data_mut(),
-        };
+        let data = &mut self.content().client_data;
         if let Some(on) = print {
             data.set_prints_with_sheet(on);
         }
@@ -733,12 +777,20 @@ impl AnchorEdit for Model<'_> {
     fn set_hidden(&mut self, hidden: bool) {
         if let Some(mut o) = self.obj() {
             o.nv().set_hidden(hidden);
+        } else if let Some((tree, pr)) = self.other_c_nv_pr() {
+            if hidden {
+                tree.set_attribute(pr, "hidden", "1");
+            } else {
+                tree.remove_attribute(pr, "hidden");
+            }
         }
     }
 
     fn set_name(&mut self, name: &str) {
         if let Some(mut o) = self.obj() {
             o.nv().set_name(name);
+        } else if let Some((tree, pr)) = self.other_c_nv_pr() {
+            tree.set_attribute(pr, "name", name);
         }
     }
 
@@ -1057,118 +1109,12 @@ fn anchor_only(edit: &ObjectEdit) -> bool {
     edit.text.is_none() && !edit.styled() && !edit.text_boxed()
 }
 
-/// The anchor kept as read whose objects are changed in the model: they are
-/// read into the model with its relationships (its pictures, of pictures
-/// and picture fills, by them) and written back with them as read (what the
-/// model does not read, a link of a shape, keeps them as read).
-#[derive(Default)]
-pub(crate) struct KeptIds {
-    kept: Option<super::KeptAnchor>,
-}
-
-impl KeptIds {
-    pub(crate) fn of(kept: &super::KeptAnchor) -> Self {
-        Self {
-            kept: Some(kept.clone()),
-        }
+/// An anchor as read changed (each of an `mc:AlternateContent`): its
+/// place and properties only, its object kept as read.
+fn edit_read(tree: &mut Tree, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), EditError> {
+    if !anchor_only(edit) {
+        return Err(EditError::KeptOnly);
     }
-
-    /// The object `obj` of `tree` read into the model, in an anchor of two
-    /// cells at A1. A picture linked (`r:link`, which the model does not
-    /// keep) is not.
-    fn read(&self, tree: &Tree, obj: Node) -> Result<TwoCellAnchor, EditError> {
-        use crate::helper::const_str::SHEET_DRAWING_NS;
-        let linked = tree.descendants(obj).any(|n| {
-            tree.local_name(n) == Some("blip")
-                && tree.attributes(n).any(|(name, _)| {
-                    !tree.prefix(name).is_empty() && tree.qname(name).ends_with(":link")
-                })
-        });
-        if linked {
-            return Err(EditError::KeptOnly);
-        }
-        let marker = |tag: &str| {
-            format!(
-                "<xdr:{tag}><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:\
-                 row><xdr:rowOff>0</xdr:rowOff></xdr:{tag}>"
-            )
-        };
-        let xml = format!(
-            "<xdr:twoCellAnchor \
-             xmlns:xdr=\"{SHEET_DRAWING_NS}\">{}{}{}<xdr:clientData/></xdr:twoCellAnchor>",
-            marker("from"),
-            marker("to"),
-            tree.node_xml(obj, true)
-        );
-        let read = Tree::parse(xml.as_bytes()).map_err(|_| EditError::KeptOnly)?;
-        let raw = self
-            .kept
-            .as_ref()
-            .map(super::KeptAnchor::read_relationships);
-        match super::KeptAnchor::made(read).into_model_shape(raw.as_ref()) {
-            Ok(super::ShapeAnchor::Two(a)) => Ok(a),
-            _ => Err(EditError::KeptOnly),
-        }
-    }
-
-    /// What `write` writes (an object of the model) put in place of `obj`,
-    /// with the relationships of the anchor (as read). One that refers to a
-    /// relationship the anchor does not have is not.
-    fn write_back(
-        &self,
-        tree: &mut Tree,
-        obj: Node,
-        write: impl FnOnce(
-            &mut Writer<Cursor<Vec<u8>>>,
-            &mut crate::writer::relationships::PartRelationships,
-        ) -> Result<(), EditError>,
-    ) -> Result<(), EditError> {
-        use crate::helper::const_str::{
-            DRAWINGML_MAIN_NS,
-            SHEET_DRAWING_NS,
-        };
-        let mut rels = crate::writer::relationships::PartRelationships::new();
-        let ids = self
-            .kept
-            .as_ref()
-            .map(|k| k.add_read_relationships(&mut rels))
-            .unwrap_or_default();
-        let mut writer = Writer::new(Cursor::new(Vec::new()));
-        {
-            let _declared = crate::tree::WrittenScope::enter(&[
-                ("xdr", SHEET_DRAWING_NS),
-                ("a", DRAWINGML_MAIN_NS),
-            ]);
-            write(&mut writer, &mut rels)?;
-        }
-        // (A relationship the model made, or one not given the id read, has
-        // nothing to be written with in the anchor.)
-        if !rels.renamed().is_empty() || rels.targets().any(|(id, _)| !ids.iter().any(|i| i == id))
-        {
-            return Err(EditError::KeptOnly);
-        }
-        let out = writer.into_inner().into_inner();
-        let mut written = Tree::parse(&out).map_err(|_| EditError::KeptOnly)?;
-        written.set_context(crate::tree::Context::new([
-            ("xdr", SHEET_DRAWING_NS),
-            ("a", DRAWINGML_MAIN_NS),
-        ]));
-        let top = written.document_element().ok_or(EditError::KeptOnly)?;
-        let node = tree.import(&written, top).ok_or(EditError::KeptOnly)?;
-        tree.insert_before(obj, node);
-        tree.remove(obj);
-        Ok(())
-    }
-}
-
-/// An anchor as read changed (each of an `mc:AlternateContent`). `rels`:
-/// its relationships.
-fn edit_read(
-    tree: &mut Tree,
-    sizes: &Sizes,
-    edit: &ObjectEdit,
-    rels: &KeptIds,
-) -> Result<(), EditError> {
     for anchor in read_anchors(tree) {
         let mut a = Read { tree, anchor };
         if edit.placement.is_some() && a.tree.local_name(anchor) != Some("twoCellAnchor") {
@@ -1177,146 +1123,12 @@ fn edit_read(
         if let Some(p) = &edit.place {
             place(&mut a, sizes, p)?;
         }
-        if !anchor_only(edit) {
-            let old_rot = a.rot();
-            edit_read_object(a.tree, anchor, rels, edit)?;
-            // Turned to or from sideways: the anchor turns with it.
-            if let Some(deg) = edit.rotation {
-                if sideways(old_rot) != sideways(deg) {
-                    if let Some(b) = a.bx(sizes) {
-                        a.set_bx(sizes, turn_box(turn_box(b, old_rot), deg));
-                    }
-                }
-            }
-        }
         properties(&mut a, edit)?;
         if let Some(name) = &edit.rename {
             a.set_name(name);
         }
     }
     Ok(())
-}
-
-/// The text and format of the shape or connector of an anchor as read
-/// changed as the model changes them: it is read into the model (with the
-/// relationships of the anchor), changed, and written back in its place.
-fn edit_read_object(
-    tree: &mut Tree,
-    anchor: Node,
-    rels: &KeptIds,
-    edit: &ObjectEdit,
-) -> Result<(), EditError> {
-    let obj = (Read { tree, anchor })
-        .object()
-        .ok_or(EditError::NoFormat)?;
-    let local = tree.local_name(obj).unwrap_or_default().to_string();
-    if !matches!(local.as_str(), "sp" | "cxnSp") {
-        return Err(match local.as_str() {
-            _ if edit.text.is_some() => EditError::NoText,
-            "grpSp" => EditError::Group,
-            "graphicFrame" => EditError::Chart,
-            _ => EditError::KeptOnly,
-        });
-    }
-    let mut a = rels.read(tree, obj)?;
-    let mut o = two_obj(&mut a).ok_or(EditError::KeptOnly)?;
-    if let Some(text) = &edit.text {
-        let Obj::Shape(sp) = &mut o else {
-            return Err(EditError::NoText);
-        };
-        set_text(sp, text);
-    }
-    style(&mut o, edit)?;
-    text_box(&mut o, edit)?;
-    rels.write_back(tree, obj, |writer, rels| {
-        match &o {
-            Obj::Shape(sp) => sp.write_to(writer, rels, 0),
-            Obj::Connector(c) => c.write_to(writer, rels),
-            _ => return Err(EditError::KeptOnly),
-        }
-        Ok(())
-    })
-}
-
-/// The object `id` of a group of an anchor kept as read changed as one of
-/// the model's groups is (see [`edit_member`]): the group is read into the
-/// model (with the relationships of the anchor), changed and written back
-/// in its place, the anchor given the group's new box. Returns whether the
-/// anchor goes (the last object of its group deleted).
-fn edit_kept_member(
-    tree: &mut Tree,
-    sizes: &Sizes,
-    id: u32,
-    edit: &ObjectEdit,
-    rels: &KeptIds,
-) -> Result<bool, EditError> {
-    let is_member = |tree: &Tree, n: Node| {
-        tree.local_name(n) == Some("cNvPr")
-            && tree.attribute(n, "id").and_then(|v| v.parse::<u32>().ok()) == Some(id)
-    };
-    let mut found = false;
-    for anchor in read_anchors(tree) {
-        let Some(obj) = (Read { tree, anchor }).object() else {
-            continue;
-        };
-        if !tree.descendants(obj).any(|n| is_member(tree, n)) {
-            continue;
-        }
-        found = true;
-        if tree.local_name(obj) != Some("grpSp") {
-            return Err(EditError::NotFound);
-        }
-        let b = (Read { tree, anchor })
-            .bx(sizes)
-            .ok_or(EditError::NoPosition)?;
-        let mut a = rels.read(tree, obj)?;
-        Model::Two(&mut a).set_bx(sizes, b);
-        let Some(top) = a.group_shape() else {
-            return Err(EditError::KeptOnly);
-        };
-        let mut path = Vec::new();
-        if !member_path(top, id, &mut path) {
-            return Err(EditError::NotFound);
-        }
-        if edit.delete {
-            // (The groups it was the last object of go with it, the top one
-            // with its anchor.)
-            let mut cut = path.len() - 1;
-            loop {
-                if group_at_ref(top, &path[..cut]).items().len() > 1 {
-                    break;
-                }
-                if cut == 0 {
-                    return Ok(true);
-                }
-                cut -= 1;
-            }
-            let (groups, item) = (&path[..cut], path[cut]);
-            let top = a.group_shape_mut().ok_or(EditError::NotFound)?;
-            group_at(top, groups).items_mut().remove(item);
-        } else {
-            edit_member(&mut Model::Two(&mut a), &path, sizes, edit)?;
-        }
-        let new_box = Model::Two(&mut a)
-            .bx(sizes)
-            .filter(|_| edit.place.is_some());
-        let group = a.group_shape().ok_or(EditError::KeptOnly)?;
-        rels.write_back(tree, obj, |writer, rels| {
-            group.write_to(writer, rels);
-            Ok(())
-        })?;
-        // The anchor where the group now is (it grows with what goes out of
-        // it).
-        if let Some(nb) = new_box {
-            let mut r = Read { tree, anchor };
-            r.set_bx(sizes, nb);
-        }
-    }
-    if found {
-        Ok(false)
-    } else {
-        Err(EditError::NotFound)
-    }
 }
 
 /// An anchor of the model changed, but for its kind (made one of two cells
@@ -2133,6 +1945,7 @@ pub(crate) enum Slot {
     Image(usize),
     Two(usize),
     One(usize),
+    Absolute(usize),
 }
 
 impl WorksheetDrawing {
@@ -2151,6 +1964,7 @@ impl WorksheetDrawing {
             }
             Slot::Two(i) => self.two_cell_anchor_collection()[i].place,
             Slot::One(i) => self.one_cell_anchor_collection()[i].place,
+            Slot::Absolute(i) => self.absolute_anchor_collection()[i].place,
         }
     }
 
@@ -2168,6 +1982,7 @@ impl WorksheetDrawing {
             }
             Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].place = place,
             Slot::One(i) => self.one_cell_anchor_collection_mut()[i].place = place,
+            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].place = place,
         }
     }
 
@@ -2180,6 +1995,7 @@ impl WorksheetDrawing {
         list.extend((0..self.image_collection().len()).map(Slot::Image));
         list.extend((0..self.two_cell_anchor_collection().len()).map(Slot::Two));
         list.extend((0..self.one_cell_anchor_collection().len()).map(Slot::One));
+        list.extend((0..self.absolute_anchor_collection().len()).map(Slot::Absolute));
         // (Stable: those of no place in the order above.)
         list.sort_by_key(|&s| self.place_of(s).0.unwrap_or(u32::MAX));
         list
@@ -2187,34 +2003,23 @@ impl WorksheetDrawing {
 
     /// The id and name of an object (its `cNvPr`'s).
     fn id_name(&self, slot: Slot) -> Option<(u32, String)> {
-        let nv = match slot {
-            Slot::Chart(i) => two_nv(self.chart_collection()[i].two_cell_anchor()),
+        match slot {
+            Slot::Chart(i) => {
+                content_id_name(&self.chart_collection()[i].two_cell_anchor().content)
+            }
             Slot::Image(i) => {
                 let image = &self.image_collection()[i];
                 image
                     .two_cell_anchor()
-                    .and_then(two_nv)
-                    .or_else(|| image.one_cell_anchor().and_then(one_nv))
+                    .map(|a| &a.content)
+                    .or_else(|| image.one_cell_anchor().map(|a| &a.content))
+                    .and_then(content_id_name)
             }
-            Slot::Two(i) => two_nv(&self.two_cell_anchor_collection()[i]),
-            Slot::One(i) => one_nv(&self.one_cell_anchor_collection()[i]),
-            Slot::Kept(i) => {
-                let tree = self.kept_anchor_collection()[i].tree();
-                let pr = tree.descendants(tree.root()).find(|&n| {
-                    tree.local_name(n) == Some("cNvPr")
-                        && tree
-                            .parent(n)
-                            .and_then(|p| tree.local_name(p))
-                            .is_some_and(|l| l.starts_with("nv"))
-                })?;
-                return Some((
-                    tree.attribute(pr, "id")?.parse().ok()?,
-                    tree.attribute(pr, "name").unwrap_or("").to_string(),
-                ));
-            }
-        }?;
-        let (id, name) = id_name(nv);
-        Some((id, name.to_string()))
+            Slot::Two(i) => content_id_name(&self.two_cell_anchor_collection()[i].content),
+            Slot::One(i) => content_id_name(&self.one_cell_anchor_collection()[i].content),
+            Slot::Absolute(i) => content_id_name(&self.absolute_anchor_collection()[i].content),
+            Slot::Kept(i) => tree_id_name(self.kept_anchor_collection()[i].tree()),
+        }
     }
 
     /// Whether an object is a form or `ActiveX` control.
@@ -2255,6 +2060,9 @@ impl WorksheetDrawing {
             }
             Slot::One(i) => {
                 self.one_cell_anchor_collection_mut().remove(i);
+            }
+            Slot::Absolute(i) => {
+                self.absolute_anchor_collection_mut().remove(i);
             }
         }
     }
@@ -2308,8 +2116,7 @@ impl WorksheetDrawing {
         match slot {
             Slot::Kept(i) => {
                 let mut kept = self.kept_anchor_collection()[i].clone();
-                let rels = KeptIds::of(&kept);
-                edit_read(kept.tree_mut(), sizes, edit, &rels)?;
+                edit_read(kept.tree_mut(), sizes, edit)?;
                 self.kept_anchor_collection_mut()[i] = kept;
             }
             Slot::Chart(i) => {
@@ -2332,7 +2139,7 @@ impl WorksheetDrawing {
                     |k| {
                         let mut r = result.borrow_mut();
                         if r.is_ok() {
-                            *r = edit_read(k.tree_mut(), sizes, edit, &KeptIds::default());
+                            *r = edit_read(k.tree_mut(), sizes, edit);
                         }
                     },
                 );
@@ -2375,6 +2182,25 @@ impl WorksheetDrawing {
                     self.two_cell_anchor_collection_mut().push(two);
                 } else {
                     self.one_cell_anchor_collection_mut()[i] = a;
+                }
+            }
+            Slot::Absolute(i) => {
+                let mut a = self.absolute_anchor_collection()[i].clone();
+                edit_model(&mut Model::Absolute(&mut a), sizes, edit)?;
+                if edit.placement.is_some() {
+                    // Placed with the cells: over the cells it is over, as
+                    // an anchor of one cell.
+                    let b = Model::Absolute(&mut a)
+                        .bx(sizes)
+                        .ok_or(EditError::NoPosition)?;
+                    let mut two = two_cell_at(sizes, b, |from, to| a.into_two_cell(from, to));
+                    if let Some(p) = &edit.placement {
+                        Model::Two(&mut two).set_edit_as(p);
+                    }
+                    self.absolute_anchor_collection_mut().remove(i);
+                    self.two_cell_anchor_collection_mut().push(two);
+                } else {
+                    self.absolute_anchor_collection_mut()[i] = a;
                 }
             }
         }
@@ -2421,23 +2247,9 @@ impl WorksheetDrawing {
                             && tree.attribute(n, "id").and_then(|v| v.parse::<u32>().ok())
                                 == Some(id)
                     });
+                    // (The objects of an anchor kept as read are kept so.)
                     if held.is_some() {
-                        if edit.placement.is_some()
-                            || edit.print.is_some()
-                            || edit.locked.is_some()
-                            || edit.order.is_some()
-                        {
-                            return Err(EditError::InGroup);
-                        }
-                        let mut kept = self.kept_anchor_collection()[i].clone();
-                        let rels = KeptIds::of(&kept);
-                        let gone = edit_kept_member(kept.tree_mut(), sizes, id, edit, &rels)?;
-                        if gone {
-                            self.remove_slot(slot);
-                        } else {
-                            self.kept_anchor_collection_mut()[i] = kept;
-                        }
-                        return Ok(());
+                        return Err(EditError::KeptOnly);
                     }
                     None
                 }
@@ -2490,6 +2302,11 @@ impl WorksheetDrawing {
                 edit_member(&mut Model::One(&mut a), &path, sizes, edit)?;
                 self.one_cell_anchor_collection_mut()[i] = a;
             }
+            Slot::Absolute(i) => {
+                let mut a = self.absolute_anchor_collection()[i].clone();
+                edit_member(&mut Model::Absolute(&mut a), &path, sizes, edit)?;
+                self.absolute_anchor_collection_mut()[i] = a;
+            }
             Slot::Image(i) => {
                 let mut image = self.image_collection()[i].clone();
                 if let Some(a) = image.two_cell_anchor_mut() {
@@ -2509,6 +2326,7 @@ impl WorksheetDrawing {
         match slot {
             Slot::Two(i) => self.two_cell_anchor_collection()[i].group_shape(),
             Slot::One(i) => self.one_cell_anchor_collection()[i].group_shape(),
+            Slot::Absolute(i) => self.absolute_anchor_collection()[i].group_shape(),
             Slot::Image(i) => {
                 let image = &self.image_collection()[i];
                 image
@@ -2524,6 +2342,7 @@ impl WorksheetDrawing {
         match slot {
             Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].group_shape_mut(),
             Slot::One(i) => self.one_cell_anchor_collection_mut()[i].group_shape_mut(),
+            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].group_shape_mut(),
             Slot::Image(i) => {
                 let image = &mut self.image_collection_mut()[i];
                 if image.two_cell_anchor().is_some() {
@@ -2540,15 +2359,26 @@ impl WorksheetDrawing {
 /// An anchor of one cell made one of two cells over the same box.
 fn to_two_cell(one: OneCellAnchor, sizes: &Sizes) -> Result<TwoCellAnchor, EditError> {
     let mut one = one;
-    let b = on_sheet(
-        Model::One(&mut one)
-            .bx(sizes)
-            .ok_or(EditError::NoPosition)?,
-    );
+    let b = Model::One(&mut one)
+        .bx(sizes)
+        .ok_or(EditError::NoPosition)?;
+    Ok(two_cell_at(sizes, b, |from, to| {
+        one.into_two_cell(from, to)
+    }))
+}
+
+/// An anchor of two cells over the box `b` (on the sheet), made by `make`
+/// from its markers.
+fn two_cell_at(
+    sizes: &Sizes,
+    b: Bx,
+    make: impl FnOnce(MarkerType, MarkerType) -> TwoCellAnchor,
+) -> TwoCellAnchor {
+    let b = on_sheet(b);
     let (mut from, mut to) = (MarkerType::default(), MarkerType::default());
     set_marker(&mut from, sizes, b.0, b.1);
     set_marker(&mut to, sizes, b.2, b.3);
-    Ok(one.into_two_cell(from, to))
+    make(from, to)
 }
 
 // The mirrors of the controls.
@@ -3359,6 +3189,7 @@ impl WorksheetDrawing {
                 }
                 Slot::Two(i) => two(&self.two_cell_anchor_collection()[i]),
                 Slot::One(i) => one(&self.one_cell_anchor_collection()[i]),
+                Slot::Absolute(i) => (None, model(self.absolute_anchor_collection()[i].shape())),
                 Slot::Kept(i) => kept_listed(self.kept_anchor_collection()[i].tree()),
             };
             out.push(ListedObject {
