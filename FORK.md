@@ -172,6 +172,13 @@ RAS の `patch` のコントロールの編集（各部品への書き分け）�
 - まだのもの（RAS の `patch` が行う）: シートに VML だけのフォームコントロールがあるとき（`ControlError::VmlAlone`。Excel は 4 つの部品に書き直す）、ボタンのフォント・配置・余白、ActiveX の書式（フォント・色・`VariousPropertyBits`）、
   テキスト ボックスや段落の無いコントロールの文字（ブックの言語で決まるフォントで作る）、`persistPropertyBag` の ActiveX。
 
+### 2.7 描画の部品だけを書く
+
+`writer::xlsx::write_drawing_parts(&Workbook, sheets: &[usize]) -> Result<Vec<u8>, XlsxError>`（ROADMAP の 74 の (3)）。
+指定したシートとそのオブジェクトの部品（描画・グラフ・絵・VML・コントロールのプロパティ・ActiveX・埋め込み）、テーマ、ブックとそのリレーションだけを書いた小さい xlsx。
+シートはセル（`sheetData`）を書かない（`WriterManager::set_drawings_only`）。ピボットのキャッシュは書かない。部品の名前と中身はブック全体を書いたときと同じ（テスト `tests/drawing_parts.rs` で比べる）。
+RAS は、モデルの描画のオブジェクトとコントロールの状態（`Book::shapes_state`・`controls_state`）をこれから読む: 全体を書くより速く、パーサーは描画を読むものをそのまま使う。
+
 ## 3. 保存で落ちないようにしたもの
 
 仕組みは 4 つ:
