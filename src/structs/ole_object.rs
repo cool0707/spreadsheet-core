@@ -14,10 +14,7 @@ use super::{
     StringValue,
 };
 use crate::{
-    helper::const_str::{
-        DRAWING_MAIN_NS,
-        MC_NS,
-    },
+    helper::const_str::MC_NS,
     reader::driver::{
         get_attribute,
         set_string_from_xml,
@@ -25,7 +22,6 @@ use crate::{
     },
     structs::{
         drawing::spreadsheet::{
-            AlternateAnchors,
             AlternateContent,
             DrawingAnchor,
             TwoCellAnchor,
@@ -238,13 +234,7 @@ impl OleObject {
         if a.shape().is_none() && a.picture().is_none() && a.group_shape().is_none() {
             return None;
         }
-        Some(AlternateContent::new(
-            AlternateAnchors::new(
-                &[("a14", DRAWING_MAIN_NS)],
-                vec![DrawingAnchor::Two(a.clone())],
-            ),
-            Some(AlternateAnchors::default()),
-        ))
+        Some(AlternateContent::mirror_of(DrawingAnchor::Two(a.clone())))
     }
 
     #[inline]

@@ -25,7 +25,10 @@ use super::{
     TwoCellAnchor,
 };
 use crate::{
-    helper::const_str::MC_NS,
+    helper::const_str::{
+        DRAWING_MAIN_NS,
+        MC_NS,
+    },
     structs::raw::RawRelationships,
     traits::{
         AdjustmentCoordinate,
@@ -317,6 +320,16 @@ pub struct AlternateContent {
 }
 
 impl AlternateContent {
+    /// The mirror of a control (or of an embedded object) as Excel 2010
+    /// and later write it: `anchor` in an `mc:Choice` that requires `a14`,
+    /// and an empty `mc:Fallback`.
+    pub(crate) fn mirror_of(anchor: DrawingAnchor) -> Self {
+        Self::new(
+            AlternateAnchors::new(&[("a14", DRAWING_MAIN_NS)], vec![anchor]),
+            Some(AlternateAnchors::default()),
+        )
+    }
+
     /// The anchors `choice` for the programs that know what it requires,
     /// and `fallback` for the others (`None`: no `mc:Fallback`).
     #[must_use]

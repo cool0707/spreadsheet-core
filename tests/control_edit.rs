@@ -563,3 +563,68 @@ fn a_form_control_is_put_in_all_its_places_and_read_back() {
     );
     assert_eq!(ws.control_text(id).as_deref(), Some("済み"));
 }
+
+/// The mirrors of the controls of another program's drawing, written
+/// without their `mc:AlternateContent`, are read into one (as Excel writes
+/// them) and changed with the controls.
+#[test]
+fn mirrors_written_without_their_alternate_content_are_wrapped() {
+    const A14: &str = "http://schemas.microsoft.com/office/drawing/2010/main";
+    let source = file("excel_features.xlsx");
+    let mut archive = zip::ZipArchive::new(Cursor::new(source.as_slice())).unwrap();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).unwrap();
+        let name = f.name().to_string();
+        let mut data = Vec::new();
+        f.read_to_end(&mut data).unwrap();
+        if name == "xl/drawings/drawing3.xml" {
+            let xml = String::from_utf8(data).unwrap();
+            let open = format!(
+                "<mc:AlternateContent \
+                 xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:\
+                 Choice xmlns:a14=\"{A14}\" Requires=\"a14\">"
+            );
+            assert_eq!(xml.matches(&open).count(), 5);
+            let xml = xml
+                .replace(&open, "")
+                .replace("</mc:Choice><mc:Fallback/></mc:AlternateContent>", "")
+                .replacen("<xdr:wsDr ", &format!("<xdr:wsDr xmlns:a14=\"{A14}\" "), 1);
+            assert!(!xml.contains("AlternateContent"));
+            data = xml.into_bytes();
+        }
+        out.start_file(name, options).unwrap();
+        std::io::Write::write_all(&mut out, &data).unwrap();
+    }
+    let unwrapped = out.finish().unwrap().into_inner();
+
+    let mut book = read(&unwrapped);
+    let sheet = book.sheet_mut(2).unwrap();
+    let drawing = sheet.worksheet_drawing();
+    assert_eq!(drawing.alternate_content_collection().len(), 5);
+    assert!(drawing.two_cell_anchor_collection().is_empty());
+    // As Excel writes them, and changed as the controls are.
+    let before = sheet3(&parts(&read(&file("excel_features.xlsx")))).2;
+    assert_eq!(sheet3(&parts(&book)).2, before);
+    let edit = ControlEdit {
+        place: Some(ObjectPlace::Cells {
+            from_col: 1,
+            from_row: 1,
+            to_col:   2,
+            to_row:   2,
+        }),
+        ..Default::default()
+    };
+    book.sheet_mut(2)
+        .unwrap()
+        .edit_control(&sizes(), 2049, &edit)
+        .unwrap();
+    let drawing = sheet3(&parts(&book)).2;
+    let m = mirror(&drawing, 2049);
+    assert!(m.contains(r#"Requires="a14""#), "{m}");
+    assert!(
+        m.contains("<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>"),
+        "{m}"
+    );
+}
