@@ -12,7 +12,6 @@
 //! its sheets refer to (`KeptRelationships`): external links, slicers and
 //! timelines with their caches, the properties of form controls, custom XML.
 
-use std::fmt::Write as _;
 use std::{
     collections::HashMap,
     io::{
@@ -30,7 +29,6 @@ use quick_xml::{
         unescape,
     },
     events::{
-        BytesDecl,
         BytesText,
         Event,
     },
@@ -41,7 +39,6 @@ use crate::{
         const_str::{
             CONTENT_TYPES,
             PKG_MEDIA,
-            REL_NS,
         },
         sheet_rename::SheetRename,
         formula::{
@@ -61,11 +58,7 @@ use crate::{
         WriterManager,
         XlsxError,
     },
-    writer::driver::{
-        write_end_tag,
-        write_new_line,
-        write_start_tag,
-    },
+    writer::relationships::PartRelationships,
 };
 
 /// How deep the parts a chart refers to are followed.
@@ -425,13 +418,12 @@ impl KeptPart {
             });
         }
 
-        let list: Vec<(&str, &str, &str, bool)> = self
-            .relationships
-            .iter()
-            .zip(&targets)
-            .map(|(r, target)| (r.id.as_str(), r.rel_type.as_str(), target.as_str(), r.external))
-            .collect();
-        write_relationships_part(writer_mng, &rels_path(&path), &list)?;
+        // (Written as read: with the ids read.)
+        let mut rels = PartRelationships::new();
+        for (r, target) in self.relationships.iter().zip(&targets) {
+            rels.add_read(&r.id, &r.rel_type, target, r.external);
+        }
+        rels.write(&rels_path(&path), writer_mng)?;
         Ok(path)
     }
 
@@ -621,9 +613,10 @@ impl KeptPart {
 /// nothing for (external links, slicers and timelines with their caches, the
 /// properties of form controls, custom XML), kept with those parts, and the
 /// elements of the workbook or sheet that refer to them (`externalReferences`,
-/// `extLst`, `controls`...) as they were read. They are written back with ids
-/// of their own (`rIdKept1`...), which take the place of the ids read in the
-/// elements kept.
+/// `extLst`...) as they were read. They are written back with the ids read
+/// when they are free ([`PartRelationships::add_read`]); the elements kept are
+/// written with the ids read replaced by those written
+/// ([`crate::tree::RelationshipIds`]).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeptRelationships {
     /// (id read, type, the part).
@@ -690,11 +683,6 @@ impl KeptRelationships {
                 .iter()
                 .map(|(k, v)| (k.strip_prefix("xmlns:").unwrap_or(k), v.as_str())),
         )
-    }
-
-    /// The namespaces the root of the part read declared: (`xmlns:x`, URI).
-    pub(crate) fn namespaces(&self) -> &[(String, String)] {
-        &self.namespaces
     }
 
     /// Keeps the element `xml` (named `name`), read in the namespaces of the
@@ -785,18 +773,6 @@ impl KeptRelationships {
         out
     }
 
-    /// The id a relationship kept is written with.
-    fn new_id(n: usize) -> String {
-        format!("rIdKept{}", n + 1)
-    }
-
-    /// An element the model writes (`xml`), declaring the namespaces of the
-    /// root read it uses, with the ids of the relationships kept as they are
-    /// written.
-    pub(crate) fn finish_xml(&self, xml: &str) -> String {
-        self.with_new_ids(&self.with_namespaces(xml))
-    }
-
     /// The elements kept with this name, as read.
     pub(crate) fn trees<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a crate::tree::Tree> {
         self.xml.iter().filter(move |(n, _)| n == name).map(|(_, t)| t)
@@ -815,60 +791,25 @@ impl KeptRelationships {
         self.trees(name).next().is_some()
     }
 
-    /// Writes the elements kept with this name, with the ids of the
-    /// relationships they are written with.
+    /// Writes the elements kept with this name.
     pub(crate) fn write_trees<W: io::Write>(&self, name: &str, writer: &mut Writer<W>) {
-        let ids: Vec<(Box<str>, String)> = self
-            .list
-            .iter()
-            .enumerate()
-            .map(|(n, (read, _, _))| (read.as_str().into(), Self::new_id(n)))
-            .collect();
-        let _ids = crate::tree::RelationshipIds::enter(ids);
         for tree in self.trees(name) {
             crate::tree::write_tree(tree, writer);
         }
     }
 
-    /// The XML with the ids read (`r:id="rId3"`) replaced by those the
-    /// relationships are written with, in one pass (an id read may be one
-    /// written: `rIdKept2`).
-    fn with_new_ids(&self, xml: &str) -> String {
-        const ATTR: &str = "r:id=\"";
-        let mut out = String::with_capacity(xml.len());
-        let mut rest = xml;
-        while let Some(i) = rest.find(ATTR) {
-            let start = i + ATTR.len();
-            out.push_str(&rest[..start]);
-            rest = &rest[start..];
-            let end = rest.find('"').unwrap_or(rest.len());
-            let id = &rest[..end];
-            match self.list.iter().position(|(read, _, _)| read == id) {
-                Some(n) => out.push_str(&Self::new_id(n)),
-                None => out.push_str(id),
-            }
-            rest = &rest[end..];
-        }
-        out.push_str(rest);
-        out
-    }
-
-    fn with_namespaces(&self, xml: &str) -> String {
-        declare_namespaces(xml, &self.namespaces)
-    }
-
-    /// Writes the parts; returns the relationships to write: (id, type,
-    /// target).
-    pub(crate) fn write_parts<W: io::Seek + io::Write>(
+    /// Adds the relationships kept to those of the part being written
+    /// (`rels`), with the ids read when they are free, writing their parts.
+    pub(crate) fn add_relationships<W: io::Seek + io::Write>(
         &self,
+        rels: &mut PartRelationships,
         writer_mng: &mut WriterManager<W>,
-    ) -> Result<Vec<(String, String, String)>, XlsxError> {
-        let mut out = Vec::with_capacity(self.list.len());
-        for (n, (_, rel_type, part)) in self.list.iter().enumerate() {
+    ) -> Result<(), XlsxError> {
+        for (read, rel_type, part) in &self.list {
             let path = part.write(writer_mng)?;
-            out.push((Self::new_id(n), rel_type.clone(), format!("/{path}")));
+            rels.add_read(read, rel_type, &format!("/{path}"), false);
         }
-        Ok(out)
+        Ok(())
     }
 }
 
@@ -927,26 +868,6 @@ pub(crate) fn root_namespaces(e: &quick_xml::events::BytesStart<'_>) -> Vec<(Str
         .filter(|a| a.key.as_ref().starts_with(b"xmlns:"))
         .map(|a| (String::from_utf8_lossy(a.key.as_ref()).to_string(), String::from_utf8_lossy(&a.value).to_string()))
         .collect()
-}
-
-/// An element kept as read (`xml`), declaring the namespaces of the root it
-/// was read in that it uses and does not declare itself, for it to stand
-/// alone in the part written.
-pub(crate) fn declare_namespaces(xml: &str, namespaces: &[(String, String)]) -> String {
-    let Some(end) = xml.find('>') else { return xml.to_string() };
-    let end = if xml[..end].ends_with('/') { end - 1 } else { end };
-    let (tag, rest) = xml.split_at(end);
-    let mut out = tag.to_string();
-    for (key, value) in namespaces {
-        let prefix = &key["xmlns:".len()..];
-        // As the prefix of an element or attribute, or named in an attribute (mc:Choice Requires="x14").
-        let used = xml.contains(&format!("<{prefix}:")) || xml.contains(&format!(" {prefix}:")) || xml.contains(&format!("\"{prefix}\""));
-        if used && !tag.contains(&format!("{key}=")) {
-            let _ = write!(out, " {key}=\"{value}\"");
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// Rows and columns inserted or removed: from `root_col` / `root_row`
@@ -1289,43 +1210,6 @@ fn free_name<W: io::Seek + io::Write>(writer_mng: &mut WriterManager<W>, path: &
             return new_path;
         }
     }
-}
-
-/// Writes a relationships part (`.rels`) at `path`: (id, type, target,
-/// external).
-pub(crate) fn write_relationships_part<W: io::Seek + io::Write>(
-    writer_mng: &mut WriterManager<W>,
-    path: &str,
-    list: &[(&str, &str, &str, bool)],
-) -> Result<(), XlsxError> {
-    let mut writer = Writer::new(Cursor::new(Vec::new()));
-    writer
-        .write_event(Event::Decl(BytesDecl::new(
-            "1.0",
-            Some("UTF-8"),
-            Some("yes"),
-        )))
-        .unwrap();
-    write_new_line(&mut writer);
-    write_start_tag(
-        &mut writer,
-        "Relationships",
-        vec![("xmlns", REL_NS).into()],
-        false,
-    );
-    for (id, rel_type, target, external) in list {
-        let mut attributes: crate::structs::AttrCollection = vec![
-            ("Id", *id).into(),
-            ("Type", *rel_type).into(),
-            ("Target", *target).into(),
-        ];
-        if *external {
-            attributes.push(("TargetMode", "External").into());
-        }
-        write_start_tag(&mut writer, "Relationship", attributes, true);
-    }
-    write_end_tag(&mut writer, "Relationships");
-    writer_mng.add_writer(path, writer)
 }
 
 /// The name of the relationships part of a part (`xl/tables/table1.xml` ->

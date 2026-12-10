@@ -174,7 +174,7 @@ impl Picture {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:pic
         let attributes: crate::structs::AttrCollection = match &self.r#macro {
@@ -187,10 +187,10 @@ impl Picture {
         self.non_visual_picture_properties.write_to(writer);
 
         // xdr:blipFill
-        self.blip_fill.write_to(writer, rel_list);
+        self.blip_fill.write_to(writer, rels);
 
         // xdr:spPr
-        self.shape_properties.write_to(writer, rel_list);
+        self.shape_properties.write_to(writer, rels);
 
         write_end_tag(writer, "xdr:pic");
     }

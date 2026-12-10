@@ -394,10 +394,11 @@ impl PageSetup {
         }
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, r_id: &mut usize) {
+    /// Writes it; `printer_settings`: the id of the relationship to the
+    /// printer's settings.
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, printer_settings: Option<&str>) {
         if self.has_param() {
             // pageSetup
-            let r_id_str = format!("rId{r_id}");
             let mut attributes: crate::structs::AttrCollection = Vec::new();
             let paper_size = self.paper_size.value_string();
             if self.paper_size.has_value() {
@@ -430,9 +431,8 @@ impl PageSetup {
             for (k, v) in &self.other_attributes {
                 attributes.push((&**k, &**v).into());
             }
-            if self.object_data.is_some() {
-                attributes.push(("r:id", &r_id_str).into());
-                *r_id += 1;
+            if let Some(r_id) = printer_settings.filter(|_| self.object_data.is_some()) {
+                attributes.push(("r:id", r_id).into());
             }
             write_start_tag(writer, "pageSetup", attributes, true);
         }

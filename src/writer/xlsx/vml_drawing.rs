@@ -13,21 +13,23 @@ use crate::{
     helper::const_str::{
         EXCEL_NS,
         OFFICE_NS,
+        PKG_VML_DRAWING_RELS,
         VML_NS,
     },
     structs::{
         Worksheet,
         WriterManager,
     },
+    writer::relationships::PartRelationships,
 };
 
 pub(crate) fn write<W: io::Seek + io::Write>(
     worksheet: &Worksheet,
     writer_mng: &mut WriterManager<W>,
-) -> Result<(String, Vec<(String, String)>), XlsxError> {
-    let mut rel_list: Vec<(String, String)> = Vec::new();
+) -> Result<String, XlsxError> {
+    let mut rels = PartRelationships::new();
     if !worksheet.has_legacy_drawing() {
-        return Ok((String::new(), rel_list));
+        return Ok(String::new());
     }
 
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
@@ -191,7 +193,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
         for ole_object in worksheet.ole_objects().ole_object() {
             // v:shape
-            ole_object.shape().write_to(&mut writer, id, &mut rel_list);
+            ole_object.shape().write_to(&mut writer, id, &mut rels);
             id += 1;
         }
     }
@@ -256,7 +258,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             while controls.iter().any(|c| c.shape_id() as usize == id) {
                 id += 1;
             }
-            comment.shape().write_to(&mut writer, id, &mut rel_list);
+            comment.shape().write_to(&mut writer, id, &mut rels);
             id += 1;
         }
     }
@@ -282,11 +284,15 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         written.push(id);
     }
     for control in controls {
-        control.write_to(&mut writer, &mut rel_list);
+        control.write_to(&mut writer, &mut rels);
     }
 
     write_end_tag(&mut writer, "xml");
 
     let file_no = writer_mng.add_file_at_vml_drawing(writer)?;
-    Ok((file_no.to_string(), rel_list))
+    rels.write(
+        &format!("{PKG_VML_DRAWING_RELS}{file_no}.vml.rels"),
+        writer_mng,
+    )?;
+    Ok(file_no.to_string())
 }

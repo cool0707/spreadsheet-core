@@ -684,7 +684,7 @@ impl WorksheetDrawing {
 
     /// The names of the parts the anchors as read refer to.
     pub(crate) fn each_kept_path(&self, f: &mut dyn FnMut(&str)) {
-        for kept in self.kept_anchors_to_write() {
+        for kept in self.to_write().into_iter().filter_map(|w| w.kept()) {
             kept.each_part_path(f);
         }
     }

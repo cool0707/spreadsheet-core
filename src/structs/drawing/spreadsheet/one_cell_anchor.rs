@@ -323,7 +323,7 @@ impl OneCellAnchor {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:oneCellAnchor
         write_start_tag(writer, "xdr:oneCellAnchor", vec![], false);
@@ -336,17 +336,17 @@ impl OneCellAnchor {
 
         // xdr:grpSp
         if let Some(v) = &self.group_shape {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // xdr:sp
         if let Some(v) = &self.shape {
-            v.write_to(writer, rel_list, 0);
+            v.write_to(writer, rels, 0);
         }
 
         // xdr:pic
         if let Some(v) = &self.picture {
-            v.write_to(writer, rel_list);
+            v.write_to(writer, rels);
         }
 
         // xdr:clientData

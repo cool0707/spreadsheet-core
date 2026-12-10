@@ -83,7 +83,8 @@ impl OleObjects {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        r_id: usize,
+        rels: &mut crate::writer::relationships::PartRelationships,
+        embedded: &[Option<(&str, String)>],
         ole_id: usize,
     ) {
         if !self.ole_object.is_empty() {
@@ -91,14 +92,15 @@ impl OleObjects {
             write_start_tag(writer, "oleObjects", vec![], false);
 
             // mc:AlternateContent
-            let mut r = r_id;
-            let mut o = ole_id;
-            // o does not start from 0 as provided by enumerate
-            #[allow(clippy::explicit_counter_loop)]
-            for obj in &self.ole_object {
-                obj.write_to(writer, r, o);
-                r += 2;
-                o += 1;
+            for (n, obj) in self.ole_object.iter().enumerate() {
+                // What is embedded, and the picture shown in its place.
+                let object = embedded
+                    .get(n)
+                    .and_then(Option::as_ref)
+                    .map(|(rel_type, target)| rels.add(rel_type, target))
+                    .unwrap_or_default();
+                let image = obj.embedded_object_properties().image().rid(rels);
+                obj.write_to(writer, &object, &image, ole_id + n);
             }
 
             write_end_tag(writer, "oleObjects");

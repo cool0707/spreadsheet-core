@@ -18,12 +18,22 @@ use super::{
 };
 use crate::{
     helper::const_str::{
+        JSA_PROJECT_NS,
         MC_IGNORABLE_WB,
         MC_NS,
+        PERSION_NS,
+        PIVOT_CACHE_DEF_NS,
         PKG_WORKBOOK,
+        PKG_WORKBOOK_RELS,
         REL_OFC_NS,
+        SHARED_STRINGS_NS,
         SHEET_MAIN_NS,
+        SHEET_METADATA_NS,
         SHEET_MS_REVISION_NS,
+        STYLES_NS,
+        THEME_NS,
+        VBA_PROJECT_NS,
+        WORKSHEET_NS,
         X15_NS,
         XR2_NS,
         XR6_NS,
@@ -33,12 +43,30 @@ use crate::{
         Workbook,
         WriterManager,
     },
+    writer::relationships::PartRelationships,
 };
 
+/// The parts of the workbook written besides its sheets.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WorkbookParts {
+    pub(crate) shared_strings: bool,
+    pub(crate) cell_metadata:  bool,
+    pub(crate) rich_data:      bool,
+}
+
+/// Writes the workbook and its relationships.
 pub(crate) fn write<W: io::Seek + io::Write>(
     wb: &Workbook,
+    parts: WorkbookParts,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
+    // The relationships read that what is written as it was read refers to
+    // (by the ids read): the first, for their ids to stay.
+    let mut rels = PartRelationships::new();
+    wb.kept_relationships()
+        .add_relationships(&mut rels, writer_mng)?;
+    let _ids = crate::tree::RelationshipIds::enter(rels.renamed());
+
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
     // XML header
     writer
@@ -122,11 +150,10 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // // sheets
     write_start_tag(&mut writer, "sheets", vec![], false);
 
-    let mut index = 1;
-    for worksheet in wb.sheet_collection_no_check() {
+    for (index, worksheet) in (1..).zip(wb.sheet_collection_no_check()) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let id = index.to_string();
-        let r_id = format!("rId{index}");
+        let r_id = rels.add(WORKSHEET_NS, &format!("worksheets/sheet{index}.xml"));
         attributes.push(("name", worksheet.name()).into());
         attributes.push(("sheetId", &id).into());
         attributes.push(("r:id", &r_id).into());
@@ -136,8 +163,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
         // sheet
         write_start_tag(&mut writer, "sheet", attributes, true);
-
-        index += 1;
     }
     write_end_tag(&mut writer, "sheets");
 
@@ -174,15 +199,14 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     let pivot_cache_definition_collection = wb.pivot_caches();
     if !pivot_cache_definition_collection.is_empty() {
         write_start_tag(&mut writer, "pivotCaches", vec![], false);
-        for (_, val2, _) in pivot_cache_definition_collection {
-            let r_id = format!("rId{index}");
+        for (_, val2, target) in pivot_cache_definition_collection {
+            let r_id = rels.add(PIVOT_CACHE_DEF_NS, &target);
             write_start_tag(
                 &mut writer,
                 "pivotCache",
                 vec![("cacheId", &val2).into(), ("r:id", &r_id).into()],
                 true,
             );
-            index += 1;
         }
         write_end_tag(&mut writer, "pivotCaches");
     }
@@ -206,7 +230,32 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_end_tag(&mut writer, "workbook");
 
-    writer_mng.add_writer(PKG_WORKBOOK, writer)
+    writer_mng.add_writer(PKG_WORKBOOK, writer)?;
+
+    // The parts the workbook does not refer to.
+    rels.add(STYLES_NS, "styles.xml");
+    rels.add(THEME_NS, "theme/theme1.xml");
+    if parts.shared_strings {
+        rels.add(SHARED_STRINGS_NS, "sharedStrings.xml");
+    }
+    if parts.cell_metadata {
+        rels.add(SHEET_METADATA_NS, "metadata.xml");
+    }
+    if parts.rich_data {
+        for (rel_type, target) in wb.rich_data().workbook_relationships() {
+            rels.add(rel_type, target);
+        }
+    }
+    if wb.has_macros() {
+        rels.add(VBA_PROJECT_NS, "vbaProject.bin");
+    }
+    if wb.has_jsa_macros() {
+        rels.add(JSA_PROJECT_NS, "jsaProject.bin");
+    }
+    if wb.has_threaded_comments() {
+        rels.add(PERSION_NS, "persons/person.xml");
+    }
+    rels.write(PKG_WORKBOOK_RELS, writer_mng)
 }
 
 /// Writes the elements named `name` kept as they were read.

@@ -95,7 +95,7 @@ impl GraphicData {
 
     pub(crate) fn write_to(
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // a:graphicData
         write_start_tag(
@@ -106,14 +106,13 @@ impl GraphicData {
         );
 
         // c:chart
-        rel_list.push((String::from("CHART"), String::new()));
         write_start_tag(
             writer,
             "c:chart",
             vec![
                 ("xmlns:c", DRAWINGML_CHART_NS).into(),
                 ("xmlns:r", REL_OFC_NS).into(),
-                ("r:id", format!("rId{}", rel_list.len()).as_str()).into(),
+                ("r:id", rels.add_chart().as_str()).into(),
             ],
             true,
         );

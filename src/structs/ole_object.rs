@@ -298,7 +298,8 @@ impl OleObject {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        r_id: usize,
+        r_id: &str,
+        image_r_id: &str,
         ole_id: usize,
     ) {
         // mc:AlternateContent
@@ -318,17 +319,16 @@ impl OleObject {
         );
 
         // oleObject
-        let r_id_str = format!("rId{r_id}");
         let shape_id_str = format!("{ole_id}");
         let attributes = vec![
             ("progId", self.prog_id.value_str()).into(),
             ("shapeId", &shape_id_str).into(),
-            ("r:id", &r_id_str).into(),
+            ("r:id", r_id).into(),
         ];
         write_start_tag(writer, "oleObject", attributes, false);
 
         // objectPr
-        self.embedded_object_properties.write_to(writer, r_id + 1);
+        self.embedded_object_properties.write_to(writer, image_r_id);
 
         write_end_tag(writer, "oleObject");
 
@@ -338,11 +338,10 @@ impl OleObject {
         write_start_tag(writer, "mc:Fallback", vec![], false);
 
         // oleObject
-        let r_id_str = format!("rId{r_id}");
         let attributes = vec![
             ("progId", self.prog_id.value_str()).into(),
             ("shapeId", &shape_id_str).into(),
-            ("r:id", &r_id_str).into(),
+            ("r:id", r_id).into(),
         ];
         write_start_tag(writer, "oleObject", attributes, true);
 

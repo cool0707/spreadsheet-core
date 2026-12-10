@@ -654,7 +654,7 @@ impl KeptVmlShape {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         if self.images.is_empty() {
             crate::tree::write_tree(&self.tree, writer);
@@ -662,7 +662,7 @@ impl KeptVmlShape {
         }
         let mut tree = self.tree.clone();
         for (node, image) in &self.images {
-            tree.set_attribute(*node, "o:relid", format!("rId{}", image.rid(rel_list)));
+            tree.set_attribute(*node, "o:relid", image.rid(rels));
         }
         crate::tree::write_tree(&tree, writer);
     }

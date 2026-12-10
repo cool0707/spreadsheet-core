@@ -222,7 +222,7 @@ impl BlipFill {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:blipFill
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -235,7 +235,7 @@ impl BlipFill {
         unknown.start(writer);
 
         // a:blip
-        self.blip.write_to(writer, rel_list);
+        self.blip.write_to(writer, rels);
         unknown.after(writer, "a:blip");
 
         // a:srcRect

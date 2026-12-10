@@ -228,7 +228,7 @@ impl ConnectionShape {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // xdr:cxnSp
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -242,7 +242,7 @@ impl ConnectionShape {
         self.non_visual_connection_shape_properties.write_to(writer);
 
         // xdr:spPr
-        self.shape_properties.write_to(writer, rel_list);
+        self.shape_properties.write_to(writer, rels);
 
         // xdr:style
         if !self.read || self.has_style {

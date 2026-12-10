@@ -82,13 +82,13 @@ impl Graphic {
 
     pub(crate) fn write_to(
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // a:graphic
         write_start_tag(writer, "a:graphic", vec![], false);
 
         // a:graphicData
-        GraphicData::write_to(writer, rel_list);
+        GraphicData::write_to(writer, rels);
 
         write_end_tag(writer, "a:graphic");
     }

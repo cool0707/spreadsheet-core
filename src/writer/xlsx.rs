@@ -24,7 +24,6 @@ pub(crate) mod doc_props_app;
 pub(crate) mod doc_props_core;
 pub(crate) mod doc_props_custom;
 pub(crate) mod drawing;
-pub(crate) mod drawing_rels;
 pub(crate) mod embeddings;
 pub(crate) mod jsa_project_bin;
 pub(crate) mod media;
@@ -41,11 +40,8 @@ pub(crate) mod theme;
 pub(crate) mod threaded_comment;
 pub(crate) mod vba_project_bin;
 pub(crate) mod vml_drawing;
-pub(crate) mod vml_drawing_rels;
 pub(crate) mod workbook;
-pub(crate) mod workbook_rels;
 pub(crate) mod worksheet;
-pub(crate) mod worksheet_rels;
 
 fn write_zip_to_writer<W: io::Write + io::Seek>(
     wb: &Workbook,
@@ -77,39 +73,31 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
             .any(|worksheet| !worksheet.is_deserialized());
         let mut cell_metadata = wb.cell_metadata().for_writing(has_raw_sheets);
 
-        // Process each worksheet
-        wb.sheet_collection_no_check()
-            .iter()
-            .enumerate()
-            .try_for_each(|(index, worksheet)| {
-                let worksheet_no = index + 1;
-                if worksheet.is_deserialized() {
-                    worksheet::write(
-                        worksheet_no.try_into().unwrap(),
-                        worksheet,
-                        &shared_string_table,
-                        &mut stylesheet,
-                        &mut cell_metadata,
-                        wb.has_macros(),
-                        &mut writer_manager,
-                    )
-                } else {
-                    worksheet
-                        .raw_data_of_worksheet()
-                        .write(worksheet_no.try_into().unwrap(), &mut writer_manager)
-                }
-            })?;
-
-        // Process objects associated with worksheets
-        wb.sheet_collection_no_check()
-            .iter()
-            .enumerate()
-            .try_for_each(|(index, worksheet)| {
-                if !worksheet.is_deserialized() {
-                    return Ok(());
-                }
-                write_sheet_objects(wb, index + 1, worksheet, &mut writer_manager)
-            })?;
+        // The sheets written as they were read first (the names of their
+        // parts are taken), then the others with the parts of their objects.
+        for (index, worksheet) in wb.sheet_collection_no_check().iter().enumerate() {
+            if !worksheet.is_deserialized() {
+                worksheet
+                    .raw_data_of_worksheet()
+                    .write((index + 1).try_into().unwrap(), &mut writer_manager)?;
+            }
+        }
+        for (index, worksheet) in wb.sheet_collection_no_check().iter().enumerate() {
+            if worksheet.is_deserialized() {
+                write_sheet(
+                    wb,
+                    index + 1,
+                    worksheet,
+                    &SheetWriting {
+                        shared_string_table: &shared_string_table,
+                        has_macros:          wb.has_macros(),
+                    },
+                    &mut stylesheet,
+                    &mut cell_metadata,
+                    &mut writer_manager,
+                )?;
+            }
+        }
 
         // Finalize file list and add remaining components
         writer_manager.file_list_sort();
@@ -121,16 +109,12 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
             wb.rich_data().write(&mut writer_manager)?;
         }
         let has_cell_metadata = metadata::write(&cell_metadata, &mut writer_manager)?;
-        workbook::write(wb, &mut writer_manager)?;
-
-        let has_shared_string_table = shared_string_table.read().unwrap().has_value();
-        workbook_rels::write(
-            wb,
-            has_shared_string_table,
-            has_cell_metadata,
-            has_rich_data,
-            &mut writer_manager,
-        )?;
+        let parts = workbook::WorkbookParts {
+            shared_strings: shared_string_table.read().unwrap().has_value(),
+            cell_metadata:  has_cell_metadata,
+            rich_data:      has_rich_data,
+        };
+        workbook::write(wb, parts, &mut writer_manager)?;
         content_types::write(wb, &mut writer_manager)?;
     }
 
@@ -138,88 +122,98 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
     Ok(())
 }
 
-/// The parts of the objects of the sheet `worksheet` (its number
-/// `worksheet_no`, from 1): its charts, drawing, VML drawing, notes,
-/// embedded objects, pictures, printer settings, tables and pivot tables,
-/// and its relationships.
-fn write_sheet_objects<W: io::Write + io::Seek>(
+/// What the sheets of a workbook are written with.
+pub(crate) struct SheetWriting<'a> {
+    pub(crate) shared_string_table: &'a std::sync::RwLock<crate::structs::SharedStringTable>,
+    pub(crate) has_macros:          bool,
+}
+
+/// Writes the sheet `worksheet` (its number `worksheet_no`, from 1): the
+/// parts of its objects (its charts, drawing, VML drawing, notes, embedded
+/// objects, pictures, printer settings, tables and pivot tables), then the
+/// sheet and its relationships.
+pub(crate) fn write_sheet<W: io::Write + io::Seek>(
     wb: &Workbook,
     worksheet_no: usize,
     worksheet: &Worksheet,
+    writing: &SheetWriting<'_>,
+    stylesheet: &mut crate::structs::Stylesheet,
+    cell_metadata: &mut crate::structs::CellMetadata,
     writer_manager: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    // Add charts
-    let chart_no_list: Result<Vec<String>, XlsxError> = worksheet
-        .worksheet_drawing()
-        .charts_to_write()
-        .map(|chart| chart::write(chart.chart_space(), wb, writer_manager))
-        .collect();
-
-    let chart_no_list = chart_no_list?;
-
-    // Add drawing and its relationships
-    let (drawing_no, rel_list) = drawing::write(worksheet, writer_manager)?;
-    drawing_rels::write(
+    let parts = write_sheet_objects(wb, worksheet, writer_manager)?;
+    worksheet::write(
+        worksheet_no.try_into().unwrap(),
         worksheet,
-        &drawing_no,
-        &chart_no_list,
-        &rel_list,
-        writer_manager,
-    )?;
-
-    // Add vml drawing and its relationships
-    let (vml_drawing_no, rel_list) = vml_drawing::write(worksheet, writer_manager)?;
-    vml_drawing_rels::write(worksheet, &vml_drawing_no, &rel_list, writer_manager)?;
-
-    // Add comments
-    let comment_no = comment::write(worksheet, writer_manager)?;
-
-    // Add threaded_comment
-    let threaded_comment_no = threaded_comment::write(worksheet, writer_manager)?;
-
-    // Add ole_object and excel
-    let (ole_object_no_list, excel_no_list) = embeddings::write(worksheet, writer_manager)?;
-
-    // Add Media
-    media::write(worksheet, writer_manager)?;
-
-    // Add printer settings
-    let printer_settings_no = worksheet
-        .page_setup()
-        .object_data()
-        .map_or_else(String::new, |_| {
-            printer_settings::write(worksheet, writer_manager).unwrap_or_default()
-        });
-
-    // Add tables
-    let table_no_list = table::write(worksheet, writer_manager)?;
-
-    // Add pivot tables and caches
-    let pivot_table_no_list = pivot_table::write(worksheet, writer_manager)?;
-    // (Not when only the drawings are written: the workbook refers to
-    // them, no sheet.)
-    let pivot_cache_no_list = if writer_manager.drawings_only() {
-        Vec::new()
-    } else {
-        pivot_cache::write(worksheet, writer_manager)?
-    };
-
-    // Add worksheet relationships
-    worksheet_rels::write(
-        worksheet,
-        &worksheet_no.to_string(),
-        &drawing_no,
-        &vml_drawing_no,
-        &comment_no,
-        &threaded_comment_no,
-        &ole_object_no_list,
-        &excel_no_list,
-        &printer_settings_no,
-        &table_no_list,
-        &pivot_table_no_list,
-        &pivot_cache_no_list,
+        writing,
+        stylesheet,
+        cell_metadata,
+        &parts,
         writer_manager,
     )
+}
+
+/// Writes the parts of the objects of the sheet `worksheet`; returns their
+/// names relative to the sheet.
+fn write_sheet_objects<W: io::Write + io::Seek>(
+    wb: &Workbook,
+    worksheet: &Worksheet,
+    writer_manager: &mut WriterManager<W>,
+) -> Result<worksheet::SheetParts, XlsxError> {
+    let some = |no: String, path: &dyn Fn(&str) -> String| (!no.is_empty()).then(|| path(&no));
+
+    // The charts, and the drawing that refers to them.
+    let charts = worksheet
+        .worksheet_drawing()
+        .charts_to_write()
+        .map(|chart| {
+            chart::write(chart.chart_space(), wb, writer_manager)
+                .map(|no| format!("../charts/chart{no}.xml"))
+        })
+        .collect::<Result<Vec<_>, XlsxError>>()?;
+    let drawing = some(drawing::write(worksheet, charts, writer_manager)?, &|no| {
+        format!("../drawings/drawing{no}.xml")
+    });
+    let vml_drawing = some(vml_drawing::write(worksheet, writer_manager)?, &|no| {
+        format!("../drawings/vmlDrawing{no}.vml")
+    });
+    let comments = some(comment::write(worksheet, writer_manager)?, &|no| {
+        format!("../comments{no}.xml")
+    });
+    let threaded_comments = some(threaded_comment::write(worksheet, writer_manager)?, &|no| {
+        format!("../threadedComments/threadedComment{no}.xml")
+    });
+    let ole_objects = embeddings::write(worksheet, writer_manager)?;
+    media::write(worksheet, writer_manager)?;
+    let printer_settings = match worksheet.page_setup().object_data() {
+        Some(_) => some(printer_settings::write(worksheet, writer_manager)?, &|no| {
+            format!("../printerSettings/printerSettings{no}.bin")
+        }),
+        None => None,
+    };
+    let tables = table::write(worksheet, writer_manager)?
+        .into_iter()
+        .map(|no| format!("../tables/table{no}.xml"))
+        .collect();
+    let pivot_tables = pivot_table::write(worksheet, writer_manager)?
+        .into_iter()
+        .map(|no| format!("../pivotTables/pivotTable{no}.xml"))
+        .collect();
+    // The caches of the pivot tables (the workbook's relationships go to
+    // them; not when only the drawings are written).
+    if !writer_manager.drawings_only() {
+        pivot_cache::write(worksheet, writer_manager)?;
+    }
+    Ok(worksheet::SheetParts {
+        drawing,
+        vml_drawing,
+        comments,
+        threaded_comments,
+        printer_settings,
+        ole_objects,
+        tables,
+        pivot_tables,
+    })
 }
 
 /// The parts the drawings of the sheets `sheets` (indexes) are read from, as
@@ -252,24 +246,25 @@ pub fn write_drawing_parts(wb: &Workbook, sheets: &[usize]) -> Result<Vec<u8>, X
         }
         let worksheet_no = index + 1;
         if worksheet.is_deserialized() {
-            worksheet::write(
-                worksheet_no.try_into().unwrap(),
+            write_sheet(
+                wb,
+                worksheet_no,
                 worksheet,
-                &shared_string_table,
+                &SheetWriting {
+                    shared_string_table: &shared_string_table,
+                    has_macros:          wb.has_macros(),
+                },
                 &mut stylesheet,
                 &mut cell_metadata,
-                wb.has_macros(),
                 &mut writer_manager,
             )?;
-            write_sheet_objects(wb, worksheet_no, worksheet, &mut writer_manager)?;
         } else {
             worksheet
                 .raw_data_of_worksheet()
                 .write(worksheet_no.try_into().unwrap(), &mut writer_manager)?;
         }
     }
-    workbook::write(wb, &mut writer_manager)?;
-    workbook_rels::write(wb, false, false, false, &mut writer_manager)?;
+    workbook::write(wb, workbook::WorkbookParts::default(), &mut writer_manager)?;
     writer_manager.finish()?;
     Ok(cursor.into_inner())
 }

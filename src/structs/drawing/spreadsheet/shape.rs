@@ -305,7 +305,7 @@ impl Shape {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
         ole_id: usize,
     ) {
         // xdr:sp
@@ -326,7 +326,7 @@ impl Shape {
         self.non_visual_shape_properties.write_to(writer, ole_id);
 
         // xdr:spPr
-        self.shape_properties.write_to(writer, rel_list);
+        self.shape_properties.write_to(writer, rels);
 
         // xdr:style
         if let Some(v) = &self.shape_style {

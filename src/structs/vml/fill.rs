@@ -168,7 +168,7 @@ impl Fill {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        rel_list: &mut Vec<(String, String)>,
+        rels: &mut crate::writer::relationships::PartRelationships,
     ) {
         // v:fill
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -186,8 +186,7 @@ impl Fill {
         }
         let mut r_id_str = String::new();
         if let Some(image) = &self.image {
-            let r_id = image.rid(rel_list);
-            r_id_str = format!("rId{r_id}");
+            r_id_str = image.rid(rels);
             attributes.push(("o:title", image.image_title()).into());
             attributes.push(("o:relid", &r_id_str).into());
             attributes.push(("recolor", "t").into());

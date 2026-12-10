@@ -10,7 +10,6 @@ use quick_xml::{
 use super::{
     ConnectionShape,
     GraphicFrame,
-    KEPT,
     KeptAnchor,
     OneCellAnchor,
     Picture,
@@ -27,6 +26,8 @@ use crate::{
         Chart,
         Image,
         OleObjects,
+        WriterManager,
+        XlsxError,
         kept_parts::Shift,
         raw::RawRelationships,
     },
@@ -34,9 +35,12 @@ use crate::{
         AdjustmentCoordinate,
         AdjustmentCoordinateWithSheet,
     },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
+    writer::{
+        driver::{
+            write_end_tag,
+            write_start_tag,
+        },
+        relationships::PartRelationships,
     },
 };
 
@@ -55,7 +59,7 @@ pub(crate) enum ToWrite<'a> {
 
 impl<'a> ToWrite<'a> {
     /// The anchor read whose relationships are written with it.
-    fn kept(&self) -> Option<&'a KeptAnchor> {
+    pub(crate) fn kept(&self) -> Option<&'a KeptAnchor> {
         match *self {
             Self::Kept(kept) => Some(kept),
             Self::Image(_, kept) | Self::Two(_, kept) | Self::One(_, kept) => kept,
@@ -426,13 +430,6 @@ impl WorksheetDrawing {
         list.into_iter().map(|(_, w)| w).collect()
     }
 
-    /// The anchors read whose relationships are written (those written as
-    /// they were read, and those read of the anchors the model writes), in
-    /// the order `write_to` writes them.
-    pub(crate) fn kept_anchors_to_write(&self) -> impl Iterator<Item = &KeptAnchor> {
-        self.to_write().into_iter().filter_map(|w| w.kept())
-    }
-
     /// The charts written from the model (those not read from a file, and
     /// those changed since), in the order `write_to` writes them.
     pub(crate) fn charts_to_write(&self) -> impl Iterator<Item = &Chart> {
@@ -693,12 +690,33 @@ impl WorksheetDrawing {
         }
     }
 
+    /// Adds the relationships of the anchors read that are written (as
+    /// they were read, or those of the anchors the model writes) to those
+    /// of the drawing (`rels`), before any other: with the ids read when
+    /// they are free. Returns, for each anchor `write_to` writes, the ids
+    /// read written with others.
+    pub(crate) fn add_kept_relationships<W: std::io::Seek + std::io::Write>(
+        &self,
+        rels: &mut PartRelationships,
+        writer_mng: &mut WriterManager<W>,
+    ) -> Result<Vec<crate::writer::relationships::Renamed>, XlsxError> {
+        self.to_write()
+            .into_iter()
+            .map(|item| match item.kept() {
+                Some(kept) => kept.add_relationships(rels, writer_mng),
+                None => Ok(Vec::new()),
+            })
+            .collect()
+    }
+
+    /// Writes the drawing; `renamed`: what [`Self::add_kept_relationships`]
+    /// returned.
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         ole_objects: &OleObjects,
-        rel_list: &mut Vec<(String, String)>,
-        kept_relationships: &[Vec<(String, String, bool)>],
+        rels: &mut PartRelationships,
+        renamed: &[crate::writer::relationships::Renamed],
     ) {
         // xdr:wsDr
         let _declared = crate::tree::WrittenScope::enter(&[
@@ -715,72 +733,24 @@ impl WorksheetDrawing {
             false,
         );
 
-        // The anchors kept as they were read, with ids of their own for
-        // their relationships (in the order of `kept_anchors_to_write`).
-        let mut kept_no = 0;
-        let mut kept_relationships = kept_relationships.iter();
-        // The ids of the relationships of an anchor read, as written.
-        let mut ids_of = |rel_list: &mut Vec<(String, String)>, anchor: &KeptAnchor| {
-            let relationships = kept_relationships.next().map_or(0, Vec::len);
-            let mut ids = Vec::with_capacity(relationships);
-            for (image, fixed) in anchor
-                .model_images()
-                .zip(anchor.fixed_ids())
-                .take(relationships)
-            {
-                match (image, fixed) {
-                    // A picture the model writes: the relationship it has.
-                    (Some(name), _) => {
-                        let mut media = crate::structs::MediaObject::default();
-                        media.set_image_name(name);
-                        ids.push(format!("rId{}", media.rid(rel_list)));
-                    }
-                    // One with an id of its own.
-                    (None, Some(id)) => {
-                        rel_list.push((format!("{KEPT}#{id}"), kept_no.to_string()));
-                        ids.push(id.to_string());
-                    }
-                    (None, None) => {
-                        rel_list.push((KEPT.to_string(), kept_no.to_string()));
-                        ids.push(format!("rId{}", rel_list.len()));
-                    }
-                }
-                kept_no += 1;
-            }
-            ids
-        };
-        for item in self.to_write() {
-            // What the model keeps as read refers to the relationships of the
-            // anchor read, written with ids of their own.
-            let _ids = item
-                .kept()
-                .filter(|_| !matches!(item, ToWrite::Kept(_)))
-                .map(|kept| {
-                    let ids = ids_of(rel_list, kept);
-                    crate::tree::RelationshipIds::enter(
-                        kept.ids()
-                            .zip(ids)
-                            .filter(|(old, new)| old != new)
-                            .map(|(old, new)| (old.into(), new))
-                            .collect(),
-                    )
-                });
+        for (n, item) in self.to_write().into_iter().enumerate() {
+            // What is written as it was read refers to the relationships of
+            // the anchor read by their ids read.
+            let _ids =
+                crate::tree::RelationshipIds::enter(renamed.get(n).cloned().unwrap_or_default());
             match item {
-                ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rel_list, 0),
-                ToWrite::Kept(anchor) => {
-                    let ids = ids_of(rel_list, anchor);
-                    anchor.write_to(writer, &ids);
-                }
-                ToWrite::Image(image, _) => image.write_to(writer, rel_list),
-                ToWrite::Two(anchor, _) => anchor.write_to(writer, rel_list, 0),
-                ToWrite::One(anchor, _) => anchor.write_to(writer, rel_list),
+                ToWrite::Chart(chart) => chart.two_cell_anchor().write_to(writer, rels, 0),
+                ToWrite::Kept(anchor) => anchor.write_to(writer),
+                ToWrite::Image(image, _) => image.write_to(writer, rels),
+                ToWrite::Two(anchor, _) => anchor.write_to(writer, rels, 0),
+                ToWrite::One(anchor, _) => anchor.write_to(writer, rels),
             }
         }
 
         // mc:AlternateContent
         //        let mut ole_id = 1000 + 25;
         for ole_object in ole_objects.ole_object() {
-            ole_object.two_cell_anchor().write_to(writer, rel_list, 0);
+            ole_object.two_cell_anchor().write_to(writer, rels, 0);
             //            ole_id += 1;
         }
 

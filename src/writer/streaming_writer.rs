@@ -50,35 +50,21 @@ use crate::{
         XlsxError,
     },
     writer::xlsx::{
-        chart,
-        comment,
+        SheetWriting,
         content_types,
         doc_props_app,
         doc_props_core,
         doc_props_custom,
-        drawing,
-        drawing_rels,
-        embeddings,
         jsa_project_bin,
-        media,
         metadata,
         person,
-        pivot_cache,
-        pivot_table,
-        printer_settings,
         rels,
         shared_strings,
         styles,
-        table,
         theme,
-        threaded_comment,
         vba_project_bin,
-        vml_drawing,
-        vml_drawing_rels,
         workbook,
-        workbook_rels,
-        worksheet,
-        worksheet_rels,
+        write_sheet,
     },
 };
 
@@ -140,21 +126,17 @@ impl<W: io::Write + io::Seek> StreamingWriter<W> {
         )?;
         styles::write(&self.stylesheet, &mut self.writer_manager)?;
         let has_cell_metadata = metadata::write(&self.cell_metadata, &mut self.writer_manager)?;
-        workbook::write(&self.work_book, &mut self.writer_manager)?;
-
-        let has_shared_string_table = self
-            .work_book
-            .shared_string_table()
-            .read()
-            .unwrap()
-            .has_value();
-        workbook_rels::write(
-            &self.work_book,
-            has_shared_string_table,
-            has_cell_metadata,
-            false,
-            &mut self.writer_manager,
-        )?;
+        let parts = workbook::WorkbookParts {
+            shared_strings: self
+                .work_book
+                .shared_string_table()
+                .read()
+                .unwrap()
+                .has_value(),
+            cell_metadata:  has_cell_metadata,
+            rich_data:      false,
+        };
+        workbook::write(&self.work_book, parts, &mut self.writer_manager)?;
         content_types::write(&self.work_book, &mut self.writer_manager)?;
 
         Ok(self.writer_manager.finish()?)
@@ -173,92 +155,16 @@ impl<W: io::Write + io::Seek> StreamingWriter<W> {
         // TODO: allow caller to specify worksheet number
         let worksheet_no = self.sheet_no;
 
-        worksheet::write(
-            worksheet_no,
+        write_sheet(
+            &self.work_book,
+            worksheet_no.try_into().unwrap(),
             &worksheet,
-            &self.work_book.shared_string_table(),
+            &SheetWriting {
+                shared_string_table: &self.work_book.shared_string_table(),
+                has_macros:          self.has_macros,
+            },
             &mut self.stylesheet,
             &mut self.cell_metadata,
-            self.has_macros,
-            &mut self.writer_manager,
-        )?;
-
-        // Add charts
-        let chart_no_list: Result<Vec<String>, XlsxError> = worksheet
-            .worksheet_drawing()
-            .charts_to_write()
-            .map(|chart| {
-                chart::write(
-                    chart.chart_space(),
-                    &self.work_book,
-                    &mut self.writer_manager,
-                )
-            })
-            .collect();
-
-        let chart_no_list = chart_no_list?;
-
-        // Add drawing and its relationships
-        let (drawing_no, rel_list) = drawing::write(&worksheet, &mut self.writer_manager)?;
-        drawing_rels::write(
-            &worksheet,
-            &drawing_no,
-            &chart_no_list,
-            &rel_list,
-            &mut self.writer_manager,
-        )?;
-
-        // Add vml drawing and its relationships
-        let (vml_drawing_no, rel_list) = vml_drawing::write(&worksheet, &mut self.writer_manager)?;
-        vml_drawing_rels::write(
-            &worksheet,
-            &vml_drawing_no,
-            &rel_list,
-            &mut self.writer_manager,
-        )?;
-
-        // Add comments
-        let comment_no = comment::write(&worksheet, &mut self.writer_manager)?;
-
-        // Add threaded_comment
-        let threaded_comment_no = threaded_comment::write(&worksheet, &mut self.writer_manager)?;
-
-        // Add ole_object and excel
-        let (ole_object_no_list, excel_no_list) =
-            embeddings::write(&worksheet, &mut self.writer_manager)?;
-
-        // Add Media
-        media::write(&worksheet, &mut self.writer_manager)?;
-
-        // Add printer settings
-        let printer_settings_no = worksheet
-            .page_setup()
-            .object_data()
-            .map_or_else(String::new, |_| {
-                printer_settings::write(&worksheet, &mut self.writer_manager).unwrap_or_default()
-            });
-
-        // Add tables
-        let table_no_list = table::write(&worksheet, &mut self.writer_manager)?;
-
-        // Add pivot tables and caches
-        let pivot_table_no_list = pivot_table::write(&worksheet, &mut self.writer_manager)?;
-        let pivot_cache_no_list = pivot_cache::write(&worksheet, &mut self.writer_manager)?;
-
-        // Add worksheet relationships
-        worksheet_rels::write(
-            &worksheet,
-            &worksheet_no.to_string(),
-            &drawing_no,
-            &vml_drawing_no,
-            &comment_no,
-            &threaded_comment_no,
-            &ole_object_no_list,
-            &excel_no_list,
-            &printer_settings_no,
-            &table_no_list,
-            &pivot_table_no_list,
-            &pivot_cache_no_list,
             &mut self.writer_manager,
         )?;
 
