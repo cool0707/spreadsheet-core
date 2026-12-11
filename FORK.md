@@ -22,7 +22,7 @@
 
 - xljs・RAS は crates.io の `umya-spreadsheet = "3.1"` を `Cargo.toml` の `[patch.crates-io]` でこのフォークの `excel-compat` に差し替える。`Cargo.toml` は書き換えない。
 - 両方の CI は、自分のブランチと同じ名前のブランチがこのフォークにあればそれで組み立てる。xljs は `tools/umya-branch.sh`、RAS は `.github/scripts/umya-branch.sh`。RAS のビルドは `--locked` なので、その場で `cargo update -p umya-spreadsheet` もする。
-- 数式の計算エンジン（`gridcraft/`。2.11）も、xljs・RAS はこのフォークの `excel-compat` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/umya-spreadsheet", branch = "excel-compat" }` など 7 つ）。同じ名前のブランチで組み立てるときは、`[patch."https://github.com/cool0707/umya-spreadsheet"]` でそのブランチに差し替える（上の 2 つのスクリプトが umya-spreadsheet と一緒に行う）。
+- 数式の計算エンジン（`gridcraft/`。2.11）も、xljs・RAS はこのフォークの `excel-compat` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/umya-spreadsheet", branch = "excel-compat" }` など 7 つ）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/umya-spreadsheet` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 7 つのクレート（`[patch."https://github.com/cool0707/umya-spreadsheet"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
 - 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../umya-spreadsheet"'`。`Cargo.lock` が書き換わるのでコミットしない。
   - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/umya-spreadsheet"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../umya-spreadsheet/gridcraft/calc" }` のように並べる。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
