@@ -8,7 +8,10 @@ use crate::CellErrorType;
 
 #[derive(Clone, Debug, PartialEq, PartialOrd, Default)]
 pub enum CellRawValue {
-    String(Box<str>),
+    /// Text. Cells read from one shared string of a file hold the same
+    /// allocation, and a reader that keeps the text (a formula engine) can
+    /// share it too.
+    String(std::sync::Arc<str>),
     RichText(RichText),
     Lazy(Box<str>),
     Numeric(f64),

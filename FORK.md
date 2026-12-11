@@ -242,6 +242,34 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - `Workbook::add_activex_control(sheet, &Sizes, &NewActiveX, data: &ActiveXData, ui_font) -> Result<(shape_id, name), ControlError>`: Microsoft Forms 2.0 のコントロール。
   `activeX` の部品（`persistStreamInit`）と `.bin`、`controls` の項目、VML の図形（`ObjectType` が `Pict`）、写し。名前は与えたものか型名と番号（`CommandButton1`）。データ（MS-OFORMS のストリーム）は呼ぶ側が作る（`data` に名前と大きさを渡す）。
 
+### 2.10 セルの持ち方（`Cells`）
+
+シートのセルは、行ごと・列の順に持つ（RAS のロードマップの 76。計算エンジンが umya のセルを直に読むための土台）。
+
+- 行は 64 行ずつの束（`[RowCells; 64]`）を順序付きマップに入れ、行の中は `(列, Box<Cell>)` を列の順に並べた `Vec`。セルの無い行は空の `Vec`、セルの無い束は行を消したときに外す。列ごとのセルの数（`columns`）を持ち、最後の列・空の列はそこから答える。
+- セルは今までどおり自分の座標を持つ（`Cell::coordinate`）。座標は置き場所と同じに保つ。行・列の挿入と削除は、セルの座標を今までの `adjustment_*`・`shift_within` で書き換えてから `Cells::reindex` で置き直す。行のセルが揃ったまま順に並んでいれば（行・列まるごとの編集の後は必ずそう）、行ごと動かす。
+- 範囲を読むもの: `Cells::iter_block`（ブロックのセルを行・列の順に、場所付きで）、`Cells::visit_block`（同じことを素のループで。数式が範囲を読むときのように大量に読む側はこちら）、列の順は `iter_cells_by_range_sorted_by_column`（セルのある列だけを、行の束から引く）。シートからは `Worksheet::cell_collection`。
+- `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
+- `Worksheet::cell_mut` は、すでにあるセルでは行と列の寸法の複製をしない（新しいセルに書式を写すときだけ）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
+- セルの文字列（`CellRawValue::String`）は `Arc<str>`。共有文字列から読んだセルは、同じ項目の文字列を 1 つだけ持って指し合う（`SharedStringItem` が最初に使われたときに作って覚える）。計算エンジンは文字列を写さずに参照を増やすだけで読める。
+- 数式に、計算するプログラムのもの（解析済みの数式など）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。比較には入らず、セルと一緒に動き、写される）。これを持つ数式はそのプログラムのもので、`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更はその文字列を書き換えない（プログラムが、保存の前に自分の持つものから書き出す）。共有数式をばらすときは持たせたものを引き継ぐ。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
+- `CellValue::formula_obj_mut`（数式をその場で変える）、`CellValue::set_raw_value`（値をそのまま入れる。数式は残る。共有済みの文字列を写さない）、`Cells::bounds_where`（条件に合うセルを囲む最小の範囲。行の両端から読む）。
+- 無くした公開の API: `Worksheet::collection_to_hashmap`・`collection_to_hashmap_mut`（と `get_` 付きの古い名前）、`Cells::collection_to_hashmap`。`iter_collection` は行・列の順に返すようになった（以前は順不同）。
+
+以前は `HashMap<(row, col), Box<Cell>>` と、行の順・列の順の索引（`BTreeSet`）2 本だった。範囲を読むたびにセルごとにハッシュを引き、行・列の挿入と削除のたびにマップと索引を全部作り直していた。
+
+測定（2026-12-11、60 万セル = 6 万行 × 10 列、リリースビルド。同じ機械で以前の形と比べたもの。括弧の中は gridcraft-model の `CellStore`）:
+
+| 操作 | 以前 | 今 |
+|---|---|---|
+| ランダムな 60 万回の読み取り | 143 ms | 180 ms（260 ms。この回は機械が全体に 1.6 倍ほど遅かった） |
+| 1 列の走査 × 20 | 113 ms（列の索引） | 47 ms（59 ms） |
+| 4 列のブロックの走査 × 5 | 268 ms | 29 ms（`visit_block`）・98 ms（`iter_block`）（42 ms） |
+| 全セルを行の順に | 111 ms | 9 ms（9 ms） |
+| シートの複製 | 308〜499 ms | 162 ms |
+| `edit_lines` で先頭に 1 行挿入（数式は書き換えない） | 463〜596 ms | 110〜122 ms |
+| ブックのメモリ | 197 MB | 169 MB |
+
 ## 3. 保存で落ちないようにしたもの
 
 仕組みは 4 つ:

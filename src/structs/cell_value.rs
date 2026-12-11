@@ -169,14 +169,14 @@ impl CellValue {
 
     #[inline]
     pub fn set_value_string<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.raw_value = CellRawValue::String(value.into().into_boxed_str());
+        self.raw_value = CellRawValue::String(value.into().into());
         self.remove_formula();
         self
     }
 
     #[inline]
     pub(crate) fn set_value_string_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.raw_value = CellRawValue::String(value.into().into_boxed_str());
+        self.raw_value = CellRawValue::String(value.into().into());
         self
     }
 
@@ -258,6 +258,12 @@ impl CellValue {
         self.formula_obj()
     }
 
+    /// The formula of the cell, to change it where it is.
+    #[inline]
+    pub fn formula_obj_mut(&mut self) -> Option<&mut CellFormula> {
+        self.formula.as_deref_mut()
+    }
+
     #[inline]
     pub fn set_formula<S: Into<String>>(&mut self, value: S) -> &mut Self {
         let mut obj = CellFormula::default();
@@ -323,7 +329,16 @@ impl CellValue {
     /// the formula object (`<f>`).
     #[inline]
     pub fn set_formula_result_string<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.raw_value = CellRawValue::String(value.into().into_boxed_str());
+        self.raw_value = CellRawValue::String(value.into().into());
+        self
+    }
+
+    /// Sets what the cell holds (a constant, or the result of its formula)
+    /// as it is; the formula stays. Text that is already shared
+    /// (`CellRawValue::String`) is not copied.
+    #[inline]
+    pub fn set_raw_value(&mut self, value: CellRawValue) -> &mut Self {
+        self.raw_value = value;
         self
     }
 
@@ -352,7 +367,9 @@ impl CellValue {
     #[inline]
     pub(crate) fn set_shared_string_item(&mut self, value: &SharedStringItem) -> &mut Self {
         if let Some(v) = value.text() {
-            self.set_value_string(v.value());
+            // (The cells of one shared string share its text.)
+            self.raw_value = CellRawValue::String(value.shared_text(v.value()));
+            self.remove_formula();
         }
         if let Some(v) = value.rich_text() {
             self.set_rich_text(v.clone());
