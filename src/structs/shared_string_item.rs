@@ -39,9 +39,17 @@ pub(crate) struct SharedStringItem {
     rich_text: Option<RichText>,
     /// The furigana (`rPh`) and `phoneticPr`, as read.
     phonetic:  Option<Box<str>>,
+    /// The text as the cells read from this item share it.
+    shared:    std::sync::OnceLock<std::sync::Arc<str>>,
 }
 
 impl SharedStringItem {
+    /// `text` (the item's) as one allocation for every cell that reads it.
+    #[inline]
+    pub(crate) fn shared_text(&self, text: &str) -> std::sync::Arc<str> {
+        self.shared.get_or_init(|| text.into()).clone()
+    }
+
     #[inline]
     pub(crate) fn text(&self) -> Option<&Text> {
         self.text.as_ref()
@@ -55,6 +63,7 @@ impl SharedStringItem {
 
     #[inline]
     pub(crate) fn text_mut(&mut self) -> Option<&mut Text> {
+        self.shared = std::sync::OnceLock::new();
         self.text.as_mut()
     }
 
@@ -66,6 +75,7 @@ impl SharedStringItem {
 
     #[inline]
     pub(crate) fn set_text(&mut self, value: Text) -> &mut Self {
+        self.shared = std::sync::OnceLock::new();
         self.text = Some(value);
         self
     }
