@@ -212,8 +212,8 @@ The engine recurses deeply and measures its stack use, so the `Cargo.toml` of th
 of xljs and of RAS optimize these crates in debug builds too (as GridCraft's own profile does);
 without that some of their tests overflow the stack.
 
-xljs and RAS take the crates from this repository by git (the `excel-compat` branch, as
-umya-spreadsheet), and build against a branch of the same name as theirs when there is one
+xljs and RAS take the crates from this repository (`cool0707/spreadsheet-core`) by git (the
+`main` branch, as umya-spreadsheet), and build against a branch of the same name as theirs when there is one
 (`FORK.md`).
 
 ## Updating

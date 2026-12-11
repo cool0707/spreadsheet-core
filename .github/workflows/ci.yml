@@ -118,15 +118,19 @@ jobs:
       - name: Use this commit
         working-directory: ras
         # A [patch] in .cargo/config.toml wins over the one in Cargo.toml. The
-        # formula engine's crates come from this repository by git.
+        # formula engine's crates come from this repository by git, under its
+        # name (spreadsheet-core) or the one it had (umya-spreadsheet); Cargo
+        # only warns about the patch that is not used.
         run: |
           mkdir -p .cargo
           {
             printf '\n[patch.crates-io]\numya-spreadsheet = { path = "../umya-spreadsheet" }\n'
-            printf '\n[patch."https://github.com/cool0707/umya-spreadsheet"]\n'
-            for c in ../umya-spreadsheet/gridcraft/*/; do
-              c=${c%/}
-              printf 'gridcraft-%s = { path = "%s" }\n' "${c##*/}" "$c"
+            for repo in spreadsheet-core umya-spreadsheet; do
+              printf '\n[patch."https://github.com/cool0707/%s"]\n' "$repo"
+              for c in ../umya-spreadsheet/gridcraft/*/; do
+                c=${c%/}
+                printf 'gridcraft-%s = { path = "%s" }\n' "${c##*/}" "$c"
+              done
             done
           } >> .cargo/config.toml
           cat .cargo/config.toml

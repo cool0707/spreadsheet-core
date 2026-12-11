@@ -1,6 +1,8 @@
-# umya-spreadsheet
+# spreadsheet-core
 
-> This is the fork xljs and RAS use (branch `excel-compat`): what it adds and what it still lacks are in [FORK.md](FORK.md).
+> **spreadsheet-core** is a fork of [umya-spreadsheet](https://github.com/MathNya/umya-spreadsheet) 3.1.1 that xljs and RAS use (branch `main`). The crate is still named `umya-spreadsheet`, so that it can replace the crates.io crate through `[patch.crates-io]`. What it adds, what it still lacks, and which upstream 4.0 changes it leaves out are in [FORK.md](FORK.md). The formula engine it holds is described in [gridcraft/README.md](gridcraft/README.md).
+>
+> The rest of this file is upstream's README.
 ![Result Image](./images/title.png)
 
 [![Crates.io](https://img.shields.io/crates/v/umya-spreadsheet)](https://crates.io/crates/umya-spreadsheet)

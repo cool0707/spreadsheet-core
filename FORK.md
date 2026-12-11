@@ -1,6 +1,8 @@
-# このフォークについて（cool0707/umya-spreadsheet）
+# このフォークについて（cool0707/spreadsheet-core）
 
 [umya-spreadsheet](https://github.com/MathNya/umya-spreadsheet) 3.1.1 を元にした、xljs（`cool0707/xljs`）と RAS（`cool0707/ras`）のためのフォーク。
+リポジトリの名前は spreadsheet-core（2026-12 に `cool0707/umya-spreadsheet` から改名。GitHub は古い URL を新しい URL に転送する）。
+クレートの名前は `umya-spreadsheet` のまま（xljs・RAS が crates.io の `umya-spreadsheet` を `[patch.crates-io]` で差し替えるので、名前と 3.1 系の版を変えない）。
 両方が使う xlsx / xlsm の読み書きと、数式の計算エンジン（`gridcraft/`。2.11）をここにまとめる。xljs や RAS がブックのファイル（zip の中の XML）を自分で読み書きする代わりに、ここに足して両方から使う。
 
 **ブックの編集はこのクレートのモデルの上で作る。** RAS の `patch`（書き出したブックの XML をその場で書き換える仕組み）に新しい編集を足さない。
@@ -16,17 +18,20 @@
 
 | ブランチ | 中身 |
 |---|---|
-| `excel-compat` | 本流。3.1.1 ＋このフォークの変更。xljs と RAS はどちらもこのブランチを使う |
-| `master` | 本家を追うもの（本家の 4.0 系を取り込んだもの）。xljs・RAS は使わない |
-| 作業ブランチ | xljs・RAS の作業ブランチと同じ名前で作る。できたら `excel-compat` に取り込む |
+| `main` | 本流（既定のブランチ）。3.1.1 ＋このフォークの変更。xljs と RAS はどちらもこのブランチを使う |
+| 作業ブランチ | xljs・RAS の作業ブランチと同じ名前で作る。できたら `main` に取り込み、消す |
 
-- xljs・RAS は crates.io の `umya-spreadsheet = "3.1"` を `Cargo.toml` の `[patch.crates-io]` でこのフォークの `excel-compat` に差し替える。`Cargo.toml` は書き換えない。
+- 以前の本流は `excel-compat`、本家を追う `master`（本家の 4.0.0-beta.1 系）が別にあった。2026-12-11 に `excel-compat` を `main` にし、`master` は消した。
+  - 本家の 4.0 系の変更のうち、直しはほぼすべて `excel-compat` に先に取り込んであった（shrinkToFit、calcPr、数式の `ca`、データテーブルの数式、`activeCellId`、VML の線、テーブルのスタイル、範囲のハイパーリンク、`_xHHHH_`）。`main` にするときに clippy の直しと、テスト 2 つ（`hyperlink_range`・`xstring_escapes`）を足した。
+  - 取り込んでいないもの: エラーの作り直し（本家 #271。`XlsxError` を不透明にし、`Workbook::active_sheet` などが `Result` を返す）と zip 9 への移行（本家 #384）。どちらも API を変え、版も 4.0 になるので、xljs・RAS（`umya-spreadsheet = "3.1"`）の差し替えが効かなくなる。取り込むときは両方を合わせて直す。
+
+- xljs・RAS は crates.io の `umya-spreadsheet = "3.1"` を `Cargo.toml` の `[patch.crates-io]` でこのフォークの `main`（`git = "https://github.com/cool0707/spreadsheet-core", branch = "main"`）に差し替える。`Cargo.toml` は書き換えない。
 - 両方の CI は、自分のブランチと同じ名前のブランチがこのフォークにあればそれで組み立てる。xljs は `tools/umya-branch.sh`、RAS は `.github/scripts/umya-branch.sh`。RAS のビルドは `--locked` なので、その場で `cargo update -p umya-spreadsheet` もする。
-- 数式の計算エンジン（`gridcraft/`。2.11）も、xljs・RAS はこのフォークの `excel-compat` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/umya-spreadsheet", branch = "excel-compat" }` など 7 つ）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/umya-spreadsheet` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 7 つのクレート（`[patch."https://github.com/cool0707/umya-spreadsheet"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
-- 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../umya-spreadsheet"'`。`Cargo.lock` が書き換わるのでコミットしない。
-  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/umya-spreadsheet"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../umya-spreadsheet/gridcraft/calc" }` のように並べる。
+- 数式の計算エンジン（`gridcraft/`。2.11）も、xljs・RAS はこのフォークの `main` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }` など 7 つ）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/umya-spreadsheet` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 7 つのクレート（`[patch."https://github.com/cool0707/spreadsheet-core"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
+- 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../spreadsheet-core"'`。`Cargo.lock` が書き換わるのでコミットしない。
+  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/spreadsheet-core"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../spreadsheet-core/gridcraft/calc" }` のように並べる。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
-- 作業ブランチを `excel-compat` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet -p gridcraft-core`（同じリポジトリなので、計算エンジンの 7 つも一緒に進む）を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
+- 作業ブランチを `main` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet -p gridcraft-core`（同じリポジトリなので、計算エンジンの 7 つも一緒に進む）を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
 - このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、計算エンジンのテスト（`cargo test --workspace --exclude umya-spreadsheet`）、RAS のブックを読み書きして数式を計算するクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミット（umya-spreadsheet と計算エンジン）で。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
   - 手元で整形するときは `cargo +nightly fmt -p umya-spreadsheet`（計算エンジンは GridCraft の整形のまま。更新を比べやすくするため）。`format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。
 
