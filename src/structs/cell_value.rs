@@ -258,6 +258,12 @@ impl CellValue {
         self.formula_obj()
     }
 
+    /// The formula of the cell, to change it where it is.
+    #[inline]
+    pub fn formula_obj_mut(&mut self) -> Option<&mut CellFormula> {
+        self.formula.as_deref_mut()
+    }
+
     #[inline]
     pub fn set_formula<S: Into<String>>(&mut self, value: S) -> &mut Self {
         let mut obj = CellFormula::default();
@@ -324,6 +330,15 @@ impl CellValue {
     #[inline]
     pub fn set_formula_result_string<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.raw_value = CellRawValue::String(value.into().into());
+        self
+    }
+
+    /// Sets what the cell holds (a constant, or the result of its formula)
+    /// as it is; the formula stays. Text that is already shared
+    /// (`CellRawValue::String`) is not copied.
+    #[inline]
+    pub fn set_raw_value(&mut self, value: CellRawValue) -> &mut Self {
+        self.raw_value = value;
         self
     }
 

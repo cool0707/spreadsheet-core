@@ -366,6 +366,24 @@ impl Cells {
         })
     }
 
+    /// The smallest block that holds every cell `counts` is true of, as
+    /// (first column, first row, last column, last row); `None` when it is
+    /// true of none. A row is read from both ends up to the first cell that
+    /// counts, so the cost follows the rows when most cells count.
+    pub fn bounds_where(&self, mut counts: impl FnMut(&Cell) -> bool) -> Option<(u32, u32, u32, u32)> {
+        let mut found: Option<(u32, u32, u32, u32)> = None;
+        for (row_num, row) in self.rows.iter() {
+            let Some(first) = row.iter().position(|(_, cell)| counts(cell)) else { continue };
+            let last = row.iter().rposition(|(_, cell)| counts(cell)).unwrap_or(first);
+            let (left, right) = (row[first].0, row[last].0);
+            found = Some(match found {
+                None => (left, row_num, right, row_num),
+                Some((c0, r0, c1, _)) => (c0.min(left), r0, c1.max(right), row_num),
+            });
+        }
+        found
+    }
+
     /// Calls `visit` with each cell of a block and its place (column, row),
     /// sorted by row then by column, until it returns `false`. This is
     /// [`Self::iter_block`] as plain loops, for a reader of many cells (a

@@ -252,6 +252,8 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
 - `Worksheet::cell_mut` は、すでにあるセルでは行と列の寸法の複製をしない（新しいセルに書式を写すときだけ）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
 - セルの文字列（`CellRawValue::String`）は `Arc<str>`。共有文字列から読んだセルは、同じ項目の文字列を 1 つだけ持って指し合う（`SharedStringItem` が最初に使われたときに作って覚える）。計算エンジンは文字列を写さずに参照を増やすだけで読める。
+- 数式に、計算するプログラムのもの（解析済みの数式など）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。比較には入らず、セルと一緒に動き、写される）。これを持つ数式はそのプログラムのもので、`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更はその文字列を書き換えない（プログラムが、保存の前に自分の持つものから書き出す）。共有数式をばらすときは持たせたものを引き継ぐ。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
+- `CellValue::formula_obj_mut`（数式をその場で変える）、`CellValue::set_raw_value`（値をそのまま入れる。数式は残る。共有済みの文字列を写さない）、`Cells::bounds_where`（条件に合うセルを囲む最小の範囲。行の両端から読む）。
 - 無くした公開の API: `Worksheet::collection_to_hashmap`・`collection_to_hashmap_mut`（と `get_` 付きの古い名前）、`Cells::collection_to_hashmap`。`iter_collection` は行・列の順に返すようになった（以前は順不同）。
 
 以前は `HashMap<(row, col), Box<Cell>>` と、行の順・列の順の索引（`BTreeSet`）2 本だった。範囲を読むたびにセルごとにハッシュを引き、行・列の挿入と削除のたびにマップと索引を全部作り直していた。

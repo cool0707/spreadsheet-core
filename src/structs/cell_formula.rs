@@ -65,9 +65,73 @@ pub struct CellFormula {
     text_view:      StringValue,
     dynamic_array:           bool,
     dynamic_array_collapsed: bool,
+    parsed: Parsed,
 }
+
+/// What the program that calculates the workbook keeps with a formula (see
+/// [`CellFormula::parsed`]). It takes no part in comparing formulas.
+#[derive(Clone, Default)]
+struct Parsed(Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>);
+
+impl std::fmt::Debug for Parsed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Parsed(..)" } else { "Parsed(None)" })
+    }
+}
+
+impl PartialEq for Parsed {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl PartialOrd for Parsed {
+    fn partial_cmp(&self, _: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ordering::Equal)
+    }
+}
+
 impl CellFormula {
+    /// What the program that calculates the workbook keeps with this formula
+    /// (the formula as it parsed it, say), if it is a `T`. It moves and is
+    /// copied with the cell.
+    ///
+    /// A formula that has one is that program's: [`crate::Workbook::edit_lines`],
+    /// [`crate::Workbook::rewrite_formulas`] and the renaming of a sheet leave
+    /// its text as it is (the program writes the text from what it keeps
+    /// before the workbook is written).
+    #[inline]
+    #[must_use]
+    pub fn parsed<T: std::any::Any>(&self) -> Option<&T> {
+        self.parsed.0.as_deref()?.downcast_ref()
+    }
+
+    /// Whether the formula has something kept with it ([`Self::parsed`]).
+    #[inline]
+    #[must_use]
+    pub fn has_parsed(&self) -> bool {
+        self.parsed.0.is_some()
+    }
+
+    /// Keeps `value` with the formula ([`Self::parsed`]); `None` drops what
+    /// is kept.
+    #[inline]
+    pub fn set_parsed(&mut self, value: Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>) -> &mut Self {
+        self.parsed = Parsed(value);
+        self
+    }
+
+    /// What is kept with the formula, to keep it with another.
+    #[inline]
+    #[must_use]
+    pub fn parsed_any(&self) -> Option<std::sync::Arc<dyn std::any::Any + Send + Sync>> {
+        self.parsed.0.clone()
+    }
+
     pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
+        if self.has_parsed() {
+            return;
+        }
         if let Some(new) = rename.formula(self.text.value_str()) {
             self.text.set_value(new);
         }

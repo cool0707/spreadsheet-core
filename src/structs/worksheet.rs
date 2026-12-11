@@ -2837,7 +2837,8 @@ impl Worksheet {
             if text.is_empty() {
                 continue;
             }
-            let new = f(host, &text);
+            // (The program that keeps something with a formula rewrites it.)
+            let new = if formula.has_parsed() { None } else { f(host, &text) };
             if formula.formula_type() == &CellFormulaValues::Shared && formula.shared_index_has_value() {
                 *groups.entry(formula.shared_index()).or_insert(false) |= unshare || new.is_some();
                 shared.insert(at, new);
@@ -2856,6 +2857,7 @@ impl Worksheet {
                 let text = new.unwrap_or_else(|| formula.text().to_string());
                 let mut normal = CellFormula::default();
                 normal.set_text(text);
+                normal.set_parsed(formula.parsed_any());
                 *formula = normal;
             }
         }

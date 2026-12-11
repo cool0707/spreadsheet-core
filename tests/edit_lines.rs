@@ -392,3 +392,29 @@ fn the_areas_of_a_sheet_are_given_back() {
     );
     assert_eq!((t.area().1.col_num(), t.area().1.row_num()), (3, 4));
 }
+
+/// A formula that has something kept with it is its program's: the edit
+/// moves its cell and leaves its text, and what is kept moves with it.
+#[test]
+fn a_formula_with_something_kept_is_left_to_its_program() {
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book.sheet_mut(0).unwrap();
+    sheet.cell_mut("A3").set_formula("A1+1");
+    sheet.cell_mut("B3").set_formula("A1+1");
+    let mut formula = sheet.cell("B3").unwrap().formula_obj().unwrap().clone();
+    formula.set_parsed(Some(std::sync::Arc::new(7u32)));
+    sheet
+        .cell_mut("B3")
+        .cell_value_mut()
+        .set_formula_obj(formula);
+    let name = sheet.name().to_string();
+    let edit = LineEdit::insert_rows(1, 1);
+    book.edit_lines(&name, &edit, &mut |_, text| Some(text.replace("A1", "A2")))
+        .unwrap();
+    let sheet = book.sheet(0).unwrap();
+    assert_eq!(sheet.cell("A4").unwrap().formula(), "A2+1");
+    let kept = sheet.cell("B4").unwrap().formula_obj().unwrap();
+    assert_eq!(kept.text(), "A1+1");
+    assert_eq!(kept.parsed::<u32>(), Some(&7));
+    assert_eq!(kept.parsed::<String>(), None);
+}
