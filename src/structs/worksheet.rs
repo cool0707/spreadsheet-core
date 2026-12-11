@@ -391,11 +391,32 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         let CellCoordinates { col, row } = coordinate.into();
+        // (The row and the column get dimensions of their own either way.)
         self.row_dimension_mut(row);
-        let row_dimension = self.row_dimension_mut(row).clone();
-        let col_dimension = self.column_dimension_by_number_mut(col).clone();
+        self.column_dimension_by_number_mut(col);
+        if self.cells.get((col, row)).is_none() {
+            // A new cell takes the style of its row or its column.
+            let row_dimension = self.row_dimension_mut(row).clone();
+            let col_dimension = self.column_dimension_by_number_mut(col).clone();
+            return self
+                .cells
+                .get_mut((col, row), &row_dimension, &col_dimension);
+        }
         self.cells
-            .get_mut((col, row), &row_dimension, &col_dimension)
+            .get_existing_mut(col, row)
+            .expect("the cell is there")
+    }
+
+    /// The cell at `coordinate` when the sheet has one, to change what it
+    /// holds: nothing is made (no cell, and no dimension of its row or its
+    /// column, which [`Self::cell_mut`] makes).
+    #[inline]
+    pub fn existing_cell_mut<T>(&mut self, coordinate: T) -> Option<&mut Cell>
+    where
+        T: Into<CellCoordinates>,
+    {
+        let CellCoordinates { col, row } = coordinate.into();
+        self.cells.get_existing_mut(col, row)
     }
 
     /// The cell at `coordinate` for what a reader finds of it outside the
