@@ -287,7 +287,7 @@ fn vml_textbox(text: &str, align: &str, font: &(String, f64)) -> String {
             format!(
                 "<div style=\"text-align:{align}\"><font face=\"{face}\" size=\"{size}\" \
                  color=\"#000000\">{}</font></div>",
-                escape(l)
+                crate::structs::vml::text::line_xml(l)
             )
         })
         .collect::<Vec<_>>()
@@ -794,10 +794,7 @@ impl Worksheet {
                 english_name(k.vml).unwrap_or(k.name),
                 id.saturating_sub(low)
             );
-            let text = s
-                .box_text()
-                .map(|t| t.trim().to_string())
-                .unwrap_or_default();
+            let text = s.box_text().unwrap_or_default();
             let props = props_of_vml(s, k);
             let mirror = mirror_xml(sizes, id, &name, k, &text, b, font);
             // (In VML, `x:MoveWithCells` and `x:SizeWithCells` say that it

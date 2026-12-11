@@ -52,12 +52,17 @@ pub struct Workbook {
     shared_string_table:   Arc<RwLock<SharedStringTable>>,
     workbook_view:         WorkbookView,
     backup_context_types:  Vec<(Box<str>, Box<str>)>,
+    /// The types the file read gives by extension (`Default`): (extension,
+    /// type).
+    backup_default_types:  Vec<(Box<str>, Box<str>)>,
     pivot_caches:          Vec<(Box<str>, Box<str>, Box<str>)>,
     workbook_protection:   Option<Box<WorkbookProtection>>,
     defined_names:         Vec<DefinedName>,
     date1904:              bool,
     calculation_properties: CalculationProperties,
     cell_metadata:         CellMetadata,
+    /// The calculation chain of the file read.
+    calc_chain:            super::CalcChain,
     rich_data:             RichData,
     chart_parts:           PartStore,
     kept_relationships:    crate::structs::KeptRelationships,
@@ -1221,6 +1226,19 @@ impl Workbook {
     }
 
     #[inline]
+    pub(crate) fn backup_default_types(&self) -> &[(Box<str>, Box<str>)] {
+        &self.backup_default_types
+    }
+
+    #[inline]
+    pub(crate) fn set_backup_default_types(&mut self, value: Vec<(String, String)>) {
+        self.backup_default_types = value
+            .into_iter()
+            .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
+            .collect();
+    }
+
+    #[inline]
     pub(crate) fn set_backup_context_types(
         &mut self,
         value: impl Into<Vec<(String, String)>>,
@@ -1436,6 +1454,17 @@ impl Workbook {
     pub fn set_calculation_properties(&mut self, value: CalculationProperties) -> &mut Self {
         self.calculation_properties = value;
         self
+    }
+
+    /// The calculation chain of the file the workbook was read from.
+    #[inline]
+    pub(crate) fn calc_chain(&self) -> &super::CalcChain {
+        &self.calc_chain
+    }
+
+    #[inline]
+    pub(crate) fn set_calc_chain(&mut self, value: super::CalcChain) {
+        self.calc_chain = value;
     }
 
     /// The cell metadata of the file the workbook was read from (what the

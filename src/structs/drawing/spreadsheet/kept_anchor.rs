@@ -488,16 +488,15 @@ impl KeptAnchor {
                     // Written by the model, which reads the picture too.
                     model_image = Some(file.to_string());
                     None
-                } else if rel_type.ends_with("/image") {
-                    // A picture of what the model does not read: a part of
-                    // its own.
+                } else {
+                    // A picture of what the model does not read, or another
+                    // part (the HD photo of a picture with artistic effects,
+                    // `a14:imgLayer`): a part of its own.
                     let file = rels
                         .and_then(|x| x.find_relationship_by_rid(id))
                         .map(crate::structs::raw::RawRelationship::raw_file)
                         .filter(|f| !f.file_target().is_empty())?;
                     Some(store.part_of(file.file_target(), file.file_data().to_vec()))
-                } else {
-                    return None;
                 };
                 list.push(KeptAnchorRelationship {
                     id: id.to_string(),

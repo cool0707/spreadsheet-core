@@ -139,11 +139,10 @@ fn form_controls_keep_their_vml_and_their_copies_in_the_drawing() {
             c.name
         );
     }
-    // The blocks of numbers of the notes' frames (1) and of the controls (2).
-    assert!(
-        vml.contains(r#"<o:idmap v:ext="edit" data="1,2"/>"#),
-        "{vml}"
-    );
+    // The block of numbers of the controls and of the note's frame, which
+    // keeps its number as read (as Excel wrote them all: 2049...2054).
+    assert!(vml.contains(r#"<o:idmap v:ext="edit" data="2"/>"#), "{vml}");
+    assert!(vml.contains(r#"id="_x0000_s2054""#), "{vml}");
     // No two shapes have one number.
     let mut ids: Vec<&str> = values(&vml, "o:spid");
     ids.extend(

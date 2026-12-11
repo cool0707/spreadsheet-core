@@ -74,17 +74,55 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
         false,
     );
 
-    // o:idmap: the blocks of 1024 numbers the shapes have (the frames of
-    // the notes and the embedded objects from 1025, the controls as read).
+    // The numbers of the shapes: the embedded objects from 1025, the
+    // controls as read, the frames of the notes as read (Excel names them by
+    // it: `Comment 4097`), else the next free from 1025.
     let controls = worksheet.vml_controls();
-    let mut blocks = vec![1u32];
-    for control in controls {
-        let block = control.shape_id() / 1024;
-        if block > 0 && !blocks.contains(&block) {
-            blocks.push(block);
+    let oles = if worksheet.has_ole_objects() {
+        worksheet.ole_objects().ole_object().len()
+    } else {
+        0
+    };
+    let mut taken: Vec<usize> = (1025..1025 + oles)
+        .chain(controls.iter().map(|c| c.shape_id() as usize))
+        .collect();
+    let comments = if worksheet.has_comments() {
+        worksheet.comments()
+    } else {
+        &[]
+    };
+    let mut comment_ids: Vec<Option<usize>> = comments
+        .iter()
+        .map(|c| {
+            let n = c.shape().read_number()? as usize;
+            (n > 1024 && !taken.contains(&n)).then(|| {
+                taken.push(n);
+                n
+            })
+        })
+        .collect();
+    let mut next = 1025;
+    for id in &mut comment_ids {
+        if id.is_none() {
+            while taken.contains(&next) {
+                next += 1;
+            }
+            taken.push(next);
+            *id = Some(next);
         }
     }
+
+    // o:idmap: the blocks of 1024 numbers the shapes have.
+    let mut blocks: Vec<u32> = taken
+        .iter()
+        .map(|&n| u32::try_from(n / 1024).unwrap_or(1))
+        .filter(|&b| b > 0)
+        .collect();
+    if blocks.is_empty() {
+        blocks.push(1);
+    }
     blocks.sort_unstable();
+    blocks.dedup();
     let data = blocks
         .iter()
         .map(u32::to_string)
@@ -272,13 +310,11 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
             }
         }
 
-        for comment in worksheet.comments() {
-            // v:shape (not with a number a control has)
-            while controls.iter().any(|c| c.shape_id() as usize == id) {
-                id += 1;
-            }
-            comment.shape().write_to(&mut writer, id, &mut rels);
-            id += 1;
+        for (comment, id) in comments.iter().zip(&comment_ids) {
+            // v:shape
+            comment
+                .shape()
+                .write_to(&mut writer, id.unwrap_or_default(), &mut rels);
         }
     }
 

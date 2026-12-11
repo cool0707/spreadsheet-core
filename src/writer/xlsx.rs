@@ -109,10 +109,19 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
             wb.rich_data().write(&mut writer_manager)?;
         }
         let has_cell_metadata = metadata::write(&cell_metadata, &mut writer_manager)?;
+        // The calculation chain read, of the cells that still have formulas.
+        let calc_chain = match wb.calc_chain().xml(wb) {
+            Some(xml) => {
+                writer_manager.add_bin(crate::helper::const_str::PKG_CALC_CHAIN, &xml)?;
+                true
+            }
+            None => false,
+        };
         let parts = workbook::WorkbookParts {
             shared_strings: shared_string_table.read().unwrap().has_value(),
-            cell_metadata:  has_cell_metadata,
-            rich_data:      has_rich_data,
+            cell_metadata: has_cell_metadata,
+            rich_data: has_rich_data,
+            calc_chain,
         };
         workbook::write(wb, parts, &mut writer_manager)?;
         content_types::write(wb, &mut writer_manager)?;

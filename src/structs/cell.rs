@@ -65,6 +65,9 @@ pub struct Cell {
     value_meta_index:      UInt32Value,
     /// Whether its furigana are shown (`ph`).
     show_phonetic:         crate::BooleanValue,
+    /// Read without a value or a style (`<c r="F47"/>`): written so, as
+    /// Excel counts it in the used range of the sheet.
+    pub(crate) read_empty: bool,
 }
 impl Cell {
     #[inline]
@@ -820,7 +823,7 @@ impl Cell {
     ) {
         let empty_flag_value = self.cell_value.is_empty();
         let empty_flag_style = self.style.is_empty();
-        if empty_flag_value && empty_flag_style && !keep_empty {
+        if empty_flag_value && empty_flag_style && !keep_empty && !self.read_empty {
             return;
         }
 

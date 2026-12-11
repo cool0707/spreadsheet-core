@@ -97,7 +97,11 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 b"workbook" => {
                     wb.kept_relationships_mut().set_namespaces(e);
                 }
-                b"externalReferences" | b"extLst" | b"pivotCaches" if !is_empty => {
+                // (`mc:AlternateContent`: where Excel saved the file, `x15ac:absPath`, which
+                // the paths of external links relative to it are taken from.)
+                b"externalReferences" | b"extLst" | b"pivotCaches" | b"mc:AlternateContent"
+                    if !is_empty =>
+                {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
                     let context = wb.kept_relationships().context();
                     let read = crate::tree::Tree::read_element(&mut reader, e, false, &context);
@@ -113,7 +117,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 b"fileSharing" => {
                     wb.set_file_sharing(Some(crate::structs::FileSharing::read(e)));
                 }
-                b"functionGroups" | b"oleSize" | b"customWorkbookViews" | b"smartTagPr"
+                b"functionGroups" | b"oleSize" | b"customWorkbookViews" | b"smartTagPr" | b"xr:revisionPtr"
                 | b"smartTagTypes" | b"webPublishing" | b"fileRecoveryPr" | b"webPublishObjects" => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
                     let context = wb.kept_relationships().context();

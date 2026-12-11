@@ -687,6 +687,23 @@ impl Stylesheet {
             ("x14ac", SHEETML_AC_NS),
         ]);
 
+        // tableStyles (as read), before colors: Excel does not open a
+        // workbook whose styles have them the other way round.
+        if let Some(table_styles) = &self.kept_table_styles {
+            crate::tree::write_tree(table_styles, writer);
+        } else {
+            write_start_tag(
+                writer,
+                "tableStyles",
+                vec![
+                    ("count", "0").into(),
+                    ("defaultTableStyle", "TableStyleMedium2").into(),
+                    ("defaultPivotStyle", "PivotStyleMedium9").into(),
+                ],
+                true,
+            );
+        }
+
         // colors
         if let Some(colors) = &self.kept_colors {
             crate::tree::write_tree(colors, writer);
@@ -694,27 +711,14 @@ impl Stylesheet {
             self.colors.write_to(writer);
         }
 
-        // tableStyles, extLst (as read)
-        if let Some(table_styles) = &self.kept_table_styles {
-            crate::tree::write_tree(table_styles, writer);
+        // extLst (as read, with the tableStyles)
+        if self.kept_table_styles.is_some() {
             if let Some(ext) = &self.kept_ext_list {
                 crate::tree::write_tree(ext, writer);
             }
             write_end_tag(writer, "styleSheet");
             return;
         }
-
-        // tableStyles
-        write_start_tag(
-            writer,
-            "tableStyles",
-            vec![
-                ("count", "0").into(),
-                ("defaultTableStyle", "TableStyleMedium2").into(),
-                ("defaultPivotStyle", "PivotStyleMedium9").into(),
-            ],
-            true,
-        );
 
         // extLst
         write_start_tag(writer, "extLst", vec![], false);
