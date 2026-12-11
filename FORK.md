@@ -1,7 +1,7 @@
 # このフォークについて（cool0707/umya-spreadsheet）
 
 [umya-spreadsheet](https://github.com/MathNya/umya-spreadsheet) 3.1.1 を元にした、xljs（`cool0707/xljs`）と RAS（`cool0707/ras`）のためのフォーク。
-両方が使う xlsx / xlsm の読み書きをここにまとめる。xljs や RAS がブックのファイル（zip の中の XML）を自分で読み書きする代わりに、ここに足して両方から使う。
+両方が使う xlsx / xlsm の読み書きと、数式の計算エンジン（`gridcraft/`。2.11）をここにまとめる。xljs や RAS がブックのファイル（zip の中の XML）を自分で読み書きする代わりに、ここに足して両方から使う。
 
 **ブックの編集はこのクレートのモデルの上で作る。** RAS の `patch`（書き出したブックの XML をその場で書き換える仕組み）に新しい編集を足さない。
 `patch` でしかできない編集を見つけたら、`patch` を広げるのではなく、このクレートのモデルとその編集の API を足して、RAS はそれを呼ぶ。
@@ -22,11 +22,13 @@
 
 - xljs・RAS は crates.io の `umya-spreadsheet = "3.1"` を `Cargo.toml` の `[patch.crates-io]` でこのフォークの `excel-compat` に差し替える。`Cargo.toml` は書き換えない。
 - 両方の CI は、自分のブランチと同じ名前のブランチがこのフォークにあればそれで組み立てる。xljs は `tools/umya-branch.sh`、RAS は `.github/scripts/umya-branch.sh`。RAS のビルドは `--locked` なので、その場で `cargo update -p umya-spreadsheet` もする。
+- 数式の計算エンジン（`gridcraft/`。2.11）も、xljs・RAS はこのフォークの `excel-compat` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/umya-spreadsheet", branch = "excel-compat" }` など 7 つ）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/umya-spreadsheet` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 7 つのクレート（`[patch."https://github.com/cool0707/umya-spreadsheet"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
 - 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../umya-spreadsheet"'`。`Cargo.lock` が書き換わるのでコミットしない。
+  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/umya-spreadsheet"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../umya-spreadsheet/gridcraft/calc" }` のように並べる。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
-- 作業ブランチを `excel-compat` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet` を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
-- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、RAS のブックを読み書きするクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミットで。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
-  - 手元で整形するときは `cargo +nightly fmt --all`。`format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。
+- 作業ブランチを `excel-compat` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet -p gridcraft-core`（同じリポジトリなので、計算エンジンの 7 つも一緒に進む）を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
+- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、計算エンジンのテスト（`cargo test --workspace --exclude umya-spreadsheet`）、RAS のブックを読み書きして数式を計算するクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミット（umya-spreadsheet と計算エンジン）で。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
+  - 手元で整形するときは `cargo +nightly fmt -p umya-spreadsheet`（計算エンジンは GridCraft の整形のまま。更新を比べやすくするため）。`format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。
 
 ## 2. xljs と RAS が共有するもの
 
@@ -269,6 +271,14 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 | シートの複製 | 308〜499 ms | 162 ms |
 | `edit_lines` で先頭に 1 行挿入（数式は書き換えない） | 463〜596 ms | 110〜122 ms |
 | ブックのメモリ | 197 MB | 169 MB |
+
+### 2.11 数式の計算エンジン（`gridcraft/`）
+
+[GridCraft](https://github.com/storytold/gridcraft) の計算エンジン（数式の解析・関数・表示形式・再計算・ファイルでの数式の書き方）を写し、日本語の Excel に合わせて直したもの。7 つのクレート（`gridcraft-core`・`-formula`・`-functions`・`-numfmt`・`-model`・`-calc`・`-xlsx-formulas`）を、このリポジトリのワークスペースのメンバーとして置く。出どころ・変えたところ（`xljs:` の印）・更新の手順は `gridcraft/README.md`。
+
+- xljs の `vendor/gridcraft` にあったものを 2026-12-11 に移した（RAS が xljs のリポジトリに依存しないようにするため）。xljs の `book.calculate()`・`cell.calc()` と、RAS の互換レイヤー・シートプレビュー・RAS on web の計算が使う。
+- umya-spreadsheet とは互いに依存しない（エンジンはホストのセルを `Cells`・`Outline` トレイトで読む。2.10 と RAS のロードマップの 76）。リポジトリとブランチを共にするだけ。
+- 深く再帰してスタックの使用量を測るので、開発ビルドでも最適化する（このリポジトリ・xljs・RAS の `Cargo.toml` の `[profile.dev.package.gridcraft-*]`）。
 
 ## 3. 保存で落ちないようにしたもの
 
