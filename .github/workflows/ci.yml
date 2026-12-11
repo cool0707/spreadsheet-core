@@ -1,6 +1,6 @@
 name: CI
 
-# The fork's checks (FORK.md): the crate's tests, clippy and rustfmt as the
+# The fork's checks (README.md, 6.3): the crate's tests, clippy and rustfmt as the
 # crate sets them, the oldest Rust it supports, the tests of the formula
 # engine (gridcraft/), and the tests of RAS that read and write workbooks and
 # calculate formulas, built with this commit in place of the branch they use.

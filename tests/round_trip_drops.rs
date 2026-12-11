@@ -4,7 +4,7 @@
 //! Counting them is blind to the order of elements, the numbers of styles
 //! and shared strings and the ids of relationships, and to
 //! `mc:AlternateContent` written around an element or not; what does not
-//! matter is left out (`FORK.md` 4.1). What is still dropped is listed in
+//! matter is left out (`README.md` 4.1). What is still dropped is listed in
 //! `tests/round_trip_drops.txt`: a drop not in it fails the test, and so
 //! does one of it no longer dropped (the list only gets shorter). With
 //! `UPDATE_ROUND_TRIP_DROPS=1` the test writes the list as it finds it.
@@ -45,7 +45,7 @@ fn skipped(part: &str) -> bool {
         || part == "docprops/app.xml"
 }
 
-/// What a drop of does not matter (`FORK.md` 4.1): ids of co-authoring
+/// What a drop of does not matter (`README.md` 4.1): ids of co-authoring
 /// (`uid`, `creationId`, `revisionPtr`), the absolute path of the workbook
 /// (`x15ac:absPath`), what is made again from the cells (`spans`, the
 /// style number of a cell with the default style, `t` of numbers, inline

@@ -150,7 +150,7 @@ impl Rows {
 /// The cells of a sheet, by row and then by column: the rows in an ordered
 /// map, the cells of a row in a vector in the order of their columns. Rows
 /// and blocks are walked in order without looking each cell up, and rows
-/// are inserted and removed by moving the rows after them (see `FORK.md`).
+/// are inserted and removed by moving the rows after them (see `README.md`, 2.9).
 /// Each cell also knows its coordinate ([`Cell::coordinate`]), which is
 /// kept the same as its place here.
 #[derive(Clone, Default, Debug)]

@@ -9,7 +9,7 @@ copied here and changed where Japanese Excel differs. It was in xljs (`vendor/gr
 
 The crates do not depend on umya-spreadsheet (the engine reads a host's cells through the `Cells`
 and `Outline` traits below), and umya-spreadsheet does not depend on them: they only share this
-repository and its branches (`FORK.md`).
+repository and its branches (`README.md`, 6).
 
 - Source: https://github.com/storytold/gridcraft, commit
   `8bde636f272cb5ac1d9b945cecf17791febe605d` (2026-11-14, version 0.19.1).
@@ -214,7 +214,7 @@ without that some of their tests overflow the stack.
 
 xljs and RAS take the crates from this repository (`cool0707/spreadsheet-core`) by git (the
 `main` branch, as umya-spreadsheet), and build against a branch of the same name as theirs when there is one
-(`FORK.md`).
+(`README.md`, 6.3).
 
 ## Updating
 
