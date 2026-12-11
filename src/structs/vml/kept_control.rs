@@ -366,14 +366,25 @@ impl KeptVmlShape {
         }
         for line in text.replace("\r\n", "\n").split('\n') {
             let d = make(&mut self.tree, &div);
-            let t = self.tree.new_text(line);
-            match &font {
+            let into = match &font {
                 Some(f) => {
                     let f = make(&mut self.tree, f);
-                    self.tree.append(f, t);
                     self.tree.append(d, f);
+                    f
                 }
-                None => self.tree.append(d, t),
+                None => d,
+            };
+            let xml = format!("<w>{}</w>", super::text::line_xml(line));
+            let src = Tree::parse(xml.as_bytes()).ok();
+            if let Some((src, w)) = src
+                .as_ref()
+                .and_then(|s| s.document_element().map(|w| (s, w)))
+            {
+                for c in src.children(w).collect::<Vec<_>>() {
+                    if let Some(n) = self.tree.import(src, c) {
+                        self.tree.append(into, n);
+                    }
+                }
             }
             self.tree.append(tb, d);
         }
@@ -388,26 +399,54 @@ impl KeptVmlShape {
             .find(|&c| self.tree.local_name(c) == Some("textbox"))
     }
 
-    /// The plain text of `node`: its texts, a line break for each `br`.
-    fn plain(&self, node: Node) -> String {
-        let mut out = String::new();
-        for n in self.tree.descendants(node) {
-            match self.tree.kind(n) {
-                Some(crate::tree::Kind::Text | crate::tree::Kind::CData) => {
-                    out.push_str(self.tree.content(n).unwrap_or(""));
+    /// The plain text of the text box `tb` as Excel reads it (see
+    /// [`super::text`]): a line a paragraph (`div`), else all that is in it.
+    fn plain(&self, tb: Node) -> String {
+        use super::text::{
+            Piece,
+            Reader,
+        };
+        let tree = &self.tree;
+        let divs: Vec<Node> = tree
+            .child_elements(tb)
+            .filter(|&c| tree.local_name(c) == Some("div"))
+            .collect();
+        let blocks = if divs.is_empty() { vec![tb] } else { divs };
+        let mut reader = Reader::new();
+        for (i, &block) in blocks.iter().enumerate() {
+            if i > 0 {
+                reader.push(Piece::Paragraph);
+            }
+            for n in tree.descendants(block) {
+                match tree.kind(n) {
+                    Some(crate::tree::Kind::Text | crate::tree::Kind::CData) => {
+                        let text = tree.content(n).unwrap_or("");
+                        let run = std::iter::successors(tree.parent(n), |&p| tree.parent(p))
+                            .take_while(|&p| p != block)
+                            .any(|p| {
+                                tree.local_name(p) == Some("span")
+                                    && tree
+                                        .attribute(p, "style")
+                                        .is_some_and(super::text::is_spacerun)
+                            });
+                        reader.push(if run {
+                            Piece::Spacerun(text)
+                        } else {
+                            Piece::Text(text)
+                        });
+                    }
+                    Some(crate::tree::Kind::Element)
+                        if tree
+                            .local_name(n)
+                            .is_some_and(|l| l.eq_ignore_ascii_case("br")) =>
+                    {
+                        reader.push(Piece::Break);
+                    }
+                    _ => {}
                 }
-                Some(crate::tree::Kind::Element)
-                    if self
-                        .tree
-                        .local_name(n)
-                        .is_some_and(|l| l.eq_ignore_ascii_case("br")) =>
-                {
-                    out.push('\n');
-                }
-                _ => {}
             }
         }
-        out
+        reader.text()
     }
 
     /// The plain text of its text box, when it has one.
@@ -444,8 +483,7 @@ impl KeptVmlShape {
                 .split('\n')
                 .map(str::to_string)
                 .collect(),
-            None if divs.is_empty() => vec![self.plain(tb).trim().to_string()],
-            None => divs.iter().map(|&d| self.plain(d)).collect(),
+            None => self.plain(tb).split('\n').map(str::to_string).collect(),
         };
         let font = divs.first().and_then(|&d| {
             tree.descendants(d)
@@ -514,7 +552,7 @@ impl KeptVmlShape {
                 format!(
                     "<div style=\"text-align:{align}\"><font face=\"{face}\" size=\"{size}\" \
                      color=\"{color}\">{open}{}{close}</font></div>",
-                    quick_xml::escape::escape(line.as_str())
+                    super::text::line_xml(line)
                 )
             })
             .collect::<Vec<_>>()

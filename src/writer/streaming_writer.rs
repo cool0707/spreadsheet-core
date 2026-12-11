@@ -134,6 +134,7 @@ impl<W: io::Write + io::Seek> StreamingWriter<W> {
                 .unwrap()
                 .has_value(),
             cell_metadata:  has_cell_metadata,
+            calc_chain:     false,
             rich_data:      false,
         };
         workbook::write(&self.work_book, parts, &mut self.writer_manager)?;

@@ -307,6 +307,9 @@ struct Child {
 #[derive(Clone, Default, PartialEq)]
 struct Data {
     attributes: Vec<(Box<str>, Box<str>)>,
+    /// The namespaces of the prefixes of `attributes`: (`xmlns:a14`, its
+    /// name), declared where they are written when the part does not.
+    namespaces: Vec<(Box<str>, Box<str>)>,
     children:   Vec<Child>,
 }
 
@@ -409,6 +412,7 @@ impl Unknown {
     /// Keeps the attributes of `start` that are not in `known` (nor
     /// declarations of namespaces).
     pub(crate) fn read_attributes(&mut self, start: &BytesStart<'_>, known: &[&[u8]]) {
+        let mut own: Option<Context> = None;
         for a in start.attributes().with_checks(false).flatten() {
             let key = a.key.as_ref();
             if known.contains(&key) || key == b"xmlns" || key.starts_with(b"xmlns:") {
@@ -417,10 +421,35 @@ impl Unknown {
             let Ok(value) = a.normalized_value(quick_xml::XmlVersion::Implicit1_0) else {
                 continue;
             };
-            self.0
-                .get_or_insert_default()
-                .attributes
-                .push((String::from_utf8_lossy(key).into(), value.into()));
+            let key = String::from_utf8_lossy(key);
+            let data = self.0.get_or_insert_default();
+            // Its prefix's namespace: declared on the element (as Office
+            // writes `mc:Ignorable` and `a14:...` on a color), around it, or
+            // one Office writes.
+            if let Some((prefix, _)) = key.split_once(':').filter(|(p, _)| *p != "xml") {
+                let declaration = format!("xmlns:{prefix}");
+                if !data.namespaces.iter().any(|(d, _)| **d == declaration) {
+                    let own = own.get_or_insert_with(|| declarations(start));
+                    let uri = own
+                        .get(prefix)
+                        .map(str::to_string)
+                        .or_else(|| {
+                            READ.with_borrow(|r| {
+                                r.last().and_then(|c| c.get(prefix)).map(str::to_string)
+                            })
+                        })
+                        .or_else(|| {
+                            WELL_KNOWN
+                                .iter()
+                                .find(|(p, _)| *p == prefix)
+                                .map(|(_, u)| (*u).to_string())
+                        });
+                    if let Some(uri) = uri {
+                        data.namespaces.push((declaration.into(), uri.into()));
+                    }
+                }
+            }
+            data.attributes.push((key.into(), value.into()));
         }
     }
 
@@ -429,6 +458,17 @@ impl Unknown {
         &'a self,
         attributes: &mut crate::structs::AttrCollection<'a>,
     ) {
+        let Some(data) = &self.0 else {
+            return;
+        };
+        for (declaration, uri) in &data.namespaces {
+            let prefix = declaration.strip_prefix("xmlns:").unwrap_or_default();
+            let declared = WRITTEN.with_borrow(|w| w.get(prefix) == Some(&**uri))
+                || attributes.iter().any(|a| a.0 == &**declaration);
+            if !declared {
+                attributes.push((&**declaration, &**uri).into());
+            }
+        }
         for (key, value) in self.attributes() {
             attributes.push((key, value).into());
         }

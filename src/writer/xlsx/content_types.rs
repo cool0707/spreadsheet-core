@@ -89,13 +89,39 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     ];
 
     for (extension, content_type) in optional_extensions {
-        if writer_mng.has_extension(extension) {
+        if let Some(extension) = writer_mng.extension_written(extension) {
             write_start_tag(
                 &mut writer,
                 "Default",
                 vec![
                     ("Extension", extension).into(),
                     ("ContentType", content_type).into(),
+                ],
+                true,
+            );
+        }
+    }
+
+    // The other extensions of the parts written, with the types the file
+    // read gives them (Excel keeps a picture pasted as `image1.tmp`, of
+    // the type `image/png`).
+    let known = |e: &str| {
+        default_content_types
+            .iter()
+            .chain(optional_extensions.iter())
+            .any(|(k, _)| k.eq_ignore_ascii_case(e))
+    };
+    for (extension, content_type) in wb.backup_default_types() {
+        if known(extension) {
+            continue;
+        }
+        if let Some(extension) = writer_mng.extension_written(extension) {
+            write_start_tag(
+                &mut writer,
+                "Default",
+                vec![
+                    ("Extension", extension).into(),
+                    ("ContentType", &**content_type).into(),
                 ],
                 true,
             );

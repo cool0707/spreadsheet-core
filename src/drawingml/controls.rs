@@ -487,18 +487,49 @@ fn align_of(s: &str) -> Option<&'static str> {
     }
 }
 
-/// The text of a VML text box: its lines (`div`) and the font of its first
-/// run.
+/// The text of a VML text box as Excel reads it (see
+/// [`crate::structs::vml::text`]): its lines (`div`), and the font of its
+/// first run.
 fn vml_text(tb: &Node, client: &HashMap<String, String>) -> ControlText {
+    use crate::structs::vml::text::{
+        Piece,
+        Reader,
+        is_spacerun,
+    };
+    // (`run`: in a span of spaces.)
+    fn walk(n: &Node, run: bool, r: &mut Reader) {
+        fn text(t: &str, run: bool) -> Piece<'_> {
+            if run {
+                Piece::Spacerun(t)
+            } else {
+                Piece::Text(t)
+            }
+        }
+        r.push(text(n.text_before(), run));
+        for c in &n.children {
+            if c.name.eq_ignore_ascii_case("br") {
+                r.push(Piece::Break);
+            } else {
+                let spaces = c.name == "span" && c.attr("style").is_some_and(is_spacerun);
+                walk(c, run || spaces, r);
+            }
+            r.push(text(&c.tail, run));
+        }
+    }
     let mut divs = Vec::new();
     tb.find_all("div", &mut divs);
-    let lines: Vec<String> = if divs.is_empty() {
-        vec![tb.all_text()]
-    } else {
-        divs.iter().map(|d| d.all_text()).collect()
-    };
+    let mut reader = Reader::new();
+    if divs.is_empty() {
+        walk(tb, false, &mut reader);
+    }
+    for (i, d) in divs.iter().enumerate() {
+        if i > 0 {
+            reader.push(Piece::Paragraph);
+        }
+        walk(d, false, &mut reader);
+    }
     let mut t = ControlText {
-        text: lines.join("\n").trim_matches(['\r', '\n']).to_string(),
+        text: reader.text(),
         ..Default::default()
     };
     if let Some(f) = tb.find("font") {
@@ -1204,6 +1235,8 @@ mod tests {
             check.anchor.as_ref().and_then(|a| a.from),
             Some((1, 0, 2, 0))
         );
+        // (Its `<br>` at the end is a line break at the end, as Excel 2021
+        // reads one.)
         let text = check.text.as_ref().unwrap();
         assert_eq!(
             (
@@ -1213,7 +1246,7 @@ mod tests {
                 text.align
             ),
             (
-                "確認済み",
+                "確認済み\n",
                 Some("ＭＳ Ｐゴシック"),
                 Some(11.0),
                 Some("left")
@@ -1240,6 +1273,63 @@ mod tests {
         assert_eq!(
             check.client.get("FmlaMacro").map(String::as_str),
             Some("[0]!Checked")
+        );
+    }
+
+    /// The text of text boxes as Excel 2021 wrote them, read as Excel reads
+    /// them back from a sheet with the VML only.
+    #[test]
+    fn vml_text_as_excel_reads_it() {
+        let read = |inner: &str| {
+            let xml = format!(
+                "<v:textbox style='mso-direction-alt:auto'>\r\n   {inner}\r\n  </v:textbox>"
+            );
+            let tb = parse_lenient(xml.as_bytes()).unwrap();
+            vml_text(&tb, &HashMap::new()).text
+        };
+        let div = |s: &str| {
+            format!(
+                "<div style='text-align:left'><font face=\"Meiryo UI\" size=\"180\" \
+                 color=\"auto\">{s}</font></div>"
+            )
+        };
+        assert_eq!(
+            read(&div("Check\r\n   A<br />\r\n      line 2")),
+            "Check A\nline 2"
+        );
+        assert_eq!(
+            read(&div(
+                "ラベル1<br\r\n   />\r\n      ラベル2<br>\r\n      ラベル3"
+            )),
+            "ラベル1\nラベル2\nラベル3"
+        );
+        assert_eq!(
+            read(&div("a<span\r\n   style='mso-spacerun:yes'>\u{a0} </span>b")),
+            "a  b"
+        );
+        assert_eq!(
+            read(&div(
+                "x<br\r\n   />\r\n      <span style='mso-spacerun:yes'>\u{a0} </span>y"
+            )),
+            "x\n  y"
+        );
+        assert_eq!(
+            read(&div(
+                "p\r\n   <br />\r\n      <span style='mso-spacerun:yes'>\u{a0}</span>q"
+            )),
+            "p \n q"
+        );
+        assert_eq!(read(&div("end<br\r\n   />\r\n      ")), "end\n");
+        assert_eq!(read(&div("a&amp;b&lt;c&gt;")), "a&b<c>");
+        // A no-break space out of a span of spaces stays one.
+        assert_eq!(read(&div("\u{a0}\u{a0}a")), "\u{a0}\u{a0}a");
+        // What RAS writes reads back.
+        let line = "  a  b   c ";
+        assert_eq!(read(&div(&crate::structs::vml::text::line_xml(line))), line);
+        // One paragraph a line, as RAS writes them.
+        assert_eq!(
+            read(&format!("{}{}{}", div("m"), div(""), div("n"))),
+            "m\n\nn"
         );
     }
 }

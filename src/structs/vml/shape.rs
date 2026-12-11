@@ -63,6 +63,9 @@ pub struct Shape {
     /// gradients of its fill, arrows of its line, the alignment of its
     /// text...).
     kept:            KeptVml,
+    /// Its number as read (4097 of `_x0000_s4097`): a frame of a note keeps
+    /// it, which Excel names it by (`Comment 4`).
+    read_number:     Option<u32>,
 }
 
 /// The shape as it was read (a tree, in the namespaces of the root of the
@@ -423,6 +426,9 @@ impl Shape {
         set_string_from_xml!(self, e, inset_mode, "o:insetmode");
         set_string_from_xml!(self, e, optional_number, "o:spt");
         set_string_from_xml!(self, e, coordinate_size, "coordsize");
+        self.read_number = get_attribute(e, b"o:spid")
+            .or_else(|| get_attribute(e, b"id"))
+            .and_then(|v| v.strip_prefix("_x0000_s").and_then(|n| n.parse().ok()));
 
         xml_read_loop!(
             reader,
@@ -522,6 +528,11 @@ impl Shape {
     pub(crate) fn kept_type(&self) -> Option<&str> {
         self.kept_unchanged()?;
         self.r_type.value()
+    }
+
+    /// Its number as read (4097 of `_x0000_s4097`).
+    pub(crate) fn read_number(&self) -> Option<u32> {
+        self.read_number
     }
 
     /// The shape as it was read, with the id `id` and where the model has it.

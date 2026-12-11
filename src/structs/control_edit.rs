@@ -407,7 +407,7 @@ fn new_textbox(text: &str, face: &str, pt: f64) -> String {
             format!(
                 "<div style=\"text-align:left\"><font face=\"{face}\" size=\"{size}\" \
                  color=\"#000000\">{}</font></div>",
-                quick_xml::escape::escape(l)
+                crate::structs::vml::text::line_xml(l)
             )
         })
         .collect::<Vec<_>>()

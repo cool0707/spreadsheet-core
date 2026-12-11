@@ -399,13 +399,50 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
         Ok(())
     }
 
-    #[inline]
-    pub(crate) fn has_extension(&self, extension: &str) -> bool {
-        let extension = format!(".{extension}");
-        self.files.iter().any(|file| file.ends_with(&extension))
+    /// The extension `extension` as a part written has it (extensions are
+    /// matched without regard to case: Excel keeps `image1.JPG` as the
+    /// picture inserted was named, and declares `JPG`).
+    pub(crate) fn extension_written(&self, extension: &str) -> Option<&str> {
+        self.files.iter().find_map(|file| {
+            let (_, ext) = file.rsplit_once('.')?;
+            (!ext.contains('/') && ext.eq_ignore_ascii_case(extension)).then_some(ext)
+        })
     }
 
     pub(crate) fn make_context_type_override(&mut self, wb: &Workbook) -> Vec<(String, String)> {
+        /// The type of the workbook part: the one it was read with (it is
+        /// that of the file's extension: Excel does not open an `.xlsm`
+        /// without a VBA project written as an `.xlsx`, nor a template
+        /// written as a workbook), its macro-enabled form when it has a VBA
+        /// project.
+        fn workbook_type(wb: &Workbook) -> &str {
+            const TEMPLATE: &str =
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml";
+            const TEMPLATE_MACRO: &str = "application/vnd.ms-excel.template.macroEnabled.main+xml";
+            const ADDIN: &str = "application/vnd.ms-excel.addin.macroEnabled.main+xml";
+            let read = wb
+                .backup_context_types()
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("/xl/workbook.xml"))
+                .map(|(_, t)| &**t)
+                .filter(|t| {
+                    [
+                        WORKBOOK_TYPE,
+                        WORKBOOK_MACRO_TYPE,
+                        TEMPLATE,
+                        TEMPLATE_MACRO,
+                        ADDIN,
+                    ]
+                    .contains(t)
+                });
+            match (read, wb.has_macros()) {
+                (Some(TEMPLATE | TEMPLATE_MACRO), true) => TEMPLATE_MACRO,
+                (Some(t @ ADDIN), true) | (Some(t), false) => t,
+                (_, true) => WORKBOOK_MACRO_TYPE,
+                (None, false) => WORKBOOK_TYPE,
+            }
+        }
+
         self.file_list_sort();
 
         let mut list: Vec<(String, String)> = Vec::new();
@@ -420,11 +457,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
 
             // Override workbook
             if file.starts_with("/xl/workbook.xml") {
-                content_type = if wb.has_macros() {
-                    WORKBOOK_MACRO_TYPE
-                } else {
-                    WORKBOOK_TYPE
-                };
+                content_type = workbook_type(wb);
             }
 
             // Override sheet
@@ -483,6 +516,10 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             // Override metadata
             if file == "/xl/metadata.xml" {
                 content_type = SHEET_METADATA_TYPE;
+            }
+
+            if file.starts_with("/xl/calcChain.xml") {
+                content_type = crate::helper::const_str::CALC_CHAIN_TYPE;
             }
 
             // Override drawing

@@ -24,3 +24,5 @@ pub use self::text_box::*;
 
 mod kept_control;
 pub use self::kept_control::*;
+
+pub mod text;

@@ -434,9 +434,11 @@ fn panes_frozen_on_columns() {
 #[test]
 fn the_palette_of_the_workbook() {
     let colors = r#"<colors><indexedColors><rgbColor rgb="00000000"/><rgbColor rgb="00FFFFFF"/><rgbColor rgb="00FF0000"/></indexedColors><mruColors><color rgb="FF3366FF"/></mruColors></colors>"#;
+    // (After `tableStyles`, as the schema has them: Excel does not open a
+    // workbook whose styles have `colors` before them.)
     let file = edit(&write(&umya_spreadsheet::new_file()), |name, text| {
         if name == "xl/styles.xml" {
-            text.replacen("<tableStyles", &format!("{colors}<tableStyles"), 1)
+            text.replacen("<extLst", &format!("{colors}<extLst"), 1)
         } else {
             text
         }
@@ -444,6 +446,15 @@ fn the_palette_of_the_workbook() {
     assert!(part(&file, "xl/styles.xml").contains(colors));
     let styles = part(&write(&read(&file)), "xl/styles.xml");
     assert!(styles.contains(colors), "{styles}");
+    let at = |tag: &str| {
+        styles
+            .find(tag)
+            .unwrap_or_else(|| panic!("no {tag}: {styles}"))
+    };
+    assert!(
+        at("<tableStyles") < at("<colors") && at("<colors") < at("<extLst"),
+        "{styles}"
+    );
 }
 
 #[test]

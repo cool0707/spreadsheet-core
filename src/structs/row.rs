@@ -47,6 +47,9 @@ pub struct Row {
     collapsed:     BooleanValue,
     /// Whether the furigana of its cells are shown (`ph`).
     phonetic:      BooleanValue,
+    /// `customFormat` as read: Excel writes it on rows of the default
+    /// style too (without `s`), which it counts in the used range.
+    custom_format: BooleanValue,
     style:         Box<Style>,
 }
 impl Default for Row {
@@ -63,6 +66,7 @@ impl Default for Row {
             outline_level: ByteValue::default(),
             collapsed:     BooleanValue::default(),
             phonetic:      BooleanValue::default(),
+            custom_format: BooleanValue::default(),
             style:         Box::new(Style::default()),
         }
     }
@@ -301,6 +305,7 @@ impl Row {
         set_string_from_xml!(self, e, outline_level, "outlineLevel");
         set_string_from_xml!(self, e, collapsed, "collapsed");
         set_string_from_xml!(self, e, phonetic, "ph");
+        set_string_from_xml!(self, e, custom_format, "customFormat");
 
         if let Some(v) = get_attribute(e, b"x14ac:dyDescent") {
             if !v.is_empty() {
@@ -333,6 +338,7 @@ impl Row {
                         true,
                         formula_shared_list
                     );
+                    obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = obj.coordinate().col_num();
                     cells.set_fast(obj);
                 }
@@ -349,6 +355,7 @@ impl Row {
                         false,
                         formula_shared_list
                     );
+                    obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = obj.coordinate().col_num();
                     cells.set_fast(obj);
                 }
@@ -392,7 +399,7 @@ impl Row {
         if self.custom_height.value() {
             attributes.push(("customHeight", self.custom_height.value_string()).into());
         }
-        if xf_index > 0 {
+        if xf_index > 0 || self.custom_format.value() {
             attributes.push(("customFormat", "1").into());
         }
         if self.hidden.value() {

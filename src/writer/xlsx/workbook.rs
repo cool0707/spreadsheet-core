@@ -48,9 +48,14 @@ use crate::{
 
 /// The parts of the workbook written besides its sheets.
 #[derive(Clone, Copy, Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each says whether one part is written"
+)]
 pub(crate) struct WorkbookParts {
     pub(crate) shared_strings: bool,
     pub(crate) cell_metadata:  bool,
+    pub(crate) calc_chain:     bool,
     pub(crate) rich_data:      bool,
 }
 
@@ -133,6 +138,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         attributes.push((&**k, &**v).into());
     }
     write_start_tag(&mut writer, "workbookPr", attributes, true);
+
+    // Where Excel saved it (`x15ac:absPath`, kept as read): the paths of the
+    // external links relative to it are taken from there.
+    write_kept(wb, &mut writer, "mc:AlternateContent");
+
+    // The revision of the workbook saved by Excel (kept as read).
+    write_kept(wb, &mut writer, "xr:revisionPtr");
 
     // workbookProtection
     if let Some(v) = wb.workbook_protection() {
@@ -240,6 +252,9 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
     if parts.cell_metadata {
         rels.add(SHEET_METADATA_NS, "metadata.xml");
+    }
+    if parts.calc_chain {
+        rels.add(crate::helper::const_str::CALC_CHAIN_NS, "calcChain.xml");
     }
     if parts.rich_data {
         for (rel_type, target) in wb.rich_data().workbook_relationships() {

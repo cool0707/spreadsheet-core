@@ -19,13 +19,17 @@ use quick_xml::{
 pub const MAX_DEPTH: usize = 256;
 
 /// An element: its local name (without the prefix), its attributes (local
-/// names too), its children and the text directly in it.
+/// names too), its children and the text directly in it (all of it, also
+/// that between its children). `tail`: the text after it in its parent's,
+/// up to the next element (the end of `text` is the tails of the children,
+/// in order; [`Node::text_before`] is the rest).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Node {
     pub name:     String,
     pub attrs:    Vec<(String, String)>,
     pub children: Vec<Node>,
     pub text:     String,
+    pub tail:     String,
 }
 
 impl Node {
@@ -102,6 +106,15 @@ impl Node {
                 c.find_all(name, out);
             }
         }
+    }
+
+    /// The text directly in it before its first child.
+    #[must_use]
+    pub fn text_before(&self) -> &str {
+        let tails: usize = self.children.iter().map(|c| c.tail.len()).sum();
+        self.text
+            .get(..self.text.len().saturating_sub(tails))
+            .unwrap_or(&self.text)
     }
 
     /// The text of this element and of all below it, in order.
@@ -256,7 +269,11 @@ fn build(r: &mut Reader<&[u8]>, top: Node, strict: bool) -> Option<Node> {
             Ok(ref other) => {
                 if skipped == 0 {
                     if let Some(s) = text_of(other) {
-                        stack.last_mut()?.text.push_str(&s);
+                        let n = stack.last_mut()?;
+                        if let Some(c) = n.children.last_mut() {
+                            c.tail.push_str(&s);
+                        }
+                        n.text.push_str(&s);
                     }
                 }
             }

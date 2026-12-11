@@ -101,6 +101,19 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
         }
     }
 
+    // The calculation chain.
+    for (_, type_value, rel_target) in &workbook_rel {
+        if type_value == crate::helper::const_str::CALC_CHAIN_NS {
+            let path = driver::join_paths("xl", rel_target);
+            if let Ok(mut file) = driver::zip_by_name(&mut arv, &path) {
+                let mut data = Vec::new();
+                if io::Read::read_to_end(&mut file, &mut data).is_ok() {
+                    book.set_calc_chain(crate::structs::CalcChain::read(&data));
+                }
+            }
+        }
+    }
+
     // The authors of the threaded comments.
     for (_, type_value, rel_target) in &workbook_rel {
         if type_value == PERSION_NS {
