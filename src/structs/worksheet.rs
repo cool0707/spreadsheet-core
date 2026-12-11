@@ -281,30 +281,6 @@ impl Worksheet {
         self.cells_mut()
     }
 
-    #[inline]
-    #[must_use]
-    pub fn collection_to_hashmap(&self) -> &HashMap<(u32, u32), Box<Cell>> {
-        self.cells.collection_to_hashmap()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_to_hashmap()")]
-    pub fn get_collection_to_hashmap(&self) -> &HashMap<(u32, u32), Box<Cell>> {
-        self.collection_to_hashmap()
-    }
-
-    #[inline]
-    pub fn collection_to_hashmap_mut(&mut self) -> &mut HashMap<(u32, u32), Box<Cell>> {
-        self.cells.collection_to_hashmap_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use collection_to_hashmap_mut()")]
-    pub fn get_collection_to_hashmap_mut(&mut self) -> &mut HashMap<(u32, u32), Box<Cell>> {
-        self.collection_to_hashmap_mut()
-    }
-
     pub(crate) fn cells_stream(
         &self,
         shared_string_table: &SharedStringTable,
@@ -326,6 +302,15 @@ impl Worksheet {
         stylesheet: &Stylesheet,
     ) -> Cells {
         self.cells_stream(shared_string_table, stylesheet)
+    }
+
+    /// The cells as the sheet holds them, by row and then by column: to
+    /// walk a block or a column in order ([`Cells::iter_block`]) without
+    /// collecting the cells.
+    #[inline]
+    #[must_use]
+    pub fn cell_collection(&self) -> &Cells {
+        &self.cells
     }
 
     /// (This method is crate only.)
