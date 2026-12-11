@@ -232,9 +232,16 @@ impl<'h> Evaluator<'h> {
             let horizontal = l.range.height() == 1 && l.range.width() > 1;
             let same_len = if vertical { r.range.height() == l.range.height() } else { r.range.width() == l.range.width() };
             if !matches!(key, Value::Array(_)) && (vertical || horizontal) && same_len {
-                // xljs: with the block the host keeps for the lookup range.
-                let (looked, block) = self.area_read(&l);
-                let mut xargs = vec![Arg::val(key), Arg { value: looked, from_ref: true, blank_value: false, block, window: None }];
+                // xljs: with the block the host keeps for the lookup range, or as rows of what it
+                // keeps of the range's columns (`Host::window`).
+                let looked = match self.area_window(&l) {
+                    Some(w) => Arg::window(w),
+                    None => {
+                        let (looked, block) = self.area_read(&l);
+                        Arg { value: looked, from_ref: true, blank_value: false, block, window: None }
+                    }
+                };
+                let mut xargs = vec![Arg::val(key), looked];
                 // An empty match_mode before a given search_mode is the default (0), not the end.
                 let given = |i: usize| args.get(i).is_some_and(|e| !matches!(e, Expr::Missing));
                 let last = if given(5) {

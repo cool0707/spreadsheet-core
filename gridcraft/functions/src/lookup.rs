@@ -261,22 +261,21 @@ fn hlookup(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 fn lookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let x = needle(args, 0)?;
-    let lv = &arg(args, 1)?.value;
-    if let Value::Error(e) = lv {
+    if let Value::Error(e) = &arg(args, 1)?.value {
         return Err(*e);
     }
-    let la = as_array(lv);
+    // xljs: read in place (`Hay`), here and below, from an array or the rows of a kept block
+    // (`Table`).
+    let la = Table::of(arg(args, 1)?);
     if args.len() >= 3 {
-        // xljs: read in place (`Hay`), here and below.
-        let keys = Hay::vector(&la, None).unwrap_or_else(|| Hay::column(&la, None, 0));
+        let keys = Hay::table_vector(&la).unwrap_or_else(|| Hay::table_column(&la, 0));
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
-        let rv = &arg(args, 2)?.value;
-        if let Value::Error(e) = rv {
+        if let Value::Error(e) = &arg(args, 2)?.value {
             return Err(*e);
         }
-        let ra = as_array(rv);
+        let ra = Table::of(arg(args, 2)?);
         let v = if ra.rows == 1 || ra.cols == 1 {
-            ra.data.get(pos).cloned()
+            ra.data().get(pos).cloned()
         } else if ra.rows >= keys.len {
             ra.get(pos, 0).cloned()
         } else {
@@ -287,11 +286,11 @@ fn lookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     // Array form: search the first row of a wide array, else the first column; return the
     // matching entry from the last row / column.
     if la.cols > la.rows {
-        let keys = Hay::row(&la, None, 0);
+        let keys = Hay::table_row(&la, 0);
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
         Ok(la.get(la.rows - 1, pos).cloned().unwrap_or(Value::Empty))
     } else {
-        let keys = Hay::column(&la, None, 0);
+        let keys = Hay::table_column(&la, 0);
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
         Ok(la.get(pos, la.cols - 1).cloned().unwrap_or(Value::Empty))
     }
