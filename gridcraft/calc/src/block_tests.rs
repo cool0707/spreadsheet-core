@@ -384,6 +384,78 @@ fn ranges_that_move_with_their_formula_are_windows() {
     assert!(shown.iter().filter(|(_, v)| matches!(v, Value::Number(_))).count() > 1500);
 }
 
+#[test]
+fn moving_ranges_over_formula_columns_are_windows() {
+    let mut wb = constants();
+    let needles = ["\"KEY3\"", "\"key21\"", "12", "TRUE", "\"zz\"", "\"k*1\"", "\"\"", "\"Key0\"", "\"12\"", "#N/A"];
+    // Helper columns of formulas beside the constants: a key made of two columns, a running
+    // total, and a column that reads a formula column below its own row.
+    for r in 2..=400u32 {
+        formula(&mut wb, at(r - 1, 30), &format!("=A{r}&\"|\"&B{r}"));
+        formula(&mut wb, at(r - 1, 31), &format!("=C{r}*2+IF(ISNUMBER(AF{}),1,0)", r + 3));
+        formula(&mut wb, at(r - 1, 32), &format!("=LEN(AE{r})"));
+    }
+    for r in 2..=161u32 {
+        let n = needles[(r as usize) % needles.len()];
+        let f = [
+            // A table keyed by a helper column, without `$`, and one that runs past the last row.
+            format!("=VLOOKUP(\"key{}|g1\",AE{r}:AG{},2,FALSE)", r % 30, r + 40),
+            format!("=VLOOKUP(AE{r},AE{r}:AG{},3,FALSE)", r + 500),
+            format!("=MATCH({n}&\"|g2\",AE{r}:AE{},0)", r + 60),
+            format!("=XMATCH(AF{},AF{r}:AF{},0,-1)", r + 5, r + 60),
+            // A formula column counted from the top.
+            format!("=COUNTIF($AE$2:AE{r},AE{r})"),
+            format!("=SUMIF($AE$2:AE{r},AE{r},$AF$2:AF{r})"),
+            format!("=COUNTIFS(AE{r}:AE{},\"*g1\",AF{r}:AF{},\">\"&AF{r})", r + 45, r + 45),
+            // Functions that read their ranges as windows now, over constants and formulas.
+            format!("=XLOOKUP({n},A{r}:A{},C{r}:C{},\"none\")", r + 50, r + 50),
+            format!("=XLOOKUP(AE{},AE{r}:AE{},AF{r}:AF{})", r + 7, r + 50, r + 50),
+            format!("=XLOOKUP(15,C{r}:C{},A{r}:A{},,-1,2)", r + 35, r + 35),
+            format!("=LOOKUP(15,C{r}:C{},A{r}:A{})", r + 35, r + 35),
+            format!("=LOOKUP(AF{r},AF{r}:AG{})", r + 35),
+            format!("=SUMPRODUCT(C{r}:C{},E{r}:E{})", r + 40, r + 40),
+            format!("=SUMPRODUCT($AF$2:AF{r},$AG$2:AG{r})"),
+            format!("=SUMPRODUCT(AF{r}:AG{},AF{}:AG{})", r + 33, r + 1, r + 34),
+            format!("=SUMPRODUCT(A{r}:A{})", r + 40),
+            format!("=INDEX(AF{r}:AF{},MATCH(AE{},AE{r}:AE{},0))", r + 50, r + 9, r + 50),
+        ];
+        for (i, text) in f.iter().enumerate() {
+            formula(&mut wb, at(r - 1, 6 + i as u32), text);
+        }
+    }
+    blocks::extended_since();
+    let (shown, covers) = both_covered(&wb, "G2:AG161");
+    let extended = blocks::extended_since();
+    assert!(covers >= 6 && extended >= 500, "{covers} covers, extended {extended} times");
+    assert!(shown.iter().filter(|(_, v)| matches!(v, Value::Number(_))).count() > 1500);
+    assert!(!shown.iter().any(|(_, v)| *v == Value::Error(CellError::Circ)));
+}
+
+#[test]
+fn covers_of_formula_columns_hold_only_rows_formulas_read() {
+    // D depends on the count beside it in the row above: reading D below the range would be a
+    // circular reference no formula has.
+    let mut wb = book(&[("D1", "Key")]);
+    for r in 2..=300u32 {
+        put(&mut wb, &format!("A{r}"), &format!("g{}", r % 7));
+        let d = if r == 2 { "=A2".to_string() } else { format!("=IF(E{}>2,\"x\",A{r})", r - 1) };
+        put(&mut wb, &format!("D{r}"), &d);
+        put(&mut wb, &format!("E{r}"), &format!("=COUNTIF($D$2:D{r},D{r})"));
+        put(&mut wb, &format!("F{r}"), &format!("=SUMPRODUCT(--($D$2:D{r}=\"x\"))+MATCH(D{r},D$2:D{r},0)"));
+        // An array that spills next to the column half way down drops nothing it should not.
+        if r == 150 {
+            put(&mut wb, "G150", "=SEQUENCE(3)");
+        }
+        put(&mut wb, &format!("H{r}"), &format!("=COUNTIF($G$2:G{r},\">1\")+COUNTIF($D$2:D{r},\"x\")"));
+    }
+    blocks::extended_since();
+    let (shown, covers) = both_covered(&wb, "D2:H300");
+    let extended = blocks::extended_since();
+    assert!(covers >= 2 && extended >= 200, "{covers} covers, extended {extended} times");
+    assert!(!shown.iter().any(|(_, v)| *v == Value::Error(CellError::Circ)));
+    assert!(shown.iter().any(|(_, v)| *v == Value::text("x")));
+}
+
 fn formula(wb: &mut Workbook, c: CellRef, text: &str) {
     wb.sheet_mut(0).unwrap().cells.set(c, Cell::formula(Formula::new(text)));
 }

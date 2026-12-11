@@ -286,6 +286,77 @@ pub(super) fn spills_as_before<B: Cells>(book: &B, sheet: usize, anchor: CellRef
 }
 
 impl<B: Cells> PassHost<'_, B> {
+    /// xljs: the cover of the columns of `range` from the top of the sheet to its last used row,
+    /// when they hold constants alone, and the window of `range` in it (`None` inside: not kept).
+    /// `None`: the columns hold formulas.
+    fn constant_cover(&mut self, sheet: usize, range: RangeRef) -> Option<Option<gridcraft_functions::Window>> {
+        // From the top of the sheet to its last used row; a range that ends below it, to some
+        // way past its end (the ranges after it end lower still).
+        let used = self.book.used_range(sheet).map_or(0, |u| u.end.row);
+        let end = if range.end.row <= used { used } else { range.end.row.saturating_add(range.height().max(COVER_SLACK)).min(gridcraft_core::MAX_ROWS - 1) };
+        let cover = RangeRef::new(CellRef::new(0, range.start.col), CellRef::new(end, range.end.col));
+        let (h, w) = (cover.height() as usize, cover.width() as usize);
+        if cover.count() > MAX_COVER_CELLS || !self.blocks.cover_fits(sheet, range, cover.count()) {
+            self.blocks.no_cover(sheet, range);
+            return Some(None);
+        }
+        // Constants alone: nothing is calculated for the rows the formula did not name.
+        let mut out = vec![Value::Empty; h * w];
+        let mut plain = true;
+        self.book.walk(sheet, cover, &mut |c, cell| {
+            if cell.formula.is_some() || cell.python {
+                plain = false;
+                return false;
+            }
+            if let Some(slot) = out.get_mut(c.row as usize * w + (c.col - cover.start.col) as usize) {
+                *slot = cell.value.clone();
+            }
+            true
+        });
+        if !plain {
+            return None;
+        }
+        let mut spilled = false;
+        self.stored_spill_in(sheet, cover, &mut |_, _| {
+            spilled = true;
+            false
+        });
+        let mut arrays = Vec::new();
+        self.spill_index.meeting(sheet, cover, &mut arrays);
+        let array = if !spilled && arrays.is_empty() { Array::new(h, w, out) } else { None };
+        let Some(array) = array else {
+            self.blocks.no_cover(sheet, range);
+            return Some(None);
+        };
+        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(array)));
+        self.blocks.keep_cover(sheet, range, &block, 0, false);
+        Some(gridcraft_functions::Window::of(block, range.start.row as usize, range.height() as usize))
+    }
+
+    /// xljs: the values of `range` as a formula's read gives them, when they are the cells' values
+    /// for the rest of the pass: `None` when the read met a spilled value, a formula in progress
+    /// (a circular reference) or was abandoned for a formula calculated first.
+    fn read_whole(&mut self, sheet: usize, range: RangeRef) -> Option<Vec<Value>> {
+        let mut spilled = false;
+        self.stored_spill_in(sheet, range, &mut |_, _| {
+            spilled = true;
+            false
+        });
+        if spilled {
+            self.blocks.no_cover(sheet, range);
+            return None;
+        }
+        let circular = self.circular_reads;
+        let data = self.range_values(sheet, range);
+        let mut arrays = Vec::new();
+        self.spill_index.meeting(sheet, range, &mut arrays);
+        if !arrays.is_empty() {
+            self.blocks.no_cover(sheet, range);
+            return None;
+        }
+        (self.suspend.is_none() && self.circular_reads == circular).then_some(data)
+    }
+
     /// xljs: the spilled values the book stores inside `range` (`Cells::walk_spilled`), for a
     /// range read: the tests count the values it looks at in `spill_visits`.
     fn stored_spill_in(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
@@ -795,50 +866,32 @@ impl<B: Cells> Host for PassHost<'_, B> {
         if self.iterate || range.count() < MIN_CELLS || sheet >= self.book.sheet_count() {
             return None;
         }
-        match self.blocks.cover(sheet, range) {
+        let formulas = match self.blocks.cover(sheet, range) {
             Covered::Window(w) => return Some(w),
             Covered::No => return None,
-            Covered::Build => {}
-        }
-        // From the top of the sheet to its last used row; a range that ends below it, to some
-        // way past its end (the ranges after it end lower still).
-        let used = self.book.used_range(sheet).map_or(0, |u| u.end.row);
-        let end = if range.end.row <= used { used } else { range.end.row.saturating_add(range.height().max(COVER_SLACK)).min(gridcraft_core::MAX_ROWS - 1) };
-        let cover = RangeRef::new(CellRef::new(0, range.start.col), CellRef::new(end, range.end.col));
-        let (h, w) = (cover.height() as usize, cover.width() as usize);
-        if cover.count() > MAX_COVER_CELLS || !self.blocks.cover_fits(sheet, range, cover.count()) {
-            self.blocks.no_cover(sheet, range);
-            return None;
-        }
-        // Constants alone: nothing is calculated for the rows the formula did not name.
-        let mut out = vec![Value::Empty; h * w];
-        let mut plain = true;
-        self.book.walk(sheet, cover, &mut |c, cell| {
-            if cell.formula.is_some() || cell.python {
-                plain = false;
-                return false;
+            Covered::Extend { end } => {
+                let rows = RangeRef::new(CellRef::new(end, range.start.col), range.end);
+                let data = self.read_whole(sheet, rows)?;
+                return self.blocks.extend_cover(sheet, range, end, data);
             }
-            if let Some(slot) = out.get_mut(c.row as usize * w + (c.col - cover.start.col) as usize) {
-                *slot = cell.value.clone();
-            }
-            true
-        });
-        if plain {
-            self.stored_spill_in(sheet, cover, &mut |_, _| {
-                plain = false;
-                false
-            });
-        }
-        let mut arrays = Vec::new();
-        self.spill_index.meeting(sheet, cover, &mut arrays);
-        let array = if plain && arrays.is_empty() { Array::new(h, w, out) } else { None };
-        let Some(array) = array else {
-            self.blocks.no_cover(sheet, range);
-            return None;
+            Covered::Build { formulas } => formulas,
         };
-        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(array)));
-        self.blocks.keep_cover(sheet, range, &block);
-        gridcraft_functions::Window::of(block, range.start.row as usize, range.height() as usize)
+        if !formulas {
+            match self.constant_cover(sheet, range) {
+                Some(w) => return w,
+                None => self.blocks.has_formulas(sheet, range),
+            }
+        }
+        // Of the range's rows, read as the formula reads them.
+        let (h, w) = (range.height() as usize, range.width() as usize);
+        if range.count() > MAX_COVER_CELLS || !self.blocks.cover_fits(sheet, range, range.count()) {
+            self.blocks.no_cover(sheet, range);
+            return None;
+        }
+        let data = self.read_whole(sheet, range)?;
+        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(Array::new(h, w, data)?)));
+        self.blocks.keep_cover(sheet, range, &block, range.start.row, true);
+        gridcraft_functions::Window::of(block, 0, h)
     }
     fn visit_range(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(&Value) -> bool) -> bool {
         if sheet >= self.book.sheet_count() {
