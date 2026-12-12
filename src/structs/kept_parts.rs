@@ -589,6 +589,14 @@ impl KeptPart {
             .and_then(|r| r.part.as_deref())
     }
 
+    /// The part it refers to by the relationship `id`.
+    pub(crate) fn related_by_id(&self, id: &str) -> Option<&KeptPart> {
+        self.relationships
+            .iter()
+            .find(|r| r.id == id)
+            .and_then(|r| r.part.as_deref())
+    }
+
     pub(crate) fn related_mut(&mut self, rel_type: &str) -> Option<&mut KeptPart> {
         self.relationships
             .iter_mut()
@@ -688,6 +696,17 @@ impl KeptContent {
     /// Takes the relationship `id` away (with its part).
     pub(crate) fn remove(&mut self, id: &str) {
         self.list.retain(|(read, _, _)| read != id);
+    }
+
+    /// Keeps the relationship `id` to `part` (written with that id when it
+    /// is free).
+    pub(crate) fn push(&mut self, id: &str, rel_type: &str, part: KeptPart) {
+        self.list.push((id.to_string(), rel_type.to_string(), part));
+    }
+
+    /// Takes the elements kept with this name away.
+    pub(crate) fn remove_trees(&mut self, name: &str) {
+        self.xml.retain(|(n, _)| n != name);
     }
 
     /// Remembers the namespaces the root element `e` declares, but the
