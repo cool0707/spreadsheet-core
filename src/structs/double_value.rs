@@ -28,12 +28,11 @@ impl DoubleValue {
     pub(crate) fn has_value(&self) -> bool {
         self.value.is_some()
     }
+}
 
-    #[inline]
-    pub(crate) fn hash_string(&self) -> String {
-        if self.has_value() {
-            return self.value_string();
-        }
-        String::from("empty!!")
+/// (Values that are equal hash alike: `-0.0` as `0.0`.)
+impl std::hash::Hash for DoubleValue {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.value.map(|v| (v + 0.0).to_bits()).hash(state);
     }
 }

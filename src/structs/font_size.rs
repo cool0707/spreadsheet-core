@@ -13,7 +13,7 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
-#[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, PartialEq, PartialOrd, Hash)]
 pub struct FontSize {
     pub(crate) val: DoubleValue,
 }

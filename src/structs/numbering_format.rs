@@ -12,7 +12,7 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct NumberingFormat {
     number_format_id: u32,
     format_code:      Box<str>,
@@ -156,11 +156,6 @@ impl NumberingFormat {
     #[inline]
     pub(crate) fn is_build_in(&self) -> bool {
         self.is_build_in
-    }
-
-    #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(&*self.format_code)
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

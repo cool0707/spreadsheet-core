@@ -49,6 +49,8 @@ pub(crate) struct Stylesheet {
     differential_formats: DifferentialFormats,
     colors:               Colors,
     maked_style_list:     Vec<Style>,
+    /// The places in `maked_style_list` of the styles of a hash.
+    style_index:          std::collections::HashMap<u64, Vec<u32>>,
     /// `tableStyles` (the table and pivot styles of the workbook's own, with
     /// the defaults) as read: their elements refer to the dxfs read, which
     /// keep their places.
@@ -141,6 +143,7 @@ impl Stylesheet {
     }
 
     pub(crate) fn make_style(&mut self) -> &mut Self {
+        let mut styles = Vec::with_capacity(self.cell_formats.cell_format().len());
         for cell_format in self.cell_formats.cell_format() {
             let def_cell_format = self
                 .cell_style_formats
@@ -151,7 +154,10 @@ impl Stylesheet {
 
             let mut style = Style::default();
             self.style_by_cell_format(&mut style, &def_cell_format, cell_format);
-            self.maked_style_list.push(style);
+            styles.push(style);
+        }
+        for style in styles {
+            self.push_style(style);
         }
 
         self
@@ -272,18 +278,41 @@ impl Stylesheet {
         }
     }
 
+    /// Adds a style to the list of those the cell formats stand for.
+    fn push_style(&mut self, style: Style) {
+        let index = self.maked_style_list.len() as u32;
+        self.style_index
+            .entry(Self::style_hash(&style))
+            .or_default()
+            .push(index);
+        self.maked_style_list.push(style);
+    }
+
+    fn style_hash(style: &Style) -> u64 {
+        use std::hash::{
+            Hash,
+            Hasher,
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        style.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// The number of the cell format of `style` (`s` of a cell), made when
+    /// the stylesheet has none for it.
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {
-        let mut index = 0;
-        let def_style = Style::default();
-        if style == &def_style {
-            return index;
+        if *style == Style::default() {
+            return 0;
         }
-        for maked_style in &self.maked_style_list {
-            if style == maked_style {
-                return index;
-            }
-            index += 1;
+        let hash = Self::style_hash(style);
+        if let Some(found) = self.style_index.get(&hash).and_then(|places| {
+            places
+                .iter()
+                .find(|&&i| self.maked_style_list[i as usize] == *style)
+        }) {
+            return *found;
         }
+        let index = self.maked_style_list.len() as u32;
         let mut cell_format = CellFormat::default();
 
         let number_format_id = self.numbering_formats.set_style(style);
@@ -331,7 +360,7 @@ impl Stylesheet {
             cell_format.set_apply_protection(true);
         }
 
-        self.maked_style_list.push(style.clone());
+        self.push_style(style.clone());
         self.cell_formats.set_cell_format(cell_format);
         index
     }

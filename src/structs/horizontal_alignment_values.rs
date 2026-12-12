@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use super::EnumTrait;
-#[derive(Debug, Clone, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum HorizontalAlignmentValues {
     Center,
     CenterContinuous,

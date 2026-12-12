@@ -33,7 +33,7 @@ use crate::writer::driver::{
     write_start_tag,
 };
 
-#[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, PartialEq, PartialOrd, Hash)]
 pub struct Font {
     font_name:               FontName,
     font_size:               FontSize,
@@ -633,23 +633,6 @@ impl Font {
         def.color_mut().set_theme_index(1);
         def.set_family(2);
         def
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}{}{}{}{}{}{}{}{}{}",
-            self.font_name.val.hash_string(),
-            self.font_size.val.hash_string(),
-            self.font_family_numbering.val.hash_string(),
-            self.font_bold.val.hash_string(),
-            self.font_italic.val.hash_string(),
-            self.font_underline.val.hash_string(),
-            self.font_strike.val.hash_string(),
-            self.color.hash_code(),
-            self.font_char_set.val.hash_string(),
-            self.font_scheme.val.hash_string(),
-            self.vertical_text_alignment.val.hash_string(),
-        ))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

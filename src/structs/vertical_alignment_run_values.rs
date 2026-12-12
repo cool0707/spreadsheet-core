@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use super::EnumTrait;
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum VerticalAlignmentRunValues {
     Baseline,
     Subscript,

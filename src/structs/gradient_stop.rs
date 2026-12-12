@@ -26,7 +26,7 @@ use crate::{
     },
 };
 
-#[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Default, Debug, Clone, PartialEq, PartialOrd, Hash)]
 pub struct GradientStop {
     position: DoubleValue,
     color:    Color,
@@ -80,15 +80,6 @@ impl GradientStop {
     pub fn set_color(&mut self, value: Color) -> &mut Self {
         self.color = value;
         self
-    }
-
-    #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}",
-            self.position.value_string(),
-            self.color.hash_code(),
-        ))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

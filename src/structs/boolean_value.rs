@@ -1,4 +1,4 @@
-#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct BooleanValue {
     value: Option<bool>,
 }
@@ -34,13 +34,5 @@ impl BooleanValue {
     #[inline]
     pub(crate) fn has_value(&self) -> bool {
         self.value.is_some()
-    }
-
-    #[inline]
-    pub(crate) fn hash_string(&self) -> &str {
-        if self.has_value() {
-            return self.value_string();
-        }
-        "empty!!"
     }
 }

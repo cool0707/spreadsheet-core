@@ -55,14 +55,10 @@ impl Fonts {
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {
         match style.font() {
             Some(v) => {
-                let hash_code = v.hash_code();
-                let mut id = 0;
-                for font in &self.font {
-                    if font.hash_code() == hash_code {
-                        return id;
-                    }
-                    id += 1;
+                if let Some(id) = self.font.iter().position(|x| x == v) {
+                    return id as u32;
                 }
+                let id = self.font.len() as u32;
                 self.set_font(v.clone());
                 id
             }

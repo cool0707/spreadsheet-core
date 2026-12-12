@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub(crate) struct DifferentialFormat {
     font:      Option<Box<Font>>,
     fill:      Option<Fill>,
@@ -83,52 +83,6 @@ impl DifferentialFormat {
         self.borders = style.borders().cloned().map(Box::new);
         self.alignment = style.alignment().cloned();
         self.numbering_format = style.numbering_format().cloned();
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}{}{}{}",
-            match &self.font {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.fill {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.borders {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.alignment {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.numbering_format {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-        ))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

@@ -125,21 +125,6 @@ impl TextElement {
         self.set_run_properties(value)
     }
 
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}",
-            self.text.value(),
-            match &self.run_properties {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-        ))
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

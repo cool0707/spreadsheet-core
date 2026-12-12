@@ -32,6 +32,7 @@ use crate::{
         RichText,
         SharedStringItem,
         SharedStringTable,
+        SharedStrings,
         Style,
         Stylesheet,
         UInt32Value,
@@ -766,7 +767,7 @@ impl Cell {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        shared_string_table: &mut SharedStringTable,
+        shared_string_table: &mut SharedStrings,
         stylesheet: &mut Stylesheet,
         formula_shared_list: &HashMap<(u32, u32), Option<String>>,
         cell_metadata: &mut CellMetadata,

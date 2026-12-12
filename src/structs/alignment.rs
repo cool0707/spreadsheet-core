@@ -22,7 +22,7 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
-#[derive(Default, Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Default, Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Alignment {
     horizontal:    EnumValue<HorizontalAlignmentValues>,
     vertical:      EnumValue<VerticalAlignmentValues>,
@@ -150,20 +150,6 @@ impl Alignment {
     #[inline]
     pub fn set_reading_order(&mut self, value: u32) {
         self.reading_order.set_value(value);
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}{}{}{}{}{}{}",
-            self.horizontal.hash_string(),
-            self.vertical.hash_string(),
-            self.wrap_text.hash_string(),
-            self.shrink_to_fit.hash_string(),
-            self.text_rotation.hash_string(),
-            self.indent.hash_string(),
-            self.reading_order.hash_string(),
-            self.justify_last_line.hash_string(),
-        ))
     }
 
     #[inline]

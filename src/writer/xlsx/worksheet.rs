@@ -41,7 +41,7 @@ use crate::{
     structs::{
         Cell,
         CellMetadata,
-        SharedStringTable,
+        SharedStrings,
         Stylesheet,
         Worksheet,
         WriterManager,
@@ -266,7 +266,7 @@ fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet)
 fn write_columns_and_rows(
     writer: &mut InternalWriter,
     worksheet: &Worksheet,
-    shared_string_table: &mut SharedStringTable,
+    shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
 ) {
@@ -295,7 +295,7 @@ fn write_columns_and_rows(
 fn write_sheet_data(
     writer: &mut InternalWriter,
     worksheet: &Worksheet,
-    shared_string_table: &mut SharedStringTable,
+    shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
 ) {
@@ -445,7 +445,7 @@ fn write_rows_and_cells(
     writer: &mut InternalWriter,
     row_dimensions: &[&Row],
     cells: &[&Cell],
-    shared_string_table: &mut SharedStringTable,
+    shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
     formula_shared_list: &HashMap<(u32, u32), Option<String>>,
     cell_metadata: &mut CellMetadata,
@@ -488,7 +488,7 @@ fn write_row_with_cells(
     writer: &mut InternalWriter,
     row: &Row,
     cells_in_row: &[&Cell],
-    shared_string_table: &mut SharedStringTable,
+    shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
     formula_shared_list: &HashMap<(u32, u32), Option<String>>,
     cell_metadata: &mut CellMetadata,
@@ -651,8 +651,8 @@ mod tests {
         ws
     }
 
-    fn setup_shared_string_table() -> SharedStringTable {
-        SharedStringTable::default()
+    fn setup_shared_string_table() -> SharedStrings {
+        SharedStrings::default()
     }
 
     fn setup_stylesheet() -> Stylesheet {

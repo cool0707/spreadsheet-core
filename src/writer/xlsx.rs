@@ -69,7 +69,7 @@ fn write_package<W: io::Write + io::Seek>(
         person::write(wb, &mut writer_manager)?;
     }
 
-    let mut shared_string_table = crate::structs::SharedStringTable::default();
+    let mut shared_string_table = crate::structs::SharedStrings::default();
     let mut stylesheet = wb.stylesheet().clone();
     // The cell metadata the written cells refer to.
     let mut cell_metadata = wb.cell_metadata().for_writing();
@@ -125,7 +125,7 @@ fn write_package<W: io::Write + io::Seek>(
 
 /// What the sheets of a workbook are written with.
 pub(crate) struct SheetWriting<'a> {
-    pub(crate) shared_string_table: &'a mut crate::structs::SharedStringTable,
+    pub(crate) shared_string_table: &'a mut crate::structs::SharedStrings,
     pub(crate) has_macros:          bool,
 }
 

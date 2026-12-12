@@ -75,7 +75,7 @@ use crate::structs::{
 ///     .color_mut()
 ///     .set_argb(Color::COLOR_RED);
 /// ```
-#[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, PartialEq, PartialOrd, Hash)]
 pub struct Style {
     font:             Option<Box<Font>>,
     fill:             Option<Box<Fill>>,

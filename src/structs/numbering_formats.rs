@@ -59,11 +59,9 @@ impl NumberingFormats {
                     return v.number_format_id();
                 }
 
-                let hash_code = v.hash_code();
-
                 let mut id = 175;
                 for (index, numbering_format) in &self.numbering_format {
-                    if numbering_format.hash_code() == hash_code {
+                    if numbering_format.format_code() == v.format_code() {
                         return *index;
                     }
                     if &id < index {

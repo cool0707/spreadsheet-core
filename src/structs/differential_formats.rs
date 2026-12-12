@@ -44,14 +44,10 @@ impl DifferentialFormats {
         let mut differential_format = DifferentialFormat::default();
         differential_format.set_style(style);
 
-        let hash_code = differential_format.hash_code();
-        let mut id = 0;
-        for v in &self.differential_format {
-            if v.hash_code() == hash_code {
-                return id;
-            }
-            id += 1;
+        if let Some(id) = self.differential_format.iter().position(|v| *v == differential_format) {
+            return id as u32;
         }
+        let id = self.differential_format.len() as u32;
 
         self.set_differential_format(differential_format);
         id

@@ -2,20 +2,6 @@
 
 use std::fmt::Write as _;
 
-use md5::Digest as _;
-
-pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-
-    let digest = md5::Md5::digest(input);
-    let mut output = String::with_capacity(digest.len() * 2);
-    for byte in digest.iter().copied() {
-        output.push(HEX[(byte >> 4) as usize] as char);
-        output.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    output
-}
-
 /// Whether `s` starts with an escape of a character, `_xHHHH_`.
 fn ooxml_escape_at(s: &str) -> Option<u32> {
     let b = s.as_bytes();
