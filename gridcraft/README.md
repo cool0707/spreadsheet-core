@@ -30,7 +30,7 @@ repository and its branches (`README.md`, 6).
 | `numfmt/` | Number formats, for `TEXT()` |
 | `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `Cell`, `DefinedName`, `Table`...) |
 | `calc/` | Evaluator, dependency graph, recalculation, spills; the `Cells` and `Outline` traits |
-| `xlsx-formulas/` | How formulas are spelled in files (`_xlfn.`) and how legacy formulas are read (implicit intersection) |
+| `xlsx-formulas/` | How legacy formulas are read (implicit intersection) and saved. How formulas are spelled in files (`_xlfn.`) is `formula/src/file.rs` (`gridcraft_formula::file`), which umya-spreadsheet rewrites the formulas of a workbook with; `fmla` and `tables` here re-export it |
 
 Each crate has `src/` only (unit tests inside; no integration tests, benches or fixtures).
 
