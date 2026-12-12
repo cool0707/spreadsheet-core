@@ -169,7 +169,7 @@ impl Worksheet {
         let mut held = HeldParts::default();
         let drawing = self.worksheet_drawing();
         let renamed = drawing.add_part_relationships(&mut rels, &mut held).ok()?;
-        drawing.write_to(&mut writer, self.ole_objects(), &mut rels, &renamed);
+        drawing.write_to(&mut writer, &mut rels, &renamed);
         Some(TreeParts {
             tree:          parse(&writer.into_inner().into_inner())?,
             relationships: self.related(&rels, held),

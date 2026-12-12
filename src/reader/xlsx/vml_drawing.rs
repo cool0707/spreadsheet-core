@@ -78,11 +78,11 @@ pub(crate) fn read(
                 // An embedded object's shape (by its number, which the
                 // sheet's `oleObjects` gives; by its place when they do
                 // not), or a control's.
-                let number = Shape::number_of(&tree, shape);
+                let shape_id = Shape::shape_id_of(&tree, shape);
                 let oles = worksheet.ole_objects().ole_object();
                 let numbered = oles.iter().any(|o| o.shape_id_read() != 0);
                 let ole = if numbered {
-                    number.and_then(|n| oles.iter().position(|o| o.shape_id_read() == n))
+                    shape_id.and_then(|n| oles.iter().position(|o| o.shape_id_read() == n))
                 } else {
                     (ole_index < oles.len()).then_some(ole_index)
                 };

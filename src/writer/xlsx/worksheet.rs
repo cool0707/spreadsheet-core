@@ -587,7 +587,7 @@ fn write_tables_and_objects(
         writer,
         rels,
         &parts.ole_objects,
-        &super::vml_drawing::ole_numbers(worksheet),
+        &super::vml_drawing::ole_shape_ids(worksheet),
     );
 
     // controls (form controls and ActiveX controls)

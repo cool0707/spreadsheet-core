@@ -35,12 +35,12 @@ const FORMULAS: [&str; 5] = [
 #[derive(Clone, Debug, Default)]
 pub struct VmlControlShape {
     /// The `v:shape` as it was read.
-    tree:   Tree,
+    tree:     Tree,
     /// Its number (`_x0000_s2049` → 2049).
-    spid:   u32,
+    shape_id: u32,
     /// The pictures it refers to (what Excel shows in place of an `ActiveX`
     /// control), each with the element whose `o:relid` names it.
-    images: Vec<(Node, MediaObject)>,
+    images:   Vec<(Node, MediaObject)>,
 }
 
 impl VmlControlShape {
@@ -62,7 +62,7 @@ impl VmlControlShape {
     /// whose relationships are `rels`. `None` for one without a number.
     pub(crate) fn from_tree(tree: Tree, rels: Option<&Relationships<'_>>) -> Option<Self> {
         let shape = tree.document_element()?;
-        let spid = super::Shape::number_of(&tree, shape)?;
+        let shape_id = super::Shape::shape_id_of(&tree, shape)?;
         let mut images = Vec::new();
         for node in tree.descendants(shape) {
             let Some(id) = tree.attribute(node, "o:relid") else {
@@ -75,7 +75,7 @@ impl VmlControlShape {
                 images.push((node, image));
             }
         }
-        Some(Self { tree, spid, images })
+        Some(Self { tree, shape_id, images })
     }
 
     fn shape(&self) -> Option<Node> {
@@ -86,7 +86,7 @@ impl VmlControlShape {
     /// sheet's `controls` and the drawing refer to as well.
     #[must_use]
     pub fn shape_id(&self) -> u32 {
-        self.spid
+        self.shape_id
     }
 
     /// The kind of control (`ObjectType` of its `x:ClientData`: `Button`,

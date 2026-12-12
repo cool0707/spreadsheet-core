@@ -302,7 +302,6 @@ impl Shape {
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         rels: &mut crate::writer::relationships::PartRelationships,
-        ole_id: usize,
     ) {
         // xdr:sp
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -319,7 +318,7 @@ impl Shape {
         write_start_tag(writer, "xdr:sp", attributes, false);
 
         // xdr:nvSpPr
-        self.non_visual_shape_properties.write_to(writer, ole_id);
+        self.non_visual_shape_properties.write_to(writer);
 
         // xdr:spPr
         self.shape_properties.write_to(writer, rels);

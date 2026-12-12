@@ -31,6 +31,7 @@ use crate::{
             ControlError,
             FORM_KINDS,
             vml_anchor,
+            vml_style,
         },
         drawing::spreadsheet::{
             AlternateContent,
@@ -212,10 +213,10 @@ pub struct NewActiveX {
 /// The number of a new control's shape and the first of its block, the
 /// numbers taken, its `z-index`.
 struct NewShape {
-    id:   u32,
-    low:  u32,
-    used: HashSet<u32>,
-    z:    usize,
+    shape_id: u32,
+    low:      u32,
+    used:     HashSet<u32>,
+    z:        usize,
 }
 
 /// A marker of an anchor (`from`, `to`) at a point, its children prefixed
@@ -225,18 +226,6 @@ pub(crate) fn marker_xml(tag: &str, sizes: &Sizes, x: f64, y: f64) -> String {
     format!(
         "<{tag}><xdr:col>{col}</xdr:col><xdr:colOff>{dx}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:\
          rowOff>{dy}</xdr:rowOff></{tag}>"
-    )
-}
-
-/// The VML style of a box (pt).
-fn vml_style(start: &str, b: Bx) -> String {
-    let pt = |px: f64| format!("{}pt", (px * 0.75 * 100.0).round() / 100.0);
-    format!(
-        "{start};margin-left:{};margin-top:{};width:{};height:{}",
-        pt(b.0),
-        pt(b.1),
-        pt(b.2 - b.0),
-        pt(b.3 - b.1)
     )
 }
 
@@ -625,7 +614,7 @@ fn props_of_vml(s: &VmlControlShape, k: &Kind) -> String {
 impl Worksheet {
     /// The blocks of 1024 numbers of shapes its VML drawing has, as written.
     fn vml_blocks(&self) -> Vec<u32> {
-        crate::writer::xlsx::vml_drawing::shape_numbers(self).blocks
+        crate::writer::xlsx::vml_drawing::shape_ids(self).blocks
     }
 
     /// The names its objects have: its controls', its VML shapes' (an
@@ -664,7 +653,7 @@ impl Worksheet {
         };
         let (low, high) = (block * 1024, block * 1024 + 1023);
         // (The numbers the writer gives the shapes of the VML drawing.)
-        let numbers = crate::writer::xlsx::vml_drawing::shape_numbers(self);
+        let numbers = crate::writer::xlsx::vml_drawing::shape_ids(self);
         let shapes = numbers.taken.len();
         let mut used: HashSet<u32> = numbers
             .taken
@@ -687,7 +676,7 @@ impl Worksheet {
             return Err(ControlError::Full);
         }
         Ok(NewShape {
-            id,
+            shape_id: id,
             low,
             used,
             z: shapes + 1,
@@ -848,7 +837,7 @@ impl Worksheet {
         let id = c
             .shape
             .filter(|i| (n.low + 1..n.low + 1024).contains(i) && !n.used.contains(i))
-            .unwrap_or(n.id);
+            .unwrap_or(n.shape_id);
         let name = match &c.name {
             Some(name) => {
                 if self.object_names_lower().contains(&name.to_lowercase()) {
@@ -957,7 +946,7 @@ impl Worksheet {
                 "activeX1.bin",
                 KeptPart::new("xl/activeX/activeX1.bin", ACTIVEX_BIN_TYPE, bin),
             );
-        let id = n.id;
+        let id = n.shape_id;
         // Its VML shape: named after it, its picture made by Excel
         // (`x:AutoPict`).
         let style = vml_style(&format!("position:absolute;z-index:{}", n.z), b);

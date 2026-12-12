@@ -2,7 +2,7 @@
 
 2026-12-12 のコードレビューで決めた整理の道筋。
 方針は 1 つ: **ブック（umya-spreadsheet の `Workbook`）を正とし、読み込み・編集・計算・書き出しをすべてその上で行う。**
-モデルの外に同じものの写しを持たない。モデルの前後でファイルのバイトや XML を直に触らない。
+同じものをモデルの外に二重に持たない。モデルの前後でファイルのバイトや XML を直に触らない。
 
 行数は 2026-12-12 時点の概数。「ホスト」は xljs と RAS。
 
@@ -29,23 +29,28 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施した。RAS は同じ名前のブランチで M0〜M6 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。RAS は同じ名前のブランチで M0〜M6 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
-| M0 | 済み | `#[deprecated] get_*` の別名（約 1,900。RAS の置き換えが先）。`OleObject::two_cell_anchor` と `ole_id` の引数（M6 へ）。`vml_style` は 2 つのまま（引数の意味が違う。M6 へ）。`extern crate` 2 行。`byteorder`。 |
+| M0 | 済み | `#[deprecated] get_*` の別名（約 1,900。RAS の置き換えが先）。`extern crate` 2 行。`byteorder`。`OleObject::two_cell_anchor`・`ole_id` の引数・2 つの `vml_style` は M6 で片付けた。 |
 | M1 | 済み | 本家 `a13d6261`（v0.20.0）まで取り込み、追従を終えた。`Calc::circular`・手動計算・表示桁の精度は残した。 |
-| M2 | 1〜5・7 は済み | 6 の `helper/prefixes.rs`（M6 へ。下の「M2 の 6 を M6 に残す理由」）。往復テストの `SETTLES_LATER` の例外もそのとき外す。 |
+| M2 | 1〜5・7 は済み | 6 の `helper/prefixes.rs` は残す（下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。往復テストの `SETTLES_LATER` の例外は M6 で外した。 |
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
-| M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
+| M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。VML の図形の番号と `cNvPr` の id を型で分けることは、公開の関数の形が変わるので xljs を合わせるときに（下の「命名の整理の状態」）。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
-- ピボットのキャッシュはブックが 1 つだけ持つ（`Workbook` の `kept_relationships`）。ピボットテーブルの部品は自分の写しを持たず、読んだ名前で指す（`KeptRelationship.shared`）。書き換えはブックの分の 1 回、書くのも 1 回で、`WriterManager.shared_parts` は消した。シートを複製すると、写しのピボットテーブルも同じキャッシュを指す（Excel と同じ）。
+- ピボットのキャッシュはブックが 1 つだけ持つ（`Workbook` の `kept_relationships`）。ピボットテーブルの部品は自分の複製を持たず、読んだ名前で指す（`KeptRelationship.shared`）。書き換えはブックの分の 1 回、書くのも 1 回で、`WriterManager.shared_parts` は消した。シートを複製すると、複製したシートのピボットテーブルも同じキャッシュを指す（Excel と同じ）。
 
-**M2 の 6 を M6 に残す理由**: `helper/prefixes.rs` は、描画の部品を名前空間で読んで Office の接頭辞に書き直す前処理で、呼ぶのは `kept_anchor.rs` の `read_drawing` の 1 か所。消すには型付きの描画の読み手（168 ファイル、接頭辞付きの名前との照合が約 750 か所）を全部名前空間で照合する形に変える必要があり、その読み手は M6（アンカーの 1 本化、型付きの構造体と木の二重持ちをやめる）で書き直す。`SETTLES_LATER` の例外も、M6 の 2（読むときの `written_alike` をやめる）で原因がなくなる。
+**M2 の 6（`helper/prefixes.rs`）を残す理由**: `helper/prefixes.rs`（295 行）は、描画の部品を名前空間で読んで Office の接頭辞（`xdr`・`a`・`r`・`a14`…）に書き直す前処理で、呼ぶのは `kept_anchor.rs` の `read_drawing` の 1 か所。Office の接頭辞で書かれた描画（Excel の書くもの）は書き直さず、そのまま読む（`needs_renaming`）。M6 でアンカーの持ち方は 1 つになったが、型付きの読み手は接頭辞付きの名前との照合のままなので、消せなかった。消すのに要ること:
+- `structs/drawing/` の読み手（`set_attributes` を持つ 96 ファイル。要素の名前を接頭辞付きのバイト列と比べているのが 81 ファイル・328 か所: `a:` 260、`xdr:` 65、`r:` 3）を、`quick_xml::NsReader` を受けて「名前空間 + ローカル名」で照合する形に変える（引数の型が変わるので、全部の読み手を一度に）。`r:embed`・`r:id`・`r:link` などの属性も同じ。
+- 読まない子と属性（`tree::Unknown`・`AnchorContent::other`）は、読んだ名前のまま木に持ち、Office の接頭辞で書く要素の中に書く。読んだ接頭辞が Office のものと違う・重なるときに、木の側で付け替える（今 `prefixes.rs` がしていること）か、宣言を持って書く必要がある。`AnchorParts::read` が属性の接頭辞（`r:`）でリレーションの id を探すところ、`a14:compatExt` を探すところ、`mc:AlternateContent` の `Requires`・`Ignorable` の接頭辞の並びも同じ。
+- つまり、接頭辞の付け替えはなくならず、読み手と木に移る。シートの読み手も同じ形（`reader/xlsx/worksheet_namespace.rs`: 名前空間を解決して、旧来の読み手に接頭辞のない名前で渡す。Excel の書いた名前ならそのまま読む）なので、描画だけを変える理由は薄い。型付きの描画の読み手を書き直すとき（木から読む形にするなど）に、名前空間での照合と一緒に行う。
+
+往復テストの `SETTLES_LATER` の例外（`drawing_picture.xlsx`）は外した: アンカーをいつもモデルから書く（M6 の 2）ので、1 回目と 2 回目の書き出しが同じになった。
 
 **M3 で決めたこと**:
 - **数式の書き換えの形**: ホストに渡すのは文字列ではなく木（`helper::formula::FormulaFn = dyn FnMut(Option<&str>, &Expr) -> Option<Expr>`）。`CellFormula::parsed` に持たせるものは `ParsedFormula`（`expr`・`rewritten`）を実装し、書き換えはその木と文字列を一緒に更新する。
@@ -99,20 +104,26 @@
 - `Workbook::theme_colors` はモデルの色のスキーム（`ColorScheme::color_map`）から答える（テーマを書いて読み直さない）。
 - メモの枠と埋め込みオブジェクトの図形（VML の `Shape`）はいつもモデルから書く（4）。読んだ木とハッシュ（`KeptVml`・`set_kept`・`kept_unchanged`・`kept_type`・`model_hash`）はない。モデルが読まない属性と子要素は `Unknown` に持つ（`Shape`・`Fill`・`Stroke`・`Shadow`・`Path`・`ImageData`・`TextBox`・`ClientData`）。消す前に測ったところ、前のモデルが読んだとおりに書けたのは 61 個のうち 24 個（違いは `style` の改行、読まない属性と子要素、空の `v:textbox`）。`Unknown` を足した後は 60 個のうち 55 個が同じで、5 個は `v:shadow`・`v:fill`・`v:stroke` の順だけが違う（書く順は `v:fill`・`v:stroke`・`v:shadow`・`v:path`・`v:textbox`・`v:imagedata`・`x:ClientData`）。埋め込みオブジェクトの図形は 8 個とも同じ。
 - VML の `v:shape` は 1 回だけ木に読む（`reader/xlsx/vml_drawing.rs`）。`x:ClientData` を見て、メモの枠と埋め込みオブジェクトの図形はその木から `Shape::read_node` で作り、コントロールは木をそのまま `VmlControlShape::from_tree` に渡す。
-- VML の図形の番号は `writer::xlsx::vml_drawing::shape_numbers` の 1 か所で決める（書き手と、コントロールを足すときの空き番号・`o:idmap` のブロックが同じものを見る。前は `control_add.rs` が、メモの枠の読んだ番号を見ない別の計算を持っていた）。
+- VML の図形の番号は `writer::xlsx::vml_drawing::shape_ids`（決めたときの名前は `shape_numbers`）の 1 か所で決める（書き手と、コントロールを足すときの空き番号・`o:idmap` のブロックが同じものを見る。前は `control_add.rs` が、メモの枠の読んだ番号を見ない別の計算を持っていた）。
 - テーマの色の表は `ColorScheme` の 1 つ（5。`ColorScheme::NAMES`＝テーマの番号の順の名前、`OFFICE`＝Office の既定のテーマの色、`office_color(name)`）。`drawingml::color::office_color`、`Workbook::theme_colors` の名前の並び、既定のテーマ（`Theme::default_value` は `ColorScheme::office()` を入れる）がこれを見る。`office_color` は `hlink`・`folHlink` にも答えるようになった（前は `None`。テーマに無い `a:schemeClr val="hlink"` が Office の色になる）。
 - 色合いの計算は 2 つのままにした（5）。調べたところ式の違う別物で、同じ計算の重複はなかった: セルの色の `tint`（`helper::color::calc_tint`。Excel の 240 段階の HLS で、明るさを整数に切り捨てる。`Color::argb_with_theme` が使う）と、DrawingML の色の変換（`drawingml::color::modified`。`lumMod`・`lumOff` は実数の HSL、`shade`・`tint` は RGB の各成分）。`gridcraft-model` には、テーマの色の表も色合いの計算も残っていない（`773cab5` でエンジンが使わないものを切ったときになくなった。`Color::Theme` は番号と色合いを持つだけ）ので、`gridcraft-core` に移すものはなかった。
 - `controls_of` は書いた VML を読み直さない（5）。コントロールの図形は `VmlControlShape` の木を、ActiveX の部品は `ActiveXPart` の木（`ActiveXPart::tree`）を、`xml_tree::Node::of_tree` で読み手の木にして読む（境界での変換で、XML の文字列にはしない。`parse_lenient` が読むものと同じになるよう、`br` の中身は後ろに出す）。埋め込みオブジェクトの図形（VML の `Shape`）は構造体で木を持たないので、その図形 1 つを書いたものを読む（`writer::xlsx::vml_drawing::ole_shapes_xml`。番号は書き手と同じ `ole_shapes`）。テストのブックのコントロール 16 個（埋め込みオブジェクト 5 個を含む）で、前の実装と `Control` が同じことを確かめた。
 - MS-OFORMS のストリームの解析は `structs/activex_stream.rs` の 1 本（5）。`Stream::read` は書き直すためのもの（レコードを最後まで読めたときだけ）、`Stream::control`・`Stream::font` は表示のためのもの（クラスの知らないプロパティが続くレコードは、知っているところまで読む）で、どちらも同じ `Stream::record` を通る。`drawingml::controls::read_activex_stream` は `Stream::control` から `ActiveX` を埋める（公開の形は同じ）。前の 2 つの違いはこの「最後まで読めたか」の扱いだけで、表示の側の結果は変わらない（テストのブックのストリームを 1 バイトずつ切ったもの・1 ビットずつ変えたものと、作ったストリーム 24 万個で、前の実装と同じ `ActiveX` になることを確かめた）。`Stream::read` は、レコードの長さがデータより長いときに `None` を返す（前は範囲外の添字で止まることがあった）。`ActiveX::msforms_type` の表は `forms_type` を見る。
 - 描く側への窓口は、木と「木の中のリレーションの ID が指すもの」の組（6。`Worksheet::drawing_parts`・`vml_parts` の `drawingml::model::TreeParts`。README 2.8）。ID は書き手と同じ手順（`AnchorParts::add_relationships`・`PartRelationships`）で振り、部品は書かずに持つ（`PartSink` の実装が `WriterManager` と `HeldParts` の 2 つ。手順は 1 つ）。前の `drawing_tree` は、捨てる `PartRelationships` で番号を振っていたので、モデルが書く絵の ID と読んだまま持つ部品の ID が重なり得た。
 - `controls_of` は、代わりの絵（`Control::image`。ファイルの名前で、中身は `Worksheet::picture`）と、埋め込みオブジェクトの名前（`progId`）・位置・絵も入れる（6）。埋め込みオブジェクトの図形の番号は `embedded_shape_ids`。
-- 埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（6。`writer::xlsx::vml_drawing::ole_numbers` の 1 か所: VML の図形、シートの `oleObject` の `shapeId`、`shape_numbers`、`controls_of` が同じものを見る）。前は並びの順に 1025 から振っていて、コントロールの後に埋め込んだオブジェクト（1029 など）を 1025 に書き、コントロールの 1025 と重なった（RAS の表示をモデルに替えたときに、埋め込みオブジェクトがコントロールに混ざって見つかった）。
+- 埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（6。`writer::xlsx::vml_drawing::ole_shape_ids` の 1 か所: VML の図形、シートの `oleObject` の `shapeId`、`shape_ids`、`controls_of` が同じものを見る）。前は並びの順に 1025 から振っていて、コントロールの後に埋め込んだオブジェクト（1029 など）を 1025 に書き、コントロールの 1025 と重なった（RAS の表示をモデルに替えたときに、埋め込みオブジェクトがコントロールに混ざって見つかった）。
 - RAS の表示はモデルから描く（6）。`view/drawing.rs` の `Parts` は、zip から読んだ部品の表ではなく、シート 1 枚の描画をモデルから読んだもの（`Parts::of(&Worksheet, テーマの色)`: `drawing_parts` の木とリレーションの先、`vml_tree`、`controls_of`）。描く処理は 1 つで、部品を引く口（`xml`・`bytes`・`rels`）も 1 つ。プログラムがオブジェクトを変えたシートはブックのモデルから、ほかのシートは「描画のファイル」をセル抜きで読んだモデル（`view::Drawings`）から描く。バイト列しかない入口（`view::controls_state`・`shapes_state`、`extras`、`patch/objects.rs` の `resolve`）も `Drawings` を読む。`Edited`・`Book::drawing_parts`・`drawing_bytes`・`Parts::read`・`sheet_shapes`・ファイルの部品からの `Controls::read` はない。
 - RAS が、変えていないシートを自分のブックのモデルからではなく描画のファイルのモデルから描くのは、RAS on web がページでのオブジェクトの編集をファイルの部品に対して行い（`patch::live::edit_parts`、wasm の `Book.editObjects`・`takeDrawings`）、開いているブックのモデルにはそれを入れないため（ブックと描画のファイルは別のもの）。ブックのモデルだけから描くには、その編集をモデルに対して行うようにする必要がある（RAS の編集の経路の作り直し。ここではしていない）。
 - `Sizes::of`・`DefaultFont` は残した（6）。呼ぶのはこのリポジトリのテスト（`chart_spec`・`chart_fidelity`・`integration_test`）と例（`charts_all_kinds`）で、`add_object`・`add_chart` に渡す `Sizes` を、ファイルのとおりの列幅を持つブックから作る唯一の入口。RAS の計算を移すことはしなかった: RAS は列幅を自分の形（`width_from_file` で直した値）でモデルに持ち、既定のフォントも自分で測るので、同じ計算にならない（移すなら列幅の持ち方をそろえるのが先）。
 - 消したもの（6）: `writer::xlsx::write_drawing_parts`、`WriterManager::set_drawings_only`・`drawings_only` と書き手の分岐（`write_package` の `drawings_of`、シートの `sheetData` を書かない分岐）、`drawingml::controls::controls(pkg, part)`（と `activex(pkg, part)`・`read_vml`）、`Package::bytes`・`Package::sheet_element`、`writer::xlsx::drawing::xml`。`Package` トレイトは残した（`xml`・`rels`・`sheet_part`・`theme_colors`。`AutoColors::of_chart` と xljs の `ChartParts` が使う）。テストは、書いたファイルをテストの中で読んで比べる（`tests/drawing_parts.rs`）か、書いたブックを読み直して `controls_of` で比べる（`tests/form_controls.rs`、`drawingml/controls.rs` の単体テスト）。
+- 埋め込みオブジェクトは写しを持たない（M0 からの持ち越し）。`OleObject::two_cell_anchor` は、モデルで作った埋め込みオブジェクトの写しを描画の最後に書くための欄で、読むときには入らず（読んだ写しは描画の並びの `mc:AlternateContent`）、入れるホストもなかった。`ole_id` の引数（`WorksheetDrawing`・`TwoCellAnchor`・`AnchorContent`・`Shape`・`NonVisualShapeProperties`・`NonVisualDrawingProperties` の `write_to`）は、その写しの `a14:compatExt` に書く図形の番号を渡すためのもので、M6 の後はどこも 0 を渡していた。番号は写しの `cNvPr` が持つ（`control_shape_id`）ので、欄も引数も、`WorksheetDrawing::write_to` の `ole_objects` の引数も消した。モデルで作るときは、写しを描画に足す（`NonVisualDrawingProperties::set_control_shape_id`、`AlternateContent::mirror_of`、`add_alternate_content`）。`Worksheet::listed_objects` は描画の並びだけを返す。
+- `vml_style` は 1 つ（`control_edit.rs`。スタイルの文字列に箱の位置と大きさを入れる: あれば置き換え、なければ後ろに足す）。`control_add.rs` のもの（決まった先頭の後ろに足すだけ）は、位置も大きさもない文字列を渡した場合の同じ結果なので消した。
+- VML の図形の番号と `cNvPr` の id の呼び方: 図形の番号は `shape_id`（ファイルの `shapeId`、公開の `SheetControl::shape_id`・`Control::shape_id`・`embedded_shape_ids`・`control_shape_id` と同じ言葉）、`cNvPr` の id は `id`。クレートの中の名前をこれにそろえた: `vml::Shape` の `read_number` → `shape_id_read`（`OleObject::shape_id_read` と同じ）・`number_of` → `shape_id_of`・`spid`（真偽値）→ `has_spid`、`VmlControlShape` の欄 `spid` → `shape_id`、`NewShape` の欄 `id` → `shape_id`、書き手の `ole_numbers` → `ole_shape_ids`・`shape_numbers` → `shape_ids`・`ShapeNumbers` → `ShapeIds`、`OleObject::write_to` の `ole_id` → `shape_id`。`spid` は、属性そのもの（`o:spid`・`a14:compatExt` の `spid`。値は `_x0000_s1025`）を指すときだけ使う（`spid_attribute`・`spid_number`）。
+- 型では分けなかった。図形の番号も `cNvPr` の id も公開の関数が `u32` で受けて返す（`edit_control(id)`・`edit_object(Which::Id)`・`SheetControl::shape_id`・`Control::shape_id`（公開の欄）・`control_named`・`control_text`・`embedded_shape_ids`・`ListedObject::id`・`add_object`・`duplicate_object` の戻り値）。RAS はこれを 30 か所あまりで使うので、型を分けるのは公開の形の変更になる。クレートの中だけの型にすると、公開の境界のすべてで包んで外すだけになり、取り違えを防ぐ場所（ホストの呼び出し）には届かない。コントロールの写しは、`cNvPr` の id に図形の番号と同じ値を持つ（Excel がそう書く。`new_shape` が両方の空きを見て番号を決める）ので、値の上でも重なる。xljs を合わせるとき（M8）に公開の型として入れる。
+- 「写し」（`mirror`）は、コントロールと埋め込みオブジェクトの、描画の中の代わりの図形だけを指す。英語の説明で写しを copy と書いていたところ（`NonVisualDrawingProperties` の 3 か所）を mirror に直した。オブジェクトの複製（`duplicate_object`・`CopyOf`）、シートの複製、作業用の複製は「複製」・copy と書く（README とこの文書の「写し」も見直した）。
 
 **M6 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
+- `OleObject::two_cell_anchor`・`two_cell_anchor_mut`・`set_two_cell_anchor`（と `get_*` の別名）はない。増えたもの: `NonVisualDrawingProperties::set_control_shape_id`、`AlternateContent::mirror_of`（公開にした）。
 - `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。
 - `WorksheetDrawing` の `*_collection()` は見方（`Vec<&T>`）で、`one_cell_anchor_collection()`・`two_cell_anchor_collection()` は絵のアンカーも含む。`*_collection_mut()` は `Vec<&mut T>`（足すのは `add_anchor`・`add_two_cell_anchor_collection` など）。`get_*` の別名、`forget_kept_shapes` はない。
 - `drawingml::controls::sheet_controls(ws)` は `controls_of(ws)`（`Worksheet::sheet_controls()` と名前が同じだった）。
@@ -125,8 +136,8 @@
 - `EffectList` の反射は `reflection()`（`Reflection`）で、`unknown()` の木にはない。`Glow` の `a:prstClr`・`a:srgbClr` も `preset_color()`・`rgb_color_model_hex()` で、`unknown()` にはない。`edit_object` の光彩（`ObjectEdit::glow`）は、ぼかし・角度・距離を与えても書かない。
 
 **命名の整理の状態**（下の表。2026-12-12 に見直した）:
-- 直したもの: `chart_parts` → `parts`、`KeptRelationships` → `KeptContent`（`kept_content`・`package_kept`）、`rewrite_parts`・`rewrite_elements` → `rewrite_xml`・`rewrite_kept_elements`、`*_crate`（`set_result*`・`type_code`・`merged_ranges`・`set_*_opt`・`*_as_read`・`add_sheet_as_read`）、VML の `adjustment_*`（削除）、`Place`（なくなった）、`KeptShape`・`KeptAnchor`（なくなり、部品の持ち主は `AnchorParts`）、`KeptVmlShape` → `VmlControlShape`、`sheet_controls(ws)` → `controls_of(ws)`。
-- 残っているもの: `other_attributes`（8 ファイル。`Unknown` に替えるのは型の変更）、`Worksheet::value()`・`cell_value()`・`raw_value()` と `cells()`・`cell_collection()`（ホストから見える名前。xljs を合わせるときに）、`shift_ranges`・`shift_cells_within`・`shift_within`・`shift_elements`・`shift_ignored_errors` と `Coordinate::offset_col_num`・`offset_row_num`（`edit_lines` から呼ぶ補助）、`shape_id`・`spid`・`control_shape_id`・`ole_id` の型分け、`mirror`・copy・写しの統一（`CopyOf` は複製の元で、コントロールの写しではない）、`xml_tree::Node` と `tree::Node`。`PartStore.overrides` は [Content_Types] の Override そのものなので残す。
+- 直したもの: `chart_parts` → `parts`、`KeptRelationships` → `KeptContent`（`kept_content`・`package_kept`）、`rewrite_parts`・`rewrite_elements` → `rewrite_xml`・`rewrite_kept_elements`、`*_crate`（`set_result*`・`type_code`・`merged_ranges`・`set_*_opt`・`*_as_read`・`add_sheet_as_read`）、VML の `adjustment_*`（削除）、`Place`（なくなった）、`KeptShape`・`KeptAnchor`（なくなり、部品の持ち主は `AnchorParts`）、`KeptVmlShape` → `VmlControlShape`、`sheet_controls(ws)` → `controls_of(ws)`、VML の図形の番号の呼び方（クレートの中は `shape_id` に。`read_number`・`ole_id`・`ole_numbers`・`shape_numbers` はない）、`mirror`・copy・写し（写しは `mirror`。複製は copy）、2 つの `vml_style`（1 つに）。
+- 残っているもの: `other_attributes`（8 ファイル。`Unknown` に替えるのは型の変更）、`Worksheet::value()`・`cell_value()`・`raw_value()` と `cells()`・`cell_collection()`（ホストから見える名前。xljs を合わせるときに）、`shift_ranges`・`shift_cells_within`・`shift_within`・`shift_elements`・`shift_ignored_errors` と `Coordinate::offset_col_num`・`offset_row_num`（`edit_lines` から呼ぶ補助）、VML の図形の番号（`shape_id`）と `cNvPr` の id を型で分けること（公開の関数の形が変わる。上の「M6 で決めたこと」。xljs を合わせるときに）、`xml_tree::Node` と `tree::Node`。`PartStore.overrides` は [Content_Types] の Override そのものなので残す。
 
 M4 の計測（リリースビルド、`cargo run --release --example write_cells`。6 万行 × 10 列 = 60 万セル、文字列 1,000 種・数値・数式・2 列に書式）: 書く時間 728〜749 ms → 623〜672 ms。読む時間は 532〜600 ms で変わらない。
 
@@ -226,7 +237,7 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 3. **「読んだまま運ぶ」は `KeptPart` だけ**: `RichData`、`Workbook.vba_signatures`、`PageSetup.object_data`、`OleObject.object_data` を移す。ピボットのキャッシュは部品のグラフの上で共有し、複製と `WriterManager.shared_parts` をなくす。
 4. **`.rels`**: 読み手 1 つ、書き手は `PartRelationships` だけ（`vba_project_bin.rs` の文字列の連結もやめる）。
 5. **Content Types**: 読むのは 1 回、書くときの解決は 1 通り（部品が自分の型を持つ）。`backup_context_types` と名前の先頭での推定の表をなくす。
-6. `helper/prefixes.rs` を消す（描画の読み手を名前空間で読むようにする）。
+6. `helper/prefixes.rs` を消す（描画の読み手を名前空間で読むようにする）。**残した**: 「状態」の「M2 の 6（`helper/prefixes.rs`）を残す理由」。
 7. `write_zip_to_writer` と `write_drawing_parts` の書く順を 1 つの関数にする（`write_drawing_parts` 自体は M6 で消す）。
 
 **完了の条件**: 往復テストが通る。読み込みの時間とメモリを M0 の時点と比べ、悪くなっていない。
@@ -342,15 +353,15 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 | `backup_context_types`・`make_context_type_override`・`overrides`・`content_types` | `content_types` に統一 | M2 |
 | `Raw*`・`Kept*`・`Unknown`・`backup_*`・`other_attributes`（どれも「読んだまま」） | 部品と要素は `Kept*`、構造体の読まない子と属性は `Unknown`。`Raw*` は M2 でなくなる | M2・M6 |
 | `KeptRelationships`（XML の要素と名前空間も持つ） | 中身に合う名前 | M2 |
-| `KeptAnchor`・`KeptShape`（写しと、部品の持ち主の 2 役）、`KeptVmlShape`（正本なのに `Kept`） | 役割ごとに分ける。コントロールの VML の図形は `Kept` を取る | M6 |
+| `KeptAnchor`・`KeptShape`（読んだままの木と、部品の持ち主の 2 役）、`KeptVmlShape`（正本なのに `Kept`） | 役割ごとに分ける。コントロールの VML の図形は `Kept` を取る | M6（済み） |
 | `adjustment_*`・`adjust_*`・`shift_*`・`edit_lines`・`insert_new_row`、`root_*`/`offset_*` | `edit_lines`・`LineEdit` と `at`/`count` | M3 |
 | `rewrite_formulas`・`rewrite_xml`・`rewrite_tree`・`rewrite_kept`・`rewrite_parts`・`rewrite_elements` | 1 つの名前 | M3 |
 | `coordinate`（セル・行列の番号・動かせるもの）、`Range`・`area`・`sqref`・`reference`・`address` | セルは `CellRef`、範囲は `RangeRef`（M3 の 5） | M3 |
 | `Cell::value()`（文字列）・`cell_value()`・`raw_value()`、`cells()`・`cell_collection()`・`cells_crate()`、`_crate` の 2 つの意味 | 1 つの概念に 1 つの名前 | M4 |
-| `Place`（重なり順）と `ObjectPlace`・`place()`（位置）・`placement`（`editAs`） | 重なり順は `order` | M6 |
-| `shape_id`・`spid`・`control_shape_id`・`read_number`・`ole_id`、`edit_object` の id と `edit_control` の id | VML の図形番号と `cNvPr` の id を型で分ける | M6 |
-| `mirror`・copy・写し、`CopyOf` | `mirror` に統一 | M6 |
-| `Worksheet::sheet_controls()` と `drawingml::controls::sheet_controls(ws)`、`xml_tree::Node` と `tree::Node` | 片方を改名（`Node` は M6 で 1 つになる） | M6 |
+| `Place`（重なり順）と `ObjectPlace`・`place()`（位置）・`placement`（`editAs`） | 重なり順は `order` | M6（済み。`Place` はなくなった） |
+| `shape_id`・`spid`・`control_shape_id`・`read_number`・`ole_id`、`edit_object` の id と `edit_control` の id | VML の図形番号と `cNvPr` の id を型で分ける | M6（呼び方は `shape_id` と `id` にそろえた。型は公開の形が変わるので M8） |
+| `mirror`・copy・写し、`CopyOf` | `mirror` に統一 | M6（済み。`CopyOf` は複製の元で、写しではないので残す） |
+| `Worksheet::sheet_controls()` と `drawingml::controls::sheet_controls(ws)`、`xml_tree::Node` と `tree::Node` | 片方を改名（`Node` は M6 で 1 つになる） | M6（`controls_of` は済み。`xml_tree::Node` は xljs を合わせるときに） |
 | `gridcraft_calc::Cells`（トレイト）と `structs::Cells`（入れ物）、`Outline`（ホストでは行・列のグループ化） | トレイトの側を改名 | M7 |
 | `Host`・`PassHost`・`book()`・`outline()`・変数の `wb`、`_in` の接尾辞 | `book` に統一。`_in` を取る | M1・M7 |
 | `Block`・`Cover`（それぞれ 2 つの別の意味）、`functions/src/block.rs` の `Table` | 片方を改名 | M7 |

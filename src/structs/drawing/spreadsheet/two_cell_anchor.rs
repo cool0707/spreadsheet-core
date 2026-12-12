@@ -314,7 +314,6 @@ impl TwoCellAnchor {
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         rels: &mut crate::writer::relationships::PartRelationships,
-        ole_id: usize,
     ) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         if self.edit_as.has_value() {
@@ -328,7 +327,7 @@ impl TwoCellAnchor {
         // xdr:to
         self.to_marker.write_to_to(writer);
 
-        self.content.write_to(writer, rels, ole_id);
+        self.content.write_to(writer, rels);
 
         write_end_tag(writer, "xdr:twoCellAnchor");
     }

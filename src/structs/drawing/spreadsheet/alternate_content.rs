@@ -165,7 +165,7 @@ impl DrawingAnchor {
         rels: &mut PartRelationships,
     ) {
         match self {
-            Self::Two(a) => a.write_to(writer, rels, 0),
+            Self::Two(a) => a.write_to(writer, rels),
             Self::One(a) => a.write_to(writer, rels),
             Self::Absolute(a) => a.write_to(writer, rels),
         }
@@ -507,7 +507,8 @@ impl AlternateContent {
     /// The mirror of a control (or of an embedded object) as Excel 2010
     /// and later write it: `anchor` in an `mc:Choice` that requires `a14`,
     /// and an empty `mc:Fallback`.
-    pub(crate) fn mirror_of(anchor: DrawingAnchor) -> Self {
+    #[must_use]
+    pub fn mirror_of(anchor: DrawingAnchor) -> Self {
         Self::new(
             AlternateAnchors::new(&[("a14", DRAWING_MAIN_NS)], vec![anchor]),
             Some(AlternateAnchors::default()),

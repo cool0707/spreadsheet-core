@@ -53,9 +53,9 @@ pub struct Shape {
     coordinate_size: StringValue,
     /// Its number as read (4097 of `_x0000_s4097`): a frame of a note keeps
     /// it, which Excel names it by (`Comment 4`).
-    read_number:     Option<u32>,
+    shape_id_read:   Option<u32>,
     /// Whether it had its number in `o:spid` too.
-    spid:            bool,
+    has_spid:        bool,
     /// The attributes and children it does not read (`o:allowincell`,
     /// `o:lock`...).
     unknown:         Unknown,
@@ -445,7 +445,7 @@ impl Shape {
 
     /// The number of the shape `node` of `tree` (1025 of `_x0000_s1025`,
     /// its `o:spid` or else its `id`).
-    pub(crate) fn number_of(tree: &Tree, node: Node) -> Option<u32> {
+    pub(crate) fn shape_id_of(tree: &Tree, node: Node) -> Option<u32> {
         ["o:spid", "id"]
             .iter()
             .filter_map(|name| tree.attribute(node, name))
@@ -473,8 +473,8 @@ impl Shape {
         attribute!(inset_mode, "o:insetmode");
         attribute!(optional_number, "o:spt");
         attribute!(coordinate_size, "coordsize");
-        shape.read_number = Self::number_of(tree, node);
-        shape.spid = tree.attribute(node, "o:spid").is_some();
+        shape.shape_id_read = Self::shape_id_of(tree, node);
+        shape.has_spid = tree.attribute(node, "o:spid").is_some();
         shape.unknown.read_node_attributes(tree, node, &KNOWN);
 
         let mut unknown = UnknownReader::default();
@@ -523,8 +523,8 @@ impl Shape {
     }
 
     /// Its number as read (4097 of `_x0000_s4097`).
-    pub(crate) fn read_number(&self) -> Option<u32> {
-        self.read_number
+    pub(crate) fn shape_id_read(&self) -> Option<u32> {
+        self.shape_id_read
     }
 
     pub(crate) fn write_to(
@@ -537,7 +537,7 @@ impl Shape {
         let id_str = format!("_x0000_s{id}");
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         attributes.push(("id", &id_str).into());
-        if self.spid {
+        if self.has_spid {
             attributes.push(("o:spid", &id_str).into());
         }
         if self.r_type.has_value() {

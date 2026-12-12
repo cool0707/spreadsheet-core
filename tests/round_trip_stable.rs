@@ -88,15 +88,6 @@ fn differences(name: &str, a: &[u8], b: &[u8], out: &mut Vec<String>) {
     }
 }
 
-/// The workbooks whose second writing still differs from the first (with the
-/// same meaning), and only the third is the same as the second.
-/// `drawing_picture.xlsx`: its drawing declares the namespace of DrawingML on
-/// each element that uses it. The first writing keeps such an anchor as it
-/// was read (with the declarations, now beside the one of the root); read
-/// again, the declarations are redundant and the anchor is written from the
-/// model. (To go when the drawing is read by namespace: `ROADMAP.md` M2.)
-const SETTLES_LATER: &[&str] = &["drawing_picture.xlsx"];
-
 #[test]
 fn a_second_round_trip_changes_nothing() {
     let saved = std::env::var("ROUND_TRIP_SNAPSHOT").ok();
@@ -112,12 +103,7 @@ fn a_second_round_trip_changes_nothing() {
         read += 1;
         let second =
             round_trip(&first).unwrap_or_else(|| panic!("{name}: what was written is not read"));
-        if SETTLES_LATER.contains(&name.as_str()) {
-            let third = round_trip(&second).unwrap();
-            differences(&name, &second, &third, &mut found);
-        } else {
-            differences(&name, &first, &second, &mut found);
-        }
+        differences(&name, &first, &second, &mut found);
         if let Some(dir) = &save {
             std::fs::create_dir_all(dir).unwrap();
             std::fs::write(Path::new(dir).join(&name), &first).unwrap();

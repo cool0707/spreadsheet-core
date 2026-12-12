@@ -271,7 +271,7 @@ impl OneCellAnchor {
         // xdr:ext
         self.extent.write_to(writer);
 
-        self.content.write_to(writer, rels, 0);
+        self.content.write_to(writer, rels);
 
         write_end_tag(writer, "xdr:oneCellAnchor");
     }

@@ -21,11 +21,6 @@ use crate::{
         xml_read_loop,
     },
     structs::{
-        drawing::spreadsheet::{
-            AlternateContent,
-            DrawingAnchor,
-            TwoCellAnchor,
-        },
         Relationships,
         vml::Shape,
     },
@@ -45,7 +40,6 @@ pub struct OleObject {
     /// What it embeds (`xl/embeddings/oleObject1.bin`), kept as read.
     object_data:                Option<crate::structs::KeptPart>,
     embedded_object_properties: EmbeddedObjectProperties,
-    two_cell_anchor:            TwoCellAnchor,
     shape:                      Shape,
     /// The number of its shape (`shapeId`) in the file read: what tells its
     /// shapes in the drawings from those of the controls of the sheet.
@@ -213,36 +207,6 @@ impl OleObject {
 
     #[inline]
     #[must_use]
-    pub fn two_cell_anchor(&self) -> &TwoCellAnchor {
-        &self.two_cell_anchor
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use two_cell_anchor()")]
-    pub fn get_two_cell_anchor(&self) -> &TwoCellAnchor {
-        self.two_cell_anchor()
-    }
-
-    #[inline]
-    pub fn two_cell_anchor_mut(&mut self) -> &mut TwoCellAnchor {
-        &mut self.two_cell_anchor
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use two_cell_anchor_mut()")]
-    pub fn get_two_cell_anchor_mut(&mut self) -> &mut TwoCellAnchor {
-        self.two_cell_anchor_mut()
-    }
-
-    #[inline]
-    pub fn set_two_cell_anchor(&mut self, value: TwoCellAnchor) -> &mut Self {
-        self.two_cell_anchor = value;
-        self
-    }
-
-    #[inline]
-    #[must_use]
     pub fn shape(&self) -> &Shape {
         &self.shape
     }
@@ -269,17 +233,6 @@ impl OleObject {
     pub fn set_shape(&mut self, value: Shape) -> &mut Self {
         self.shape = value;
         self
-    }
-
-    /// The hidden mirror of the object in the drawing, as Excel 2010 and
-    /// later write it, of an object made with the model that has its anchor
-    /// (`two_cell_anchor`; one read is among the objects of the drawing).
-    pub(crate) fn mirror(&self) -> Option<AlternateContent> {
-        let a = &self.two_cell_anchor;
-        if a.shape().is_none() && a.picture().is_none() && a.group_shape().is_none() {
-            return None;
-        }
-        Some(AlternateContent::mirror_of(DrawingAnchor::Two(a.clone())))
     }
 
     #[inline]
@@ -356,7 +309,7 @@ impl OleObject {
         writer: &mut Writer<Cursor<Vec<u8>>>,
         r_id: &str,
         image_r_id: &str,
-        ole_id: usize,
+        shape_id: usize,
     ) {
         // mc:AlternateContent
         write_start_tag(
@@ -375,7 +328,7 @@ impl OleObject {
         );
 
         // oleObject
-        let shape_id_str = format!("{ole_id}");
+        let shape_id_str = format!("{shape_id}");
         let mut attributes: crate::structs::AttrCollection =
             vec![("progId", self.prog_id.value_str()).into()];
         if let Some(aspect) = &self.dv_aspect {

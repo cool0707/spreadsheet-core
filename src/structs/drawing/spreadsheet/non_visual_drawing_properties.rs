@@ -35,7 +35,7 @@ pub struct NonVisualDrawingProperties {
     /// The alternative text (`descr`) and its title.
     descr:         StringValue,
     title:         StringValue,
-    /// The number of the VML shape it is the copy of (`a14:compatExt`): the
+    /// The number of the VML shape it is the mirror of (`a14:compatExt`): the
     /// shape in the drawing of a form control or an `ActiveX` control.
     control_shape: UInt32Value,
     /// What it has that is not read: links (`a:hlinkClick`,
@@ -133,7 +133,7 @@ impl NonVisualDrawingProperties {
         self
     }
 
-    /// The number of the shape of the VML drawing whose copy this shape is
+    /// The number of the shape of the VML drawing whose mirror this shape is
     /// (`a14:compatExt`, `_x0000_s2049` → 2049): a form control's or an
     /// `ActiveX` control's, which Excel 2010 and later keep hidden in the
     /// drawing. 0 for other shapes.
@@ -141,6 +141,14 @@ impl NonVisualDrawingProperties {
     #[must_use]
     pub fn control_shape_id(&self) -> u32 {
         self.control_shape.value()
+    }
+
+    /// Makes the shape the mirror of the shape `shape_id` of the VML
+    /// drawing (a control's, an embedded object's).
+    #[inline]
+    pub fn set_control_shape_id(&mut self, shape_id: u32) -> &mut Self {
+        self.control_shape.set_value(shape_id);
+        self
     }
 
     /// What it has that is not read.
@@ -197,14 +205,14 @@ impl NonVisualDrawingProperties {
             },
             Event::Eof => panic!("Error: Could not find {} end element", "cNvPr")
         );
-        // The number of the control it is the copy of.
-        let spid = self.compat_ext().and_then(|(tree, node)| {
+        // The number of the control it is the mirror of.
+        let shape_id = self.compat_ext().and_then(|(tree, node)| {
             tree.attribute(node, "spid")?
                 .strip_prefix("_x0000_s")?
                 .parse::<u32>()
                 .ok()
         });
-        if let Some(id) = spid {
+        if let Some(id) = shape_id {
             self.control_shape.set_value(id);
         }
     }
@@ -216,14 +224,10 @@ impl NonVisualDrawingProperties {
         Some((tree, node))
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, ole_id: usize) {
-        // (A control's copy: its number as read.)
-        let ole_id = if ole_id == 0 {
-            self.control_shape.value() as usize
-        } else {
-            ole_id
-        };
-        let with_inner = ole_id > 0;
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
+        // (A mirror names the VML shape it stands for.)
+        let shape_id = self.control_shape.value();
+        let with_inner = shape_id > 0;
         // xdr:cNvPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let id = self.id.value_string();
@@ -242,7 +246,7 @@ impl NonVisualDrawingProperties {
 
         // The children kept; that of the control's number, its number now.
         let mut unknown = std::borrow::Cow::Borrowed(&self.unknown);
-        let spid = format!("_x0000_s{ole_id}");
+        let spid = format!("_x0000_s{shape_id}");
         let mut own_ext = with_inner;
         if with_inner && self.compat_ext().is_some() {
             let tree = unknown

@@ -112,13 +112,12 @@ impl AnchorContent {
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         rels: &mut crate::writer::relationships::PartRelationships,
-        ole_id: usize,
     ) {
         if let Some(v) = &self.group_shape {
             v.write_to(writer, rels);
         }
         if let Some(v) = &self.shape {
-            v.write_to(writer, rels, ole_id);
+            v.write_to(writer, rels);
         }
         if let Some(v) = &self.connection_shape {
             v.write_to(writer, rels);

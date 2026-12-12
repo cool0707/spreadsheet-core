@@ -595,7 +595,7 @@ fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
 /// program, its data) is read there.
 #[must_use]
 pub fn embedded_shape_ids(ws: &Worksheet) -> Vec<u32> {
-    vml_drawing::ole_numbers(ws)
+    vml_drawing::ole_shape_ids(ws)
         .into_iter()
         .filter_map(|n| u32::try_from(n).ok())
         .collect()

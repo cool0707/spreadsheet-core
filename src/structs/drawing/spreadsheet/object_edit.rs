@@ -531,11 +531,6 @@ fn item_obj(item: &mut GroupItem) -> Option<Obj<'_>> {
     }
 }
 
-/// The id and name of a `cNvPr`.
-fn id_name(nv: &NonVisualDrawingProperties) -> (u32, &str) {
-    (nv.id(), nv.name())
-}
-
 /// The `cNvPr` of the object of an anchor (`None`: one the model does not
 /// read).
 fn content_nv(c: &super::AnchorContent) -> Option<&NonVisualDrawingProperties> {
@@ -564,10 +559,6 @@ fn content_nv(c: &super::AnchorContent) -> Option<&NonVisualDrawingProperties> {
         );
     }
     None
-}
-
-fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
-    content_nv(&a.content)
 }
 
 /// The `cNvPr` of an object kept as read (that of its non-visual
@@ -2165,17 +2156,4 @@ impl WorksheetDrawing {
         }
         out
     }
-}
-
-/// The mirror of an embedded object (written after the objects of the
-/// drawing) as it is listed.
-pub(crate) fn listed_mirror(a: &TwoCellAnchor) -> Option<ListedObject> {
-    let (id, name) = id_name(two_nv(a)?);
-    Some(ListedObject {
-        id,
-        name: name.to_string(),
-        text: String::new(),
-        from: Some((a.from_marker().col(), a.from_marker().row())),
-        control: true,
-    })
 }

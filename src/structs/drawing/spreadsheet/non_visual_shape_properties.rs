@@ -128,12 +128,12 @@ impl NonVisualShapeProperties {
         );
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, ole_id: usize) {
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // xdr:nvSpPr
         write_start_tag(writer, "xdr:nvSpPr", vec![], false);
 
         // xdr:cNvPr
-        self.non_visual_drawing_properties.write_to(writer, ole_id);
+        self.non_visual_drawing_properties.write_to(writer);
 
         // xdr:cNvSpPr
         let attrs = self

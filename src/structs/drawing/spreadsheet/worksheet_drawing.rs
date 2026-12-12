@@ -19,10 +19,7 @@ use crate::{
         DRAWINGML_MAIN_NS,
         SHEET_DRAWING_NS,
     },
-    structs::{
-        OleObjects,
-        XlsxError,
-    },
+    structs::XlsxError,
     writer::{
         driver::{
             write_end_tag,
@@ -393,7 +390,6 @@ impl WorksheetDrawing {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        ole_objects: &OleObjects,
         rels: &mut PartRelationships,
         renamed: &[crate::writer::relationships::Renamed],
     ) {
@@ -418,14 +414,6 @@ impl WorksheetDrawing {
             let _ids =
                 crate::tree::RelationshipIds::enter(renamed.get(n).cloned().unwrap_or_default());
             item.write_to(writer, rels);
-        }
-
-        // The mirrors of the embedded objects made with the model (those
-        // read are among the objects above).
-        for ole_object in ole_objects.ole_object() {
-            if let Some(mirror) = ole_object.mirror() {
-                mirror.write_to(writer, rels);
-            }
         }
 
         write_end_tag(writer, "xdr:wsDr");

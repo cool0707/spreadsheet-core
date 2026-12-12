@@ -285,7 +285,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 
 RAS の `patch`（`ras book edit` の図形の編集）の規則を、このクレートのモデルの上に移したもの（ROADMAP の 74 の 3 段目）。
 `WorksheetDrawing::edit_object(&Sizes, Which, &ObjectEdit) -> Result<(), EditError>`。オブジェクトは名前（最初のもの）か id（`cNvPr/@id`。グループの中のものも）で指す。
-失敗したときは何も変えない（変えるアンカーの写しに対して行い、成功したら戻す）。
+失敗したときは何も変えない（変えるアンカーの複製に対して行い、成功したら戻す）。
 
 - 位置と大きさ（`ObjectPlace`: セルの範囲か、セルからのずれと幅・高さ。片方だけなら縦横の比を保つ）: アンカーのマーカー（1 つのセルのアンカーは大きさ、シートのアンカーは位置と大きさ）と `xfrm`（グラフの枠は持たない）。横向き（45〜135 度・225〜315 度）に回した図形のアンカーは、箱を 4 分の 1 回したもの。回して横向きになる・戻るときもアンカーを回す。
 - 文字: 1 行 1 段落。最初の段落の `a:pPr` と最初のランの `a:rPr` を全部の段落が持つ。空の行は `a:endParaRPr`。文字の無い図形は新しい図形の本文（中央揃え）を作る。
@@ -310,8 +310,8 @@ RAS の `patch` の図形・絵・グラフの作成と複製を、このクレ�
   絵（`NewObject::Picture`。PNG・JPEG・GIF・BMP の大きさを読む。1 つのセルのアンカー。部品の名前はブックで重ならないもの `Workbook::free_media_name(ext)`）、
   グラフ（`NewObject::Chart`。グラフの部品の XML はプログラムが作る。名前が重なると `AddError::NameTaken`）。名前は与えたものか、`ObjectName::Numbered(基)` で「基 id-1」。
   大きさを与えない図形と絵はそれぞれの既定の大きさ（`shape_size`・`picture_info`）、グラフは `CHART_SIZE`。
-- `WorksheetDrawing::duplicate_object(&Sizes, Which, Option<ObjectPlace>, rename, base) -> Result<u32, AddError>`: 名前か id で指すオブジェクトを写す。
-  グループは中のものごと新しい id を振り、名前は「基 id-1」（基は `CopyOf` を受け取る関数が決める。最初のものだけ `rename`）、コネクタのつなぎ先（`stCxn`・`endCxn`）は写した先に付け替える。
+- `WorksheetDrawing::duplicate_object(&Sizes, Which, Option<ObjectPlace>, rename, base) -> Result<u32, AddError>`: 名前か id で指すオブジェクトを複製する。
+  グループは中のものごと新しい id を振り、名前は「基 id-1」（基は `CopyOf` を受け取る関数が決める。最初のものだけ `rename`）、コネクタのつなぎ先（`stCxn`・`endCxn`）は複製した先に付け替える。
   置き場所は与えたものか、元の箱の 16 ピクセル右下。コントロール、グラフの枠、グラフの枠を持つもの・`mc:AlternateContent` は `AddError::NotCopied`。
 - グラフの部品: `chart_frames()`（グラフの枠の id と名前）、`chart_xml(id)`（部品の XML）、`set_chart_xml(id, xml)`（部品を書き換える）。グラフは、読んだものも作ったものも「枠のアンカー（`xdr:graphicFrame` は読んだまま持つ木）+ グラフの部品」の 1 つの形で、型付きのグラフのモデル（`structs::Chart`・`drawing::charts`・`GraphicFrame`）はない（2026-12-12 から）。
 - グラフを作る・変える（`drawingml::chart_spec`。RAS の `patch/chart.rs` から移したもの）: `ChartSpec`（種類 `ChartKind`・系列 `ChartSeries`・タイトル `ChartTitle`・凡例の位置・軸のタイトル）からグラフの部品を書き（`ChartSpec::xml`。RAS から移した 25 種類は Excel 2021 のリボンが作るものと同じ形、足した 14 種類はスキーマの順序どおり）、部品から読み戻す（`ChartSpec::read`。複合グラフ・株価・等高線など、ここで作れないグラフは `None`）。
@@ -323,14 +323,14 @@ RAS の `patch` の図形・絵・グラフの作成と複製を、このクレ�
   - Excel での確認（作った各種類のグラフを修復なしで開くか）はまだしていない。`cargo run --example charts_all_kinds` が全種類のグラフを 1 つのブックに作る（`tests/result_files/charts_all_kinds.xlsx`）ので、それを Excel で開いて確かめる。テストはスキーマの子要素の順序・軸の相互参照・読み戻しを確かめている（`tests/chart_spec.rs`）。
 - `Worksheet::control_named(name)`: 名前でコントロールの図形の番号を探す（シートの `controls`、無ければ描画の写し）。
 - `Worksheet::listed_objects()` / `WorksheetDrawing::listed_objects()`: 描画のオブジェクトを Excel の `Shapes` の順に（`ListedObject`: id・名前・図形の文字・左上のセル・コントロールの写しか）。
-  グループの中のものは並べない。モデルで作った埋め込みオブジェクトの写しは最後（書く順。読んだものは描画の中の位置）。図形の文字は段落ごとに 1 行、改行（`a:br`）とフィールド（`a:fld`）も入れる（`Paragraph` は読まない子として持つ）。
+  グループの中のものは並べない。埋め込みオブジェクトの写しも描画の中の位置に並ぶ。図形の文字は段落ごとに 1 行、改行（`a:br`）とフィールド（`a:fld`）も入れる（`Paragraph` は読まない子として持つ）。
   `Worksheet::control_text(shape_id)`: コントロールの見せる文字（フォームコントロールはテキスト ボックス、ActiveX はキャプション）。RAS は `find`（見せるものでオブジェクトを探す）をこれで行う。
 
 ### 2.5 コントロールの編集
 
 RAS の `patch` のコントロールの編集（各部品への書き分け）を、このクレートのモデルの上に移したもの（ROADMAP の 74 の (1)）。
 `Worksheet::edit_control(&Sizes, shape_id, &ControlEdit) -> Result<Option<LinkedValue>, ControlError>`。コントロールは VML の図形の番号（`_x0000_s1025` の 1025）で指す。
-シートの `controls`・VML の図形・描画の写しの写しに対して行い、成功したら戻す（失敗したときは何も変えない）。描画の写しはモデルの `mc:AlternateContent`（5 章）で、`Choice` と `Fallback` のアンカーをどちらも変える（2026-12-10 まで、読んだ写しは木、モデルの写しは型と 2 通りに持ち、木のものはモデルで書いてから木に戻していた。包まれていない写しを描画のアンカーとして変える分岐 `ControlMirror::Model` も無くした）。状態や値を変えたときは、リンクするセルとそこに入れる値を返す（セルは書かない）。
+シートの `controls`・VML の図形・描画の写しの複製に対して行い、成功したら戻す（失敗したときは何も変えない）。描画の写しはモデルの `mc:AlternateContent`（5 章）で、`Choice` と `Fallback` のアンカーをどちらも変える（2026-12-10 まで、読んだ写しは木、モデルの写しは型と 2 通りに持ち、木のものはモデルで書いてから木に戻していた。包まれていない写しを描画のアンカーとして変える分岐 `ControlMirror::Model` も無くした）。状態や値を変えたときは、リンクするセルとそこに入れる値を返す（セルは書かない）。
 
 - 位置と大きさ: 今の位置は `controls` の `anchor`（EMU）、無ければ VML の `x:Anchor`。VML の `x:Anchor`（列・行とピクセルのずれ）と `style` の `margin-left`・`margin-top`・`width`・`height`（pt）、
   `controls` の `from`・`to`、ActiveX のデータの大きさ（HIMETRIC）、写しのアンカーと `xfrm`。
@@ -382,7 +382,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 
 木・リレーションの先・`Control` は、ブック全体を書いたファイルを読んだものと同じ（テスト `tests/drawing_parts.rs`: 木は ID も含めて書いた部品と同じ、リレーションの先は書いた部品の中身と同じ、コントロールは書いたブックを読み直したものと同じ、代わりの絵は `xl/media` の部品と同じ。SmartArt と埋め込みオブジェクトのあるブック `smartart_object.xlsx` も見る）。
 `drawingml::controls::controls(pkg, part)`（ファイルの部品からコントロールを読む）と `Package::bytes`・`Package::sheet_element` はない。`Package` は、部品を名前で引く読み手（グラフの色 `AutoColors::of_chart`、xljs の印刷）のために `xml`・`rels`・`sheet_part`・`theme_colors` を残す。
-埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（`writer::xlsx::vml_drawing::ole_numbers`。コントロールの番号が先。前は並びの順に 1025 から振り、後から埋め込んだオブジェクトの番号がコントロールの番号と重なった）。
+埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（`writer::xlsx::vml_drawing::ole_shape_ids`。コントロールの番号が先。前は並びの順に 1025 から振り、後から埋め込んだオブジェクトの番号がコントロールの番号と重なった）。
 オブジェクトが約 230 個のシートで `drawing_tree` は 3.6 ms、`vml_tree` は 0.3 ms（2026-12-12 より前の数字）。
 
 ### 2.9 セルの持ち方（`Cells`）
@@ -593,9 +593,9 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
     - 図形の属性: `textlink`（`Shape::text_link`）・`fLocksText`（`Shape::locks_text`）。読んだものに無い `macro`・`textlink`・`xdr:style`・`a:avLst` は書かない（新しく作ったものには Excel のように書く）。
     - 属性の値の改行とタブは文字参照（`&#xA;`）で書く（そのまま書くと読む側で空白になる。画像の代替テキストの改行が消えていた）。
   - リレーション: モデルが読まない木の中の `r:id` など（図形のリンク `a:hlinkClick`、グループの中のグラフ）は、アンカーが持つ部品（`AnchorParts`）のリレーションを指す。アンカーはモデルから書き、そのリレーション（と部品）を書いて、木を書くときに属性の id を書き出す id に置き換える（下の「リレーションの id」）。以前は変えた図形のリンクが消えていた。
-- アンカー（2026-12-10 から）: 2 つのセル・1 つのセル・シートのアンカー（`TwoCellAnchor`・`OneCellAnchor`・`AbsoluteAnchor`）は、位置だけが違い、中身（図形・コネクタ・画像・グループ・グラフの枠・`clientData`）を同じ型（`AnchorContent`）で持つ。モデルが読まないオブジェクト（SmartArt・インク・1 つのセルやシートのアンカーのグラフなど）は、アンカーごとではなく、そのオブジェクトだけを木（`AnchorContent::other`）で持ち、アンカーはモデルが読む。木の中の `r:id` などは、図形のリンクと同じく、読んだときのアンカー（`KeptShape`）のリレーションを指す。以前はシートのアンカーと、モデルが読まないオブジェクトのアンカーを、アンカーごと木（`KeptAnchor`）で持っていた。
-  - `mc:AlternateContent`（2026-12-10 から）: `AlternateContent`（`WorksheetDrawing::alternate_content_collection`）。`mc:Choice` ごとに `Requires` と宣言する名前空間とアンカー、`mc:Fallback` のアンカー（`AlternateAnchors`）を持ち、アンカーは上のアンカーの型（`DrawingAnchor`）で読む（中のグラフの枠はモデルに読まず `other` に）。コントロールと埋め込みオブジェクトの写し、スライサー・タイムライン・新しい種類のグラフなど。ほかのプログラムが `mc:AlternateContent` で包まずに書いた写し（`a14:compatExt` のある図形のアンカー）は、読むときに Excel の形（`Requires="a14"` の `mc:Choice` と空の `mc:Fallback`）に包む（`AlternateContent::mirror_of`。読んだ形では書かない）。オブジェクトの編集（2.3）、コントロールの写しの書き換え（2.5）、行と列の挿入と削除は、`Choice` と `Fallback` のアンカーすべてにかける。読んだままにならないもの（`Choice` の外の名前空間の宣言の位置など）は、図形と同じく `KeptShape` で、モデルが変わるまで読んだまま書く。以前は `mc:AlternateContent` をアンカーごと木で持ち、木の上で変えていた。
-  - 埋め込みオブジェクトの写し: 読んだものは描画の `mc:AlternateContent` の 1 つとして、描画の中の位置（重なり順）のまま持つ。以前はシートの `OleObjects` が持ち、描画の最後にまとめて書いていた。モデルで作ったもの（`OleObject::two_cell_anchor`）は今までどおり最後に書く。
+- アンカー（2026-12-10 から）: 2 つのセル・1 つのセル・シートのアンカー（`TwoCellAnchor`・`OneCellAnchor`・`AbsoluteAnchor`）は、位置だけが違い、中身（図形・コネクタ・画像・グループ・グラフの枠・`clientData`）を同じ型（`AnchorContent`）で持つ。モデルが読まないオブジェクト（SmartArt・インク・1 つのセルやシートのアンカーのグラフなど）は、アンカーごとではなく、そのオブジェクトだけを木（`AnchorContent::other`）で持ち、アンカーはモデルが読む。木の中の `r:id` などは、図形のリンクと同じく、アンカーが持つ部品（`AnchorParts`）のリレーションを指す。以前はシートのアンカーと、モデルが読まないオブジェクトのアンカーを、アンカーごと木で持っていた。
+  - `mc:AlternateContent`（2026-12-10 から）: `AlternateContent`（`WorksheetDrawing::alternate_content_collection`）。`mc:Choice` ごとに `Requires` と宣言する名前空間とアンカー、`mc:Fallback` のアンカー（`AlternateAnchors`）を持ち、アンカーは上のアンカーの型（`DrawingAnchor`）で読む（中のグラフの枠はモデルに読まず `other` に）。コントロールと埋め込みオブジェクトの写し、スライサー・タイムライン・新しい種類のグラフなど。ほかのプログラムが `mc:AlternateContent` で包まずに書いた写し（`a14:compatExt` のある図形のアンカー）は、読むときに Excel の形（`Requires="a14"` の `mc:Choice` と空の `mc:Fallback`）に包む（`AlternateContent::mirror_of`。読んだ形では書かない）。オブジェクトの編集（2.3）、コントロールの写しの書き換え（2.5）、行と列の挿入と削除は、`Choice` と `Fallback` のアンカーすべてにかける。アンカーは図形と同じくいつもモデルから書く（`Choice` の外の名前空間の宣言の位置などは読んだままにならない）。以前は `mc:AlternateContent` をアンカーごと木で持ち、木の上で変えていた。
+  - 埋め込みオブジェクトの写し: 読んだものは描画の `mc:AlternateContent` の 1 つとして、描画の中の位置（重なり順）のまま持つ。以前はシートの `OleObjects` が持ち、描画の最後にまとめて書いていた。埋め込みオブジェクト（`OleObject`）は写しを持たない（2026-12-12 から。`OleObject::two_cell_anchor` はない）: モデルで作るときは、写しを `AlternateContent::mirror_of(アンカー)` で作って `WorksheetDrawing::add_alternate_content` で描画に足す。写しが指す VML の図形の番号は、写しの `cNvPr` が持つ（`NonVisualDrawingProperties::control_shape_id`・`set_control_shape_id`）。
   - 接頭辞（2026-12-10 から）: 描画は名前空間で読む。`xdr`・`a` などでない接頭辞（既定の名前空間も）で書かれたものは、読む前に Office の接頭辞に直す（`helper::prefixes::office_prefixes`。要素・属性の名前と `Requires`・`Ignorable` などの値。ほかの接頭辞と重なるものは `nsN` に）。以前はそうしたアンカーをモデルが読めず、アンカーごと木で持っていた。
   - グラフ: 枠（`AnchorContent::other` の木の `xdr:graphicFrame`）をアンカーが持ち、グラフの部品はアンカーの `AnchorParts` が持つ（型付きのモデル `Chart` は 2026-12-12 に消した）。アンカーはモデルから書き、枠の `c:chart` は書くときにその部品のリレーションを指す。部品の差し替えは `set_chart_xml`、追加は `add_object`。以前はアンカーごと木で持っていた。
 - 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`VmlControlShape`）。`add_object` が作る図形・線・テキスト ボックス・絵のアンカーは構造体を直に組み立てる（XML の文字列を作ってモデルに読ませない。グラフの枠と、テキスト ボックスのスタイルの `a:scrgbClr` だけは、モデルが木で持つものなので、決まった断片を木にする）。位置（`x:Anchor`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
