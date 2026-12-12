@@ -36,13 +36,12 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_new_line(&mut writer);
 
-    // (As it was read, while the model is not changed.)
-    if let Some((tree, root)) = theme
-        .kept_unchanged()
-        .and_then(|t| Some((t, t.document_element()?)))
-    {
-        tree.write_node(&mut writer, root, false)?;
-        return writer_mng.add_part(PKG_THEME, crate::helper::const_str::THEME_TYPE, writer);
+    // (As it was read, with the colors and the fonts of the model.)
+    if let Some(tree) = theme.written_tree() {
+        if let Some(root) = tree.document_element() {
+            tree.write_node(&mut writer, root, false)?;
+            return writer_mng.add_part(PKG_THEME, crate::helper::const_str::THEME_TYPE, writer);
+        }
     }
 
     // a:theme

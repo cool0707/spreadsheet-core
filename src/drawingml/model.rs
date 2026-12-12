@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 
-use quick_xml::Writer;
 
 use crate::{
     structs::{
@@ -49,24 +48,19 @@ impl Worksheet {
 }
 
 impl Workbook {
-    /// The theme's colors by name (accent1, dk1, ...) as RRGGBB, as
-    /// [`Package::theme_colors`](super::package::Package::theme_colors)
-    /// gives those of the workbook written.
+    /// The theme's colors by name (accent1, dk1, ...) as RRGGBB.
     #[must_use]
     pub fn theme_colors(&self) -> HashMap<String, String> {
-        let mut writer = Writer::new(std::io::Cursor::new(Vec::new()));
-        let theme = self.theme();
-        let written = if let Some(tree) = theme.kept_unchanged() {
-            tree.write(&mut writer).is_ok()
-        } else {
-            theme.write_to(&mut writer);
-            true
-        };
-        if !written {
-            return HashMap::new();
-        }
-        parse(&writer.into_inner().into_inner())
-            .map(|t| super::color::theme_colors(&t))
-            .unwrap_or_default()
+        const NAMES: [&str; 12] = [
+            "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5",
+            "accent6", "hlink", "folHlink",
+        ];
+        let colors = self.theme().theme_elements().color_scheme().color_map();
+        NAMES
+            .iter()
+            .zip(colors)
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(name, v)| ((*name).to_string(), v.to_uppercase()))
+            .collect()
     }
 }

@@ -48,40 +48,64 @@ use crate::{
 pub struct Theme {
     name:           StringValue,
     theme_elements: ThemeElements,
-    /// The part as it was read, written while the model is not changed (the
-    /// model leaves out the default styles of new shapes, the shapes of the
-    /// gradients, the extensions...).
-    kept:           KeptTheme,
-}
-
-/// The part of a theme as it was read, and what the model was like then.
-/// Prints nothing in `Debug`, for the model's `Debug` to tell whether it was
-/// changed.
-#[derive(Clone, Default)]
-struct KeptTheme(Option<Box<(crate::tree::Tree, u64)>>);
-
-impl std::fmt::Debug for KeptTheme {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
-    }
+    /// The part as it was read, when it stands alone and declares the
+    /// prefix `a`: it is what is written, but for its name, its colors and
+    /// its fonts (`a:clrScheme`, `a:fontScheme`), which are the model's.
+    /// The model does not read the rest (the default styles of new shapes,
+    /// the shapes of the gradients, the extensions...), and a theme without
+    /// this is written from the model's format scheme.
+    tree:           Option<Box<crate::tree::Tree>>,
 }
 
 impl Theme {
-    /// Keeps the part as it was read, for writing while the model is not
-    /// changed.
-    pub(crate) fn set_kept(&mut self, data: &[u8]) {
+    /// Holds the part as it was read (see the field).
+    pub(crate) fn set_tree(&mut self, data: &[u8]) {
         let Ok(tree) = crate::tree::Tree::parse(data) else {
             return;
         };
-        let hash = crate::structs::drawing::spreadsheet::model_hash(self);
-        self.kept = KeptTheme(Some(Box::new((tree, hash))));
+        if tree
+            .document_element()
+            .is_some_and(|root| tree.is(root, "a:theme"))
+        {
+            self.tree = Some(Box::new(tree));
+        }
     }
 
-    /// The part as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&crate::tree::Tree> {
-        let kept = self.kept.0.as_deref()?;
-        (kept.1 == crate::structs::drawing::spreadsheet::model_hash(self))
-            .then_some(&kept.0)
+    /// The part to write: as it was read, with the name, the colors and the
+    /// fonts of the model. `None` for a theme made here (written from the
+    /// model).
+    pub(crate) fn written_tree(&self) -> Option<crate::tree::Tree> {
+        let mut tree = self.tree.as_deref()?.clone();
+        let root = tree.document_element()?;
+        if tree.attribute(root, "name") != Some(self.name()) && self.name.has_value() {
+            tree.set_attribute(root, "name", self.name());
+        }
+        let elements = tree.child(root, "a:themeElements")?;
+        let written = |write: &dyn Fn(&mut Writer<Cursor<Vec<u8>>>)| {
+            let mut writer = Writer::new(Cursor::new(Vec::new()));
+            write(&mut writer);
+            writer.into_inner().into_inner()
+        };
+        let parts = [
+            (
+                "a:clrScheme",
+                written(&|w| self.theme_elements.color_scheme().write_to(w)),
+            ),
+            (
+                "a:fontScheme",
+                written(&|w| self.theme_elements.font_scheme().write_to(w)),
+            ),
+        ];
+        for (name, xml) in parts {
+            let old = tree.child(elements, name)?;
+            let mut src = crate::tree::Tree::parse(&xml).ok()?;
+            src.set_context(crate::tree::Context::new([("a", DRAWINGML_MAIN_NS)]));
+            let top = src.document_element()?;
+            let new = tree.import(&src, top)?;
+            tree.insert_before(old, new);
+            tree.remove(old);
+        }
+        Some(tree)
     }
 
     #[inline]
