@@ -116,18 +116,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     write_worksheet_header(&mut writer);
     write_worksheet_properties(&mut writer, worksheet, has_macros);
     write_dimension_and_views(&mut writer, worksheet);
-    if writer_mng.drawings_only() {
-        // (The sheet for its drawings only: no rows, no cells.)
-        write_start_tag(&mut writer, "sheetData", vec![], true);
-    } else {
-        write_columns_and_rows(
-            &mut writer,
-            worksheet,
-            shared_string_table,
-            stylesheet,
-            cell_metadata,
-        );
-    }
+    write_columns_and_rows(
+        &mut writer,
+        worksheet,
+        shared_string_table,
+        stylesheet,
+        cell_metadata,
+    );
     write_worksheet_features(&mut writer, worksheet, stylesheet);
     write_worksheet_extensions(&mut writer, worksheet, parts, &mut rels);
 
@@ -588,10 +583,12 @@ fn write_tables_and_objects(
 ) {
     write_kept(writer, worksheet, "legacyDrawingHF");
     write_kept(writer, worksheet, "picture");
-    let ole_id = 1000 + 25;
-    worksheet
-        .ole_objects()
-        .write_to(writer, rels, &parts.ole_objects, ole_id);
+    worksheet.ole_objects().write_to(
+        writer,
+        rels,
+        &parts.ole_objects,
+        &super::vml_drawing::ole_numbers(worksheet),
+    );
 
     // controls (form controls and ActiveX controls)
     if let Some(tree) = worksheet.sheet_controls().to_tree() {

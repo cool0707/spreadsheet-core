@@ -492,6 +492,39 @@ impl KeptPart {
         self
     }
 
+    /// The part as a reader of the model takes it: its name as read, its
+    /// content and what it refers to (but the parts the workbook holds for
+    /// it: the cache of a pivot table).
+    pub(crate) fn as_related(&self) -> crate::drawingml::model::RelatedPart<'_> {
+        use crate::drawingml::model::{
+            Relationship,
+            RelatedPart,
+            Target,
+        };
+        RelatedPart {
+            name: self.path.clone(),
+            data: self.content.bytes(),
+            relationships: self
+                .relationships
+                .iter()
+                .filter_map(|r| {
+                    let target = match &r.part {
+                        Some(part) => Target::Part(part.as_related()),
+                        None if r.external => Target::External(r.target.clone()),
+                        None => return None,
+                    };
+                    Some((
+                        r.id.clone(),
+                        Relationship {
+                            rel_type: r.rel_type.clone(),
+                            target,
+                        },
+                    ))
+                })
+                .collect(),
+        }
+    }
+
     /// The content as it will be written.
     pub(crate) fn data(&self) -> std::borrow::Cow<'_, [u8]> {
         self.content.bytes()
@@ -643,6 +676,13 @@ impl KeptContent {
         if let Some(part) = store.part(path) {
             self.list.push((id.to_string(), rel_type.to_string(), part));
         }
+    }
+
+    /// The parts kept: (id read, type, the part).
+    pub(crate) fn parts(&self) -> impl Iterator<Item = (&str, &str, &KeptPart)> {
+        self.list
+            .iter()
+            .map(|(id, rel_type, part)| (id.as_str(), rel_type.as_str(), part))
     }
 
     /// Takes the relationship `id` away (with its part).

@@ -28,9 +28,6 @@ pub struct WriterManager<W: io::Seek + io::Write> {
     table_no:              i32,
     /// Content types of parts written as they were read: part name -> type.
     content_types:         Vec<(String, String)>,
-    /// Only what the drawings of the sheets need is written: the sheets
-    /// without their rows and cells (`write_drawing_parts`).
-    drawings_only:         bool,
     sheets_written:        bool,
 }
 
@@ -43,7 +40,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             is_light: false,
             table_no: 0,
             content_types: Vec::new(),
-            drawings_only: false,
             sheets_written: false,
         }
     }
@@ -51,11 +47,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     #[inline]
     pub fn finish(self) -> ZipResult<W> {
         self.arv.finish()
-    }
-
-    #[inline]
-    pub(crate) fn set_drawings_only(&mut self, value: bool) {
-        self.drawings_only = value;
     }
 
     #[inline]
@@ -67,10 +58,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     /// in `xl/media/` that are free stay free.
     pub(crate) fn set_sheets_written(&mut self) {
         self.sheets_written = true;
-    }
-
-    pub(crate) fn drawings_only(&self) -> bool {
-        self.drawings_only
     }
 
     #[inline]

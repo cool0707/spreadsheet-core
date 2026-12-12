@@ -210,7 +210,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | 機能 | 中身 | 詳しく |
 | --- | --- | --- |
 | 読み込み | xlsx, xlsm（すべて読む・シートを遅れて読む） | 1.2 |
-| 書き出し | xlsx, xlsm、csv、パスワード付き。描画の部品だけ | 1.2・2.7 |
+| 書き出し | xlsx, xlsm、csv、パスワード付き | 1.2 |
 | ワークシート | 読む・作る・コピー（Excel と同じく参照を付け替える）・名前の変更 | 3.2 |
 | セルの値 | 読む・書く・表示形式を適用した値。数式の文字列と保存された結果 | 1.2 |
 | 数式の計算 | 約 490 の関数、動的配列（スピル）、LET・LAMBDA、テーブルの構造化参照、再計算、日本語の Excel の関数と表示形式 | 1.3・2.10 |
@@ -268,9 +268,9 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
 | `drawingml::chart` | グラフの自動の色（`colorsN.xml`）、系列の参照、キャッシュの値 | 同上 |
 | `drawingml::chart_spec` | グラフを作る・変える（`ChartSpec`。2.4） | RAS |
-| `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（`sheet_part`・テーマの色。部品のバイト列 `bytes`、シートの一部の要素 `sheet_element` はプログラムが持ち方に合わせて実装する） | 同上 |
+| `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（プログラムが部品の XML の引き方 `xml` を実装し、`rels`・`sheet_part`・テーマの色を得る） | 同上 |
 | `drawingml::sizes` | シートの列の幅・行の高さのピクセル（`Sizes`。既定のフォントの数字の幅から）と、点とアンカーのマーカー（セルとオフセット）の行き来 | 描画のオブジェクトの編集（2.3）、RAS |
-| `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む（ストリームの解析は `structs/activex_stream.rs` の 1 本で、コントロールの編集と共用）。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
+| `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。モデルから読む（`controls_of`。2.8）: シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む（ストリームの解析は `structs/activex_stream.rs` の 1 本で、コントロールの編集と共用）。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
 | `vba` | `vbaProject.bin` の読み書き: CFB、MS-OVBA の圧縮と展開、`dir` ストリーム、モジュールのソースとコードページ、p-code なしの書き出し、プロジェクトの保護、VBA のストンピングの検出、ユーザーフォームのデザイナ ストレージ。`.xls` の `_VBA_PROJECT_CUR` も読める（`VbaProject::read_storage`） | xljs `src/vba`、RAS `crates/ras-ovba` |
 
 - 図形の定義の作り直し方は `tools/preset-shapes/make.py`。
@@ -362,26 +362,28 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - `Workbook::add_activex_control(sheet, &Sizes, &NewActiveX, data: &ActiveXData, ui_font) -> Result<(shape_id, name), ControlError>`: Microsoft Forms 2.0 のコントロール。
   `activeX` の部品（`persistStreamInit`）と `.bin`、`controls` の項目、VML の図形（`ObjectType` が `Pict`）、写し。名前は与えたものか型名と番号（`CommandButton1`）。データ（MS-OFORMS のストリーム）は呼ぶ側が作る（`data` に名前と大きさを渡す）。
 
-### 2.7 描画の部品だけを書く
+### 2.7 描画の部品だけを書く（なくした）
 
-`writer::xlsx::write_drawing_parts(&Workbook, sheets: &[usize]) -> Result<Vec<u8>, XlsxError>`（ROADMAP の 74 の (3)）。
-指定したシートとそのオブジェクトの部品（描画・グラフ・絵・VML・コントロールのプロパティ・ActiveX・埋め込み）、テーマ、ブックとそのリレーションだけを書いた小さい xlsx。
-シートはセル（`sheetData`）を書かない（`WriterManager::set_drawings_only`）。ピボットのキャッシュは書かない。部品の名前と中身はブック全体を書いたときと同じ（テスト `tests/drawing_parts.rs` で比べる）。
-RAS は、プログラムがオブジェクトを変えたシートをシートパネルに描くときに、これを読む。オブジェクトとコントロールの状態（`Book::shapes_state`・`controls_state`）は、部品を書かずにモデルから読む（2.8）。
+`writer::xlsx::write_drawing_parts`（指定したシートの描画の部品だけを書いた小さい xlsx）と、セルを書かない書き手の分岐（`WriterManager::set_drawings_only`）はない（ROADMAP の M6 の 6）。
+描く側は、部品を書かずにモデルから読む（2.8）。RAS の表示も、ファイルの部品（zip）ではなくモデルから描く。
 
 ### 2.8 描画をモデルから直に読む
 
-部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
+部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り、M6 の 6）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
 
 | 読めるもの | API |
 |---|---|
-| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木。オブジェクトが無ければ None | `Worksheet::drawing_tree() -> Option<xml_tree::Node>`。リレーションの ID はファイルのものではない（モデルが書くものにはここで振った ID、読んだまま持つものには読んだ ID）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く） |
-| シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木 | `Worksheet::vml_tree() -> Option<xml_tree::Node>` |
-| シートのコントロール（`drawingml::controls::controls` がファイルから読むものと同じ `Control`） | `drawingml::controls::controls_of(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品（木）とデータは `Worksheet::sheet_controls` から、枠とテキストはコントロールの VML の図形の木（`Worksheet::vml_controls`）から直に読む（VML を書いて読み直さない。埋め込みオブジェクトの図形だけは構造体なので、その 1 つを書いたものを読む）。プレビューの絵（`image`）は入れない。埋め込みオブジェクトは VML の枠だけ（`kind` は "Pict"） |
+| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木と、木の中のリレーションの ID が指すもの。オブジェクトが無ければ None | `Worksheet::drawing_parts() -> Option<drawingml::model::TreeParts<'_>>`（`tree: xml_tree::Node`、`relationships: HashMap<ID, Relationship>`）。ID は書くときと同じ手順で振るので、1 つの ID は 1 つのリレーション（モデルが書く絵の ID と、読んだまま持つ部品の ID は重ならない）。木だけなら `Worksheet::drawing_tree()` |
+| リレーションの先（`drawingml::model::Relationship { rel_type, target }`） | `Target::Part(RelatedPart { name, data, relationships })`: モデルの絵（`name` は `xl/media/<名前>`、`data` はモデルから借りる）と、アンカーが読んだまま持つ部品（グラフ・chartex・SmartArt のデータと描画・`a14:imgLayer` の写真など。`name` は読んだ名前、`data` は書く中身、`relationships` はその部品自身のリレーションの先。再帰）。`Target::External(アドレス)`: ブックの外（リンクした絵・ハイパーリンク）。`name` はファイルの部品の名前ではない（同じ名前の部品が 2 つあり得る）。SmartArt のデータは、描画を「シートの描画のリレーションの ID」で指す（`dsp:dataModelExt/@relId`。書くときと同じく、振り直した ID に直してある）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く）でも読める |
+| シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木と、`o:relid` が指す絵 | `Worksheet::vml_parts() -> Option<TreeParts<'_>>`。木だけなら `Worksheet::vml_tree()` |
+| シートのコントロールと埋め込みオブジェクト（`Control`） | `drawingml::controls::controls_of(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品（木）とデータは `Worksheet::sheet_controls` から、枠とテキストはコントロールの VML の図形の木（`Worksheet::vml_controls`）から直に読む（VML を書いて読み直さない。埋め込みオブジェクトの図形だけは構造体なので、その 1 つを書いたものを読む）。埋め込みオブジェクトは `kind` が "Pict" で、名前（`progId`）・位置（`objectPr` のアンカー）・代わりの絵を `Worksheet::ole_objects` から入れる。図形の番号は書くときのもの（`drawingml::controls::embedded_shape_ids(&Worksheet)` が `ole_objects().ole_object()` の順に返す。プログラム ID・埋め込んだデータはそこから読む） |
+| コントロール・埋め込みオブジェクトの代わりの絵（`Control::image`。ファイルの名前 `image1.emf`） | `Worksheet::picture(name) -> Option<Cow<'_, [u8]>>`（モデルの絵と、シートが読んだまま持つ絵＝ActiveX の `controlPr` の絵） |
 | テーマの色（名前 → RRGGBB） | `Workbook::theme_colors()`（`Package::theme_colors` と同じ） |
 
-木と `Control` は、ブック全体を書いて読んだものと同じ（リレーションの ID を除く。テスト `tests/drawing_parts.rs`）。
-オブジェクトが約 230 個のシートで `drawing_tree` は 3.6 ms、`vml_tree` は 0.3 ms（`write_drawing_parts` は 15 ms。2026-12-12 より前の数字）。
+木・リレーションの先・`Control` は、ブック全体を書いたファイルを読んだものと同じ（テスト `tests/drawing_parts.rs`: 木は ID も含めて書いた部品と同じ、リレーションの先は書いた部品の中身と同じ、コントロールは書いたブックを読み直したものと同じ、代わりの絵は `xl/media` の部品と同じ。SmartArt と埋め込みオブジェクトのあるブック `smartart_object.xlsx` も見る）。
+`drawingml::controls::controls(pkg, part)`（ファイルの部品からコントロールを読む）と `Package::bytes`・`Package::sheet_element` はない。`Package` は、部品を名前で引く読み手（グラフの色 `AutoColors::of_chart`、xljs の印刷）のために `xml`・`rels`・`sheet_part`・`theme_colors` を残す。
+埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（`writer::xlsx::vml_drawing::ole_numbers`。コントロールの番号が先。前は並びの順に 1025 から振り、後から埋め込んだオブジェクトの番号がコントロールの番号と重なった）。
+オブジェクトが約 230 個のシートで `drawing_tree` は 3.6 ms、`vml_tree` は 0.3 ms（2026-12-12 より前の数字）。
 
 ### 2.9 セルの持ち方（`Cells`）
 

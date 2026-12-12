@@ -21,7 +21,6 @@ use crate::{
     },
     structs::{
         OleObjects,
-        WriterManager,
         XlsxError,
     },
     writer::{
@@ -375,10 +374,10 @@ impl WorksheetDrawing {
     /// of the drawing (`rels`), before any other: with the ids read when
     /// they are free. Returns, for each anchor `write_to` writes, the ids
     /// read written with others.
-    pub(crate) fn add_part_relationships<W: std::io::Seek + std::io::Write>(
-        &self,
+    pub(crate) fn add_part_relationships<'a, S: super::kept_anchor::PartSink<'a>>(
+        &'a self,
         rels: &mut PartRelationships,
-        writer_mng: &mut WriterManager<W>,
+        writer_mng: &mut S,
     ) -> Result<Vec<crate::writer::relationships::Renamed>, XlsxError> {
         self.items
             .iter()

@@ -24,12 +24,8 @@ use std::collections::HashMap;
 
 use super::{
     EMU_PX,
-    anchor::{
-        Anchor,
-        anchor_of,
-    },
+    anchor::Anchor,
     color::color_of,
-    package::Package,
 };
 use crate::{
     structs::{
@@ -162,8 +158,9 @@ pub struct Control {
     pub client:   HashMap<String, String>,
     pub text:     Option<ControlText>,
     pub activex:  Option<ActiveX>,
-    /// The part of the picture Excel shows for it (an embedded object's, an
-    /// ActiveX control's preview).
+    /// The picture Excel shows for it (an embedded object's, an ActiveX
+    /// control's preview), by the name of its file (`image1.emf`):
+    /// [`Worksheet::picture`] gives its data.
     pub image:    Option<String>,
     /// Hidden (`visibility:hidden` in VML).
     pub hidden:   bool,
@@ -252,7 +249,7 @@ impl Control {
     /// Takes what the hidden mirror of the control in the sheet's drawing
     /// (an `xdr:sp`) says: its name when the control has none, its text (read
     /// better from DrawingML than from VML), its macro. `theme`: the theme's
-    /// colours ([`Package::theme_colors`]).
+    /// colours ([`Workbook::theme_colors`](crate::structs::Workbook::theme_colors)).
     pub fn apply_mirror(&mut self, sp: &Node, theme: &HashMap<String, String>) {
         if self.name.is_empty() {
             self.name = sp
@@ -279,11 +276,6 @@ impl Control {
     }
 }
 
-/// The controls (and embedded objects) of the sheet whose part is
-/// `sheet_part` ("xl/worksheets/sheet1.xml"), in the order of the sheet;
-/// comments are left out. Where they are is the anchor of the sheet's
-/// `controls` or of VML; the place of a control's mirror in the drawing, when
-/// it has one, is better ([`Control::apply_mirror`] for the rest of it).
 /// The control of the shape `id` in `list`, added when there is none yet.
 fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
     if let Some(i) = list.iter().position(|x| x.shape_id == id) {
@@ -295,114 +287,6 @@ fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
         ..Default::default()
     });
     list.len() - 1
-}
-
-pub fn controls<P: Package + ?Sized>(pkg: &P, sheet_part: &str) -> Vec<Control> {
-    let mut list: Vec<Control> = Vec::new();
-    let rels = pkg.rels(sheet_part);
-    // The sheet's <controls>: the name, the anchor and the properties.
-    if let Some(root) = pkg.sheet_element(sheet_part, "controls") {
-        let mut found = Vec::new();
-        root.find_all("control", &mut found);
-        for c in found {
-            let Some(id) = c.attr("shapeId").and_then(spid_number) else {
-                continue;
-            };
-            let i = at(&mut list, id, "");
-            let ctl = &mut list[i];
-            if ctl.name.is_empty() {
-                ctl.name = c.attr("name").unwrap_or("").to_string();
-            }
-            if ctl.anchor.is_none() {
-                if let Some(a) = c.find("anchor").map(anchor_of).filter(|a| a.from.is_some()) {
-                    ctl.anchor = Some(a);
-                }
-            }
-            // The preview of an ActiveX control.
-            if ctl.image.is_none() {
-                if let Some((_, part)) = c
-                    .find("controlPr")
-                    .and_then(|p| p.attr("id"))
-                    .and_then(|r| rels.get(r))
-                {
-                    ctl.image = Some(part.clone());
-                }
-            }
-            let Some((kind, part)) = c.attr("id").and_then(|r| rels.get(r)) else {
-                continue;
-            };
-            if kind.ends_with("/ctrlProp") {
-                if let Some(p) = pkg.xml(part) {
-                    ctl.props = p.attrs.iter().cloned().collect();
-                    if let Some(t) = p.attr("objectType") {
-                        ctl.kind = t.to_string();
-                    }
-                }
-            } else if kind.ends_with("/control") && ctl.activex.is_none() {
-                ctl.kind = "ActiveX".into();
-                ctl.activex = Some(activex(pkg, part));
-            }
-        }
-    }
-    // Embedded objects (OLE): where they are and their pictures.
-    if let Some(root) = pkg.sheet_element(sheet_part, "oleObjects") {
-        let mut found = Vec::new();
-        root.find_all("oleObject", &mut found);
-        for o in found {
-            let Some(id) = o.attr("shapeId").and_then(spid_number) else {
-                continue;
-            };
-            let i = at(&mut list, id, "Pict");
-            let ctl = &mut list[i];
-            if ctl.name.is_empty() {
-                ctl.name = o.attr("progId").unwrap_or("").to_string();
-            }
-            if let Some(pr) = o.child("objectPr") {
-                if ctl.anchor.is_none() {
-                    if let Some(a) = pr
-                        .find("anchor")
-                        .map(anchor_of)
-                        .filter(|a| a.from.is_some())
-                    {
-                        ctl.anchor = Some(a);
-                    }
-                }
-                if ctl.image.is_none() {
-                    if let Some((_, part)) = pr.attr("id").and_then(|r| rels.get(r)) {
-                        ctl.image = Some(part.clone());
-                    }
-                }
-            }
-        }
-    }
-    // The VML drawing: anchors, texts, the state of form controls.
-    let mut vml: Vec<String> = rels
-        .values()
-        .filter(|(t, _)| t.ends_with("/vmlDrawing"))
-        .map(|(_, p)| p.clone())
-        .collect();
-    vml.sort();
-    for part in vml {
-        let Some(root) = pkg.xml(&part) else {
-            continue;
-        };
-        let vml_rels = pkg.rels(&part);
-        read_vml(&mut list, &root, &|r| {
-            vml_rels.get(r).map(|(_, p)| p.clone())
-        });
-    }
-    list
-}
-
-/// The controls of a VML drawing (`root`) read into `list`: where they are,
-/// their texts, the state of the form controls. `image`: the part of the
-/// picture a relationship of the drawing goes to.
-fn read_vml(list: &mut Vec<Control>, root: &Node, image: &dyn Fn(&str) -> Option<String>) {
-    let mut shapes = Vec::new();
-    root.find_all("shape", &mut shapes);
-    for sh in shapes {
-        read_vml_shape(list, sh, image);
-    }
 }
 
 /// The control of a shape of a VML drawing (`sh`: a `v:shape`) read into
@@ -678,18 +562,6 @@ pub(crate) fn class_of(clsid: &str) -> (&'static str, u8) {
     }
 }
 
-/// What an ActiveX control (`xl/activeX/activeXN.xml`) says of itself.
-fn activex<P: Package + ?Sized>(pkg: &P, part: &str) -> ActiveX {
-    let Some(ocx) = pkg.xml(part) else {
-        return ActiveX::default();
-    };
-    let bin = ocx
-        .attr("id")
-        .and_then(|id| pkg.rels(part).remove(id))
-        .and_then(|(_, p)| pkg.bytes(&p));
-    activex_of(&ocx, bin.as_deref())
-}
-
 /// What an ActiveX control says of itself: its part (`ocx`, the root of
 /// `xl/activeX/activeXN.xml`) and its persisted data (`bin`).
 fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
@@ -717,15 +589,31 @@ fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
     ax
 }
 
-/// The controls of the sheet `ws` as the model has them now, read from the
-/// model itself (nothing is written): the sheet's `<controls>` and their
-/// parts (the properties of the form controls, the `ActiveX` controls and
-/// their data) from their structs, the VML shapes of the controls from the
-/// trees the model holds them as ([`Worksheet::vml_controls`]). As
-/// [`controls`] reads them of the file written, but for the pictures shown
-/// in their place (`image`: the parts have no names before they are
-/// written) and the embedded objects, which are listed as their VML shapes
-/// give them (`kind` "Pict").
+/// The numbers of the shapes of the embedded objects of the sheet `ws`
+/// ([`Control::shape_id`] of each), in the order of the objects
+/// (`ws.ole_objects().ole_object()`): what an embedded object is (its
+/// program, its data) is read there.
+#[must_use]
+pub fn embedded_shape_ids(ws: &Worksheet) -> Vec<u32> {
+    vml_drawing::ole_numbers(ws)
+        .into_iter()
+        .filter_map(|n| u32::try_from(n).ok())
+        .collect()
+}
+
+/// The controls (and embedded objects) of the sheet `ws` as the model has
+/// them now, in the order of the sheet; the frames of notes are left out.
+/// Read from the model itself (nothing is written): the sheet's
+/// `<controls>` and their parts (the properties of the form controls, the
+/// `ActiveX` controls and their data) from their structs, the embedded
+/// objects from theirs, the VML shapes of the controls from the trees the
+/// model holds them as ([`Worksheet::vml_controls`]). Where they are is the
+/// anchor of the sheet's `controls` (of an embedded object: its
+/// `objectPr`) or of VML; the place of a control's mirror in the drawing,
+/// when it has one, is better ([`Control::apply_mirror`] for the rest of
+/// it). The picture shown in place of a control or an embedded object
+/// ([`Control::image`]) is named by its file; its data is
+/// [`Worksheet::picture`] of the name.
 #[must_use]
 pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
     let mut list: Vec<Control> = Vec::new();
@@ -767,6 +655,44 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
             }
             _ => {}
         }
+        // The picture shown in its place.
+        if ctl.image.is_none() {
+            ctl.image = c
+                .properties()
+                .and_then(crate::structs::ControlProperties::picture)
+                .and_then(|id| ws.kept_content().parts().find(|(read, _, _)| *read == id))
+                .and_then(|(_, _, part)| part.path().rsplit('/').next())
+                .map(str::to_string);
+        }
+    }
+    // The embedded objects, numbered as their shapes are written: where
+    // they are and their pictures.
+    for (id, o) in embedded_shape_ids(ws)
+        .into_iter()
+        .zip(ws.ole_objects().ole_object())
+    {
+        let i = at(&mut list, id, "Pict");
+        let ctl = &mut list[i];
+        if ctl.name.is_empty() {
+            ctl.name = o.prog_id().to_string();
+        }
+        let pr = o.embedded_object_properties();
+        if ctl.anchor.is_none() {
+            let a = pr.object_anchor();
+            let (from, to) = (a.from_marker(), a.to_marker());
+            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+            let marker = |col: usize, col_off: usize, row: usize, row_off: usize| {
+                (col as u32, col_off as i64, row as u32, row_off as i64)
+            };
+            ctl.anchor = Some(Anchor {
+                from: Some(marker(from.col(), from.col_off(), from.row(), from.row_off())),
+                to: Some(marker(to.col(), to.col_off(), to.row(), to.row_off())),
+                ..Default::default()
+            });
+        }
+        if ctl.image.is_none() && !pr.image().image_name().is_empty() {
+            ctl.image = Some(pr.image().image_name().to_string());
+        }
     }
     // The shapes in the order of the VML drawing: the embedded objects',
     // then the controls'. An embedded object's shape is a struct, which has
@@ -782,7 +708,8 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
             .document_element()
             .and_then(|top| Node::of_tree(tree, top, true))
         {
-            read_vml_shape(&mut list, &sh, &|_| None);
+            let picture = shape.picture().map(|m| m.image_name().to_string());
+            read_vml_shape(&mut list, &sh, &|_| picture.clone());
         }
     }
     list
@@ -934,18 +861,6 @@ mod tests {
         assert_eq!(ax.msforms_type(), "CommandButton");
     }
 
-    struct Files(HashMap<String, Vec<u8>>);
-
-    impl Package for Files {
-        fn xml(&self, part: &str) -> Option<Node> {
-            parse_lenient(self.0.get(part)?)
-        }
-
-        fn bytes(&self, part: &str) -> Option<Vec<u8>> {
-            self.0.get(part).cloned()
-        }
-    }
-
     #[test]
     fn form_and_activex_controls_of_a_sheet() {
         let rel = |id: &str, t: &str, target: &str| {
@@ -953,18 +868,46 @@ mod tests {
                 r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{t}" Target="{target}"/>"#
             )
         };
-        let mut files = HashMap::new();
+        // A workbook of one sheet, read into the model.
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let mut add = |name: &str, data: Vec<u8>| {
-            files.insert(name.to_string(), data);
+            use std::io::Write;
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&data).unwrap();
         };
         add(
+            "[Content_Types].xml",
+            br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Default Extension="bin" ContentType="application/vnd.ms-office.activeX"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/ctrlProps/ctrlProp1.xml" ContentType="application/vnd.ms-excel.controlproperties+xml"/><Override PartName="/xl/activeX/activeX1.xml" ContentType="application/vnd.ms-office.activeX+xml"/></Types>"#.to_vec(),
+        );
+        add(
+            "_rels/.rels",
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#,
+                rel("rId1", "officeDocument", "xl/workbook.xml")
+            )
+            .into_bytes(),
+        );
+        add(
+            "xl/workbook.xml",
+            br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#.to_vec(),
+        );
+        add(
+            "xl/_rels/workbook.xml.rels",
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#,
+                rel("rId1", "worksheet", "worksheets/sheet1.xml")
+            )
+            .into_bytes(),
+        );
+        add(
             "xl/worksheets/sheet1.xml",
-            br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><sheetData/><controls><control shapeId="1025" r:id="rId2" name="Check Box 1"><controlPr><anchor><from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></from><to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></controlPr></control><control shapeId="1026" r:id="rId3" name="CommandButton1"/></controls></worksheet>"#.to_vec(),
+            br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><sheetData/><legacyDrawing r:id="rId1"/><controls><control shapeId="1025" r:id="rId2" name="Check Box 1"><controlPr><anchor><from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></from><to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></controlPr></control><control shapeId="1026" r:id="rId3" name="CommandButton1"/></controls></worksheet>"#.to_vec(),
         );
         add(
             "xl/worksheets/_rels/sheet1.xml.rels",
             format!(
-                "<Relationships>{}{}{}</Relationships>",
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}{}{}</Relationships>",
                 rel("rId1", "vmlDrawing", "../drawings/vmlDrawing1.vml"),
                 rel("rId2", "ctrlProp", "../ctrlProps/ctrlProp1.xml"),
                 rel("rId3", "control", "../activeX/activeX1.xml"),
@@ -997,7 +940,7 @@ mod tests {
         add(
             "xl/activeX/_rels/activeX1.xml.rels",
             format!(
-                "<Relationships>{}</Relationships>",
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>",
                 rel("rId1", "activeXControlBinary", "activeX1.bin")
             )
             .into_bytes(),
@@ -1005,9 +948,12 @@ mod tests {
         let mut bin = vec![0u8; 16];
         bin.extend(command_button("実行", "Meiryo UI", 180));
         add("xl/activeX/activeX1.bin", bin);
-        let pkg = Files(files);
+        let book = crate::reader::xlsx::read_reader(std::io::Cursor::new(
+            zip.finish().unwrap().into_inner(),
+        ))
+        .unwrap();
 
-        let list = controls(&pkg, "xl/worksheets/sheet1.xml");
+        let list = controls_of(book.sheet(0).unwrap());
         assert_eq!(list.len(), 2, "{list:?}");
         let check = &list[0];
         assert_eq!(

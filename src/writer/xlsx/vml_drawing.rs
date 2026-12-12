@@ -46,6 +46,13 @@ pub(crate) fn xml(worksheet: &Worksheet) -> Option<Vec<u8>> {
     build(worksheet).map(|(writer, _)| writer.into_inner().into_inner())
 }
 
+/// As [`xml`], with its relationships (to the pictures of the model).
+pub(crate) fn xml_with_relationships(
+    worksheet: &Worksheet,
+) -> Option<(Vec<u8>, PartRelationships)> {
+    build(worksheet).map(|(writer, rels)| (writer.into_inner().into_inner(), rels))
+}
+
 /// The VML drawing of the sheet and its relationships (None without one).
 fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRelationships)> {
     let mut rels = PartRelationships::new();
@@ -304,15 +311,56 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
     Some((writer, rels))
 }
 
+/// The numbers of the shapes of the embedded objects of a sheet, in the
+/// order of the objects, as they are written: as read when that is free
+/// (not a control's, not that of an object before), else the next free
+/// from 1025.
+pub(crate) fn ole_numbers(worksheet: &Worksheet) -> Vec<usize> {
+    let objects = if worksheet.has_ole_objects() {
+        worksheet.ole_objects().ole_object()
+    } else {
+        &[]
+    };
+    let mut taken: Vec<usize> = worksheet
+        .vml_controls()
+        .iter()
+        .map(|c| c.shape_id() as usize)
+        .collect();
+    let read: Vec<Option<usize>> = objects
+        .iter()
+        .map(|o| {
+            let n = o.shape_id_read() as usize;
+            (n > 1024 && !taken.contains(&n)).then(|| {
+                taken.push(n);
+                n
+            })
+        })
+        .collect();
+    let mut next = 1025;
+    read.into_iter()
+        .map(|id| {
+            id.unwrap_or_else(|| {
+                while taken.contains(&next) {
+                    next += 1;
+                }
+                taken.push(next);
+                next
+            })
+        })
+        .collect()
+}
+
 /// The shapes of the embedded objects of a sheet with their numbers, as
-/// they are written (from 1025, in the order of the objects).
+/// they are written ([`ole_numbers`]).
 fn ole_shapes(worksheet: &Worksheet) -> impl Iterator<Item = (usize, &Shape)> {
     let objects = if worksheet.has_ole_objects() {
         worksheet.ole_objects().ole_object()
     } else {
         &[]
     };
-    (1025..).zip(objects.iter().map(OleObject::shape))
+    ole_numbers(worksheet)
+        .into_iter()
+        .zip(objects.iter().map(OleObject::shape))
 }
 
 /// The shape of each embedded object of the sheet as it is written in the
@@ -342,17 +390,13 @@ pub(crate) struct ShapeNumbers {
     pub(crate) blocks:   Vec<u32>,
 }
 
-/// The embedded objects from 1025, the controls as read, the frames of the
-/// notes as read (Excel names them by it: `Comment 4097`), else the next
-/// free from 1025.
+/// The controls as read, the embedded objects ([`ole_numbers`]) and the
+/// frames of the notes as read when free (Excel names a note's by it:
+/// `Comment 4097`), else the next free from 1025.
 pub(crate) fn shape_numbers(worksheet: &Worksheet) -> ShapeNumbers {
     let controls = worksheet.vml_controls();
-    let oles = if worksheet.has_ole_objects() {
-        worksheet.ole_objects().ole_object().len()
-    } else {
-        0
-    };
-    let mut taken: Vec<usize> = (1025..1025 + oles)
+    let mut taken: Vec<usize> = ole_numbers(worksheet)
+        .into_iter()
         .chain(controls.iter().map(|c| c.shape_id() as usize))
         .collect();
     let comments = if worksheet.has_comments() {

@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜5（`xml_tree::Node` を消すことを除く）を実施した。RAS は同じ名前のブランチで M0〜M5 と、M6 のここまでの分（`controls_of` の改名だけ）に合わせた。M6 の 6（RAS の表示の載せ替え）はまだ。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施した。RAS は同じ名前のブランチで M0〜M6 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -39,7 +39,7 @@
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
-| M6 | 1〜5 は済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
+| M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -104,12 +104,24 @@
 - 色合いの計算は 2 つのままにした（5）。調べたところ式の違う別物で、同じ計算の重複はなかった: セルの色の `tint`（`helper::color::calc_tint`。Excel の 240 段階の HLS で、明るさを整数に切り捨てる。`Color::argb_with_theme` が使う）と、DrawingML の色の変換（`drawingml::color::modified`。`lumMod`・`lumOff` は実数の HSL、`shade`・`tint` は RGB の各成分）。`gridcraft-model` には、テーマの色の表も色合いの計算も残っていない（`773cab5` でエンジンが使わないものを切ったときになくなった。`Color::Theme` は番号と色合いを持つだけ）ので、`gridcraft-core` に移すものはなかった。
 - `controls_of` は書いた VML を読み直さない（5）。コントロールの図形は `VmlControlShape` の木を、ActiveX の部品は `ActiveXPart` の木（`ActiveXPart::tree`）を、`xml_tree::Node::of_tree` で読み手の木にして読む（境界での変換で、XML の文字列にはしない。`parse_lenient` が読むものと同じになるよう、`br` の中身は後ろに出す）。埋め込みオブジェクトの図形（VML の `Shape`）は構造体で木を持たないので、その図形 1 つを書いたものを読む（`writer::xlsx::vml_drawing::ole_shapes_xml`。番号は書き手と同じ `ole_shapes`）。テストのブックのコントロール 16 個（埋め込みオブジェクト 5 個を含む）で、前の実装と `Control` が同じことを確かめた。
 - MS-OFORMS のストリームの解析は `structs/activex_stream.rs` の 1 本（5）。`Stream::read` は書き直すためのもの（レコードを最後まで読めたときだけ）、`Stream::control`・`Stream::font` は表示のためのもの（クラスの知らないプロパティが続くレコードは、知っているところまで読む）で、どちらも同じ `Stream::record` を通る。`drawingml::controls::read_activex_stream` は `Stream::control` から `ActiveX` を埋める（公開の形は同じ）。前の 2 つの違いはこの「最後まで読めたか」の扱いだけで、表示の側の結果は変わらない（テストのブックのストリームを 1 バイトずつ切ったもの・1 ビットずつ変えたものと、作ったストリーム 24 万個で、前の実装と同じ `ActiveX` になることを確かめた）。`Stream::read` は、レコードの長さがデータより長いときに `None` を返す（前は範囲外の添字で止まることがあった）。`ActiveX::msforms_type` の表は `forms_type` を見る。
+- 描く側への窓口は、木と「木の中のリレーションの ID が指すもの」の組（6。`Worksheet::drawing_parts`・`vml_parts` の `drawingml::model::TreeParts`。README 2.8）。ID は書き手と同じ手順（`AnchorParts::add_relationships`・`PartRelationships`）で振り、部品は書かずに持つ（`PartSink` の実装が `WriterManager` と `HeldParts` の 2 つ。手順は 1 つ）。前の `drawing_tree` は、捨てる `PartRelationships` で番号を振っていたので、モデルが書く絵の ID と読んだまま持つ部品の ID が重なり得た。
+- `controls_of` は、代わりの絵（`Control::image`。ファイルの名前で、中身は `Worksheet::picture`）と、埋め込みオブジェクトの名前（`progId`）・位置・絵も入れる（6）。埋め込みオブジェクトの図形の番号は `embedded_shape_ids`。
+- 埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（6。`writer::xlsx::vml_drawing::ole_numbers` の 1 か所: VML の図形、シートの `oleObject` の `shapeId`、`shape_numbers`、`controls_of` が同じものを見る）。前は並びの順に 1025 から振っていて、コントロールの後に埋め込んだオブジェクト（1029 など）を 1025 に書き、コントロールの 1025 と重なった（RAS の表示をモデルに替えたときに、埋め込みオブジェクトがコントロールに混ざって見つかった）。
+- RAS の表示はモデルから描く（6）。`view/drawing.rs` の `Parts` は、zip から読んだ部品の表ではなく、シート 1 枚の描画をモデルから読んだもの（`Parts::of(&Worksheet, テーマの色)`: `drawing_parts` の木とリレーションの先、`vml_tree`、`controls_of`）。描く処理は 1 つで、部品を引く口（`xml`・`bytes`・`rels`）も 1 つ。プログラムがオブジェクトを変えたシートはブックのモデルから、ほかのシートは「描画のファイル」をセル抜きで読んだモデル（`view::Drawings`）から描く。バイト列しかない入口（`view::controls_state`・`shapes_state`、`extras`、`patch/objects.rs` の `resolve`）も `Drawings` を読む。`Edited`・`Book::drawing_parts`・`drawing_bytes`・`Parts::read`・`sheet_shapes`・ファイルの部品からの `Controls::read` はない。
+- RAS が、変えていないシートを自分のブックのモデルからではなく描画のファイルのモデルから描くのは、RAS on web がページでのオブジェクトの編集をファイルの部品に対して行い（`patch::live::edit_parts`、wasm の `Book.editObjects`・`takeDrawings`）、開いているブックのモデルにはそれを入れないため（ブックと描画のファイルは別のもの）。ブックのモデルだけから描くには、その編集をモデルに対して行うようにする必要がある（RAS の編集の経路の作り直し。ここではしていない）。
+- `Sizes::of`・`DefaultFont` は残した（6）。呼ぶのはこのリポジトリのテスト（`chart_spec`・`chart_fidelity`・`integration_test`）と例（`charts_all_kinds`）で、`add_object`・`add_chart` に渡す `Sizes` を、ファイルのとおりの列幅を持つブックから作る唯一の入口。RAS の計算を移すことはしなかった: RAS は列幅を自分の形（`width_from_file` で直した値）でモデルに持ち、既定のフォントも自分で測るので、同じ計算にならない（移すなら列幅の持ち方をそろえるのが先）。
+- 消したもの（6）: `writer::xlsx::write_drawing_parts`、`WriterManager::set_drawings_only`・`drawings_only` と書き手の分岐（`write_package` の `drawings_of`、シートの `sheetData` を書かない分岐）、`drawingml::controls::controls(pkg, part)`（と `activex(pkg, part)`・`read_vml`）、`Package::bytes`・`Package::sheet_element`、`writer::xlsx::drawing::xml`。`Package` トレイトは残した（`xml`・`rels`・`sheet_part`・`theme_colors`。`AutoColors::of_chart` と xljs の `ChartParts` が使う）。テストは、書いたファイルをテストの中で読んで比べる（`tests/drawing_parts.rs`）か、書いたブックを読み直して `controls_of` で比べる（`tests/form_controls.rs`、`drawingml/controls.rs` の単体テスト）。
 
 **M6 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
 - `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。
 - `WorksheetDrawing` の `*_collection()` は見方（`Vec<&T>`）で、`one_cell_anchor_collection()`・`two_cell_anchor_collection()` は絵のアンカーも含む。`*_collection_mut()` は `Vec<&mut T>`（足すのは `add_anchor`・`add_two_cell_anchor_collection` など）。`get_*` の別名、`forget_kept_shapes` はない。
 - `drawingml::controls::sheet_controls(ws)` は `controls_of(ws)`（`Worksheet::sheet_controls()` と名前が同じだった）。
 - `KeptAnchor` はない（`xml()`・`tree()` も。アンカーの XML は `Worksheet::drawing_tree`）。
+- `Worksheet::drawing_tree` の木のリレーションの ID は、書くときの ID（前は、モデルが書く絵に 1 から振り、読んだまま持つものは読んだ ID のままだった）。指す先は `Worksheet::drawing_parts`。
+- `Control::image` は部品の名前（`xl/media/image1.emf`）ではなく絵のファイルの名前（`image1.emf`）。`controls_of` が埋め込みオブジェクトにも名前・位置・絵を入れる。
+- 埋め込みオブジェクトの図形の番号（VML の `_x0000_sNNNN`、`oleObject` の `shapeId`）は、読んだ番号のまま書く（前は 1025 から振り直した）。
+- `Worksheet::vml_tree`・`vml_parts` は書くときの VML: コメントのないメモの図形（ファイルの VML に `ObjectType="Note"` の図形だけが残っているもの）は出ない。番号のないメモの図形（LibreOffice の書いたもの）には、書くときの番号（1025 から）が付く。
+- 消した公開の名前: `writer::xlsx::write_drawing_parts`、`drawingml::controls::controls`、`Package::bytes`、`Package::sheet_element`。xljs（`src/`）はどれも使っていない（`Package` は `xml` だけを実装し、`rels`・`sheet_part`・`theme_colors` を使う: そのまま）。
 - `EffectList` の反射は `reflection()`（`Reflection`）で、`unknown()` の木にはない。`Glow` の `a:prstClr`・`a:srgbClr` も `preset_color()`・`rgb_color_model_hex()` で、`unknown()` にはない。`edit_object` の光彩（`ObjectEdit::glow`）は、ぼかし・角度・距離を与えても書かない。
 
 **命名の整理の状態**（下の表。2026-12-12 に見直した）:
@@ -280,7 +292,7 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
    - `drawingml::controls::sheet_controls` は `VmlControlShape` と `ActiveXPart` の木を直に読む。MS-OFORMS の解析は `structs/activex_stream.rs` の 1 本にする。
    - 木の型は `tree::Tree` に寄せ、`xml_tree::Node` は検索の補助を移してから消す（ホストの再エクスポートも替える）。
    - `Worksheet::drawing_tree`・`vml_tree` は、描く側（RAS の表示、xljs の印刷）への窓口として残す。
-6. **RAS を替えてから消す**: 表示を `drawing_tree`・`vml_tree`・`sheet_controls`・`chart_xml` に寄せ、`view/drawing.rs` の `Parts::read`、`drawn.rs` の `write_drawing_parts` の経路をやめる。その後 `drawingml::controls::controls(pkg, part)`、`Package::bytes`・`sheet_element`、`writer::xlsx::write_drawing_parts` と `set_drawings_only` を消す。`Sizes::of`・`DefaultFont`（呼び出し元なし）は、RAS の `Sizes` の計算をこちらに移して生かすか、消す。
+6. **RAS を替えてから消す**（済み。`Sizes::of`・`DefaultFont` は残した）: 表示を `drawing_tree`・`vml_tree`・`sheet_controls`・`chart_xml` に寄せ、`view/drawing.rs` の `Parts::read`、`drawn.rs` の `write_drawing_parts` の経路をやめる。その後 `drawingml::controls::controls(pkg, part)`、`Package::bytes`・`sheet_element`、`writer::xlsx::write_drawing_parts` と `set_drawings_only` を消す。`Sizes::of`・`DefaultFont`（呼び出し元なし）は、RAS の `Sizes` の計算をこちらに移して生かすか、消す。
 
 **完了の条件**: 往復テストと `tests/drawing_*.rs`・`control_*.rs` が通る。RAS の表示のテストが通る。
 

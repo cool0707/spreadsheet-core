@@ -54,18 +54,3 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     )?;
     Ok(file_no.to_string())
 }
-
-/// The drawing of the sheet as it is written (None without one), with no
-/// part written: the relationships of what the model writes have the ids
-/// given here, those of what is kept as read the ids read.
-pub(crate) fn xml(worksheet: &Worksheet) -> Option<Vec<u8>> {
-    if !worksheet.has_drawing_object() {
-        return None;
-    }
-    let mut writer = Writer::new(io::Cursor::new(Vec::new()));
-    let mut rels = PartRelationships::new();
-    worksheet
-        .worksheet_drawing()
-        .write_to(&mut writer, worksheet.ole_objects(), &mut rels, &[]);
-    Some(writer.into_inner().into_inner())
-}

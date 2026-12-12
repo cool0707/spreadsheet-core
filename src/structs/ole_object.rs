@@ -39,6 +39,8 @@ use crate::{
 pub struct OleObject {
     requires:                   StringValue,
     prog_id:                    StringValue,
+    /// How it is shown (`dvAspect`: `DVASPECT_ICON` as an icon), as read.
+    dv_aspect:                  Option<Box<str>>,
     object_extension:           Box<str>,
     /// What it embeds (`xl/embeddings/oleObject1.bin`), kept as read.
     object_data:                Option<crate::structs::KeptPart>,
@@ -323,6 +325,7 @@ impl OleObject {
                         if alternate_content == "Choice" {
                             self.prog_id
                                 .set_value_string(get_attribute(e, b"progId").unwrap());
+                            self.dv_aspect = get_attribute(e, b"dvAspect").map(Into::into);
 
                             let r_id = get_attribute(e, b"r:id").unwrap();
                             if let Some(related) = relationships.related(&r_id) {
@@ -373,11 +376,13 @@ impl OleObject {
 
         // oleObject
         let shape_id_str = format!("{ole_id}");
-        let attributes = vec![
-            ("progId", self.prog_id.value_str()).into(),
-            ("shapeId", &shape_id_str).into(),
-            ("r:id", r_id).into(),
-        ];
+        let mut attributes: crate::structs::AttrCollection =
+            vec![("progId", self.prog_id.value_str()).into()];
+        if let Some(aspect) = &self.dv_aspect {
+            attributes.push(("dvAspect", &**aspect).into());
+        }
+        attributes.push(("shapeId", &shape_id_str).into());
+        attributes.push(("r:id", r_id).into());
         write_start_tag(writer, "oleObject", attributes, false);
 
         // objectPr
@@ -391,11 +396,13 @@ impl OleObject {
         write_start_tag(writer, "mc:Fallback", vec![], false);
 
         // oleObject
-        let attributes = vec![
-            ("progId", self.prog_id.value_str()).into(),
-            ("shapeId", &shape_id_str).into(),
-            ("r:id", r_id).into(),
-        ];
+        let mut attributes: crate::structs::AttrCollection =
+            vec![("progId", self.prog_id.value_str()).into()];
+        if let Some(aspect) = &self.dv_aspect {
+            attributes.push(("dvAspect", &**aspect).into());
+        }
+        attributes.push(("shapeId", &shape_id_str).into());
+        attributes.push(("r:id", r_id).into());
         write_start_tag(writer, "oleObject", attributes, true);
 
         write_end_tag(writer, "mc:Fallback");

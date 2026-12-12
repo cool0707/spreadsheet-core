@@ -17,7 +17,6 @@ use umya_spreadsheet::{
     drawingml::{
         controls::{
             Control,
-            controls,
         },
         package::Package,
     },
@@ -76,15 +75,20 @@ impl Package for Files {
         parse_lenient(self.0.get(part)?)
     }
 
-    fn bytes(&self, part: &str) -> Option<Vec<u8>> {
-        self.0.get(part).cloned()
-    }
 }
 
 /// The controls of the sheet `sheet` (`sheet3.xml`...) as a reader of the
 /// file sees them, by their numbers.
 fn controls_of(file: &[u8], sheet: &str) -> Vec<Control> {
-    let mut list = controls(&Files::of(file), &format!("xl/worksheets/{sheet}"));
+    let part = format!("xl/worksheets/{sheet}");
+    let files = Files::of(file);
+    let book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file)).unwrap();
+    let ws = book
+        .sheet_collection()
+        .iter()
+        .find(|ws| files.sheet_part(ws.name()).as_deref() == Some(part.as_str()))
+        .unwrap();
+    let mut list = umya_spreadsheet::drawingml::controls::controls_of(ws);
     list.sort_by_key(|c| c.shape_id);
     list
 }

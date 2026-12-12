@@ -180,6 +180,13 @@ impl PartRelationships {
             .collect()
     }
 
+    /// Them as they are written: (id, type, target, whether external).
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &str, &str, bool)> {
+        self.list
+            .iter()
+            .map(|r| (r.id.as_str(), r.rel_type.as_str(), r.target.as_str(), r.external))
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.list.is_empty()
     }

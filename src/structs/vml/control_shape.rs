@@ -127,6 +127,14 @@ impl VmlControlShape {
         self.images.iter().map(|i| &i.1)
     }
 
+    /// The picture shown in its place (that of its `v:imagedata`).
+    pub(crate) fn picture(&self) -> Option<&MediaObject> {
+        self.images
+            .iter()
+            .find(|(node, _)| self.tree.local_name(*node) == Some("imagedata"))
+            .map(|i| &i.1)
+    }
+
     /// Where the control is: its `x:Anchor`, of 0-based columns and rows and
     /// the offsets in them (left column, offset, top row, offset, right
     /// column, offset, bottom row, offset).

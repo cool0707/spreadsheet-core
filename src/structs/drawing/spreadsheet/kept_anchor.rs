@@ -4,7 +4,10 @@
 //! that the model does not write: a chart, the data of a diagram...
 //! ([`AnchorParts`]). See `structs::kept_parts`.
 
-use std::io;
+use std::{
+    borrow::Cow,
+    io,
+};
 
 use quick_xml::{
     Reader,
@@ -223,6 +226,41 @@ fn read_anchor<R: io::BufRead>(
     .flatten()
 }
 
+/// Where the parts the anchors of a drawing refer to go when the
+/// relationships of the drawing are made: written into the file
+/// ([`WriterManager`]), or held to be read ([`HeldParts`]).
+pub(crate) trait PartSink<'a> {
+    /// Takes `part` (with the parts it refers to); the name it has from
+    /// then on, as the relationship to it names it (from the root of the
+    /// package).
+    fn put(&mut self, part: Cow<'a, KeptPart>) -> Result<String, XlsxError>;
+}
+
+impl<'a, W: io::Seek + io::Write> PartSink<'a> for WriterManager<W> {
+    fn put(&mut self, part: Cow<'a, KeptPart>) -> Result<String, XlsxError> {
+        part.write(self)
+    }
+}
+
+/// The parts the anchors of a drawing refer to, held as the model has them
+/// (nothing is written): the relationship to the part `n` names it `#n`.
+#[derive(Default)]
+pub(crate) struct HeldParts<'a>(pub(crate) Vec<Cow<'a, KeptPart>>);
+
+impl<'a> HeldParts<'a> {
+    /// The part the target `target` of a relationship names.
+    pub(crate) fn of_target(&self, target: &str) -> Option<&Cow<'a, KeptPart>> {
+        self.0.get(target.strip_prefix("/#")?.parse::<usize>().ok()?)
+    }
+}
+
+impl<'a> PartSink<'a> for HeldParts<'a> {
+    fn put(&mut self, part: Cow<'a, KeptPart>) -> Result<String, XlsxError> {
+        self.0.push(part);
+        Ok(format!("#{}", self.0.len() - 1))
+    }
+}
+
 /// The parts an anchor refers to (a chart, the data of a diagram, a picture
 /// the model does not read...): the relationships of the drawing read that
 /// what the anchor holds names by their ids. The anchor itself is the
@@ -283,10 +321,10 @@ impl AnchorParts {
     /// with the ids read when they are free), writing the parts it refers
     /// to; returns the ids read written with others: (as read, as written),
     /// for writing the anchor ([`crate::tree::RelationshipIds`]).
-    pub(crate) fn add_relationships<W: io::Seek + io::Write>(
-        &self,
+    pub(crate) fn add_relationships<'a, S: PartSink<'a>>(
+        &'a self,
         rels: &mut PartRelationships,
-        writer_mng: &mut WriterManager<W>,
+        writer_mng: &mut S,
     ) -> Result<Vec<(Box<str>, String)>, XlsxError> {
         // (The ids it read are its own.)
         rels.begin_reads();
@@ -330,9 +368,9 @@ impl AnchorParts {
                         Some((new, read)) if new != read => {
                             let mut part = part.clone();
                             part.replace_attribute_value("relId", &read, new);
-                            part.write(writer_mng)?
+                            writer_mng.put(Cow::Owned(part))?
                         }
-                        _ => part.write(writer_mng)?,
+                        _ => writer_mng.put(Cow::Borrowed(part))?,
                     };
                     format!("/{path}")
                 }

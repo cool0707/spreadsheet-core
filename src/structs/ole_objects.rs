@@ -85,7 +85,7 @@ impl OleObjects {
         writer: &mut Writer<Cursor<Vec<u8>>>,
         rels: &mut crate::writer::relationships::PartRelationships,
         embedded: &[Option<(&str, String)>],
-        ole_id: usize,
+        numbers: &[usize],
     ) {
         if !self.ole_object.is_empty() {
             // oleObjects
@@ -100,7 +100,7 @@ impl OleObjects {
                     .map(|(rel_type, target)| rels.add(rel_type, target))
                     .unwrap_or_default();
                 let image = obj.embedded_object_properties().image().rid(rels);
-                obj.write_to(writer, &object, &image, ole_id + n);
+                obj.write_to(writer, &object, &image, numbers.get(n).copied().unwrap_or(1025 + n));
             }
 
             write_end_tag(writer, "oleObjects");
