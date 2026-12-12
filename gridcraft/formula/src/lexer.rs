@@ -133,9 +133,61 @@ fn error_literal(
 ) -> Result<usize, LexError> {
     let rest = src.get(start..).unwrap_or("");
     let (error, len) = error_prefix(rest).ok_or_else(|| LexError { msg: "unknown error literal".into(), pos: start })?;
-    let end = i + len;
+    let mut end = i + len;
+    // `#REF!$A$1`, `#REF!A1:B2`: what Excel writes for a reference to a sheet that is gone. The
+    // cells it names mean nothing any more: the whole is the error.
+    if error == gridcraft_core::CellError::Ref && char_at(chars, end).is_some_and(|c| c == '$' || c.is_ascii_alphanumeric()) {
+        let mut j = end;
+        while char_at(chars, j).is_some_and(|c| c == '$' || c == ':' || c.is_ascii_alphanumeric()) {
+            j += 1;
+        }
+        let tail: String = chars.get(end..j).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default();
+        let (a, b) = tail.split_once(':').unwrap_or((&tail, &tail));
+        if is_range_end(a) && is_range_end(b) {
+            end = j;
+        }
+    }
     emit(src, chars, out, Tok::Error(error), start, end);
     Ok(end)
+}
+
+/// A reference into another workbook at `i` (a `[`), as files write it without quotes: the index
+/// after it and its token. `[1]Sheet1!` and `[1]Sheet1:Sheet3!` are sheet prefixes whose names
+/// keep the `[1]`; `[1]!Name` is a name (a word) of that workbook.
+fn external(chars: &[(usize, char)], i: usize) -> Option<(usize, Tok)> {
+    let ch = |index| char_at(chars, index);
+    let text = |a: usize, b: usize| -> String { chars.get(a..b).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default() };
+    let mut j = i + 1;
+    while ch(j).is_some_and(|c| c.is_ascii_digit()) {
+        j += 1;
+    }
+    if j == i + 1 || ch(j) != Some(']') {
+        return None;
+    }
+    let after = j + 1;
+    let word_end = |from: usize| {
+        let mut end = from;
+        while ch(end).is_some_and(is_word_char) {
+            end += 1;
+        }
+        end
+    };
+    if ch(after) == Some('!') {
+        let end = word_end(after + 1);
+        return (end > after + 1 && ch(after + 1).is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '\\'))).then(|| (end, Tok::Word(text(i, end))));
+    }
+    let end = word_end(after);
+    if end == after {
+        return None;
+    }
+    match ch(end) {
+        Some('!') => Some((end + 1, Tok::Sheet(text(i, end), None))),
+        Some(':') => {
+            let last = word_end(end + 1);
+            (last > end + 1 && ch(last) == Some('!')).then(|| (last + 1, Tok::Sheet(text(i, end), Some(text(end + 1, last)))))
+        }
+        _ => None,
+    }
 }
 
 fn structured_ref(
@@ -323,6 +375,14 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
                     end += 1;
                 }
                 push(&mut out, Tok::Word(src[start..pos_of(end)].to_string()), end);
+                i = end;
+            }
+            '[' if !out.last().is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Word(_))) && external(&chars, i).is_some() => {
+                // Another workbook, as files write it without quotes: `[1]Sheet1!A1`,
+                // `[1]Sheet1:Sheet3!A1`, `[1]!Name`. The workbook's number stays part of the
+                // sheet's (or the name's) name, as it does in the quoted spelling.
+                let (end, tok) = external(&chars, i).unwrap_or((i + 1, Tok::Space));
+                push(&mut out, tok, end);
                 i = end;
             }
             '[' => {

@@ -14,10 +14,6 @@ use crate::{
         Column,
         Row,
     },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWith2Sheet,
-    },
 };
 
 /// The cells of one row, in the order of their columns: (column, cell).
@@ -902,98 +898,15 @@ impl Cells {
         }
     }
 }
-impl AdjustmentCoordinate for Cells {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // update cell
+impl Cells {
+    /// Moves the cells with the whole rows or columns inserted or removed
+    /// (those removed go).
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.retain(|x| !x.coordinate().removed_by(edit));
         for cell in self.iter_mut() {
-            cell.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            cell.shift_lines(edit);
         }
         self.reindex();
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // update cell
-        self.retain(|x| {
-            !(x.coordinate().is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            ))
-        });
-        for cell in self.iter_mut() {
-            cell.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.reindex();
-    }
-}
-impl AdjustmentCoordinateWith2Sheet for Cells {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for cell in self.iter_mut() {
-            cell.adjustment_insert_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for cell in self.iter_mut() {
-            cell.adjustment_remove_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
     }
 }
 
@@ -1079,22 +992,22 @@ mod tests {
                     }
                     9 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_insert_coordinate(0, 0, row, n);
+                        cells.shift_lines(&LineEdit::insert_rows(row, n));
                         plain = moved(&plain, |r, c| Some((if r >= row { r + n } else { r }, c)));
                     }
                     10 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_remove_coordinate(0, 0, row, n);
+                        cells.shift_lines(&LineEdit::remove_rows(row, n));
                         plain = moved(&plain, |r, c| if r >= row + n { Some((r - n, c)) } else if r >= row { None } else { Some((r, c)) });
                     }
                     11 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_insert_coordinate(col, n, 0, 0);
+                        cells.shift_lines(&LineEdit::insert_columns(col, n));
                         plain = moved(&plain, |r, c| Some((r, if c >= col { c + n } else { c })));
                     }
                     12 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_remove_coordinate(col, n, 0, 0);
+                        cells.shift_lines(&LineEdit::remove_columns(col, n));
                         plain = moved(&plain, |r, c| if c >= col + n { Some((r, c - n)) } else if c >= col { None } else { Some((r, c)) });
                     }
                     _ => {

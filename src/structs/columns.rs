@@ -21,7 +21,6 @@ use crate::{
         MergeCells,
         Stylesheet,
     },
-    traits::AdjustmentValue,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -204,18 +203,13 @@ impl Columns {
         write_start_tag(writer, "col", attributes, true);
     }
 }
-impl AdjustmentValue for Columns {
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        for column_dimension in &mut self.column {
-            column_dimension.adjustment_insert_value(root_num, offset_num);
-        }
-    }
-
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        self.column_collection_mut()
-            .retain(|x| !(x.is_remove_value(root_num, offset_num)));
-        for column_dimension in &mut self.column {
-            column_dimension.adjustment_remove_value(root_num, offset_num);
+impl Columns {
+    /// Moves the columns with the ones inserted or removed (those removed
+    /// go).
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.column_collection_mut().retain(|x| !x.removed_by(edit));
+        for column in &mut self.column {
+            column.shift_lines(edit);
         }
     }
 }

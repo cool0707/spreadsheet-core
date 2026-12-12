@@ -25,7 +25,6 @@ use crate::{
         xml_read_loop,
     },
     structs::Relationships,
-    traits::AdjustmentCoordinateWithSheet,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -219,42 +218,5 @@ impl GraphicFrame {
         Graphic::write_to(writer, rels);
 
         write_end_tag(writer, "xdr:graphicFrame");
-    }
-}
-impl AdjustmentCoordinateWithSheet for GraphicFrame {
-    #[inline]
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.graphic.adjustment_insert_coordinate_with_sheet(
-            sheet_name,
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.graphic.adjustment_remove_coordinate_with_sheet(
-            sheet_name,
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
     }
 }

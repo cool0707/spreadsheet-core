@@ -190,11 +190,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         for defined_name in wb.defined_names() {
             defined_name.write_to(&mut writer);
         }
-        for sheet in wb.sheet_collection() {
-            for defined_name in sheet.defined_names() {
-                defined_name.write_to(&mut writer);
-            }
-        }
 
         write_end_tag(&mut writer, "definedNames");
     }

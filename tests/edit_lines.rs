@@ -1,6 +1,5 @@
 //! Inserting and removing rows and columns: what is on the sheet moves, and
-//! the formulas of the whole workbook go through the function given (here a
-//! simple one that moves the rows of references to `元`).
+//! the references to its cells in the formulas of the whole workbook follow.
 //!
 //! `rename_sheet.xlsx` (made by Excel 2021) has the sheet `元` (A1:G5) and, on
 //! the sheet `参照`, formulas (A1:A3), a hyperlink (A6), a data validation
@@ -41,66 +40,16 @@ fn open() -> Workbook {
     reader::xlsx::read_reader(Cursor::new(&data)).unwrap()
 }
 
-/// The rows (at or below `at`) of the references to `sheet` moved by `by`:
-/// enough for the formulas of the test file.
-fn move_rows(formula: &str, sheet: &str, at: u32, by: i64) -> Option<String> {
-    let prefix = format!("{sheet}!");
-    if !formula.contains(&prefix) {
-        return None;
-    }
-    let mut out = String::new();
-    let mut rest = formula;
-    while let Some(i) = rest.find(&prefix) {
-        out.push_str(&rest[..i + prefix.len()]);
-        rest = &rest[i + prefix.len()..];
-        let end = rest
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == ':'))
-            .unwrap_or(rest.len());
-        let mut part = String::new();
-        let mut digits = String::new();
-        for c in rest[..end].chars().chain(std::iter::once(' ')) {
-            if c.is_ascii_digit() {
-                digits.push(c);
-                continue;
-            }
-            if !digits.is_empty() {
-                let n: i64 = digits.parse().unwrap();
-                part.push_str(&(if n >= i64::from(at) { n + by } else { n }).to_string());
-                digits.clear();
-            }
-            if c != ' ' {
-                part.push(c);
-            }
-        }
-        out.push_str(&part);
-        rest = &rest[end..];
-    }
-    out.push_str(rest);
-    (out != formula).then_some(out)
-}
-
 #[test]
-fn every_formula_goes_through_the_function() {
+fn every_formula_follows_the_rows() {
     let mut book = open();
-    let mut hosts = Vec::new();
-    book.edit_lines("元", &LineEdit::insert_rows(3, 2), &mut |host, f| {
-        hosts.push((host.map(str::to_string), f.to_string()));
-        move_rows(&f.replace("'元'!", "元!"), "元", 3, 2)
-    })
-    .unwrap();
-    assert!(hosts.contains(&(Some("参照".to_string()), "SUM(元!$B$2:$B$5)".to_string())));
-    assert!(
-        hosts
-            .iter()
-            .any(|(h, f)| h.is_none() && f == "'元'!$B$2:$B$5"),
-        "{hosts:?}"
-    );
+    book.edit_lines("元", &LineEdit::insert_rows(3, 2)).unwrap();
     let all = all_parts(&write(&book));
     for (want, what) in [
         ("<f>元!B2+1</f>", "cell formula above"),
         ("<f>SUM(元!$B$2:$B$7)</f>", "cell formula"),
-        (">'元'!$B$2:$B$7</definedName>", "name"),
-        (">'元'!$A$1:$B$7</definedName>", "print area"),
+        (">元!$B$2:$B$7</definedName>", "name"),
+        (">元!$A$1:$B$7</definedName>", "print area"),
         ("<xm:f>元!$A$2:$A$7</xm:f>", "data validation"),
         ("<xm:f>C1&gt;元!$B$2</xm:f>", "conditional format"),
         ("<xm:f>元!D5:G5</xm:f>", "sparkline"),
@@ -127,7 +76,7 @@ fn every_formula_goes_through_the_function() {
 #[test]
 fn what_is_on_the_sheet_moves() {
     let mut book = open();
-    book.edit_lines("参照", &LineEdit::remove_rows(1, 1), &mut |_, _| None)
+    book.edit_lines("参照", &LineEdit::remove_rows(1, 1))
         .unwrap();
     let sheet = book.sheet_by_name("参照").unwrap();
     assert_eq!(sheet.cell("A1").unwrap().formula(), "SUM(元!$B$2:$B$5)");
@@ -167,9 +116,7 @@ fn columns_inserted_into_a_table_get_names() {
     sheet.add_table(table);
     book.edit_lines(
         "Sheet1",
-        &LineEdit::insert_columns(2, 2).with_table_column("列"),
-        &mut |_, _| None,
-    )
+        &LineEdit::insert_columns(2, 2).with_table_column("列"))
     .unwrap();
     let sheet = book.sheet(0).unwrap();
     let t = &sheet.tables()[0];
@@ -180,14 +127,14 @@ fn columns_inserted_into_a_table_get_names() {
     assert_eq!((t.area().1.col_num(), t.area().1.row_num()), (5, 4));
     assert_eq!(sheet.value("C1"), "列2");
     assert_eq!(sheet.value("D1"), "B");
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 2), &mut |_, _| None)
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 2))
         .unwrap();
     let t = &book.sheet(0).unwrap().tables()[0];
     assert_eq!(
         t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(),
         ["列2", "B", "C"]
     );
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 3), &mut |_, _| None)
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 3))
         .unwrap();
     assert!(book.sheet(0).unwrap().tables().is_empty());
 }
@@ -223,29 +170,33 @@ fn copies_of_sheets_with_names_and_tables() {
     sheet.add_table(table);
     let mut name = umya_spreadsheet::DefinedName::default();
     name.set_name("Local");
-    name.set_address("Sheet1!$A$1");
+    name.set_text("Sheet1!$A$1");
     name.set_local_sheet_id(0);
-    sheet.defined_names_mut().push(name);
-    let mut name = umya_spreadsheet::DefinedName::default();
-    name.set_name("OfB");
-    name.set_address("B!$A$1");
-    name.set_local_sheet_id(1);
-    book.sheet_mut(1).unwrap().defined_names_mut().push(name);
+    sheet.cell_mut("C1").set_formula("SUM(Sales[x])+Local");
+    book.defined_names_mut().push(name);
+    book.add_defined_name("OfB", "B!$A$1", Some("B")).unwrap();
+    // A name of the workbook that refers to the sheet copied: the copy has
+    // one of its own, as in Excel.
+    book.add_defined_name("Total", "SUM(Sheet1!$A:$A)", None).unwrap();
+    book.add_defined_name("Rate", "0.1", None).unwrap();
     book.copy_sheet(0, "Sheet1 (2)", 1).unwrap();
     let copy = book.sheet(1).unwrap();
     assert_eq!(copy.tables()[0].name(), "Sales_2");
-    let local = &copy.defined_names()[0];
+    // The formulas of the copy refer to its tables.
+    assert_eq!(copy.cell("C1").unwrap().formula(), "SUM(Sales_2[x])+Local");
+    assert_eq!(book.sheet(0).unwrap().cell("C1").unwrap().formula(), "SUM(Sales[x])+Local");
+    let names: Vec<(Option<&str>, &str, &str)> =
+        book.all_defined_names().into_iter().map(|(scope, d)| (scope, d.name(), d.text())).collect();
     assert_eq!(
-        (local.address(), local.local_sheet_id()),
-        ("'Sheet1 (2)'!$A$1".to_string(), 1)
-    );
-    assert_eq!(
-        book.sheet(2).unwrap().defined_names()[0].local_sheet_id(),
-        2
-    );
-    assert_eq!(
-        book.sheet(0).unwrap().defined_names()[0].local_sheet_id(),
-        0
+        names,
+        [
+            (Some("Sheet1"), "Local", "Sheet1!$A$1"),
+            (Some("B"), "OfB", "B!$A$1"),
+            (None, "Total", "SUM(Sheet1!$A:$A)"),
+            (None, "Rate", "0.1"),
+            (Some("Sheet1 (2)"), "Local", "'Sheet1 (2)'!$A$1"),
+            (Some("Sheet1 (2)"), "Total", "SUM('Sheet1 (2)'!$A:$A)"),
+        ]
     );
 }
 
@@ -270,9 +221,7 @@ fn cells_inserted_and_removed_in_a_band() {
     // down.
     book.edit_lines(
         "Sheet1",
-        &LineEdit::insert_rows(2, 2).within(2, 2),
-        &mut |_, _| None,
-    )
+        &LineEdit::insert_rows(2, 2).within(2, 2))
     .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.value("B1"), "12");
@@ -292,15 +241,11 @@ fn cells_inserted_and_removed_in_a_band() {
     // moving left.
     book.edit_lines(
         "Sheet1",
-        &LineEdit::remove_rows(2, 2).within(2, 2),
-        &mut |_, _| None,
-    )
+        &LineEdit::remove_rows(2, 2).within(2, 2))
     .unwrap();
     book.edit_lines(
         "Sheet1",
-        &LineEdit::remove_columns(1, 1).within(1, 1),
-        &mut |_, _| None,
-    )
+        &LineEdit::remove_columns(1, 1).within(1, 1))
     .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.value("B2"), "22");
@@ -312,109 +257,61 @@ fn cells_inserted_and_removed_in_a_band() {
     assert_eq!(sheet.value("A2"), "21");
 }
 
-/// Removing rows narrows ranges (or takes them away) that inserting them
-/// again does not widen back: the areas taken before the removal and given
-/// back after the insertion undo it.
+
+/// What a program keeps with a formula (the formula as it parsed it) is
+/// rewritten with the text: the two stay one formula.
 #[test]
-fn the_areas_of_a_sheet_are_given_back() {
-    let mut book = umya_spreadsheet::new_file();
-    let sheet = book.sheet_mut(0).unwrap();
-    let mut cf = umya_spreadsheet::ConditionalFormatting::default();
-    cf.sequence_of_references_mut().set_sqref("C1:C4");
-    let mut rule = umya_spreadsheet::ConditionalFormattingRule::default();
-    rule.set_type(umya_spreadsheet::ConditionalFormatValues::Expression);
-    let mut f = umya_spreadsheet::Formula::default();
-    f.set_string_value("C1>1");
-    rule.set_formula(f);
-    cf.add_conditional_collection(rule);
-    sheet.add_conditional_formatting_collection(cf);
-    let mut dv = umya_spreadsheet::DataValidation::default();
-    dv.sequence_of_references_mut().set_sqref("B1");
-    dv.set_type(umya_spreadsheet::DataValidationValues::Whole);
-    let mut dvs = umya_spreadsheet::DataValidations::default();
-    dvs.add_data_validation_list(dv);
-    sheet.set_data_validations(dvs);
-    sheet.add_merge_cells("E1:F2");
-    let sqrefs = |book: &Workbook| {
-        let sheet = book.sheet(0).unwrap();
-        let cf: Vec<String> = sheet
-            .conditional_formatting_collection()
-            .iter()
-            .map(|c| c.sequence_of_references().get_sqref())
-            .collect();
-        let dv: Vec<String> = sheet
-            .data_validations()
-            .map(|v| {
-                v.data_validation_list()
-                    .iter()
-                    .map(|d| d.sequence_of_references().get_sqref())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let merged: Vec<String> = sheet.merge_cells().iter().map(|m| m.range()).collect();
-        (cf, dv, merged)
+fn what_is_kept_with_a_formula_follows_it() {
+    use std::sync::Arc;
+
+    use umya_spreadsheet::helper::formula::{
+        Expr,
+        ParsedFormula,
     };
-    let before = sqrefs(&book);
-    let areas = book.sheet(0).unwrap().areas();
-    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None)
-        .unwrap();
-    assert_eq!(sqrefs(&book), (vec!["C1:C2".to_string()], vec![], vec![]));
-    book.edit_lines("Sheet1", &LineEdit::insert_rows(1, 2), &mut |_, _| None)
-        .unwrap();
-    assert_eq!(sqrefs(&book), (vec!["C3:C4".to_string()], vec![], vec![]));
-    let removed = book.sheet_mut(0).unwrap().restore_areas(areas);
-    assert_eq!(sqrefs(&book), before);
-    // What it had: the removal made again.
-    book.edit_lines("Sheet1", &LineEdit::remove_rows(1, 2), &mut |_, _| None)
-        .unwrap();
-    book.sheet_mut(0).unwrap().restore_areas(removed);
-    assert_eq!(sqrefs(&book), (vec!["C3:C4".to_string()], vec![], vec![]));
+    struct Kept(Option<Arc<Expr>>, u32);
+    impl ParsedFormula for Kept {
+        fn expr(&self) -> Option<Arc<Expr>> {
+            self.0.clone()
+        }
 
-    // The columns of a table taken away come back with it.
-    let mut book = umya_spreadsheet::new_file();
-    let sheet = book.sheet_mut(0).unwrap();
-    let mut table = umya_spreadsheet::Table::new("T", ((1, 1), (3, 4)));
-    for h in ["A", "B", "C"] {
-        table.add_column(umya_spreadsheet::TableColumn::new(h));
+        fn rewritten(&self, expr: Arc<Expr>) -> Arc<dyn ParsedFormula> {
+            Arc::new(Kept(Some(expr), self.1 + 1))
+        }
     }
-    sheet.add_table(table);
-    let areas = sheet.areas();
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(2, 2), &mut |_, _| None)
-        .unwrap();
-    assert_eq!(book.sheet(0).unwrap().tables()[0].columns().len(), 1);
-    book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 2), &mut |_, _| None)
-        .unwrap();
-    book.sheet_mut(0).unwrap().restore_areas(areas);
-    let t = &book.sheet(0).unwrap().tables()[0];
-    assert_eq!(
-        t.columns().iter().map(|c| c.name()).collect::<Vec<_>>(),
-        ["A", "B", "C"]
-    );
-    assert_eq!((t.area().1.col_num(), t.area().1.row_num()), (3, 4));
-}
+    struct Other;
+    impl ParsedFormula for Other {
+        fn expr(&self) -> Option<Arc<Expr>> {
+            None
+        }
 
-/// A formula that has something kept with it is its program's: the edit
-/// moves its cell and leaves its text, and what is kept moves with it.
-#[test]
-fn a_formula_with_something_kept_is_left_to_its_program() {
+        fn rewritten(&self, _: Arc<Expr>) -> Arc<dyn ParsedFormula> {
+            Arc::new(Other)
+        }
+    }
     let mut book = umya_spreadsheet::new_file();
     let sheet = book.sheet_mut(0).unwrap();
     sheet.cell_mut("A3").set_formula("A1+1");
-    sheet.cell_mut("B3").set_formula("A1+1");
+    // The text of the file is not what is kept: the tree is the formula.
+    sheet.cell_mut("B3").set_formula("0");
+    sheet.cell_mut("C3").set_formula("A1+1");
+    let tree = umya_spreadsheet::helper::formula::parse("A1+2").map(Arc::new);
     let mut formula = sheet.cell("B3").unwrap().formula_obj().unwrap().clone();
-    formula.set_parsed(Some(std::sync::Arc::new(7u32)));
-    sheet
-        .cell_mut("B3")
-        .cell_value_mut()
-        .set_formula_obj(formula);
+    formula.set_parsed(Some(Arc::new(Kept(tree, 7))));
+    sheet.cell_mut("B3").cell_value_mut().set_formula_obj(formula);
+    // What did not parse is left as it is.
+    let mut formula = sheet.cell("C3").unwrap().formula_obj().unwrap().clone();
+    formula.set_parsed(Some(Arc::new(Kept(None, 1))));
+    sheet.cell_mut("C3").cell_value_mut().set_formula_obj(formula);
     let name = sheet.name().to_string();
-    let edit = LineEdit::insert_rows(1, 1);
-    book.edit_lines(&name, &edit, &mut |_, text| Some(text.replace("A1", "A2")))
-        .unwrap();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 1)).unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.cell("A4").unwrap().formula(), "A2+1");
     let kept = sheet.cell("B4").unwrap().formula_obj().unwrap();
-    assert_eq!(kept.text(), "A1+1");
-    assert_eq!(kept.parsed::<u32>(), Some(&7));
-    assert_eq!(kept.parsed::<String>(), None);
+    assert_eq!(kept.text(), "A2+2");
+    let parsed = kept.parsed::<Kept>().unwrap();
+    assert_eq!(parsed.1, 8);
+    assert_eq!(parsed.0.as_deref().map(umya_spreadsheet::helper::formula::print).as_deref(), Some("A2+2"));
+    assert!(kept.parsed::<Other>().is_none());
+    let kept = sheet.cell("C4").unwrap().formula_obj().unwrap();
+    assert_eq!((kept.text(), kept.parsed::<Kept>().unwrap().1), ("A1+1", 1));
 }

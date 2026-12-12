@@ -34,13 +34,10 @@ use crate::{
         Color,
         Column,
         ColumnBreaks,
-        CellFormula,
-        CellFormulaValues,
         Columns,
         Comment,
         ConditionalFormatting,
         DataValidations,
-        DefinedName,
         EnumValue,
         HeaderFooter,
         Hyperlink,
@@ -64,12 +61,6 @@ use crate::{
         drawing::spreadsheet::WorksheetDrawing,
         office2010::excel::DataValidations as DataValidations2010,
         office2019::threaded_comment::ThreadedComment,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWith2Sheet,
-        AdjustmentCoordinateWithSheet,
-        AdjustmentValue,
     },
 };
 
@@ -117,7 +108,6 @@ pub struct Worksheet {
     vml_controls:                      Vec<crate::structs::vml::KeptVmlShape>,
     /// The sheet's `<controls>`, with the parts of the controls.
     sheet_controls:                    crate::structs::SheetControls,
-    defined_names:                     Vec<DefinedName>,
     print_options:                     PrintOptions,
     column_breaks:                     ColumnBreaks,
     row_breaks:                        RowBreaks,
@@ -1327,177 +1317,6 @@ impl Worksheet {
     // ************************
     // update Coordinate
     // ************************
-    /// Insert new rows.
-    /// # Arguments
-    /// * `row_index` - Specify point of insert. ex) 1
-    /// * `num_rows` - Specify number to insert. ex) 2
-    /// # Examples
-    /// ```
-    /// let mut book = umya_spreadsheet::new_file();
-    /// let mut worksheet = book.sheet_mut(0).unwrap();
-    /// worksheet.insert_new_row(2, 3);
-    /// ```
-    #[inline]
-    pub fn insert_new_row(&mut self, row_index: u32, num_rows: u32) {
-        let title = self.title.clone();
-        self.adjustment_insert_coordinate(0, 0, row_index, num_rows);
-        self.adjustment_insert_coordinate_with_sheet(&title, 0, 0, row_index, num_rows);
-    }
-
-    /// Adjust for references to other sheets.
-    #[inline]
-    pub fn insert_new_row_from_other_sheet(
-        &mut self,
-        sheet_name: &str,
-        row_index: u32,
-        num_rows: u32,
-    ) {
-        self.adjustment_insert_coordinate(0, 0, row_index, num_rows);
-        self.adjustment_insert_coordinate_with_sheet(sheet_name, 0, 0, row_index, num_rows);
-    }
-
-    /// Insert new columns.
-    /// # Arguments
-    /// * `column` - Specify point of insert. ex) "B"
-    /// * `num_columns` - Specify number to insert. ex) 3
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// let mut worksheet = book.sheet_mut(0).unwrap();
-    /// worksheet.insert_new_column("B", 3);
-    /// ```
-    #[inline]
-    pub fn insert_new_column(&mut self, column: &str, num_columns: u32) {
-        self.insert_new_column_by_index(column_index_from_string(column), num_columns);
-    }
-
-    /// Adjust for references to other sheets.
-    #[inline]
-    pub fn insert_new_column_from_other_sheet(
-        &mut self,
-        sheet_name: &str,
-        column: &str,
-        num_columns: u32,
-    ) {
-        self.insert_new_column_by_index_from_other_sheet(
-            sheet_name,
-            column_index_from_string(column),
-            num_columns,
-        );
-    }
-
-    /// Insert new columns.
-    /// # Arguments
-    /// * `column_index` - Specify point of insert. ex) 2
-    /// * `num_columns` - Specify number to insert. ex) 3
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// let mut worksheet = book.sheet_mut(0).unwrap();
-    /// worksheet.insert_new_column_by_index(2, 3);
-    /// ```
-    #[inline]
-    pub fn insert_new_column_by_index(&mut self, column_index: u32, num_columns: u32) {
-        let title = self.title.clone();
-        self.adjustment_insert_coordinate(column_index, num_columns, 0, 0);
-        self.adjustment_insert_coordinate_with_sheet(&title, column_index, num_columns, 0, 0);
-    }
-
-    /// Adjust for references to other sheets.
-    #[inline]
-    pub fn insert_new_column_by_index_from_other_sheet(
-        &mut self,
-        sheet_name: &str,
-        column_index: u32,
-        num_columns: u32,
-    ) {
-        self.adjustment_insert_coordinate(column_index, num_columns, 0, 0);
-        self.adjustment_insert_coordinate_with_sheet(sheet_name, column_index, num_columns, 0, 0);
-    }
-
-    /// Remove rows.
-    /// # Arguments
-    /// * `row_index` - Specify point of remove. ex) 1
-    /// * `num_rows` - Specify number to remove. ex) 2
-    /// # Examples
-    /// ```
-    /// let mut book = umya_spreadsheet::new_file();
-    /// let mut worksheet = book.sheet_mut(0).unwrap();
-    /// worksheet.remove_row(2, 3);
-    /// ```
-    #[inline]
-    pub fn remove_row(&mut self, row_index: u32, num_rows: u32) {
-        let title = self.title.clone();
-        self.adjustment_remove_coordinate(0, 0, row_index, num_rows);
-        self.adjustment_remove_coordinate_with_sheet(&title, 0, 0, row_index, num_rows);
-    }
-
-    /// Adjust for references to other sheets.
-    #[inline]
-    pub fn remove_row_from_other_sheet(&mut self, sheet_name: &str, row_index: u32, num_rows: u32) {
-        self.adjustment_remove_coordinate(0, 0, row_index, num_rows);
-        self.adjustment_remove_coordinate_with_sheet(sheet_name, 0, 0, row_index, num_rows);
-    }
-
-    /// Remove columns.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `column` - Specify point of remove. ex) "B"
-    /// * `num_columns` - Specify number to remove. ex) 3
-    /// # Examples
-    /// ```
-    /// let mut book = umya_spreadsheet::new_file();
-    /// let mut worksheet = book.sheet_mut(0).unwrap();
-    /// worksheet.remove_column("B", 3);
-    /// ```
-    #[inline]
-    pub fn remove_column(&mut self, column: &str, num_columns: u32) {
-        self.remove_column_by_index(column_index_from_string(column), num_columns);
-    }
-
-    /// Adjust for references to other sheets.
-    #[inline]
-    pub fn remove_column_from_other_sheet(
-        &mut self,
-        sheet_name: &str,
-        column: &str,
-        num_columns: u32,
-    ) {
-        self.remove_column_by_index_from_other_sheet(
-            sheet_name,
-            column_index_from_string(column),
-            num_columns,
-        );
-    }
-
-    /// Remove columns.
-    /// # Arguments
-    /// * `column_index` - Specify point of remove. ex) 2
-    /// * `num_columns` - Specify number to remove. ex) 3
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// let mut worksheet = book.sheet_mut(0).unwrap();
-    /// worksheet.remove_column_by_index(2, 3);
-    /// ```
-    #[inline]
-    pub fn remove_column_by_index(&mut self, column_index: u32, num_columns: u32) {
-        let title = self.title.clone();
-        self.adjustment_remove_coordinate(column_index, num_columns, 0, 0);
-        self.adjustment_remove_coordinate_with_sheet(&title, column_index, num_columns, 0, 0);
-    }
-
-    /// Adjust for references to other sheets.
-    #[inline]
-    pub fn remove_column_by_index_from_other_sheet(
-        &mut self,
-        sheet_name: &str,
-        column_index: u32,
-        num_columns: u32,
-    ) {
-        self.adjustment_remove_coordinate(column_index, num_columns, 0, 0);
-        self.adjustment_remove_coordinate_with_sheet(sheet_name, column_index, num_columns, 0, 0);
-    }
 
     /// Get Code Name.
     #[inline]
@@ -1695,32 +1514,6 @@ impl Worksheet {
         self.sheet_pr_attributes.push((name.into(), value.into()));
     }
 
-    /// Moves the elements kept as read for rows or columns inserted or
-    /// removed as `adjustment_*_coordinate` gives them.
-    /// Moves the controls of the VML drawing and the anchors of the sheet's
-    /// `controls` (their shapes in the drawing move with it).
-    fn move_controls(&mut self, shift: &crate::structs::kept_parts::Shift) {
-        for control in &mut self.vml_controls {
-            control.move_position(shift);
-        }
-        self.sheet_controls.move_anchors(shift);
-    }
-
-    fn shift_kept_elements(&mut self, root_col: u32, cols: u32, root_row: u32, rows: u32, insert: bool) {
-        use crate::helper::rewrite::LineEdit;
-        self.move_controls(&crate::structs::kept_parts::Shift { root_col, col: cols, root_row, row: rows, remove: !insert });
-        if cols != 0 && root_col != 0 {
-            let edit = if insert { LineEdit::insert_columns(root_col, cols) } else { LineEdit::remove_columns(root_col, cols) };
-            self.kept_relationships.shift_elements(&edit);
-            self.shift_ignored_errors(&edit);
-        }
-        if rows != 0 && root_row != 0 {
-            let edit = if insert { LineEdit::insert_rows(root_row, rows) } else { LineEdit::remove_rows(root_row, rows) };
-            self.kept_relationships.shift_elements(&edit);
-            self.shift_ignored_errors(&edit);
-        }
-    }
-
     /// Has Code Name.
     #[inline]
     #[must_use]
@@ -1846,15 +1639,10 @@ impl Worksheet {
         self.name()
     }
 
-    /// Set `SheetName`.
-    /// # Arguments
-    /// * `sheet_name` - Sheet Name. [Caution] no duplicate other worksheet.
+    /// Sets the name of the sheet alone. To rename a sheet of a workbook
+    /// with what refers to it, use [`crate::Workbook::set_sheet_name`].
     pub fn set_name<S: Into<String>>(&mut self, sheet_name: S) -> &mut Self {
-        let old = std::mem::replace(&mut self.title, sheet_name.into().into_boxed_str());
-        let rename = crate::helper::sheet_rename::SheetRename::new(&old, &self.title);
-        for defined_name in &mut self.defined_names {
-            defined_name.rename_sheet(&rename, true);
-        }
+        self.title = sheet_name.into().into_boxed_str();
         self
     }
 
@@ -2048,61 +1836,6 @@ impl Worksheet {
     pub fn set_ole_objects(&mut self, value: OleObjects) -> &mut Self {
         self.ole_objects = value;
         self
-    }
-
-    /// Get Defined Name (Vec).
-    #[inline]
-    #[must_use]
-    pub fn defined_names(&self) -> &[DefinedName] {
-        &self.defined_names
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use defined_names()")]
-    pub fn get_defined_names(&self) -> &[DefinedName] {
-        self.defined_names()
-    }
-
-    /// Get Defined Name (Vec) in mutable.
-    #[inline]
-    pub fn defined_names_mut(&mut self) -> &mut Vec<DefinedName> {
-        &mut self.defined_names
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use defined_names_mut()")]
-    pub fn get_defined_names_mut(&mut self) -> &mut Vec<DefinedName> {
-        self.defined_names_mut()
-    }
-
-    /// Set Defined Name (Vec).
-    /// # Arguments
-    /// * `value` - Vec<DefinedName>.
-    #[inline]
-    pub fn set_defined_names(&mut self, value: impl Into<Vec<DefinedName>>) {
-        self.defined_names = value.into();
-    }
-
-    /// Add Defined Name.
-    /// # Arguments
-    /// * `value` - `DefinedName`.
-    #[inline]
-    pub fn add_defined_names(&mut self, value: DefinedName) {
-        self.defined_names.push(value);
-    }
-
-    /// Add Defined Name.
-    /// # Arguments
-    /// * `name` - Name. ex) "`DefinedName01`"
-    /// * `address` - Address. ex) "A1:A2"
-    #[inline]
-    pub fn add_defined_name<S: Into<String>>(&mut self, name: S, address: S) -> Result<(), &str> {
-        let mut defined_name = DefinedName::default();
-        defined_name.set_name(name.into());
-        defined_name.set_address(address.into());
-        self.add_defined_names(defined_name);
-        Ok(())
     }
 
     /// Get Print Options.
@@ -2638,68 +2371,25 @@ impl Worksheet {
         list
     }
 
-    /// (This method is crate only.)
-    /// Has Defined Names.
-    #[inline]
-    pub(crate) fn has_defined_names(&self) -> bool {
-        !self.defined_names().is_empty()
-    }
-
-    /// Rewrites every formula of the sheet: of the cells, the names, the
-    /// data validations, the conditional formats, the tables, the charts and
-    /// the parts kept as they were read (sparklines, form controls...). `f`
+    /// Rewrites every formula of the sheet: of the cells, the data
+    /// validations, the conditional formats, the tables, the charts and the
+    /// parts kept as they were read (sparklines, form controls...). `f`
     /// gets the sheet the references without a sheet name refer to (this
-    /// one) and the formula as the file holds it (no `=`). A shared formula
-    /// whose cells change is written as a formula in each cell.
-    pub fn rewrite_formulas(&mut self, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        self.rewrite_formulas_inner(f, false);
+    /// one) and the formula as a tree ([`crate::helper::formula::FormulaFn`]).
+    pub fn rewrite_formulas(&mut self, f: &mut crate::helper::formula::FormulaFn<'_>) {
+        self.rewrite_formulas_with(&mut crate::helper::formula::Rewriter::new(f));
     }
 
-    /// [`Self::rewrite_formulas`]; `unshare` writes every shared formula as a
-    /// formula in each cell (the cells are about to move).
-    pub(crate) fn rewrite_formulas_inner(&mut self, f: &mut crate::helper::rewrite::FormulaFn<'_>, unshare: bool) {
+    pub(crate) fn rewrite_formulas_with(&mut self, f: &mut crate::helper::formula::Rewriter<'_>) {
         let title = self.title.to_string();
         let host = Some(title.as_str());
-        // shared index -> whether its cells are written each with its formula
-        let mut groups: HashMap<u32, bool> = HashMap::new();
-        let mut shared: HashMap<(u32, u32), Option<String>> = HashMap::new();
         for cell in self.cells.collection_mut() {
-            let at = (cell.coordinate().col_num(), cell.coordinate().row_num());
-            let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() else { continue };
-            let text = formula.text().to_string();
-            if text.is_empty() {
-                continue;
+            if let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() {
+                f.cell(host, formula);
             }
-            // (The program that keeps something with a formula rewrites it.)
-            let new = if formula.has_parsed() { None } else { f(host, &text) };
-            if formula.formula_type() == &CellFormulaValues::Shared && formula.shared_index_has_value() {
-                *groups.entry(formula.shared_index()).or_insert(false) |= unshare || new.is_some();
-                shared.insert(at, new);
-            } else if let Some(new) = new {
-                formula.set_text(new);
-            }
-        }
-        if groups.values().any(|v| *v) {
-            for cell in self.cells.collection_mut() {
-                let at = (cell.coordinate().col_num(), cell.coordinate().row_num());
-                let Some(new) = shared.remove(&at) else { continue };
-                let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() else { continue };
-                if groups.get(&formula.shared_index()) != Some(&true) {
-                    continue;
-                }
-                let text = new.unwrap_or_else(|| formula.text().to_string());
-                let mut normal = CellFormula::default();
-                normal.set_text(text);
-                normal.set_parsed(formula.parsed_any());
-                *formula = normal;
-            }
-        }
-        for defined_name in &mut self.defined_names {
-            let host = defined_name.has_local_sheet_id().then_some(title.as_str());
-            defined_name.rewrite_formulas(host, f);
         }
         for control in &mut self.vml_controls {
-            control.rewrite_formulas(&mut |formula| f(host, formula));
+            control.rewrite_formulas(&mut |formula| f.text(host, formula));
         }
         if let Some(v) = &mut self.data_validations {
             for dv in v.data_validation_list_mut() {
@@ -2723,7 +2413,7 @@ impl Worksheet {
                 column.rewrite_formulas(host, f);
             }
         }
-        self.sheet_controls.rewrite_formulas(&mut |formula| f(host, formula));
+        self.sheet_controls.rewrite_formulas(&mut |formula| f.text(host, formula));
         let mut rw = crate::helper::rewrite::FormulaXml { host, f };
         self.worksheet_drawing.rewrite_xml(&mut rw);
         self.kept_relationships.rewrite_xml(&mut rw);
@@ -2746,17 +2436,11 @@ impl Worksheet {
             self.shift_cells_within(edit);
             return;
         }
-        let (rc, oc, rr, or) = match edit.axis {
-            LineAxis::Rows => (0, 0, edit.at, edit.count),
-            LineAxis::Columns => (edit.at, edit.count, 0, 0),
-        };
+        match edit.axis {
+            LineAxis::Rows => self.rows.shift_lines(edit),
+            LineAxis::Columns => self.columns.shift_lines(edit),
+        }
         if edit.insert {
-            if oc != 0 {
-                self.columns.adjustment_insert_value(rc, oc);
-            }
-            if or != 0 {
-                self.rows.adjustment_insert_value(rr, or);
-            }
             // Cells pushed off the sheet are dropped.
             let max = edit.max();
             let over = |c: &Cell| match edit.axis {
@@ -2767,74 +2451,25 @@ impl Worksheet {
             for at in gone {
                 self.remove_cell(at);
             }
-            self.cells.adjustment_insert_coordinate(rc, oc, rr, or);
-            self.worksheet_drawing.adjustment_insert_coordinate(rc, oc, rr, or);
-            for comment in &mut self.comments {
-                comment.adjustment_insert_coordinate(rc, oc, rr, or);
-            }
-            for comment in &mut self.threaded_comments {
-                comment.adjustment_insert_coordinate(rc, oc, rr, or);
-            }
-        } else {
-            if oc != 0 {
-                self.columns.adjustment_remove_value(rc, oc);
-            }
-            if or != 0 {
-                self.rows.adjustment_remove_value(rr, or);
-            }
-            self.cells.adjustment_remove_coordinate(rc, oc, rr, or);
-            self.worksheet_drawing.adjustment_remove_coordinate(rc, oc, rr, or);
-            self.comments.retain(|x| !x.is_remove_coordinate(rc, oc, rr, or));
-            for comment in &mut self.comments {
-                comment.adjustment_remove_coordinate(rc, oc, rr, or);
-            }
-            self.threaded_comments.retain(|x| !x.is_remove_coordinate(rc, oc, rr, or));
-            for comment in &mut self.threaded_comments {
-                comment.adjustment_remove_coordinate(rc, oc, rr, or);
-            }
         }
-        self.move_controls(&crate::structs::kept_parts::Shift { root_col: rc, col: oc, root_row: rr, row: or, remove: !edit.insert });
+        self.cells.shift_lines(edit);
+        self.worksheet_drawing.shift_lines(edit);
+        self.comments.retain(|x| !x.removed_by(edit));
+        for comment in &mut self.comments {
+            comment.shift_lines(edit);
+        }
+        self.threaded_comments.retain(|x| !x.removed_by(edit));
+        for comment in &mut self.threaded_comments {
+            comment.shift_lines(edit);
+        }
+        // The controls of the VML drawing and the anchors of the sheet's
+        // `controls` (their shapes in the drawing move with it).
+        for control in &mut self.vml_controls {
+            control.move_position(edit);
+        }
+        self.sheet_controls.move_anchors(edit);
         // Ranges: moved, narrowed or removed.
-        fn ranges(list: &mut Vec<Range>, edit: &crate::helper::rewrite::LineEdit) {
-            list.retain_mut(|r| match edit.area(&r.range()) {
-                Some(new) => {
-                    r.set_range(new);
-                    true
-                }
-                None => false,
-            });
-        }
-        ranges(self.merge_cells.range_collection_mut(), edit);
-        if let Some(filter) = &self.auto_filter {
-            match edit.area(&filter.range().range()) {
-                Some(new) => self.auto_filter.as_mut().unwrap().set_range(new),
-                None => self.auto_filter = None,
-            }
-        }
-        for list in [&mut self.conditional_formatting_collection, &mut self.conditional_formatting_2010_collection] {
-            list.retain_mut(|cf| {
-                ranges(cf.sequence_of_references_mut().range_collection_mut(), edit);
-                !cf.sequence_of_references().range_collection().is_empty()
-            });
-        }
-        if let Some(v) = &mut self.data_validations {
-            v.data_validation_list_mut().retain_mut(|dv| {
-                ranges(dv.sequence_of_references_mut().range_collection_mut(), edit);
-                !dv.sequence_of_references().range_collection().is_empty()
-            });
-            if v.data_validation_list().is_empty() {
-                self.data_validations = None;
-            }
-        }
-        if let Some(v) = &mut self.data_validations_2010 {
-            v.data_validation_list_mut().retain_mut(|dv| {
-                ranges(dv.reference_sequence_mut().value_mut(), edit);
-                !dv.reference_sequence().value().is_empty()
-            });
-            if v.data_validation_list().is_empty() {
-                self.data_validations_2010 = None;
-            }
-        }
+        self.shift_ranges(edit);
         let mut headers = Vec::new();
         self.tables.retain_mut(|t| match t.shift_lines(edit) {
             Some(h) => {
@@ -2878,57 +2513,9 @@ impl Worksheet {
         self.shift_ignored_errors(edit);
     }
 
-    /// [`Self::shift_lines`] for an edit limited to a band (cells inserted
-    /// or removed): the cells and comments of the band move, and the ranges
-    /// that lie within it. The sizes of the rows and columns, the drawings
-    /// and the page breaks stay, and so does what reaches out of the band.
-    #[allow(
-        clippy::items_after_statements,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the moves of the notes are within the sheet"
-    )]
-    fn shift_cells_within(&mut self, edit: &crate::helper::rewrite::LineEdit) {
-        use crate::helper::rewrite::LineAxis;
-        self.cells.shift_within(edit);
-        // The new place of a cell: `None` when it is removed.
-        let place = |c: &crate::structs::Coordinate| -> Option<(u32, u32)> {
-            let (col, row) = (c.col_num(), c.row_num());
-            match edit.axis {
-                LineAxis::Rows if edit.reaches(col) => edit.index(row).map(|r| (col, r)),
-                LineAxis::Columns if edit.reaches(row) => edit.index(col).map(|c| (c, row)),
-                _ => Some((col, row)),
-            }
-        };
-        self.comments.retain_mut(|c| match place(c.coordinate()) {
-            Some((col, row)) => {
-                let (dc, dr) = (i64::from(col) - i64::from(c.coordinate().col_num()), i64::from(row) - i64::from(c.coordinate().row_num()));
-                // The note's box moves with its cell.
-                match (dc, dr) {
-                    (0, 0) => {}
-                    (0, d) if d > 0 => c.adjustment_insert_coordinate(0, 0, 1, d as u32),
-                    (0, d) => {
-                        let at = c.coordinate().row_num() - (-d) as u32;
-                        c.adjustment_remove_coordinate(0, 0, at, (-d) as u32);
-                    }
-                    (d, _) if d > 0 => c.adjustment_insert_coordinate(1, d as u32, 0, 0),
-                    (d, _) => {
-                        let at = c.coordinate().col_num() - (-d) as u32;
-                        c.adjustment_remove_coordinate(at, (-d) as u32, 0, 0);
-                    }
-                }
-                c.coordinate_mut().set_col_num(col).set_row_num(row);
-                true
-            }
-            None => false,
-        });
-        self.threaded_comments.retain_mut(|c| match place(c.coordinate()) {
-            Some((col, row)) => {
-                c.coordinate_mut().set_col_num(col).set_row_num(row);
-                true
-            }
-            None => false,
-        });
+    /// The ranges of the sheet moved, narrowed or removed: the merged
+    /// cells, the filter, the conditional formats and the data validations.
+    fn shift_ranges(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         fn ranges(list: &mut Vec<Range>, edit: &crate::helper::rewrite::LineEdit) {
             list.retain_mut(|r| match edit.area(&r.range()) {
                 Some(new) => {
@@ -2969,6 +2556,60 @@ impl Worksheet {
                 self.data_validations_2010 = None;
             }
         }
+    }
+
+    /// [`Self::shift_lines`] for an edit limited to a band (cells inserted
+    /// or removed): the cells and comments of the band move, and the ranges
+    /// that lie within it. The sizes of the rows and columns, the drawings
+    /// and the page breaks stay, and so does what reaches out of the band.
+    #[allow(
+        clippy::items_after_statements,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the moves of the notes are within the sheet"
+    )]
+    fn shift_cells_within(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        use crate::helper::rewrite::{
+            LineAxis,
+            LineEdit,
+        };
+        self.cells.shift_within(edit);
+        // The new place of a cell: `None` when it is removed.
+        let place = |c: &crate::structs::Coordinate| -> Option<(u32, u32)> {
+            let (col, row) = (c.col_num(), c.row_num());
+            match edit.axis {
+                LineAxis::Rows if edit.reaches(col) => edit.index(row).map(|r| (col, r)),
+                LineAxis::Columns if edit.reaches(row) => edit.index(col).map(|c| (c, row)),
+                _ => Some((col, row)),
+            }
+        };
+        self.comments.retain_mut(|c| match place(c.coordinate()) {
+            Some((col, row)) => {
+                // The note's box moves with its cell.
+                let (was_col, was_row) = (c.coordinate().col_num(), c.coordinate().row_num());
+                let moved = match edit.axis {
+                    LineAxis::Rows if row > was_row => Some(LineEdit::insert_rows(1, row - was_row)),
+                    LineAxis::Rows if row < was_row => Some(LineEdit::remove_rows(row, was_row - row)),
+                    LineAxis::Columns if col > was_col => Some(LineEdit::insert_columns(1, col - was_col)),
+                    LineAxis::Columns if col < was_col => Some(LineEdit::remove_columns(col, was_col - col)),
+                    _ => None,
+                };
+                if let Some(moved) = moved {
+                    c.shift_lines(&moved);
+                }
+                c.coordinate_mut().set_col_num(col).set_row_num(row);
+                true
+            }
+            None => false,
+        });
+        self.threaded_comments.retain_mut(|c| match place(c.coordinate()) {
+            Some((col, row)) => {
+                c.coordinate_mut().set_col_num(col).set_row_num(row);
+                true
+            }
+            None => false,
+        });
+        self.shift_ranges(edit);
         // Tables move when all of them lies within the band.
         let mut headers = Vec::new();
         self.tables.retain_mut(|t| {
@@ -3004,21 +2645,17 @@ impl Worksheet {
     /// tables their source), it is not selected, has no code name, and its
     /// threaded comments get ids of their own.
     pub(crate) fn make_copy_of(&mut self, old: &str) {
-        struct NotSources<'a>(&'a crate::helper::sheet_rename::SheetRename);
-        impl crate::helper::rewrite::XmlRewrite for NotSources<'_> {
-            fn formula(&mut self, formula: &str) -> Option<String> {
-                self.0.formula(formula)
-            }
-        }
-        let rename = crate::helper::sheet_rename::SheetRename::new(old, &self.title);
-        let mut rw = NotSources(&rename);
+        let new = self.title.to_string();
+        let mut renamed = crate::helper::formula::sheet_renamed(old, &new);
+        let mut f = crate::helper::formula::Rewriter::new(&mut renamed);
+        let mut rw = crate::helper::rewrite::FormulaXml { host: None, f: &mut f };
         self.worksheet_drawing.rewrite_xml(&mut rw);
         self.kept_relationships.rewrite_xml(&mut rw);
         self.sheet_controls.rewrite_parts(&mut rw);
         for control in &mut self.vml_controls {
-            control.rewrite_formulas(&mut |f| rename.formula(f));
+            control.rewrite_formulas(&mut |formula| f.text(None, formula));
         }
-        self.sheet_controls.rewrite_formulas(&mut |f| rename.formula(f));
+        self.sheet_controls.rewrite_formulas(&mut |formula| f.text(None, formula));
         self.code_name.remove_value();
         for view in self.sheet_views.sheet_view_list_mut() {
             view.set_tab_selected(false);
@@ -3055,55 +2692,6 @@ impl Worksheet {
     #[must_use]
     pub fn pivot_table_areas(&self) -> Vec<String> {
         self.kept_relationships.pivot_locations()
-    }
-
-    /// The names of the sheet (local or not).
-    pub(crate) fn defined_names_crate_mut(&mut self) -> &mut Vec<DefinedName> {
-        &mut self.defined_names
-    }
-
-    /// Renames a sheet (this one or another) in what the sheet has that
-    /// refers to it: the formulas of the cells, names, data validations,
-    /// conditional formats, tables and pivot tables, and the charts and the
-    /// parts kept as they were read (sparklines, form controls...). As in
-    /// Excel, hyperlinks are left as they are.
-    pub(crate) fn rename_sheet_references(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for cell in self.cells.collection_mut() {
-            if let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() {
-                formula.rename_sheet(rename);
-            }
-        }
-        for defined_name in &mut self.defined_names {
-            defined_name.rename_sheet(rename, false);
-        }
-        if let Some(v) = &mut self.data_validations {
-            for dv in v.data_validation_list_mut() {
-                dv.rename_sheet(rename);
-            }
-        }
-        if let Some(v) = &mut self.data_validations_2010 {
-            for dv in v.data_validation_list_mut() {
-                dv.rename_sheet(rename);
-            }
-        }
-        for cf in self
-            .conditional_formatting_collection
-            .iter_mut()
-            .chain(self.conditional_formatting_2010_collection.iter_mut())
-        {
-            cf.rename_sheet(rename);
-        }
-        for table in &mut self.tables {
-            for column in table.columns_mut() {
-                column.rename_sheet(rename);
-            }
-        }
-        self.worksheet_drawing.rename_sheet(rename);
-        self.kept_relationships.rename_sheet(rename);
-        for control in &mut self.vml_controls {
-            control.rewrite_formulas(&mut |f| rename.formula(f));
-        }
-        self.sheet_controls.rewrite_formulas(&mut |f| rename.formula(f));
     }
 
     /// The relationships to parts the model has nothing for, kept with those
@@ -3405,423 +2993,4 @@ impl Worksheet {
         );
     }
 
-}
-/// What of a sheet inserting and removing rows and columns moves, narrows or
-/// takes away besides its cells and the sizes of its rows and columns: the
-/// merged cells, the filter, the conditional formats, the data validations,
-/// the tables, the page breaks, the notes, the drawings and the controls, the
-/// pivot tables, the errors not flagged and the elements kept as read. Taken
-/// with [`Worksheet::areas`] before such an edit and given back with
-/// [`Worksheet::restore_areas`] after the opposite one, it undoes the edit
-/// for them: removing rows narrows a range (or takes it away) that inserting
-/// them again does not widen back.
-#[derive(Clone, Debug, Default)]
-pub struct SheetAreas {
-    merge_cells:           MergeCells,
-    auto_filter:           Option<AutoFilter>,
-    conditional_formats:   Vec<ConditionalFormatting>,
-    conditional_formats_2010: Vec<ConditionalFormatting>,
-    data_validations:      Option<DataValidations>,
-    data_validations_2010: Option<DataValidations2010>,
-    tables:                Vec<Table>,
-    row_breaks:            RowBreaks,
-    column_breaks:         ColumnBreaks,
-    comments:              Vec<Comment>,
-    threaded_comments:     Vec<ThreadedComment>,
-    worksheet_drawing:     WorksheetDrawing,
-    vml_controls:          Vec<crate::structs::vml::KeptVmlShape>,
-    sheet_controls:        crate::structs::SheetControls,
-    ignored_errors:        Vec<crate::structs::IgnoredError>,
-    kept_relationships:    crate::structs::KeptRelationships,
-}
-
-impl SheetAreas {
-    /// The conditional formats as they were.
-    #[must_use]
-    pub fn conditional_formats(&self) -> &[ConditionalFormatting] {
-        &self.conditional_formats
-    }
-
-    /// The data validations as they were.
-    #[must_use]
-    pub fn data_validations(&self) -> Option<&DataValidations> {
-        self.data_validations.as_ref()
-    }
-
-    /// The tables as they were.
-    #[must_use]
-    pub fn tables(&self) -> &[Table] {
-        &self.tables
-    }
-}
-
-impl Worksheet {
-    /// What inserting and removing rows and columns changes of the sheet
-    /// besides its cells and the sizes of its rows and columns (see
-    /// [`SheetAreas`]), to give back with [`Self::restore_areas`].
-    #[must_use]
-    pub fn areas(&self) -> SheetAreas {
-        SheetAreas {
-            merge_cells:           self.merge_cells.clone(),
-            auto_filter:           self.auto_filter.clone(),
-            conditional_formats:   self.conditional_formatting_collection.clone(),
-            conditional_formats_2010: self.conditional_formatting_2010_collection.clone(),
-            data_validations:      self.data_validations.clone(),
-            data_validations_2010: self.data_validations_2010.clone(),
-            tables:                self.tables.clone(),
-            row_breaks:            self.row_breaks.clone(),
-            column_breaks:         self.column_breaks.clone(),
-            comments:              self.comments.clone(),
-            threaded_comments:     self.threaded_comments.clone(),
-            worksheet_drawing:     self.worksheet_drawing.clone(),
-            vml_controls:          self.vml_controls.clone(),
-            sheet_controls:        self.sheet_controls.clone(),
-            ignored_errors:        self.ignored_errors.clone(),
-            kept_relationships:    self.kept_relationships.clone(),
-        }
-    }
-
-    /// Gives the sheet back what [`Self::areas`] took of it (an insertion or
-    /// a removal of rows or columns undone: after the opposite edit, which
-    /// puts the cells back where they were). Returns what it had, to make
-    /// the edit again with.
-    pub fn restore_areas(&mut self, areas: SheetAreas) -> SheetAreas {
-        let now = self.areas();
-        self.merge_cells = areas.merge_cells;
-        self.auto_filter = areas.auto_filter;
-        self.conditional_formatting_collection = areas.conditional_formats;
-        self.conditional_formatting_2010_collection = areas.conditional_formats_2010;
-        self.data_validations = areas.data_validations;
-        self.data_validations_2010 = areas.data_validations_2010;
-        self.tables = areas.tables;
-        self.row_breaks = areas.row_breaks;
-        self.column_breaks = areas.column_breaks;
-        self.comments = areas.comments;
-        self.threaded_comments = areas.threaded_comments;
-        self.worksheet_drawing = areas.worksheet_drawing;
-        self.vml_controls = areas.vml_controls;
-        self.sheet_controls = areas.sheet_controls;
-        self.ignored_errors = areas.ignored_errors;
-        self.kept_relationships = areas.kept_relationships;
-        now
-    }
-}
-
-impl AdjustmentCoordinate for Worksheet {
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if offset_col_num != 0 {
-            // column dimensions
-            self.columns
-                .adjustment_insert_value(root_col_num, offset_col_num);
-        }
-        if offset_row_num != 0 {
-            // row dimensions
-            self.row_dimensions_crate_mut()
-                .adjustment_insert_value(root_row_num, offset_row_num);
-        }
-        if offset_col_num == 0 && offset_row_num == 0 {
-            return;
-        }
-
-        // the elements kept as read
-        self.shift_kept_elements(root_col_num, offset_col_num, root_row_num, offset_row_num, true);
-
-        // defined_names
-        for defined_name in &mut self.defined_names {
-            defined_name.adjustment_insert_coordinate_with_sheet(
-                &self.title,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // cell
-        self.cells.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-
-        // worksheet_drawing
-        self.worksheet_drawing.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-
-        // comments
-        for comment in &mut self.comments {
-            comment.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        for comment in &mut self.threaded_comments {
-            comment.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // conditional styles
-        for conditional_styles in self
-            .conditional_formatting_collection
-            .iter_mut()
-            .chain(self.conditional_formatting_2010_collection.iter_mut())
-        {
-            conditional_styles.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // merge cells
-        for merge_cell in self.merge_cells_mut() {
-            merge_cell.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // auto filter
-        if let Some(v) = self.auto_filter_mut() {
-            v.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if offset_col_num != 0 {
-            // column dimensions
-            self.columns
-                .adjustment_remove_value(root_col_num, offset_col_num);
-        }
-        if offset_row_num != 0 {
-            // row dimensions
-            self.rows
-                .adjustment_remove_value(root_row_num, offset_row_num);
-        }
-        if offset_col_num == 0 && offset_row_num == 0 {
-            return;
-        }
-
-        // the elements kept as read
-        self.shift_kept_elements(root_col_num, offset_col_num, root_row_num, offset_row_num, false);
-
-        // defined_names
-        let title = &self.title;
-        self.defined_names.retain(|defined_name| {
-            !defined_name.is_remove_coordinate_with_sheet(
-                title,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            )
-        });
-
-        for defined_name in &mut self.defined_names {
-            defined_name.adjustment_remove_coordinate_with_sheet(
-                &self.title,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // cell
-        self.cells.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-
-        // worksheet_drawing
-        self.worksheet_drawing_mut().adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-
-        // comments
-        self.comments.retain(|x| {
-            !(x.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for comment in &mut self.comments {
-            comment.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.threaded_comments.retain(|x| {
-            !(x.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for comment in &mut self.threaded_comments {
-            comment.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // conditional styles
-        self.conditional_formatting_collection.retain(|x| {
-            !x.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
-        });
-        self.conditional_formatting_2010_collection.retain(|x| {
-            !x.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
-        });
-        for conditional_styles in self
-            .conditional_formatting_collection
-            .iter_mut()
-            .chain(self.conditional_formatting_2010_collection.iter_mut())
-        {
-            conditional_styles.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // merge cells
-        self.merge_cells_mut().retain(|x| {
-            !(x.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for merge_cell in self.merge_cells_mut() {
-            merge_cell.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // auto filter
-        let is_remove = match self.auto_filter() {
-            Some(v) => v.range().is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            ),
-            None => false,
-        };
-        if is_remove {
-            self.remove_auto_filter();
-        }
-        if let Some(v) = self.auto_filter_mut() {
-            v.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-}
-impl AdjustmentCoordinateWithSheet for Worksheet {
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if offset_col_num == 0 && offset_row_num == 0 {
-            return;
-        }
-
-        // cell formula coordinate
-        let title = self.title.clone();
-        self.cells_crate_mut()
-            .adjustment_insert_coordinate_with_2sheet(
-                &title,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-
-        // worksheet_drawing
-        self.worksheet_drawing
-            .adjustment_insert_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-    }
-
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if offset_col_num == 0 && offset_row_num == 0 {
-            return;
-        }
-
-        // cell formula coordinate
-        let title = self.title.clone();
-        self.cells_crate_mut()
-            .adjustment_remove_coordinate_with_2sheet(
-                &title,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-
-        // worksheet_drawing
-        self.worksheet_drawing
-            .adjustment_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-    }
 }

@@ -17,7 +17,6 @@ use crate::{
     office2019::threaded_comment_text::ThreadedCommentText,
     reader::driver::get_attribute,
     set_string_from_xml,
-    traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -269,52 +268,14 @@ impl ThreadedComment {
         write_end_tag(writer, "threadedComment");
     }
 }
-impl AdjustmentCoordinate for ThreadedComment {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
+impl ThreadedComment {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.coordinate.shift_lines(edit);
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.coordinate.is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        )
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        self.coordinate.removed_by(edit)
     }
 }

@@ -31,7 +31,7 @@ use crate::{
     helper::coordinate::CellCoordinates, reader::driver::{
         get_attribute,
         set_string_from_xml,
-    }, structs::vml::Shape, traits::AdjustmentCoordinate, writer::driver::{
+    }, structs::vml::Shape, writer::driver::{
         write_end_tag,
         write_start_tag,
     }, xml_read_loop, StringValue
@@ -344,64 +344,15 @@ impl Comment {
         write_end_tag(writer, "comment");
     }
 }
-impl AdjustmentCoordinate for Comment {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-        self.shape.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
+impl Comment {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.coordinate.shift_lines(edit);
+        self.shape.shift_lines(edit);
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-        self.shape.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.coordinate.is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        )
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        self.coordinate.removed_by(edit)
     }
 }

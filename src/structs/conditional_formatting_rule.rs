@@ -67,22 +67,8 @@ pub struct ConditionalFormattingRule {
 }
 
 impl ConditionalFormattingRule {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for formula in &mut self.formulas {
-            formula.rename_sheet(rename);
-        }
-        if let Some(v) = &mut self.color_scale {
-            v.rename_sheet(rename);
-        }
-        if let Some(v) = &mut self.data_bar {
-            v.rename_sheet(rename);
-        }
-        if let Some(v) = &mut self.icon_set {
-            v.rename_sheet(rename);
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
         for formula in &mut self.formulas {
             formula.rewrite_formulas(host, f);
         }
@@ -690,7 +676,7 @@ impl ConditionalFormattingRule {
 
         for v in &self.formulas {
             write_start_tag(writer, "xm:f", vec![], false);
-            write_text_node(writer, v.address_str());
+            write_text_node(writer, v.text());
             write_end_tag(writer, "xm:f");
         }
         if let Some(v) = &self.color_scale {

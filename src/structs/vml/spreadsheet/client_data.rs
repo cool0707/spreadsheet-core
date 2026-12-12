@@ -28,10 +28,6 @@ use crate::{
         xml_read_loop,
     },
     structs::EnumValue,
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentValue,
-    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -518,48 +514,15 @@ impl ClientData {
         write_end_tag(writer, "x:ClientData");
     }
 }
-impl AdjustmentCoordinate for ClientData {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.anchor.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
+impl ClientData {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.anchor.shift_lines(edit);
         if let Some(v) = &mut self.comment_column_target {
-            v.adjustment_insert_value(root_col_num, offset_col_num);
+            v.shift_lines(edit);
         }
         if let Some(v) = &mut self.comment_row_target {
-            v.adjustment_insert_value(root_row_num, offset_row_num);
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.anchor.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-        if let Some(v) = &mut self.comment_column_target {
-            v.adjustment_remove_value(root_col_num, offset_col_num);
-        }
-        if let Some(v) = &mut self.comment_row_target {
-            v.adjustment_remove_value(root_row_num, offset_row_num);
+            v.shift_lines(edit);
         }
     }
 }

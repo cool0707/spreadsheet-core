@@ -15,7 +15,6 @@ use crate::{
         CellFormula,
         CellRawValue,
     },
-    traits::AdjustmentCoordinateWith2Sheet,
 };
 
 #[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
@@ -534,51 +533,6 @@ impl CellValue {
     #[inline]
     pub(crate) fn is_visually_empty(&self) -> bool {
         self.value() == "" && self.is_formula_empty()
-    }
-}
-impl AdjustmentCoordinateWith2Sheet for CellValue {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.formula {
-            v.adjustment_insert_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.formula {
-            v.adjustment_remove_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
     }
 }
 

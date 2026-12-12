@@ -7,12 +7,6 @@ use quick_xml::{
 };
 
 use crate::{
-    helper::coordinate::{
-        adjustment_insert_coordinate,
-        adjustment_remove_coordinate,
-        is_remove_coordinate,
-    },
-    traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -292,56 +286,12 @@ impl Anchor {
         write_end_tag(writer, "x:Anchor");
     }
 }
-impl AdjustmentCoordinate for Anchor {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.left_column =
-            adjustment_insert_coordinate(self.left_column + 1, root_col_num, offset_col_num) - 1;
-        self.right_column =
-            adjustment_insert_coordinate(self.right_column + 1, root_col_num, offset_col_num) - 1;
-
-        self.top_row =
-            adjustment_insert_coordinate(self.top_row + 1, root_row_num, offset_row_num) - 1;
-        self.bottom_row =
-            adjustment_insert_coordinate(self.bottom_row + 1, root_row_num, offset_row_num) - 1;
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.left_column =
-            adjustment_remove_coordinate(self.left_column + 1, root_col_num, offset_col_num) - 1;
-        self.right_column =
-            adjustment_remove_coordinate(self.right_column + 1, root_col_num, offset_col_num) - 1;
-
-        self.top_row =
-            adjustment_remove_coordinate(self.top_row + 1, root_row_num, offset_row_num) - 1;
-        self.bottom_row =
-            adjustment_remove_coordinate(self.bottom_row + 1, root_row_num, offset_row_num) - 1;
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        is_remove_coordinate(self.left_column + 1, root_col_num, offset_col_num)
-            || is_remove_coordinate(self.right_column + 1, root_col_num, offset_col_num)
-            || is_remove_coordinate(self.top_row + 1, root_row_num, offset_row_num)
-            || is_remove_coordinate(self.bottom_row + 1, root_row_num, offset_row_num)
+impl Anchor {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.left_column = edit.marker_col(self.left_column);
+        self.right_column = edit.marker_col(self.right_column);
+        self.top_row = edit.marker_row(self.top_row);
+        self.bottom_row = edit.marker_row(self.bottom_row);
     }
 }

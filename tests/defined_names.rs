@@ -73,12 +73,12 @@ fn names_are_added_found_and_removed_in_their_scope() {
 
     // (The model writes the names of sheets in quotes.)
     assert_eq!(
-        book.defined_name("売上", None).unwrap().address(),
-        "'一覧'!$B$2:$B$100"
+        book.defined_name("売上", None).unwrap().text(),
+        "一覧!$B$2:$B$100"
     );
     assert_eq!(
-        book.defined_name("売上", Some("集計")).unwrap().address(),
-        "'集計'!$C$2"
+        book.defined_name("売上", Some("集計")).unwrap().text(),
+        "集計!$C$2"
     );
     assert!(book.defined_name("売上", Some("予備")).is_none());
     let all = book.all_defined_names();
@@ -91,12 +91,12 @@ fn names_are_added_found_and_removed_in_their_scope() {
     // Changed and saved.
     book.defined_name_mut("税率", None)
         .unwrap()
-        .set_address("0.08")
+        .set_text("0.08")
         .set_comment(Some("消費税の軽減税率"));
     let saved = write(&book);
     let xml = workbook_xml(&saved);
     assert!(
-        xml.contains(r#"<definedName name="売上" localSheetId="1">'集計'!$C$2</definedName>"#),
+        xml.contains(r#"<definedName name="売上" localSheetId="1">集計!$C$2</definedName>"#),
         "{xml}"
     );
     assert!(
@@ -110,8 +110,8 @@ fn names_are_added_found_and_removed_in_their_scope() {
         Some("消費税の軽減税率")
     );
     assert_eq!(
-        book.defined_name("売上", Some("集計")).unwrap().address(),
-        "'集計'!$C$2"
+        book.defined_name("売上", Some("集計")).unwrap().text(),
+        "集計!$C$2"
     );
     assert!(book.remove_defined_name("売上", Some("集計")));
     assert!(!book.remove_defined_name("売上", Some("集計")));
@@ -223,22 +223,22 @@ fn names_of_removed_sheets() {
     );
     // The workbook's: what referred to it is #REF!.
     assert_eq!(
-        book.defined_name("全体", None).unwrap().address(),
-        "#REF!$B$2"
+        book.defined_name("全体", None).unwrap().text(),
+        "#REF!"
     );
     assert_eq!(
-        book.defined_name("二つ", None).unwrap().address(),
-        "SUM(#REF!$A$1,一覧!$A$1)"
+        book.defined_name("二つ", None).unwrap().text(),
+        "SUM(#REF!,一覧!$A$1)"
     );
     let xml = workbook_xml(&write(&book));
     assert!(
         xml.contains(
-            r#"<definedName name="予備の名前" localSheetId="1">'予備'!$A$1</definedName>"#
+            r#"<definedName name="予備の名前" localSheetId="1">予備!$A$1</definedName>"#
         ),
         "{xml}"
     );
     assert!(
-        xml.contains(r#"<definedName name="全体">#REF!$B$2</definedName>"#),
+        xml.contains(r#"<definedName name="全体">#REF!</definedName>"#),
         "{xml}"
     );
 }

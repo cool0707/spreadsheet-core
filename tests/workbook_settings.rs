@@ -261,14 +261,14 @@ fn errors_not_flagged() {
     );
 
     // They follow their cells; those all of whose cells go are taken away.
-    book.edit_lines("Sheet1", &LineEdit::insert_rows(3, 2), &mut |_, _| None)
+    book.edit_lines("Sheet1", &LineEdit::insert_rows(3, 2))
         .unwrap();
-    book.edit_lines("Sheet1", &LineEdit::remove_columns(4, 1), &mut |_, _| None)
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(4, 1))
         .unwrap();
     let list = book.sheet(0).unwrap().ignored_errors();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].sqref(), "B2:C7 D7");
-    book.insert_new_row("Sheet1", 1, 1);
+    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 1)).unwrap();
     assert_eq!(
         book.sheet(0).unwrap().ignored_errors()[0].sqref(),
         "B3:C8 D8"

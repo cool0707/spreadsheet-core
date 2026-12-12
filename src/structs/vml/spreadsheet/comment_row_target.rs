@@ -7,13 +7,7 @@ use quick_xml::{
 };
 
 use crate::{
-    helper::coordinate::{
-        adjustment_insert_coordinate,
-        adjustment_remove_coordinate,
-        is_remove_coordinate,
-    },
     structs::UInt32Value,
-    traits::AdjustmentValue,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -84,23 +78,9 @@ impl CommentRowTarget {
         write_end_tag(writer, "x:Row");
     }
 }
-impl AdjustmentValue for CommentRowTarget {
-    #[inline]
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        self.value.set_value(
-            adjustment_insert_coordinate(self.value.value() + 1, root_num, offset_num) - 1,
-        );
-    }
-
-    #[inline]
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        self.value.set_value(
-            adjustment_remove_coordinate(self.value.value() + 1, root_num, offset_num) - 1,
-        );
-    }
-
-    #[inline]
-    fn is_remove_value(&self, root_num: u32, offset_num: u32) -> bool {
-        is_remove_coordinate(self.value.value() + 1, root_num, offset_num)
+impl CommentRowTarget {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.value.set_value(edit.marker_row(self.value.value()));
     }
 }

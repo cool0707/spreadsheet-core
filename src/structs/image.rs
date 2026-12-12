@@ -29,7 +29,6 @@ use crate::{
             },
         },
     },
-    traits::AdjustmentCoordinate,
 };
 
 #[derive(Clone, Default, Debug)]
@@ -425,88 +424,24 @@ impl Image {
         }
     }
 }
-impl AdjustmentCoordinate for Image {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // one_cell_anchor
+impl Image {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         if let Some(anchor) = self.one_cell_anchor.as_mut() {
-            anchor.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            anchor.shift_lines(edit);
         }
-
-        // two_cell_anchor
         if let Some(anchor) = self.two_cell_anchor.as_mut() {
-            anchor.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            anchor.shift_lines(edit);
         }
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // one_cell_anchor
-        if let Some(anchor) = self.one_cell_anchor.as_mut() {
-            anchor.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-
-        // two_cell_anchor
-        if let Some(anchor) = self.two_cell_anchor.as_mut() {
-            anchor.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
         if let Some(anchor) = self.one_cell_anchor.as_ref() {
-            return anchor.is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            return anchor.removed_by(edit);
         }
         if let Some(anchor) = self.two_cell_anchor.as_ref() {
-            return anchor.is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            return anchor.removed_by(edit);
         }
         false
     }

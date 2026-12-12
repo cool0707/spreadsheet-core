@@ -5,10 +5,6 @@ use crate::{
         coordinate::index_from_coordinate,
         utils::compile_regex,
     },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
-    },
 };
 
 #[derive(Clone, Default, Debug)]
@@ -90,11 +86,6 @@ impl Address {
         self.address()
     }
 
-    #[inline]
-    pub(crate) fn address_ptn2(&self) -> String {
-        self.address_crate(true)
-    }
-
     pub(crate) fn address_crate(&self, is_ptn2: bool) -> String {
         let range = self.range.range();
         if self.sheet_name.is_empty() {
@@ -130,62 +121,5 @@ impl Address {
             }
         }
         format!("{with_space_char}{sheet_name}{with_space_char}!{range}")
-    }
-}
-impl AdjustmentCoordinateWithSheet for Address {
-    #[inline]
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if &*self.sheet_name == sheet_name {
-            self.range.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if &*self.sheet_name == sheet_name {
-            self.range.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn is_remove_coordinate_with_sheet(
-        &self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        &*self.sheet_name == sheet_name
-            && self.range.is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            )
     }
 }

@@ -21,7 +21,6 @@ use super::{
 use crate::{
     reader::driver::xml_read_loop,
     structs::Relationships,
-    traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -258,13 +257,13 @@ impl OneCellAnchor {
     /// Moves the markers of the model, and of the anchor kept alike.
     fn move_both(
         &mut self,
-        shift: &crate::structs::kept_parts::Shift,
+        edit: &crate::helper::rewrite::LineEdit,
         model: impl FnOnce(&mut Self),
     ) {
         let unchanged = self.kept_unchanged().is_some();
         model(self);
         if let Some(k) = self.kept.kept_mut() {
-            k.move_position(shift);
+            k.move_position(edit);
         }
         let hash = super::KeptShape::hash_of(self);
         self.kept.rehash(unchanged, hash);
@@ -323,70 +322,14 @@ impl OneCellAnchor {
         write_end_tag(writer, "xdr:oneCellAnchor");
     }
 }
-impl AdjustmentCoordinate for OneCellAnchor {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        let shift = crate::structs::kept_parts::Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   false,
-        };
-        self.move_both(&shift, |this| {
-            this.from_marker.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        });
+impl OneCellAnchor {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.move_both(edit, |this| this.from_marker.shift_lines(edit));
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        let shift = crate::structs::kept_parts::Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   true,
-        };
-        self.move_both(&shift, |this| {
-            this.from_marker.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        });
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.from_marker.is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        )
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        self.from_marker.removed_by(edit)
     }
 }

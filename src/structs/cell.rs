@@ -16,12 +16,7 @@ use quick_xml::{
 use crate::{
     helper::{
         coordinate::CellCoordinates,
-        formula::{
-            FormulaToken,
-            adjustment_formula_coordinate,
-            parse_to_tokens,
-            render,
-        },
+        formula::SharedMaster,
         number_format::to_formatted_string,
     },
     reader::driver::get_attribute_value,
@@ -41,10 +36,6 @@ use crate::{
         Style,
         Stylesheet,
         UInt32Value,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWith2Sheet,
     },
     writer::driver::{
         write_end_tag,
@@ -163,16 +154,11 @@ impl Cell {
 
         let formula = self.cell_value.formula();
         if !formula.is_empty() {
-            let org_col_num = self.coordinate.col_num();
-            let org_row_num = self.coordinate.row_num();
-            let offset_col_num: i32 = i32::try_from(col).unwrap()
-                - i32::try_from(org_col_num).unwrap();
-            let offset_row_num: i32 = i32::try_from(row).unwrap()
-                - i32::try_from(org_row_num).unwrap();
-            let mut tokens = parse_to_tokens(format!("={formula}"));
-            adjustment_formula_coordinate(&mut tokens, offset_col_num, offset_row_num);
-            let result_formula = render(tokens.as_ref());
-            self.cell_value.set_formula(result_formula);
+            let dc = i64::from(col) - i64::from(self.coordinate.col_num());
+            let dr = i64::from(row) - i64::from(self.coordinate.row_num());
+            if let Some(moved) = crate::helper::formula::moved(formula, dr, dc) {
+                self.cell_value.set_formula(moved);
+            }
         }
         self.coordinate.set_col_num(col);
         self.coordinate.set_row_num(row);
@@ -619,7 +605,7 @@ impl Cell {
         shared_string_table: &SharedStringTable,
         stylesheet: &Stylesheet,
         empty_flag: bool,
-        formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
+        formula_shared_list: &mut HashMap<u32, SharedMaster>,
     ) {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
@@ -783,7 +769,7 @@ impl Cell {
         writer: &mut Writer<Cursor<Vec<u8>>>,
         shared_string_table: &mut SharedStringTable,
         stylesheet: &mut Stylesheet,
-        formula_shared_list: &HashMap<u32, (String, Option<String>)>,
+        formula_shared_list: &HashMap<(u32, u32), Option<String>>,
         cell_metadata: &mut CellMetadata,
         keep_empty: bool,
     ) {
@@ -845,7 +831,13 @@ impl Cell {
         write_start_tag(writer, "c", attributes, false);
         // f
         if let Some(v) = &self.cell_value.formula {
-            v.write_to(writer, &coordinate, formula_shared_list);
+            let at = (self.coordinate.col_num(), self.coordinate.row_num());
+            let shared = match formula_shared_list.get(&at) {
+                Some(Some(reference)) => crate::structs::cell_formula::SharedWrite::Master(reference),
+                Some(None) => crate::structs::cell_formula::SharedWrite::Member,
+                None => crate::structs::cell_formula::SharedWrite::No,
+            };
+            v.write_to(writer, &coordinate, shared);
         }
 
         // v
@@ -888,96 +880,14 @@ impl Cell {
         write_end_tag(writer, "c");
     }
 }
-impl AdjustmentCoordinate for Cell {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
+impl Cell {
+    /// Moves the cell with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.coordinate.shift_lines(edit);
         // The range an array formula fills moves with its cell.
         if let Some(formula) = self.cell_value.formula.as_deref_mut() {
-            formula.adjustment_insert_reference(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            formula.shift_lines(edit);
         }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-        // The range an array formula fills moves with its cell.
-        if let Some(formula) = self.cell_value.formula.as_deref_mut() {
-            formula.adjustment_remove_reference(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-}
-impl AdjustmentCoordinateWith2Sheet for Cell {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.cell_value.adjustment_insert_coordinate_with_2sheet(
-            self_sheet_name,
-            sheet_name,
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.cell_value.adjustment_remove_coordinate_with_2sheet(
-            self_sheet_name,
-            sheet_name,
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
     }
 }
 

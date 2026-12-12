@@ -26,11 +26,6 @@ use crate::{
         OleObjects,
         WriterManager,
         XlsxError,
-        kept_parts::Shift,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
     },
     writer::{
         driver::{
@@ -425,16 +420,6 @@ impl WorksheetDrawing {
         out
     }
 
-    /// Renames a sheet in the references of the charts.
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for anchor in self.all_kept_mut() {
-            anchor.rename_sheet(rename);
-        }
-        for chart in &mut self.chart_collection {
-            chart.rename_sheet(rename);
-        }
-    }
-
     /// Rewrites the parts kept of the anchors and the charts.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for anchor in self.all_kept_mut() {
@@ -807,198 +792,29 @@ impl WorksheetDrawing {
         write_end_tag(writer, "xdr:wsDr");
     }
 }
-impl AdjustmentCoordinate for WorksheetDrawing {
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
+impl WorksheetDrawing {
+    /// Moves the drawings with the rows or columns inserted or removed;
+    /// those on the ones removed go.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.alternate_content_collection.retain(|k| !k.removed_by(edit));
         for alternate in &mut self.alternate_content_collection {
-            alternate.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            alternate.shift_lines(edit);
         }
+        self.one_cell_anchor_collection.retain(|k| !k.removed_by(edit));
         for anchor in &mut self.one_cell_anchor_collection {
-            anchor.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            anchor.shift_lines(edit);
         }
+        self.two_cell_anchor_collection.retain(|k| !k.removed_by(edit));
         for anchor in &mut self.two_cell_anchor_collection {
-            anchor.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            anchor.shift_lines(edit);
         }
+        self.chart_collection.retain(|k| !k.removed_by(edit));
         for chart in &mut self.chart_collection {
-            chart.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            chart.shift_lines(edit);
         }
+        self.image_collection.retain(|k| !k.removed_by(edit));
         for image in &mut self.image_collection {
-            image.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.alternate_content_collection.retain(|k| {
-            !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for alternate in &mut self.alternate_content_collection {
-            alternate.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.one_cell_anchor_collection.retain(|k| {
-            !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for anchor in &mut self.one_cell_anchor_collection {
-            anchor.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.two_cell_anchor_collection.retain(|k| {
-            !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for anchor in &mut self.two_cell_anchor_collection {
-            anchor.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.chart_collection.retain(|k| {
-            !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for chart in &mut self.chart_collection {
-            chart.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.image_collection.retain(|k| {
-            !(k.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num))
-        });
-        for image in &mut self.image_collection {
-            image.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-}
-impl AdjustmentCoordinateWithSheet for WorksheetDrawing {
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // charts kept as they were read
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   false,
-        };
-        for anchor in self.all_kept_mut() {
-            anchor.adjust_references(sheet_name, &shift);
-        }
-        for alternate in &mut self.alternate_content_collection {
-            alternate.adjustment_insert_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        // chart
-        for chart in &mut self.chart_collection {
-            chart.adjustment_insert_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // charts kept as they were read
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   true,
-        };
-        for anchor in self.all_kept_mut() {
-            anchor.adjust_references(sheet_name, &shift);
-        }
-        for alternate in &mut self.alternate_content_collection {
-            alternate.adjustment_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        // chart
-        for chart in &mut self.chart_collection {
-            chart.adjustment_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            image.shift_lines(edit);
         }
     }
 }

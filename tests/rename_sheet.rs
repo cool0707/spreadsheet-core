@@ -81,12 +81,12 @@ fn renaming_a_sheet_of_a_new_workbook_renames_formulas() {
     sheet
         .cell_mut("A1")
         .set_formula("SUM(Data!A1:A3)+'Data'!B1+DataX!A1");
-    sheet.add_defined_name("Area", "Data!$A$1:$A$3").unwrap();
+    book.add_defined_name("Area", "Data!$A$1:$A$3", None).unwrap();
     book.set_sheet_name(1, "1月").unwrap();
     let sheet = book.sheet_by_name("Sheet1").unwrap();
     assert_eq!(
         sheet.cell("A1").unwrap().formula(),
         "SUM('1月'!A1:A3)+'1月'!B1+DataX!A1"
     );
-    assert_eq!(sheet.defined_names()[0].address(), "'1月'!$A$1:$A$3");
+    assert_eq!(book.defined_names()[0].text(), "'1月'!$A$1:$A$3");
 }

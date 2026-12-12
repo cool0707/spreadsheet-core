@@ -20,10 +20,6 @@ use crate::{
         Worksheet,
         drawing::Theme,
     },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
-    },
 };
 
 /// A Workbook Object.
@@ -76,105 +72,6 @@ impl Workbook {
     // ************************
     // update Coordinate
     // ************************
-    /// Insert new rows.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `row_index` - Specify point of insert. ex) 1
-    /// * `num_rows` - Specify number to insert. ex) 2
-    /// # Examples
-    /// ```
-    /// let mut book = umya_spreadsheet::new_file();
-    /// book.insert_new_row("Sheet1", 2, 3);
-    /// ```
-    #[inline]
-    pub fn insert_new_row(&mut self, sheet_name: &str, row_index: u32, num_rows: u32) {
-        self.adjustment_insert_coordinate_with_sheet(sheet_name, 0, 0, row_index, num_rows);
-    }
-
-    /// Insert new columns.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `column` - Specify point of insert. ex) "B"
-    /// * `num_columns` - Specify number to insert. ex) 3
-    /// # Examples
-    /// ```
-    /// let mut book = umya_spreadsheet::new_file();
-    /// book.insert_new_column("Sheet1", "B", 3);
-    /// ```
-    #[inline]
-    pub fn insert_new_column(&mut self, sheet_name: &str, column: &str, num_columns: u32) {
-        self.insert_new_column_by_index(sheet_name, column_index_from_string(column), num_columns);
-    }
-
-    /// Insert new columns.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `column_index` - Specify point of insert. ex) 2
-    /// * `num_columns` - Specify number to insert. ex) 3
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// book.insert_new_column_by_index("Sheet1", 2, 3);
-    /// ```
-    #[inline]
-    pub fn insert_new_column_by_index(
-        &mut self,
-        sheet_name: &str,
-        column_index: u32,
-        num_columns: u32,
-    ) {
-        self.adjustment_insert_coordinate_with_sheet(sheet_name, column_index, num_columns, 0, 0);
-    }
-
-    /// Remove rows.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `row_index` - Specify point of remove. ex) 1
-    /// * `num_rows` - Specify number to remove. ex) &2
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// book.remove_row("Sheet1", 2, 3);
-    /// ```
-    #[inline]
-    pub fn remove_row(&mut self, sheet_name: &str, row_index: u32, num_rows: u32) {
-        self.adjustment_remove_coordinate_with_sheet(sheet_name, 0, 0, row_index, num_rows);
-    }
-
-    /// Remove columns.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `column` - Specify point of remove. ex) "B"
-    /// * `num_columns` - Specify number to remove. ex) 3
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// book.remove_column("Sheet1", "B", 3);
-    /// ```
-    #[inline]
-    pub fn remove_column(&mut self, sheet_name: &str, column: &str, num_columns: u32) {
-        self.remove_column_by_index(sheet_name, column_index_from_string(column), num_columns);
-    }
-
-    /// Remove columns.
-    /// # Arguments
-    /// * `sheet_name` - Specify the sheet name. ex) "Sheet1"
-    /// * `column_index` - Specify point of remove. ex) 2
-    /// * `num_columns` - Specify number to remove. ex) 3
-    /// # Examples
-    /// ```rust
-    /// let mut book = umya_spreadsheet::new_file();
-    /// book.remove_column_by_index("Sheet1", 2, 3);
-    /// ```
-    #[inline]
-    pub fn remove_column_by_index(
-        &mut self,
-        sheet_name: &str,
-        column_index: u32,
-        num_columns: u32,
-    ) {
-        self.adjustment_remove_coordinate_with_sheet(sheet_name, column_index, num_columns, 0, 0);
-    }
 
     /// Gets the cell value by specifying an address.
     /// # Arguments
@@ -719,53 +616,30 @@ impl Workbook {
         Ok(self.work_sheet_collection.last_mut().unwrap())
     }
 
-    /// Remove Work Sheet.
-    /// # Arguments
-    /// * `index` - sheet index
-    /// # Return value
-    /// * `Result<(), XlsxError>` - OK:removed worksheet. Err:Error.
-    #[inline]
+    /// Removes a sheet as Excel does: what referred to it refers to nothing
+    /// (`#REF!`; a span of sheets that loses an end narrows), the names
+    /// local to it go with it, and those local to the sheets after it keep
+    /// their sheets.
+    /// # Errors
+    /// `NotFound` when there is no sheet at `index`.
     pub fn remove_sheet(&mut self, index: usize) -> Result<(), XlsxError> {
         if self.work_sheet_collection.len() <= index {
             return Err(XlsxError::NotFound());
         }
+        let order: Vec<String> = self.work_sheet_collection.iter().map(|s| s.name().to_string()).collect();
         let removed = self.work_sheet_collection.remove(index);
-        self.names_after_removing(index, removed);
-        Ok(())
-    }
-
-    /// The names after the sheet at `index` was removed, as Excel has them:
-    /// those local to it go with it, those local to the sheets after it keep
-    /// their sheets (the places in `localSheetId` move), and those of the
-    /// workbook the model kept with it stay, referring to nothing (`#REF!`).
-    fn names_after_removing(&mut self, index: usize, mut removed: Worksheet) {
-        let shift = |d: &mut DefinedName| {
-            if d.has_local_sheet_id() && d.local_sheet_id() as usize > index {
+        self.defined_names.retain_mut(|d| {
+            if !d.has_local_sheet_id() {
+                return true;
+            }
+            let at = d.local_sheet_id() as usize;
+            if at > index {
                 d.set_local_sheet_id(d.local_sheet_id() - 1);
             }
-        };
-        self.defined_names.iter_mut().for_each(shift);
-        for sheet in &mut self.work_sheet_collection {
-            sheet.defined_names_crate_mut().iter_mut().for_each(shift);
-        }
-        let name = removed.name().to_string();
-        for d in removed.defined_names_crate_mut().drain(..) {
-            if !d.has_local_sheet_id() {
-                self.defined_names.push(d);
-            }
-        }
-        // What referred to the sheet refers to nothing.
-        let refs = |d: &mut DefinedName| {
-            let old = d.address();
-            let new = ref_error(&old, &name);
-            if new != old {
-                d.set_address(new);
-            }
-        };
-        self.defined_names.iter_mut().for_each(refs);
-        for sheet in &mut self.work_sheet_collection {
-            sheet.defined_names_crate_mut().iter_mut().for_each(refs);
-        }
+            at != index
+        });
+        self.rewrite_formulas(&mut crate::helper::formula::sheet_removed(removed.name(), &order));
+        Ok(())
     }
 
     /// Remove Work Sheet.
@@ -823,13 +697,11 @@ impl Workbook {
     /// the parts kept as they were read (sparklines, form controls, external
     /// links aside). `f` gets the sheet the references without a sheet name
     /// refer to (`None` for the names of the workbook and what is kept with
-    /// it) and the formula as the file holds it (no `=`), and returns the
-    /// new formula or `None` to leave it as it is.
-    pub fn rewrite_formulas(&mut self, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        self.rewrite_all(f, None);
-    }
-
-    fn rewrite_all(&mut self, f: &mut crate::helper::rewrite::FormulaFn<'_>, unshare: Option<usize>) {
+    /// it) and the formula as a tree, and returns the new formula or `None`
+    /// to leave it as it is ([`crate::helper::formula::FormulaFn`]). The
+    /// formulas that do not parse are left as they are.
+    pub fn rewrite_formulas(&mut self, f: &mut crate::helper::formula::FormulaFn<'_>) {
+        let mut f = crate::helper::formula::Rewriter::new(f);
         let names: Vec<String> = self.work_sheet_collection.iter().map(|s| s.name().to_string()).collect();
         for defined_name in &mut self.defined_names {
             let host = if defined_name.has_local_sheet_id() {
@@ -837,37 +709,31 @@ impl Workbook {
             } else {
                 None
             };
-            defined_name.rewrite_formulas(host, f);
+            defined_name.rewrite_formulas(host, &mut f);
         }
-        self.kept_relationships.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host: None, f });
-        for (i, sheet) in self.work_sheet_collection.iter_mut().enumerate() {
-            sheet.rewrite_formulas_inner(f, unshare == Some(i));
+        self.kept_relationships.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host: None, f: &mut f });
+        for sheet in &mut self.work_sheet_collection {
+            sheet.rewrite_formulas_with(&mut f);
         }
     }
 
     /// Inserts or removes rows or columns of a sheet as Excel does. What is
     /// on the sheet moves (cells, sizes, merged cells, filters, the ranges of
     /// data validations, conditional formats, tables, sparklines and pivot
-    /// tables, page breaks, comments, drawings), and `f` rewrites every
-    /// formula of the workbook first (see [`Self::rewrite_formulas`]): it is
-    /// to move the references to the sheet (named, or without a name when
-    /// the sheet it gets is the one edited) as the edit moves the cells.
-    /// The sources of pivot caches on the sheet move too.
+    /// tables, page breaks, comments, drawings), and the references to its
+    /// cells in every formula of the workbook follow (those to the cells
+    /// removed become `#REF!`). The sources of pivot caches on the sheet
+    /// move too.
     /// # Errors
     /// `NotFound` when there is no such sheet.
-    pub fn edit_lines(
-        &mut self,
-        sheet_name: &str,
-        edit: &crate::helper::rewrite::LineEdit,
-        f: &mut crate::helper::rewrite::FormulaFn<'_>,
-    ) -> Result<(), XlsxError> {
+    pub fn edit_lines(&mut self, sheet_name: &str, edit: &crate::helper::rewrite::LineEdit) -> Result<(), XlsxError> {
         let index = self
             .work_sheet_collection
             .iter()
             .position(|s| s.name() == sheet_name)
             .ok_or(XlsxError::NotFound())?;
-        self.rewrite_all(f, Some(index));
         let title = self.work_sheet_collection[index].name().to_string();
+        self.rewrite_formulas(&mut crate::helper::formula::lines_edited(&title, edit));
         let mut others = crate::helper::rewrite::AreaXml { sheet: &title, edit, own: false };
         self.kept_relationships.rewrite_xml(&mut others);
         for (i, sheet) in self.work_sheet_collection.iter_mut().enumerate() {
@@ -880,15 +746,17 @@ impl Workbook {
     }
 
     /// Copies a sheet as Excel does, giving the copy the name `sheet_name`
-    /// and the place `position` (0 = first). The copy's names refer to it,
-    /// and so do its charts, sparklines and form controls; its formulas keep
-    /// the sheets they name. Its tables get names of their own (the name and
-    /// `_2`, `_3`...), in the order of the original's; formulas that use
-    /// them by name are left to the caller ([`Worksheet::rewrite_formulas`]).
+    /// and the place `position` (0 = first). The copy has the names local
+    /// to the original (and, local to it, those of the workbook that refer
+    /// to the original), referring to it; so do its charts, sparklines and
+    /// form controls, while its formulas keep the sheets they name. Its
+    /// tables get names of their own (the name and `_2`, `_3`...), in the
+    /// order of the original's, and its formulas refer to them.
     /// # Errors
     /// `NotFound` when there is no sheet at `index`, or an error when the
     /// name can not be a sheet's.
     pub fn copy_sheet(&mut self, index: usize, sheet_name: &str, position: usize) -> Result<&mut Worksheet, XlsxError> {
+        use crate::helper::formula;
         Workbook::check_sheet_name(self, sheet_name)?;
         let source = self.work_sheet_collection.get(index).ok_or(XlsxError::NotFound())?;
         let old = source.name().to_string();
@@ -897,26 +765,31 @@ impl Workbook {
         copy.make_copy_of(&old);
         let position = position.min(self.work_sheet_collection.len());
         // The names local to sheets refer to them by place.
-        let shift = |d: &mut DefinedName| {
+        let place = u32::try_from(position).unwrap_or(u32::MAX);
+        let mut copies = Vec::new();
+        for d in &mut self.defined_names {
+            let of_source = d.has_local_sheet_id() && d.local_sheet_id() as usize == index;
+            let refers = !d.has_local_sheet_id()
+                && formula::parse_name(d.text()).is_some_and(|e| formula::names_sheet(&e, &old));
+            if of_source || refers {
+                let mut c = d.clone();
+                let mut renamed = formula::sheet_renamed(&old, sheet_name);
+                c.rewrite_formulas(Some(sheet_name), &mut formula::Rewriter::new(&mut renamed));
+                c.set_local_sheet_id(place);
+                copies.push(c);
+            }
             if d.has_local_sheet_id() && d.local_sheet_id() as usize >= position {
                 d.set_local_sheet_id(d.local_sheet_id() + 1);
             }
-        };
-        self.defined_names.iter_mut().for_each(shift);
-        for sheet in &mut self.work_sheet_collection {
-            sheet.defined_names_crate_mut().iter_mut().for_each(shift);
         }
-        for d in copy.defined_names_crate_mut() {
-            if d.has_local_sheet_id() {
-                d.set_local_sheet_id(u32::try_from(position).unwrap_or(u32::MAX));
-            }
-        }
+        self.defined_names.extend(copies);
         // Tables have names of their own in the workbook.
         let mut taken: Vec<String> = self
             .work_sheet_collection
             .iter()
             .flat_map(|s| s.tables().iter().flat_map(|t| [t.name().to_lowercase(), t.display_name().to_lowercase()]))
             .collect();
+        let mut renamed = Vec::new();
         for table in copy.tables_mut() {
             let base = if table.display_name().is_empty() { table.name().to_string() } else { table.display_name().to_string() };
             let mut n = 2;
@@ -928,8 +801,12 @@ impl Workbook {
                 n += 1;
             };
             taken.push(name.to_lowercase());
+            renamed.push((base, name.clone()));
             table.set_name(&name);
             table.set_display_name(&name);
+        }
+        if !renamed.is_empty() {
+            copy.rewrite_formulas(&mut formula::tables_renamed(&renamed));
         }
         let active = self.workbook_view.active_tab() as usize;
         if active >= position && active < self.work_sheet_collection.len() {
@@ -939,32 +816,27 @@ impl Workbook {
         Ok(&mut self.work_sheet_collection[position])
     }
 
-    /// Set Sheet Name.
-    /// # Arguments
-    /// * `index` - target sheet index
-    /// * `sheet_name` - sheet name
-    /// # Return value
-    /// * `Result<(), XlsxError>` - OK:Success  Err:Error.
-    pub fn set_sheet_name<S: Into<String>>(
-        &mut self,
-        index: usize,
-        sheet_name: S,
-    ) -> Result<(), XlsxError> {
-        let sheet_name_str = sheet_name.into();
-        Workbook::check_sheet_name(self, sheet_name_str.as_ref())?;
+    /// Renames a sheet, and with it what refers to it, as Excel does: the
+    /// formulas of the cells, names, data validations, conditional formats
+    /// and tables, the charts, the parts kept as they were read (sparklines,
+    /// form controls...) and the sources of pivot caches. Hyperlinks are
+    /// left as they are.
+    /// # Errors
+    /// `NameDuplicate` when another sheet has the name, `NotFound` when
+    /// there is no sheet at `index`.
+    pub fn set_sheet_name<S: Into<String>>(&mut self, index: usize, sheet_name: S) -> Result<(), XlsxError> {
+        let new = sheet_name.into();
+        Workbook::check_sheet_name(self, &new)?;
         if index >= self.work_sheet_collection.len() {
             return Err(XlsxError::NotFound());
         }
-        // What refers to the sheet is renamed too, as in Excel.
         let old = self.work_sheet_collection[index].name().to_string();
-        self.work_sheet_collection[index].set_name(sheet_name_str);
-        let rename = crate::helper::sheet_rename::SheetRename::new(&old, self.work_sheet_collection[index].name());
-        for defined_name in &mut self.defined_names {
-            defined_name.rename_sheet(&rename, false);
-        }
-        self.kept_relationships.rename_sheet(&rename);
+        self.work_sheet_collection[index].set_name(new.as_str());
+        self.rewrite_formulas(&mut crate::helper::formula::sheet_renamed(&old, &new));
+        let mut sources = crate::helper::rewrite::SourceSheetXml { old: &old, new: &new };
+        self.kept_relationships.rewrite_xml(&mut sources);
         for sheet in &mut self.work_sheet_collection {
-            sheet.rename_sheet_references(&rename);
+            sheet.kept_relationships_mut().rewrite_xml(&mut sources);
         }
         Ok(())
     }
@@ -1018,16 +890,9 @@ impl Workbook {
         self
     }
 
-    /// (This method is crate only.)
-    /// Has Defined Names.
     #[inline]
     pub(crate) fn has_defined_names(&self) -> bool {
-        if !self.defined_names.is_empty() {
-            return true;
-        }
-        self.sheet_collection()
-            .iter()
-            .any(Worksheet::has_defined_names)
+        !self.defined_names.is_empty()
     }
 
     /// The type the workbook part was read with.
@@ -1263,7 +1128,9 @@ impl Workbook {
         &mut self.kept_relationships
     }
 
-    /// Get Defined Name (Vec).
+    /// The defined names of the workbook: those of the workbook and those
+    /// local to a sheet ([`DefinedName::local_sheet_id`], the place of the
+    /// sheet).
     #[inline]
     #[must_use]
     pub fn defined_names(&self) -> &[DefinedName] {
@@ -1271,38 +1138,13 @@ impl Workbook {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use defined_names()")]
-    pub fn get_defined_names(&self) -> &[DefinedName] {
-        self.defined_names()
-    }
-
-    /// Get Defined Name (Vec) in mutable.
-    #[inline]
     pub fn defined_names_mut(&mut self) -> &mut Vec<DefinedName> {
         &mut self.defined_names
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use defined_names_mut()")]
-    pub fn get_defined_names_mut(&mut self) -> &mut Vec<DefinedName> {
-        self.defined_names_mut()
-    }
-
-    /// Set Defined Name (Vec).
-    /// # Arguments
-    /// * `value` - Vec<DefinedName>.
-    #[inline]
     pub fn set_defined_names(&mut self, value: impl Into<Vec<DefinedName>>) {
         self.defined_names = value.into();
-    }
-
-    /// Add Defined Name.
-    /// # Arguments
-    /// * `value` - `DefinedName`.
-    #[inline]
-    pub fn add_defined_names(&mut self, value: DefinedName) {
-        self.defined_names.push(value);
     }
 
     /// The scope of a name: None for the workbook, or the place of the sheet
@@ -1331,9 +1173,7 @@ impl Workbook {
     }
 
     /// Every defined name of the workbook, with its scope: None for the
-    /// workbook's, or the name of the sheet it is local to. (The model keeps
-    /// the names that refer to a sheet with the sheet, whatever their scope:
-    /// this lists them all.)
+    /// workbook's, or the name of the sheet it is local to.
     #[must_use]
     pub fn all_defined_names(&self) -> Vec<(Option<&str>, &DefinedName)> {
         let scope_of = |d: &DefinedName| {
@@ -1341,11 +1181,7 @@ impl Workbook {
                 .then(|| self.work_sheet_collection.get(d.local_sheet_id() as usize).map(Worksheet::name))
                 .flatten()
         };
-        let mut out: Vec<(Option<&str>, &DefinedName)> = self.defined_names.iter().map(|d| (scope_of(d), d)).collect();
-        for sheet in &self.work_sheet_collection {
-            out.extend(sheet.defined_names().iter().map(|d| (scope_of(d), d)));
-        }
-        out
+        self.defined_names.iter().map(|d| (scope_of(d), d)).collect()
     }
 
     /// The defined name `name` of the scope `scope` (None: the workbook's;
@@ -1353,19 +1189,13 @@ impl Workbook {
     #[must_use]
     pub fn defined_name(&self, name: &str, scope: Option<&str>) -> Option<&DefinedName> {
         let scope = self.name_scope(scope).ok()?;
-        self.defined_names
-            .iter()
-            .chain(self.work_sheet_collection.iter().flat_map(|s| s.defined_names().iter()))
-            .find(|d| Self::is_name(d, name, scope))
+        self.defined_names.iter().find(|d| Self::is_name(d, name, scope))
     }
 
     /// The defined name `name` of the scope `scope`, to change.
     pub fn defined_name_mut(&mut self, name: &str, scope: Option<&str>) -> Option<&mut DefinedName> {
         let scope = self.name_scope(scope).ok()?;
-        self.defined_names
-            .iter_mut()
-            .chain(self.work_sheet_collection.iter_mut().flat_map(|s| s.defined_names_crate_mut().iter_mut()))
-            .find(|d| Self::is_name(d, name, scope))
+        self.defined_names.iter_mut().find(|d| Self::is_name(d, name, scope))
     }
 
     /// Adds the defined name `name` referring to `refers_to` (`Sheet1!$A$1:$B$5`,
@@ -1383,28 +1213,21 @@ impl Workbook {
             return Err(XlsxError::NameDuplicate());
         }
         let mut defined = DefinedName::default();
-        defined.set_name(name).set_address(refers_to);
-        let list = match index {
-            None => &mut self.defined_names,
-            Some(i) => {
-                defined.set_local_sheet_id(u32::try_from(i).unwrap_or(u32::MAX));
-                self.work_sheet_collection[i].defined_names_crate_mut()
-            }
-        };
-        list.push(defined);
-        Ok(list.last_mut().unwrap())
+        defined.set_name(name).set_text(refers_to);
+        if let Some(i) = index {
+            defined.set_local_sheet_id(u32::try_from(i).unwrap_or(u32::MAX));
+        }
+        self.defined_names.push(defined);
+        Ok(self.defined_names.last_mut().unwrap())
     }
 
     /// Removes the defined name `name` of the scope `scope`; whether there
     /// was one.
     pub fn remove_defined_name(&mut self, name: &str, scope: Option<&str>) -> bool {
         let Ok(scope) = self.name_scope(scope) else { return false };
-        let before = self.all_defined_names().len();
+        let before = self.defined_names.len();
         self.defined_names.retain(|d| !Self::is_name(d, name, scope));
-        for sheet in &mut self.work_sheet_collection {
-            sheet.defined_names_crate_mut().retain(|d| !Self::is_name(d, name, scope));
-        }
-        self.all_defined_names().len() != before
+        self.defined_names.len() != before
     }
 
     /// Has `ThreadedComments`.
@@ -1417,57 +1240,6 @@ impl Workbook {
             }
         }
         false
-    }
-}
-impl AdjustmentCoordinateWithSheet for Workbook {
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for worksheet in &mut self.work_sheet_collection {
-            worksheet.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-            worksheet.adjustment_insert_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for worksheet in &mut self.work_sheet_collection {
-            worksheet.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-            worksheet.adjustment_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
     }
 }
 
@@ -1506,31 +1278,4 @@ pub fn is_valid_defined_name(name: &str) -> bool {
         return false;
     }
     true
-}
-
-/// A formula with the references to the sheet `sheet` made `#REF!` (as
-/// Excel does when it removes the sheet): `Sheet2!$A$1` -> `#REF!$A$1`.
-fn ref_error(formula: &str, sheet: &str) -> String {
-    let quoted = format!("'{}'!", sheet.replace('\'', "''"));
-    let plain = format!("{sheet}!");
-    let mut out = String::with_capacity(formula.len());
-    let mut rest = formula;
-    let mut in_text = false;
-    while let Some(c) = rest.chars().next() {
-        if c == '"' {
-            in_text = !in_text;
-        }
-        let boundary = out.chars().last().is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.' || c == '\''));
-        if !in_text && boundary {
-            let at = [&quoted, &plain].into_iter().find(|p| rest.get(..p.len()).is_some_and(|r| r.eq_ignore_ascii_case(p)));
-            if let Some(prefix) = at {
-                out.push_str("#REF!");
-                rest = &rest[prefix.len()..];
-                continue;
-            }
-        }
-        out.push(c);
-        rest = &rest[c.len_utf8()..];
-    }
-    out
 }

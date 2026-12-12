@@ -399,23 +399,13 @@ pub struct TableColumn {
     other_attributes:          Vec<(Box<str>, Box<str>)>,
 }
 impl TableColumn {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        if let Some(new) = self.calculated_column_formula.as_deref().and_then(|f| rename.formula(f)) {
-            self.calculated_column_formula = Some(new);
-        }
-        if let Some((formula, _)) = &mut self.totals_row_formula {
-            if let Some(new) = rename.formula(formula) {
-                *formula = new;
-            }
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        if let Some(new) = self.calculated_column_formula.as_deref().and_then(|v| f(host, v)) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
+        if let Some(new) = self.calculated_column_formula.as_deref().and_then(|v| f.text(host, v)) {
             self.calculated_column_formula = Some(new);
         }
         if let Some((formula, _)) = &mut self.totals_row_formula {
-            if let Some(new) = f(host, formula) {
+            if let Some(new) = f.text(host, formula) {
                 *formula = new;
             }
         }

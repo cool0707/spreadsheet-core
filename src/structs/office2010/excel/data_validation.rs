@@ -44,19 +44,11 @@ pub struct DataValidation {
     formula2:           Option<Box<DataValidationForumla2>>,
 }
 impl DataValidation {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        if let Some(f) = &mut self.formula1 {
-            f.value_mut().rename_sheet(rename);
-        }
-        if let Some(f) = &mut self.formula2 {
-            f.value_mut().rename_sheet(rename);
-        }
-    }
 
     pub(crate) fn rewrite_formulas(
         &mut self,
         host: Option<&str>,
-        f: &mut crate::helper::rewrite::FormulaFn<'_>,
+        f: &mut crate::helper::formula::Rewriter<'_>,
     ) {
         if let Some(v) = &mut self.formula1 {
             v.value_mut().rewrite_formulas(host, f);

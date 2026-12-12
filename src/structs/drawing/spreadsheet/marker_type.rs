@@ -12,13 +12,9 @@ use quick_xml::{
 
 use crate::{
     helper::coordinate::{
-        adjustment_insert_coordinate,
-        adjustment_remove_coordinate,
         coordinate_from_index,
         index_from_coordinate,
-        is_remove_coordinate,
     },
-    traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -232,40 +228,15 @@ impl MarkerType {
         write_end_tag(writer, tag_name);
     }
 }
-impl AdjustmentCoordinate for MarkerType {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.col = adjustment_insert_coordinate(self.col + 1, root_col_num, offset_col_num) - 1;
-        self.row = adjustment_insert_coordinate(self.row + 1, root_row_num, offset_row_num) - 1;
+impl MarkerType {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.col = edit.marker_col(self.col);
+        self.row = edit.marker_row(self.row);
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.col = adjustment_remove_coordinate(self.col + 1, root_col_num, offset_col_num) - 1;
-        self.row = adjustment_remove_coordinate(self.row + 1, root_row_num, offset_row_num) - 1;
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        is_remove_coordinate(self.col + 1, root_col_num, offset_col_num)
-            || is_remove_coordinate(self.row + 1, root_row_num, offset_row_num)
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        edit.removes_col(self.col + 1) || edit.removes_row(self.row + 1)
     }
 }

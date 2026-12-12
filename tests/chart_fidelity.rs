@@ -273,7 +273,7 @@ fn inserted_rows_move_kept_charts_and_their_references() {
     // openpyxl: the first chart is at F2 (row 1, 0-based) and refers to
     // '売上'!B1 and '売上'!$B$2:$B$4.
     let mut book = read(&file("charts_one_cell_anchor.xlsx"));
-    book.insert_new_row("売上", 2, 3);
+    book.edit_lines("売上", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3)).unwrap();
     let after = parts(&write(&book));
     let drawing = text(&after, "xl/drawings/drawing1.xml");
     assert!(
@@ -293,11 +293,11 @@ fn inserted_rows_move_kept_charts_and_their_references() {
     let chart = &rels.iter().find(|(id, ..)| id == first).unwrap().2;
     let chart = text(&after, chart);
     assert!(chart.contains("<f>'売上'!B1</f>"), "{chart}");
-    assert!(chart.contains("<f>'売上'!$B$5:$B$7</f>"), "{chart}");
+    assert!(chart.contains("<f>売上!$B$5:$B$7</f>"), "{chart}");
 
     // Excel's charts (in the model too) on another sheet than the cells.
     let mut book = read(&file("aaa.xlsx"));
-    book.insert_new_row("Sheet1", 8, 2);
+    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(8, 2)).unwrap();
     let after = parts(&write(&book));
     let all: String = after
         .iter()
@@ -315,7 +315,7 @@ fn inserted_rows_keep_the_rest_of_excel_charts() {
     // not as the model would write it.
     let before = parts(&file("aaa.xlsx"));
     let mut book = read(&file("aaa.xlsx"));
-    book.insert_new_row("Sheet1", 8, 2);
+    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(8, 2)).unwrap();
     let after = parts(&write(&book));
     let moved = |data: &[u8]| {
         String::from_utf8_lossy(data)

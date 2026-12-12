@@ -1,6 +1,5 @@
 use crate::{
     drawing::charts::{NumericValue, RichText}, office2010::drawing::charts::Style, structs::{
-        kept_parts::Shift,
         drawing::spreadsheet::KeptAnchor,
         drawing::{
             charts::{
@@ -63,9 +62,6 @@ use crate::{
                 TwoCellAnchor,
             }, Paragraph, Run, RunProperties
         }, ChartType
-    }, traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
     }
 };
 
@@ -183,27 +179,9 @@ impl Chart {
         Some(*self.two_cell_anchor)
     }
 
-    /// Changes the model (with `model`) and the chart as read (with `kept`)
-    /// alike: each still written as read when it was before.
-    fn adjust_with_kept(&mut self, model: impl FnOnce(&mut TwoCellAnchor), kept: impl FnOnce(&mut KeptAnchor)) {
-        let part = self.kept_part().is_some();
-        self.two_cell_anchor.adjust_both(model, kept);
-        if part {
-            self.kept_space = Some(self.space_hash());
-        }
-    }
-
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
         self.two_cell_anchor.kept_unchanged()
-    }
-
-    /// Renames a sheet in the references of the chart as it was read, which
-    /// is what is written while the model is not changed otherwise (the
-    /// formulas of the model are left as they are).
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        self.two_cell_anchor
-            .adjust_both(|_| {}, |k| k.rename_sheet(rename));
     }
 
     /// Rewrites the XML kept of the chart (the parts it refers to).
@@ -2336,115 +2314,15 @@ impl Chart {
         title
     }
 }
-impl AdjustmentCoordinate for Chart {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
+impl Chart {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         // (The anchor kept moves with it.)
-        self.two_cell_anchor.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
+        self.two_cell_anchor.shift_lines(edit);
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // (The anchor kept moves with it.)
-        self.two_cell_anchor.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.two_cell_anchor.as_ref().is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        )
-    }
-}
-impl AdjustmentCoordinateWithSheet for Chart {
-    #[inline]
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   false,
-        };
-        self.adjust_with_kept(
-            |a| {
-                a.adjustment_insert_coordinate_with_sheet(
-                    sheet_name,
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            },
-            |k| k.adjust_references(sheet_name, &shift),
-        );
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        let shift = Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   true,
-        };
-        self.adjust_with_kept(
-            |a| {
-                a.adjustment_remove_coordinate_with_sheet(
-                    sheet_name,
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            },
-            |k| k.adjust_references(sheet_name, &shift),
-        );
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        self.two_cell_anchor.as_ref().removed_by(edit)
     }
 }

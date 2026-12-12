@@ -17,7 +17,6 @@ use crate::{
         set_string_from_xml,
     },
     structs::Cells,
-    traits::AdjustmentValue,
 };
 
 /// # Examples
@@ -309,23 +308,14 @@ impl Column {
         }
     }
 }
-impl AdjustmentValue for Column {
-    #[inline]
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        if self.col_num.value() >= root_num {
-            self.col_num.set_value(self.col_num.value() + offset_num);
-        }
+impl Column {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.col_num.set_value(edit.col(self.col_num.value()));
     }
 
-    #[inline]
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        if self.col_num.value() >= root_num {
-            self.col_num.set_value(self.col_num.value() - offset_num);
-        }
-    }
-
-    #[inline]
-    fn is_remove_value(&self, root_num: u32, offset_num: u32) -> bool {
-        self.col_num.value() >= root_num && self.col_num.value() < root_num + offset_num
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        edit.removes_col(self.col_num.value())
     }
 }

@@ -33,14 +33,6 @@ use crate::{
             CONTENT_TYPES,
             PKG_MEDIA,
         },
-        sheet_rename::SheetRename,
-        formula::{
-            FormulaToken,
-            FormulaTokenSubTypes,
-            FormulaTokenTypes,
-            parse_to_tokens,
-            render,
-        },
     },
     reader::driver::{
         get_attribute,
@@ -470,42 +462,6 @@ impl KeptPart {
         Ok(path)
     }
 
-    /// Moves the references to the cells of the sheet `sheet_name` (in the
-    /// formulas of the series, `c:f` and `cx:f`) for rows and columns
-    /// inserted (`remove` false) or removed there.
-    pub(crate) fn adjust_references(&mut self, sheet_name: &str, shift: &Shift) {
-        match &mut self.content {
-            Content::Xml { tree, .. } => {
-                adjust_formulas_tree(tree, sheet_name, shift);
-            }
-            Content::Bytes(_) => {}
-        }
-        for relationship in &mut self.relationships {
-            if let Some(part) = &mut relationship.part {
-                part.adjust_references(sheet_name, shift);
-            }
-        }
-    }
-
-    /// Renames a sheet in the formulas of the part and the parts it refers
-    /// to (but external links: their sheets are another workbook's).
-    pub(crate) fn rename_sheet(&mut self, rename: &SheetRename) {
-        if self.path.starts_with("xl/externalLinks/") {
-            return;
-        }
-        match &mut self.content {
-            Content::Xml { tree, .. } => {
-                rename.tree(tree);
-            }
-            Content::Bytes(_) => {}
-        }
-        for relationship in &mut self.relationships {
-            if let Some(part) = &mut relationship.part {
-                part.rename_sheet(rename);
-            }
-        }
-    }
-
     /// Rewrites the XML of the part and the parts it refers to (but
     /// external links: their sheets are another workbook's).
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
@@ -730,16 +686,6 @@ impl KeptRelationships {
         self.xml.push((name.to_string(), tree));
     }
 
-    /// Renames a sheet in the parts and the elements kept.
-    pub(crate) fn rename_sheet(&mut self, rename: &SheetRename) {
-        for (_, _, part) in &mut self.list {
-            part.rename_sheet(rename);
-        }
-        for (_, tree) in &mut self.xml {
-            rename.tree(tree);
-        }
-    }
-
     /// Rewrites the parts and the elements kept.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for (_, _, part) in &mut self.list {
@@ -892,244 +838,6 @@ pub(crate) fn root_namespaces(e: &quick_xml::events::BytesStart<'_>) -> Vec<(Str
         .filter(|a| a.key.as_ref().starts_with(b"xmlns:"))
         .map(|a| (String::from_utf8_lossy(a.key.as_ref()).to_string(), String::from_utf8_lossy(&a.value).to_string()))
         .collect()
-}
-
-/// Rows and columns inserted or removed: from `root_col` / `root_row`
-/// (1-based), `col` / `row` of them.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Shift {
-    pub(crate) root_col: u32,
-    pub(crate) col:      u32,
-    pub(crate) root_row: u32,
-    pub(crate) row:      u32,
-    pub(crate) remove:   bool,
-}
-
-impl Shift {
-    /// A column or row number (1-based) after the shift; `None` when it was
-    /// removed. `end` is whether it is the end of a range, which, when
-    /// removed, becomes the one before the removed ones (and the start the
-    /// one after them).
-    fn number(&self, num: u32, root: u32, offset: u32, end: bool) -> Option<u32> {
-        if offset == 0 || root == 0 || num < root {
-            return Some(num);
-        }
-        if !self.remove {
-            return Some(num.saturating_add(offset));
-        }
-        if num >= root + offset {
-            return Some(num - offset);
-        }
-        // Inside the removed ones.
-        if end {
-            if root > 1 { Some(root - 1) } else { None }
-        } else {
-            Some(root)
-        }
-    }
-
-    pub(crate) fn col(&self, num: u32, end: bool) -> Option<u32> {
-        self.number(num, self.root_col, self.col, end)
-    }
-
-    pub(crate) fn row(&self, num: u32, end: bool) -> Option<u32> {
-        self.number(num, self.root_row, self.row, end)
-    }
-
-    /// For a position (0-based) of a drawing: removed ones go to the first
-    /// one after them.
-    pub(crate) fn marker(&self, num: u32, root: u32, offset: u32) -> u32 {
-        self.number(num + 1, root, offset, false).unwrap_or(1) - 1
-    }
-}
-
-/// The tree of a part with the references in its formulas (`c:f`, `cx:f`)
-/// moved as [`adjust_formula`]; whether it changed.
-fn adjust_formulas_tree(tree: &mut crate::tree::Tree, sheet_name: &str, shift: &Shift) -> bool {
-    let formulas: Vec<_> = tree
-        .descendants(tree.root())
-        .filter(|&n| tree.local_name(n) == Some("f") && tree.child_elements(n).next().is_none())
-        .collect();
-    let mut changed = false;
-    for node in formulas {
-        if let Some(new) = adjust_formula(&tree.text(node), sheet_name, shift) {
-            tree.set_text(node, new);
-            changed = true;
-        }
-    }
-    changed
-}
-
-/// A formula (as in `c:f`: `Sheet1!$B$2:$B$5`, `(Sheet1!$A$1,Sheet1!$C$1)`)
-/// with its references to the cells of the sheet moved, or `None` when
-/// nothing changed. Unlike the formulas of the cells, absolute references
-/// move too (as they do in Excel).
-pub(crate) fn adjust_formula(formula: &str, sheet_name: &str, shift: &Shift) -> Option<String> {
-    let mut tokens: Vec<FormulaToken> = parse_to_tokens(format!("={formula}"));
-    let mut changed = false;
-    for token in &mut tokens {
-        if token.get_token_type() != &FormulaTokenTypes::Operand
-            || token.get_token_sub_type() != &FormulaTokenSubTypes::Range
-        {
-            continue;
-        }
-        let value = token.get_value().to_string();
-        let Some((sheet, range)) = value.rsplit_once('!') else {
-            continue;
-        };
-        if unquote_sheet(sheet) != sheet_name {
-            continue;
-        }
-        let new_range = adjust_range(range, shift);
-        if new_range != range {
-            changed = true;
-            token.set_value(format!("{sheet}!{new_range}"));
-        }
-    }
-    changed.then(|| render(&tokens))
-}
-
-fn unquote_sheet(sheet: &str) -> String {
-    match sheet.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
-        Some(inner) => inner.replace("''", "'"),
-        None => sheet.to_string(),
-    }
-}
-
-/// `$B$2:$B$5`, `A1`, `$A:$A`, `3:3` after the shift; `#REF!` when what it
-/// refers to was removed.
-fn adjust_range(range: &str, shift: &Shift) -> String {
-    let parts: Vec<&str> = range.split(':').collect();
-    if parts.len() > 2 {
-        return range.to_string();
-    }
-    let single = parts.len() == 1;
-    let mut out = Vec::with_capacity(parts.len());
-    let mut numbers = Vec::new();
-    for (i, part) in parts.iter().enumerate() {
-        let Some(cell) = CellRef::parse(part) else {
-            return range.to_string();
-        };
-        let end = i == 1;
-        let col = match cell.col {
-            Some(c) => match shift.col(c, end) {
-                Some(c) => Some(c),
-                None => return "#REF!".to_string(),
-            },
-            None => None,
-        };
-        let row = match cell.row {
-            Some(r) => match shift.row(r, end) {
-                Some(r) => Some(r),
-                None => return "#REF!".to_string(),
-            },
-            None => None,
-        };
-        // A single cell that was removed.
-        if single && shift.remove {
-            let gone = |num: Option<u32>, root: u32, offset: u32| {
-                num.is_some_and(|n| offset != 0 && root != 0 && n >= root && n < root + offset)
-            };
-            if gone(cell.col, shift.root_col, shift.col)
-                || gone(cell.row, shift.root_row, shift.row)
-            {
-                return "#REF!".to_string();
-            }
-        }
-        numbers.push((col, row));
-        out.push(CellRef { col, row, ..cell }.to_string());
-    }
-    // A range all of whose rows (or columns) were removed.
-    if numbers.len() == 2 {
-        let (start, end) = (numbers[0], numbers[1]);
-        let reversed =
-            |a: Option<u32>, b: Option<u32>| matches!((a, b), (Some(a), Some(b)) if a > b);
-        if reversed(start.0, end.0) || reversed(start.1, end.1) {
-            return "#REF!".to_string();
-        }
-    }
-    out.join(":")
-}
-
-#[derive(Clone, Copy, Debug)]
-struct CellRef {
-    col_lock: bool,
-    col:      Option<u32>,
-    row_lock: bool,
-    row:      Option<u32>,
-}
-
-impl CellRef {
-    fn parse(text: &str) -> Option<CellRef> {
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        let col_lock = bytes.get(i) == Some(&b'$');
-        if col_lock {
-            i += 1;
-        }
-        let start = i;
-        while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
-            i += 1;
-        }
-        let letters = &text[start..i];
-        let mut row_lock = false;
-        if bytes.get(i) == Some(&b'$') {
-            row_lock = true;
-            i += 1;
-        }
-        let digits = &text[i..];
-        if letters.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        if letters.is_empty() && digits.is_empty() {
-            return None;
-        }
-        let col = if letters.is_empty() {
-            None
-        } else {
-            Some(crate::helper::coordinate::column_index_from_string(
-                letters.to_ascii_uppercase(),
-            ))
-        };
-        let row = if digits.is_empty() {
-            None
-        } else {
-            Some(digits.parse().ok()?)
-        };
-        if letters.is_empty() && col_lock {
-            // `$3` alone: the `$` is the row's.
-            return Some(CellRef {
-                col_lock: false,
-                col,
-                row_lock: true,
-                row,
-            });
-        }
-        Some(CellRef {
-            col_lock,
-            col,
-            row_lock,
-            row,
-        })
-    }
-}
-
-impl std::fmt::Display for CellRef {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some(col) = self.col {
-            if self.col_lock {
-                f.write_str("$")?;
-            }
-            f.write_str(&crate::helper::coordinate::string_from_column_index(col))?;
-        }
-        if let Some(row) = self.row {
-            if self.row_lock {
-                f.write_str("$")?;
-            }
-            write!(f, "{row}")?;
-        }
-        Ok(())
-    }
 }
 
 /// The name to write a part under: its own when it is free, or the next
@@ -1302,82 +1010,6 @@ pub(crate) fn read_relationships(data: &[u8]) -> Vec<ReadRelationship> {
 mod tests {
     use super::*;
 
-    fn insert_rows(root: u32, n: u32) -> Shift {
-        Shift {
-            root_col: 0,
-            col:      0,
-            root_row: root,
-            row:      n,
-            remove:   false,
-        }
-    }
-
-    fn remove_rows(root: u32, n: u32) -> Shift {
-        Shift {
-            remove: true,
-            ..insert_rows(root, n)
-        }
-    }
-
-    #[test]
-    fn formulas_of_series_move_with_rows() {
-        let s = insert_rows(3, 2);
-        assert_eq!(
-            adjust_formula("Sheet1!$B$2:$B$5", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$B$2:$B$7")
-        );
-        assert_eq!(
-            adjust_formula("'売上 表'!$A$4", "売上 表", &s).as_deref(),
-            Some("'売上 表'!$A$6")
-        );
-        assert_eq!(adjust_formula("Other!$B$2:$B$5", "Sheet1", &s), None);
-        assert_eq!(adjust_formula("Sheet1!$B$1", "Sheet1", &s), None);
-        assert_eq!(
-            adjust_formula("(Sheet1!$A$3,Sheet1!$C$1)", "Sheet1", &s).as_deref(),
-            Some("(Sheet1!$A$5,Sheet1!$C$1)")
-        );
-    }
-
-    #[test]
-    fn formulas_of_series_shrink_with_removed_rows() {
-        let s = remove_rows(3, 2);
-        assert_eq!(
-            adjust_formula("Sheet1!$B$2:$B$10", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$B$2:$B$8")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$B$3:$B$4", "Sheet1", &s).as_deref(),
-            Some("Sheet1!#REF!")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$A$3", "Sheet1", &s).as_deref(),
-            Some("Sheet1!#REF!")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$B$3:$B$9", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$B$3:$B$7")
-        );
-    }
-
-    #[test]
-    fn whole_columns_move_with_columns() {
-        let s = Shift {
-            root_col: 2,
-            col:      1,
-            root_row: 0,
-            row:      0,
-            remove:   false,
-        };
-        assert_eq!(
-            adjust_formula("Sheet1!$B:$B", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$C:$C")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$A$1:$D$1", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$A$1:$E$1")
-        );
-    }
-
     #[test]
     fn only_the_text_of_the_formulas_changes() {
         let xml = concat!(
@@ -1390,7 +1022,10 @@ mod tests {
         );
         let adjust = |sheet: &str| {
             let mut part = KeptPart::new("xl/charts/chart1.xml", "", xml.as_bytes().to_vec());
-            part.adjust_references(sheet, &insert_rows(2, 1));
+            let edit = crate::helper::rewrite::LineEdit::insert_rows(2, 1);
+            let mut moved = crate::helper::formula::lines_edited(sheet, &edit);
+            let mut f = crate::helper::formula::Rewriter::new(&mut moved);
+            part.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host: None, f: &mut f });
             String::from_utf8(part.data().into_owned()).unwrap()
         };
         assert_eq!(adjust("A&B"), xml.replace("$B$2:$B$4", "$B$3:$B$5"));

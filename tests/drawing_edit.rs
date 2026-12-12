@@ -828,7 +828,7 @@ fn the_choice_and_the_fallback_are_changed_alike() {
 fn the_anchors_of_an_alternate_content_move_with_the_rows() {
     let mut book = book_with_alternate();
     let name = book.sheet(0).unwrap().name().to_string();
-    book.insert_new_row(&name, 1, 2);
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 2)).unwrap();
     let a = &anchors(&book)[1];
     assert_eq!(a.matches(&marker(8, 0, 3, 0)).count(), 2, "{a}");
     assert_eq!(a.matches(&marker(10, 0, 5, 0)).count(), 2, "{a}");

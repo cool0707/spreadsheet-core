@@ -19,7 +19,7 @@ use super::{
 };
 use crate::{
     AutoFilter,
-    helper::formula::FormulaToken,
+    helper::formula::SharedMaster,
     structs::{
         Columns,
         ConditionalFormatting,
@@ -98,7 +98,7 @@ fn read_from_reader<R: io::BufRead>(
         super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
     );
     reader.config_mut().trim_text(true);
-    let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
+    let mut formula_shared_list: HashMap<u32, SharedMaster> = HashMap::new();
     let mut previous_row = 0;
     xml_read_loop!(
         reader,

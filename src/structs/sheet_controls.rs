@@ -25,10 +25,7 @@ use crate::{
     structs::{
         WriterManager,
         XlsxError,
-        kept_parts::{
-            KeptPart,
-            Shift,
-        },
+        kept_parts::KeptPart,
     },
     tree::{
         Context,
@@ -931,14 +928,14 @@ impl SheetControls {
 
     /// Moves the anchors with rows or columns inserted or removed, as the
     /// drawing's are.
-    pub(crate) fn move_anchors(&mut self, shift: &Shift) {
+    pub(crate) fn move_anchors(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         for c in &mut self.list {
             let Some(a) = c.properties.as_mut().and_then(|p| p.anchor.as_mut()) else {
                 continue;
             };
             for m in [&mut a.from, &mut a.to] {
-                m.col = shift.marker(m.col, shift.root_col, shift.col);
-                m.row = shift.marker(m.row, shift.root_row, shift.row);
+                m.col = edit.marker_col(m.col);
+                m.row = edit.marker_row(m.row);
             }
         }
     }

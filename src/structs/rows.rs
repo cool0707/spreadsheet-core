@@ -1,9 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{
-    structs::Row,
-    traits::AdjustmentValue,
-};
+use crate::structs::Row;
 
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Rows {
@@ -72,19 +69,12 @@ impl Rows {
             .collect();
     }
 }
-impl AdjustmentValue for Rows {
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        for row_dimension in self.row_dimensions_mut() {
-            row_dimension.adjustment_insert_value(root_num, offset_num);
-        }
-        self.rebuild_map();
-    }
-
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        self.row_dimensions_to_hashmap_mut()
-            .retain(|_, k| !(k.is_remove_value(root_num, offset_num)));
-        for row_dimension in self.row_dimensions_mut() {
-            row_dimension.adjustment_remove_value(root_num, offset_num);
+impl Rows {
+    /// Moves the rows with the ones inserted or removed (those removed go).
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.row_dimensions_to_hashmap_mut().retain(|_, k| !k.removed_by(edit));
+        for row in self.row_dimensions_mut() {
+            row.shift_lines(edit);
         }
         self.rebuild_map();
     }

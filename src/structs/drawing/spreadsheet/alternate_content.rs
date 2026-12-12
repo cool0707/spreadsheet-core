@@ -30,10 +30,6 @@ use crate::{
         MC_NS,
     },
     structs::Relationships,
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
-    },
     writer::{
         driver::{
             write_end_tag,
@@ -491,54 +487,13 @@ impl AlternateContent {
     }
 }
 
-impl AdjustmentCoordinate for AlternateContent {
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
+impl AlternateContent {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         for anchor in self.anchors_mut() {
             match anchor {
-                DrawingAnchor::Two(a) => a.adjustment_insert_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
-                DrawingAnchor::One(a) => a.adjustment_insert_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
-                DrawingAnchor::Absolute(_) => {}
-            }
-        }
-    }
-
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for anchor in self.anchors_mut() {
-            match anchor {
-                DrawingAnchor::Two(a) => a.adjustment_remove_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
-                DrawingAnchor::One(a) => a.adjustment_remove_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
+                DrawingAnchor::Two(a) => a.shift_lines(edit),
+                DrawingAnchor::One(a) => a.shift_lines(edit),
                 DrawingAnchor::Absolute(_) => {}
             }
         }
@@ -546,65 +501,11 @@ impl AdjustmentCoordinate for AlternateContent {
 
     /// Whether it goes with the rows or columns removed: when the anchor
     /// that stands for it does.
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
         match self.first() {
-            Some(DrawingAnchor::Two(a)) => {
-                a.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
-            }
-            Some(DrawingAnchor::One(a)) => {
-                a.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
-            }
+            Some(DrawingAnchor::Two(a)) => a.removed_by(edit),
+            Some(DrawingAnchor::One(a)) => a.removed_by(edit),
             _ => false,
-        }
-    }
-}
-
-impl AdjustmentCoordinateWithSheet for AlternateContent {
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for anchor in self.anchors_mut() {
-            if let DrawingAnchor::Two(a) = anchor {
-                a.adjustment_insert_coordinate_with_sheet(
-                    sheet_name,
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            }
-        }
-    }
-
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for anchor in self.anchors_mut() {
-            if let DrawingAnchor::Two(a) = anchor {
-                a.adjustment_remove_coordinate_with_sheet(
-                    sheet_name,
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            }
         }
     }
 }

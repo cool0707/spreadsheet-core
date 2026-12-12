@@ -7,18 +7,15 @@ use quick_xml::{
 };
 
 use super::{
-    Address,
     BooleanValue,
     StringValue,
     UInt32Value,
 };
 use crate::{
-    helper::address::is_address,
     reader::driver::{
         get_attribute,
         set_string_from_xml,
     },
-    traits::AdjustmentCoordinateWithSheet,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -29,8 +26,8 @@ use crate::{
 #[derive(Clone, Default, Debug)]
 pub struct DefinedName {
     name:           StringValue,
-    address:        Vec<Address>,
-    string_value:   StringValue,
+    /// What the name refers to, as the file holds it.
+    text:           Box<str>,
     local_sheet_id: UInt32Value,
     hidden:         BooleanValue,
     /// The other attributes (`comment`, `function`, `vbProcedure`...), as
@@ -57,59 +54,18 @@ impl DefinedName {
         self
     }
 
+    /// What the name refers to, as the file holds it (no `=`): areas
+    /// (`Sheet1!$A$1:$B$5`, several separated by commas), or any formula
+    /// or constant.
+    #[inline]
     #[must_use]
-    pub fn address(&self) -> String {
-        if self.string_value.has_value() {
-            return self.string_value.value_str().to_string();
-        }
-        let mut result: Vec<String> = Vec::with_capacity(self.address.len());
-        for row in &self.address {
-            result.push(row.address_ptn2());
-        }
-        result.join(",")
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use address()")]
-    pub fn get_address(&self) -> String {
-        self.address()
-    }
-
-    /// What the name refers to: areas (`Sheet1!$A$1:$B$5`, several separated
-    /// by commas) or any formula or constant. Takes the place of what it
-    /// referred to (it was added to it).
-    pub fn set_address<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        let value = value.into();
-        self.address.clear();
-        self.string_value.remove_value();
-        let list = Self::split_str(value.as_str());
-        // A reference to a sheet removed (`#REF!$A$1`) is not an area.
-        if !list.is_empty() && list.iter().all(|v| is_address(v) && !v.starts_with('#')) {
-            for v in &list {
-                self.add_address(v);
-            }
-        } else {
-            self.set_string_value(value);
-        }
-        self
-    }
-
-    pub fn add_address<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        let mut obj = Address::default();
-        obj.set_address(value.into().replace("''", "'"));
-        self.address.push(obj);
-        self
+    pub fn text(&self) -> &str {
+        &self.text
     }
 
     #[inline]
-    pub(crate) fn address_obj(&self) -> &[Address] {
-        &self.address
-    }
-
-    #[inline]
-    pub(crate) fn set_string_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.address.clear();
-        self.string_value.set_value(value);
+    pub fn set_text<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.text = value.into().into();
         self
     }
 
@@ -320,81 +276,11 @@ impl DefinedName {
         self.set_flag("workbookParameter", value)
     }
 
-    fn split_str<S: Into<String>>(value: S) -> Vec<String> {
-        let value = value.into();
-        let char_list = value.chars();
-        let mut is_pass_s = false;
-        let mut is_pass_d = false;
-        let mut is_pass_b = 0;
-        let mut result: Vec<String> = Vec::new();
-        let mut string = String::new();
-        for c in char_list {
-            match c {
-                '(' => {
-                    is_pass_b += 1;
-                    string.push(c);
-                }
-                ')' => {
-                    is_pass_b -= 1;
-                    string.push(c);
-                }
-                '\'' => {
-                    is_pass_s = !is_pass_s;
-                    string.push(c);
-                }
-                '"' => {
-                    is_pass_d = !is_pass_d;
-                    if is_pass_s || is_pass_b != 0 {
-                        string.push(c);
-                    }
-                }
-                ',' => {
-                    if !is_pass_s && !is_pass_d && is_pass_b == 0 {
-                        result.push(std::mem::take(&mut string));
-                    } else {
-                        string.push(c);
-                    }
-                }
-                _ => {
-                    string.push(c);
-                }
-            }
-        }
-        if !string.is_empty() {
-            result.push(string);
-        }
-        result
-    }
-
-    /// Renames a sheet in what the name refers to; `own` is whether the
-    /// name is the sheet's, whose addresses with no sheet are then the
-    /// sheet's.
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename, own: bool) {
-        if self.string_value.has_value() {
-            if let Some(new) = rename.formula(self.string_value.value_str()) {
-                self.string_value.set_value(new);
-            }
-            return;
-        }
-        for address in &mut self.address {
-            if rename.matches(address.sheet_name()) || (own && address.sheet_name().is_empty()) {
-                address.set_sheet_name(rename.new_name());
-            }
-        }
-    }
-
-    /// Rewrites what the name refers to; `host` is the sheet of the name's
-    /// addresses with no sheet.
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        let text = self.address();
-        if text.is_empty() {
-            return;
-        }
-        if let Some(new) = f(host, &text) {
-            // As it is read from a file.
-            self.address.clear();
-            self.string_value.remove_value();
-            self.set_address(new);
+    /// Rewrites what the name refers to; `host` is the sheet of its
+    /// references with no sheet.
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
+        if let Some(new) = f.text(host, &self.text) {
+            self.text = new.into();
         }
     }
 
@@ -418,7 +304,7 @@ impl DefinedName {
         let mut buf = Vec::new();
         let text = reader
                 .read_text_into(e.name(), &mut buf).unwrap();
-        self.set_address(crate::helper::utils::unescape_xml_text(&text));
+        self.set_text(crate::helper::utils::unescape_xml_text(&text));
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -437,74 +323,7 @@ impl DefinedName {
             attributes.push((&**k, &**v).into());
         }
         write_start_tag(writer, "definedName", attributes, false);
-        write_text_node_conversion(writer, self.address());
+        write_text_node_conversion(writer, self.text());
         write_end_tag(writer, "definedName");
-    }
-}
-impl AdjustmentCoordinateWithSheet for DefinedName {
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for address in &mut self.address {
-            address.adjustment_insert_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.address.retain(|x| {
-            !(x.is_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            ))
-        });
-        for address in &mut self.address {
-            address.adjustment_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    #[allow(unused_variables)]
-    fn is_remove_coordinate_with_sheet(
-        &self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        if self.string_value.has_value() {
-            return false;
-        }
-        if self.address.is_empty() {
-            return true;
-        }
-        false
     }
 }

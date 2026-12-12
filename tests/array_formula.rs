@@ -346,9 +346,9 @@ fn array_range_moves_with_rows_and_columns() {
         Some(MIXED_METADATA),
     );
     let mut book = read(&bytes);
-    let sheet = book.sheet_mut(0).unwrap();
-    sheet.insert_new_row(1, 2);
-    sheet.insert_new_column("B", 1);
+    let name = book.sheet(0).unwrap().name().to_string();
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 2)).unwrap();
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 1)).unwrap();
     let f = formula(&book, "D3");
     assert_eq!(f.reference(), "D3:D5");
     assert_eq!(f.text(), "A3:A5*2");
@@ -356,13 +356,11 @@ fn array_range_moves_with_rows_and_columns() {
     assert_eq!(formula(&book, "F3").reference(), "F3");
 
     // A row inside the range.
-    let sheet = book.sheet_mut(0).unwrap();
-    sheet.insert_new_row(4, 1);
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(4, 1)).unwrap();
     assert_eq!(formula(&book, "D3").reference(), "D3:D6");
-    let sheet = book.sheet_mut(0).unwrap();
-    sheet.remove_row(4, 1);
-    sheet.remove_row(1, 2);
-    sheet.remove_column("B", 1);
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1)).unwrap();
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(1, 2)).unwrap();
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(2, 1)).unwrap();
     assert_eq!(formula(&book, "C1").reference(), "C1:C3");
 
     let xml = part(&write(&book), SHEET).unwrap();

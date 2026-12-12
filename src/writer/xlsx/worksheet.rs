@@ -321,34 +321,13 @@ fn write_sheet_data(
     }
 }
 
-/// Creates a map of shared formulas indexed by their shared formula ID.
-///
-/// # Arguments
-///
-/// * `cells` - Slice of cell references to process
-///
-/// # Returns
-///
-/// A `HashMap` mapping formula IDs to tuples of (`start_cell_ref`,
-/// `end_cell_ref`)
-fn build_formula_shared_list(cells: &[&Cell]) -> HashMap<u32, (String, Option<String>)> {
-    let mut formula_shared_list: HashMap<u32, (String, Option<String>)> = HashMap::new();
-    for cell in cells {
-        if let Some(si) = cell.formula_shared_index() {
-            match formula_shared_list.get(&si) {
-                Some((start_cell, _)) => {
-                    formula_shared_list.insert(
-                        si,
-                        (start_cell.clone(), Some(cell.coordinate().get_coordinate())),
-                    );
-                }
-                None => {
-                    formula_shared_list.insert(si, (cell.coordinate().get_coordinate(), None));
-                }
-            }
-        }
-    }
-    formula_shared_list
+/// How the cells that say they share a formula are written
+/// ([`crate::helper::formula::shared_groups`]).
+fn build_formula_shared_list(cells: &[&Cell]) -> HashMap<(u32, u32), Option<String>> {
+    crate::helper::formula::shared_groups(cells.iter().filter_map(|cell| {
+        let formula = cell.cell_value().formula_obj()?;
+        Some((cell.coordinate().col_num(), cell.coordinate().row_num(), formula))
+    }))
 }
 
 /// Writes worksheet features including protection, filters, merged cells, and
@@ -468,7 +447,7 @@ fn write_rows_and_cells(
     cells: &[&Cell],
     shared_string_table: &mut SharedStringTable,
     stylesheet: &mut Stylesheet,
-    formula_shared_list: &HashMap<u32, (String, Option<String>)>,
+    formula_shared_list: &HashMap<(u32, u32), Option<String>>,
     cell_metadata: &mut CellMetadata,
 ) {
     let mut cells_iter = cells.iter().peekable();
@@ -511,7 +490,7 @@ fn write_row_with_cells(
     cells_in_row: &[&Cell],
     shared_string_table: &mut SharedStringTable,
     stylesheet: &mut Stylesheet,
-    formula_shared_list: &HashMap<u32, (String, Option<String>)>,
+    formula_shared_list: &HashMap<(u32, u32), Option<String>>,
     cell_metadata: &mut CellMetadata,
 ) {
     if cells_in_row.is_empty() {

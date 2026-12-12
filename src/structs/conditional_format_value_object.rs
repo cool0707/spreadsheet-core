@@ -38,15 +38,10 @@ pub struct ConditionalFormatValueObject {
 }
 
 impl ConditionalFormatValueObject {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        if let Some(new) = rename.formula(self.val.value_str()) {
-            self.val.set_value(new);
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
         if self.val.has_value() {
-            if let Some(new) = f(host, self.val.value_str()) {
+            if let Some(new) = f.text(host, self.val.value_str()) {
                 self.val.set_value(new);
             }
         }

@@ -123,8 +123,10 @@ fn inserted_rows_move_threaded_comments() {
     let ws = book.sheet_mut(0).unwrap();
     ws.add_threaded_comments(comment("B2", "{C1}", "{P1}", "a"));
     ws.add_threaded_comments(comment("B5", "{C2}", "{P1}", "b"));
-    ws.insert_new_row(2, 3);
-    ws.remove_row(8, 1);
+    let name = ws.name().to_string();
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3)).unwrap();
+    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(8, 1)).unwrap();
+    let ws = book.sheet(0).unwrap();
     let refs: Vec<String> = ws
         .threaded_comments()
         .iter()

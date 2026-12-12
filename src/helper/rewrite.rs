@@ -7,13 +7,6 @@ use crate::helper::coordinate::{
     string_from_column_index,
 };
 
-/// A function that rewrites formulas: given the sheet the references
-/// without a sheet name refer to (`None` when they refer to none, as in the
-/// names of the workbook and the series of charts) and a formula as the file
-/// holds it (no `=`), it returns the new formula, or `None` to leave it as
-/// it is.
-pub type FormulaFn<'a> = dyn FnMut(Option<&str>, &str) -> Option<String> + 'a;
-
 /// The attributes of the parts kept that hold a formula: those of form
 /// controls (`ctrlProps`).
 const FORMULA_ATTRIBUTES: [&[u8]; 4] = [b"fmlaLink", b"fmlaRange", b"fmlaGroup", b"fmlaTxbx"];
@@ -197,16 +190,34 @@ pub(crate) fn remove_emptied_tree(tree: &mut crate::tree::Tree) -> bool {
     true
 }
 
-/// Formulas rewritten in XML by a [`FormulaFn`], the references without a
+/// Formulas rewritten in XML, the references without a
 /// sheet name referring to `host`.
 pub(crate) struct FormulaXml<'a, 'b> {
     pub(crate) host: Option<&'a str>,
-    pub(crate) f:    &'a mut FormulaFn<'b>,
+    pub(crate) f:    &'a mut crate::helper::formula::Rewriter<'b>,
 }
 
 impl XmlRewrite for FormulaXml<'_, '_> {
     fn formula(&mut self, formula: &str) -> Option<String> {
-        (self.f)(self.host, formula)
+        self.f.text(self.host, formula)
+    }
+}
+
+/// A sheet renamed in the sources of pivot caches (the `sheet` of
+/// `worksheetSource`; the formulas are renamed with the others of the
+/// workbook).
+pub(crate) struct SourceSheetXml<'a> {
+    pub(crate) old: &'a str,
+    pub(crate) new: &'a str,
+}
+
+impl XmlRewrite for SourceSheetXml<'_> {
+    fn formula(&mut self, _formula: &str) -> Option<String> {
+        None
+    }
+
+    fn source_sheet(&mut self, sheet: &str) -> Option<String> {
+        (sheet.to_lowercase() == self.old.to_lowercase()).then(|| self.new.to_string())
     }
 }
 
@@ -310,6 +321,56 @@ impl LineEdit {
             LineAxis::Rows => MAX_ROWS,
             LineAxis::Columns => MAX_COLS,
         }
+    }
+
+    /// The new number (1-based) of a line of what stays on the sheet when
+    /// its line is removed (the corners of drawings, the sizes of rows and
+    /// columns after the ones removed): a line removed is the first one
+    /// after them.
+    fn moved(&self, v: u32) -> u32 {
+        if v < self.at {
+            v
+        } else if self.insert {
+            v.saturating_add(self.count)
+        } else if u64::from(v) >= u64::from(self.at) + u64::from(self.count) {
+            v - self.count
+        } else {
+            self.at
+        }
+    }
+
+    fn removes(&self, v: u32) -> bool {
+        !self.insert && v >= self.at && u64::from(v) < u64::from(self.at) + u64::from(self.count)
+    }
+
+    /// The new number of the column `v` (1-based; see [`Self::moved`]).
+    pub(crate) fn col(&self, v: u32) -> u32 {
+        if self.axis == LineAxis::Columns { self.moved(v) } else { v }
+    }
+
+    /// The new number of the row `v` (1-based).
+    pub(crate) fn row(&self, v: u32) -> u32 {
+        if self.axis == LineAxis::Rows { self.moved(v) } else { v }
+    }
+
+    /// Whether the column `v` (1-based) is removed.
+    pub(crate) fn removes_col(&self, v: u32) -> bool {
+        self.axis == LineAxis::Columns && self.removes(v)
+    }
+
+    /// Whether the row `v` (1-based) is removed.
+    pub(crate) fn removes_row(&self, v: u32) -> bool {
+        self.axis == LineAxis::Rows && self.removes(v)
+    }
+
+    /// The new column of a corner of a drawing (0-based).
+    pub(crate) fn marker_col(&self, v: u32) -> u32 {
+        self.col(v.saturating_add(1)) - 1
+    }
+
+    /// The new row of a corner of a drawing (0-based).
+    pub(crate) fn marker_row(&self, v: u32) -> u32 {
+        self.row(v.saturating_add(1)) - 1
     }
 
     /// The new place of a row or column (`None`: removed, or pushed off the

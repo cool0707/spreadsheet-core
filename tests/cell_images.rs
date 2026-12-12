@@ -211,8 +211,8 @@ fn pictures_in_cells_come_back_from_a_save() {
 #[test]
 fn pictures_move_with_their_cells() {
     let mut book = read(&file());
-    book.insert_new_row("商品", 3, 2);
-    book.insert_new_column("商品", "A", 1);
+    book.edit_lines("商品", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(3, 2)).unwrap();
+    book.edit_lines("商品", &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(1, 1)).unwrap();
     assert_eq!(vm(&book, 0, "C2"), 1);
     assert_eq!(vm(&book, 0, "C5"), 2);
     assert_eq!(vm(&book, 0, "B3"), 0);

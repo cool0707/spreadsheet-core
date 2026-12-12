@@ -13,7 +13,6 @@ use crate::{
     structs::{
         MediaObject,
         Relationships,
-        kept_parts::Shift,
     },
     tree::{
         Context,
@@ -621,27 +620,18 @@ impl KeptVmlShape {
 
     /// Moves it with the rows and columns inserted or removed (its
     /// `x:Anchor`).
-    pub(crate) fn move_position(&mut self, shift: &Shift) {
+    pub(crate) fn move_position(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         let Some(was) = self.anchor() else {
             return;
         };
         let mut values = was;
-        let lines = [
-            (0, shift.root_col, shift.col),
-            (2, shift.root_row, shift.row),
-            (4, shift.root_col, shift.col),
-            (6, shift.root_row, shift.row),
-        ];
-        for (at, root, offset) in lines {
-            values[at] = shift.marker(was[at], root, offset);
+        for at in [0, 2, 4, 6] {
+            let column = at % 4 == 0;
+            values[at] = if column { edit.marker_col(was[at]) } else { edit.marker_row(was[at]) };
             // Removed: from where they were removed, without the offset in
             // them.
-            if shift.remove
-                && offset > 0
-                && root > 0
-                && was[at] + 1 >= root
-                && was[at] + 1 < root + offset
-            {
+            let removed = if column { edit.removes_col(was[at] + 1) } else { edit.removes_row(was[at] + 1) };
+            if removed {
                 values[at + 1] = 0;
             }
         }

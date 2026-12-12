@@ -9,10 +9,6 @@ use crate::{
         coordinate_from_index_with_lock,
         index_from_coordinate,
     },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentValue,
-    },
 };
 
 #[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -151,44 +147,15 @@ impl Coordinate {
         )
     }
 }
-impl AdjustmentCoordinate for Coordinate {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.column
-            .adjustment_insert_value(root_col_num, offset_col_num);
-        self.row
-            .adjustment_insert_value(root_row_num, offset_row_num);
+impl Coordinate {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.column.shift_lines(edit);
+        self.row.shift_lines(edit);
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.column
-            .adjustment_remove_value(root_col_num, offset_col_num);
-        self.row
-            .adjustment_remove_value(root_row_num, offset_row_num);
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.column.is_remove_value(root_col_num, offset_col_num)
-            || self.row.is_remove_value(root_row_num, offset_row_num)
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        self.column.removed_by(edit) || self.row.removed_by(edit)
     }
 }

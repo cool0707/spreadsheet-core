@@ -7,121 +7,49 @@ use quick_xml::{
     events::BytesStart,
 };
 
-use super::{
-    Address,
-    StringValue,
-};
-use crate::{
-    helper::address::is_address,
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-        write_text_node,
-    },
+use crate::writer::driver::{
+    write_end_tag,
+    write_start_tag,
+    write_text_node,
 };
 
+/// A formula of a conditional format (`formula`).
 #[derive(Clone, Default, Debug)]
 pub struct Formula {
-    address:      Address,
-    string_value: StringValue,
+    text: Box<str>,
 }
 
 impl Formula {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        // As text: an address is told from a formula only roughly
-        // (`C1>'a b'!A1` would be taken for one on the sheet `C1>'a b'`).
-        if let Some(new) = rename.formula(&self.address_str()) {
-            self.set_string_value(new);
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
+        if let Some(new) = f.text(host, &self.text) {
+            self.text = new.into();
         }
     }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        if let Some(new) = f(host, &self.address_str()) {
-            self.set_string_value(new);
-        }
-    }
-
+    /// The formula as the file holds it (no `=`).
     #[inline]
     #[must_use]
-    pub fn address(&self) -> &Address {
-        &self.address
+    pub fn text(&self) -> &str {
+        &self.text
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use address()")]
-    pub fn get_address(&self) -> &Address {
-        self.address()
-    }
-
-    #[inline]
-    pub fn address_mut(&mut self) -> &mut Address {
-        &mut self.address
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use address_mut()")]
-    pub fn get_address_mut(&mut self) -> &mut Address {
-        self.address_mut()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn address_str(&self) -> String {
-        if self.string_value.has_value() {
-            return self.string_value.value_str().to_string();
-        }
-        self.address.address()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use address_str()")]
-    pub fn get_address_str(&self) -> String {
-        self.address_str()
-    }
-
-    #[inline]
-    pub fn set_address(&mut self, value: Address) -> &mut Self {
-        self.address = value;
-        self.string_value.remove_value();
+    pub fn set_text<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.text = value.into().into();
         self
     }
 
-    #[inline]
-    pub fn set_string_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.address = Address::default();
-        self.string_value.set_value(value);
-        self
-    }
-
-    #[inline]
-    pub fn set_address_str<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        let value = value.into();
-        if is_address(&value) {
-            self.address.set_address(value);
-        } else {
-            self.set_string_value(value);
-        }
-        self
-    }
-
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
+    pub(crate) fn set_attributes<R: std::io::BufRead>(&mut self, reader: &mut Reader<R>, e: &BytesStart) {
         let mut buf = Vec::new();
-        let text = reader
-                    .read_text_into(e.name(), &mut buf).unwrap();
-        self.set_address_str(crate::helper::utils::unescape_xml_text(&text));
+        let text = reader.read_text_into(e.name(), &mut buf).unwrap();
+        self.set_text(crate::helper::utils::unescape_xml_text(&text));
     }
 
     #[inline]
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // formula
         write_start_tag(writer, "formula", vec![], false);
-        write_text_node(writer, self.address_str());
+        write_text_node(writer, self.text());
         write_end_tag(writer, "formula");
     }
 }

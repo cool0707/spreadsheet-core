@@ -27,7 +27,6 @@ use crate::{
         kept_parts::{
             KeptPart,
             PartStore,
-            Shift,
         },
     },
     tree::{
@@ -762,39 +761,16 @@ impl KeptAnchor {
     /// Moves the anchor for rows and columns inserted or removed in its
     /// sheet (the cells of `xdr:from` and `xdr:to`), as the model of it
     /// moves (see [`KeptShape`]).
-    pub(crate) fn move_position(&mut self, shift: &Shift) {
+    pub(crate) fn move_position(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         for marker in self.marker_nodes() {
             let lines = [
-                (marker.col, shift.root_col, shift.col),
-                (marker.row, shift.root_row, shift.row),
+                marker.col.map(|(node, num)| (node, num, edit.marker_col(num))),
+                marker.row.map(|(node, num)| (node, num, edit.marker_row(num))),
             ];
-            for (line, root, offset) in lines {
-                let Some((node, num)) = line else { continue };
-                if offset == 0 {
-                    continue;
-                }
-                let new = shift.marker(num, root, offset);
+            for (node, num, new) in lines.into_iter().flatten() {
                 if new != num {
                     self.tree.set_text(node, new.to_string());
                 }
-            }
-        }
-    }
-
-    /// Moves the references of the chart to the cells of `sheet_name`.
-    pub(crate) fn adjust_references(&mut self, sheet_name: &str, shift: &Shift) {
-        for r in &mut self.relationships {
-            if let Some(part) = &mut r.part {
-                part.adjust_references(sheet_name, shift);
-            }
-        }
-    }
-
-    /// Renames a sheet in the references of the chart.
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for r in &mut self.relationships {
-            if let Some(part) = &mut r.part {
-                part.rename_sheet(rename);
             }
         }
     }
