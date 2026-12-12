@@ -6,7 +6,7 @@
 
 use gridcraft_core::{CellError, CellRef, RangeRef, Value};
 use gridcraft_formula::Expr;
-use gridcraft_model::{PIVOT_INDEXER, PivotDataCell, PivotItemRef, PivotLookup, PivotTable, Workbook};
+use gridcraft_model::{PivotDataCell, PivotItemRef, PivotLookup, PivotTable, Workbook};
 
 use crate::eval::{Ev, Evaluator};
 
@@ -136,16 +136,6 @@ pub(crate) fn workbook_pivot_cell(wb: &Workbook, sheet_index: usize, range: Rang
             };
             if !shown {
                 return Err(CellError::Ref);
-            }
-        }
-        // The report's value cells. A pivot loaded without them builds them once; a stored report
-        // that no longer matches its source gets no index at all, so the lookup is #REF! until a
-        // refresh — never an index cached from a failed build, because the shared lookup keeps
-        // the first one set and undo or reopen could then never rebuild it.
-        if pt.data_index.cells().is_none() {
-            let build = PIVOT_INDEXER.get().ok_or(CellError::Ref)?;
-            if let Ok(cells) = build(wb, sheet_index, pt) {
-                pt.data_index.set_cells(cells);
             }
         }
         let cell = find(&pt.data_index, data_field, &axis_pairs).ok_or(CellError::Ref)?;

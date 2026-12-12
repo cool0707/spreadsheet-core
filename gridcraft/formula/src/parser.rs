@@ -6,7 +6,7 @@ use gridcraft_core::addr::{letters_to_col, parse_a1_prefix};
 use gridcraft_core::{CellError, MAX_COLS, MAX_ROWS};
 
 use crate::ast::{Anchor, BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, TrimMode, UnOp};
-use crate::lexer::{Tok, Token, tokenize_locale};
+use crate::lexer::{Tok, Token, tokenize};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{msg}")]
@@ -25,13 +25,13 @@ pub const MAX_FORMULA_LEN: usize = 8_192;
 /// Parses formula text. A leading `=` (or `+`/`-` as Lotus users type) is accepted and skipped
 /// for `=`.
 pub fn parse(src: &str) -> Result<Expr, ParseError> {
-    parse_syntax(src, crate::FormulaLocale::En)
+    parse_top(src, false)
 }
 
 /// Parses a defined name's formula. Unlike a cell formula, a comma at the top level is the
 /// union operator: Excel stores and shows a name over several ranges as `Sheet1!$A$1,Sheet1!$C$1`.
 pub fn parse_name(src: &str) -> Result<Expr, ParseError> {
-    parse_top(src, crate::FormulaLocale::En, true)
+    parse_top(src, true)
 }
 
 /// Most closing parentheses [`parse_closing_parens`] adds.
@@ -115,7 +115,7 @@ pub fn parse_tokens(toks: Vec<Token>) -> Result<Expr, ParseError> {
         return Err(ParseError { msg: "name directly before `(`".into(), pos: w.first().map_or(0, |t| t.start) });
     }
     let toks = significant_spaces(toks);
-    let mut p = Parser { toks, i: 0, depth: 0, locale: crate::FormulaLocale::En };
+    let mut p = Parser { toks, i: 0, depth: 0 };
     let e = p.expr(0, false)?;
     let e = finish(&mut p, e)?;
     prints_back(e)
@@ -131,7 +131,7 @@ fn prints_back(e: Expr) -> Result<Expr, ParseError> {
         Expr::Number(v) => Expr::Number(crate::printer::number(v).parse().unwrap_or(v)),
         other => other,
     });
-    match parse_syntax(&crate::printer::print(&e), crate::FormulaLocale::En) {
+    match parse_top(&crate::printer::print(&e), false) {
         Ok(back) if back == as_printed => Ok(e),
         _ => Err(ParseError { msg: "tokens with no formula text that reads back the same".into(), pos: 0 }),
     }
@@ -163,7 +163,7 @@ fn token_chars(t: &Tok) -> usize {
 /// Whether the A1 tokenizer reads `src` as exactly the one token `tok`: a word or function name
 /// from another tokenizer must print as text that parses back to it.
 fn lexes_as(src: &str, tok: &Tok) -> bool {
-    match tokenize_locale(src, crate::FormulaLocale::En) {
+    match tokenize(src) {
         Ok(toks) => matches!(toks.as_slice(), [only] | [only, Token { tok: Tok::Eof, .. }] if only.tok == *tok),
         Err(_) => false,
     }
@@ -180,18 +180,14 @@ fn reference_on_grid(r: &Reference) -> bool {
     }
 }
 
-pub(crate) fn parse_syntax(src: &str, locale: crate::FormulaLocale) -> Result<Expr, ParseError> {
-    parse_top(src, locale, false)
-}
-
-fn parse_top(src: &str, locale: crate::FormulaLocale, allow_union: bool) -> Result<Expr, ParseError> {
+fn parse_top(src: &str, allow_union: bool) -> Result<Expr, ParseError> {
     let body = src.strip_prefix('=').unwrap_or(src);
     if body.len() > MAX_FORMULA_LEN && body.chars().count() > MAX_FORMULA_LEN {
         return Err(ParseError { msg: format!("formula is longer than {MAX_FORMULA_LEN} characters"), pos: 0 });
     }
-    let toks = tokenize_locale(body, locale).map_err(|e| ParseError { msg: e.msg, pos: e.pos })?;
+    let toks = tokenize(body).map_err(|e| ParseError { msg: e.msg, pos: e.pos })?;
     let toks = significant_spaces(toks);
-    let mut p = Parser { toks, i: 0, depth: 0, locale };
+    let mut p = Parser { toks, i: 0, depth: 0 };
     let e = p.expr(0, allow_union)?;
     finish(&mut p, e)
 }
@@ -262,7 +258,6 @@ struct Parser {
     toks: Vec<Token>,
     i: usize,
     depth: usize,
-    locale: crate::FormulaLocale,
 }
 
 fn word_is_cols(w: &str) -> Option<(u32, bool)> {
@@ -595,9 +590,6 @@ impl Parser {
                 },
                 Tok::Text(s) => Expr::Text(Arc::from(s)),
                 Tok::Bool(b) => Expr::Bool(b),
-                Tok::Word(w) if self.locale != crate::FormulaLocale::En => crate::input::boolean_alias(&w, self.locale)
-                    .map(Expr::Bool)
-                    .ok_or_else(|| self.err(format!("array constants may only contain constants, found {}", describe(&Tok::Word(w)))))?,
                 Tok::Error(e) => Expr::Error(e),
                 t => return Err(self.err(format!("array constants may only contain constants, found {}", describe(&t)))),
             };

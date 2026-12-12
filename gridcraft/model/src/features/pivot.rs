@@ -1,231 +1,43 @@
+//! PivotTables, as much as GETPIVOTDATA reads of them: which fields a report has on its axes and
+//! in its filter, where it stands on the sheet, and where each of its value cells is.
+
 use gridcraft_core::Value;
 
-use super::{CellRef, RangeRef};
-use serde::{Deserialize, Serialize};
-
-// ---------------------------------------------------------------- pivot tables
-
-/// How a PivotTable lays out its row fields.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PivotLayout {
-    /// All row fields in one column, inner items indented ("Row Labels" header).
-    #[default]
-    Compact,
-    /// One column per row field; each item on its own row.
-    Outline,
-    /// One column per row field; inner items start on their parent's row, totals below.
-    Tabular,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PivotSort {
-    #[default]
-    Asc,
-    Desc,
-    /// Source order (first appearance).
-    None,
-}
-
-/// Grouping of a date field (values are date serials).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PivotDateGroup {
-    #[default]
-    None,
-    Years,
-    Quarters,
-    Months,
-    Days,
-}
-
-/// An item of a field on the other axis that a sort by value takes its values from (e.g. the
-/// "Apples" column). The field is named by source column and date grouping, so two levels
-/// grouped from one date column (Years and Quarters) stay apart.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PivotScopeItem {
-    pub source_col: String,
-    pub date_group: PivotDateGroup,
-    /// The item's label.
-    pub item: String,
-}
-
-impl PivotScopeItem {
-    /// Whether this names an item of `f`.
-    pub fn is_of(&self, f: &PivotField) -> bool {
-        self.date_group == f.date_group && self.source_col.eq_ignore_ascii_case(&f.source_col)
-    }
-}
+use super::RangeRef;
 
 /// A field placed in the Rows or Columns area.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PivotField {
     /// Source column header name.
     pub source_col: String,
-    pub sort: PivotSort,
-    pub date_group: PivotDateGroup,
-    /// Item labels whose detail is hidden (collapsed).
-    pub collapsed_items: Vec<String>,
-    /// Custom name shown in the field's header (Field Settings > Custom Name); `None` = the
-    /// source column name.
-    pub caption: Option<String>,
-    /// Sort the items by this value field (its caption) instead of by their labels, in the
-    /// `sort` direction (Sort > More Sort Options > by value). Ignored when `sort` is `None`.
-    pub sort_by: Option<String>,
-    /// Where `sort_by` takes its values: an item of each field on the other axis, outer field
-    /// first, up to the first field it doesn't name (e.g. sort the rows by the "Apples" column).
-    /// Empty, or naming an item that isn't there, = the grand total.
-    pub sort_scope: Vec<PivotScopeItem>,
-    /// Manual item order (item labels), used when `sort` is `None`; unlisted items follow in
-    /// source order (date groups in date order).
-    pub item_order: Vec<String>,
-    /// Renamed items: (item label, caption shown instead).
-    pub item_captions: Vec<(String, String)>,
-    /// Subtotals of this field; `None` = the table's `subtotals`.
-    pub subtotal: Option<bool>,
-    /// Repeat the item labels on every row (Outline/Tabular, Repeat Item Labels).
-    pub repeat_labels: bool,
-    /// Number format of the item labels (Field Settings > Number Format); `None` = the source
-    /// column's format.
-    pub number_format: Option<String>,
 }
 
-impl PivotField {
-    /// The header text: the custom name, else the source column name.
-    pub fn header(&self) -> &str {
-        self.caption.as_deref().unwrap_or(&self.source_col)
-    }
-}
-
-/// Summarize-values-by function.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PivotFunc {
-    #[default]
-    Sum,
-    Count,
-    Average,
-    Max,
-    Min,
-    Product,
-    CountNumbers,
-    /// Number of different non-empty values (Excel's Distinct Count, a Data Model summary).
-    /// A workbook file has no field for it: it is saved as Count.
-    DistinctCount,
-    StdDev,
-    StdDevP,
-    Var,
-    VarP,
-}
-
-/// Show-values-as transform.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PivotShowAs {
-    #[default]
-    Normal,
-    PercentOfGrandTotal,
-    PercentOfColumnTotal,
-    PercentOfRowTotal,
-    /// Running total in the first row field.
-    RunningTotal,
-    /// Rank largest to smallest among sibling row items.
-    Rank,
-}
-
-/// A field in the Values area.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PivotValue {
-    pub source_col: String,
-    pub func: PivotFunc,
-    /// Caption, e.g. "Sum of Sales".
-    pub name: String,
-    pub show_as: PivotShowAs,
-    pub number_format: Option<String>,
-}
-
-/// A report filter (or, for a field also in Rows/Columns, its hidden-items filter).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+/// A report filter.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PivotFilter {
     pub source_col: String,
     /// Item labels shown; `None` = all.
     pub selected: Option<Vec<String>>,
 }
 
-/// A PivotTable: its definition plus where its output was last written. The output itself is
-/// static cell values and styles on the sheet, rewritten on every refresh.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+/// A PivotTable report standing on a sheet. The report itself is cell values on the sheet;
+/// whoever builds the workbook writes them and sets `data_index`.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PivotTable {
-    pub id: u32,
     pub name: String,
-    /// Source: range formula text (`Sheet1!$A$1:$E$200`), a table name or a defined name.
-    pub source: String,
-    /// Top-left of the output body on the pivot's sheet.
-    pub anchor: CellRef,
     pub rows: Vec<PivotField>,
     pub columns: Vec<PivotField>,
-    pub values: Vec<PivotValue>,
     pub filters: Vec<PivotFilter>,
-    pub layout: PivotLayout,
-    /// PivotTable Options › Data › Enable show details: Show Details lists a value cell's
-    /// source records only while this is on.
-    pub enable_show_details: bool,
-    /// Grand total for each row (the "Grand Total" column), like Excel's "On for Rows".
-    pub grand_totals_rows: bool,
-    /// Grand total for each column (the "Grand Total" row), like Excel's "On for Columns".
-    pub grand_totals_cols: bool,
-    pub subtotals: bool,
-    /// Subtotals at the top of each group (Compact/Outline); otherwise below it.
-    pub subtotals_top: bool,
-    pub style: String,
-    pub show_headers: bool,
-    /// Area written by the last refresh.
+    /// The area the report takes on its sheet.
     pub last_range: Option<RangeRef>,
-    /// Header of the row labels in Compact layout; `None` = "Row Labels".
-    pub row_header_caption: Option<String>,
-    /// Header of the column labels in Compact layout; `None` = "Column Labels".
-    pub col_header_caption: Option<String>,
-    /// Caption of the Values field; `None` = "Values".
-    pub data_caption: Option<String>,
-    /// Caption of the grand totals; `None` = "Grand Total".
-    pub grand_total_caption: Option<String>,
-    /// Shown in value cells that summarize no records (For empty cells show); `None` = blank.
-    pub empty_caption: Option<String>,
-    /// Show the Values row: a header row with `data_caption` above the value captions
-    /// (Outline/Tabular, several values and no column field). Excel's default is on.
-    pub show_values_row: bool,
-    /// Classic PivotTable layout (fields dragged in the grid): with one value field and no
-    /// column field, the value caption sits above the row headers and the column reads "Total".
-    pub classic_layout: bool,
-    /// Calculated fields, usable in the Values area by name.
-    pub calculated_fields: Vec<PivotCalcField>,
-    /// Where GETPIVOTDATA finds the report's value cells, as of the last refresh. Shared between
-    /// workbook clones (so editing the pivot's sheet doesn't copy it), set on refresh and saved
-    /// with the report, so a reopened unrefreshed pivot still reads the report it stored. Only a
-    /// pivot loaded without one (XLSX) builds it on first use, checked against the stored report.
+    /// Where GETPIVOTDATA finds the report's value cells. Shared between workbook clones. A
+    /// report without one answers `#REF!`.
     pub data_index: PivotLookup,
-    /// The Σ Values pseudo-field (it exists with two or more value fields) sits in Rows rather
-    /// than Columns (Excel's "values on rows").
-    pub values_on_rows: bool,
-    /// Position of Σ Values among the row fields (`None` = after the last). Only used with
-    /// `values_on_rows`: in Columns Σ Values always comes after the last column field.
-    pub values_position: Option<usize>,
-}
-
-/// A calculated field: a formula over other fields (`=Sales*0.1`, `='Unit Price'*Units`). As in
-/// Excel, it is evaluated on the sums of the fields it names for each report cell, not per record.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PivotCalcField {
-    pub name: String,
-    /// Formula text, starting with `=`.
-    pub formula: String,
 }
 
 /// One value cell of a computed PivotTable report: the value field, the row and column items
 /// that locate it (fewer for subtotals, none for the grand total) and where the report shows it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PivotDataCell {
     /// The value field's caption ("Sum of Sales").
     pub data_field: String,
@@ -236,11 +48,6 @@ pub struct PivotDataCell {
     pub row: u32,
     pub col: u32,
 }
-
-/// Builds a PivotTable's value cells from its source (`sheet` is the pivot's sheet). The engine
-/// sets it; the model can't compute reports.
-pub type PivotIndexer = fn(&crate::Workbook, usize, &PivotTable) -> Result<Vec<PivotDataCell>, String>;
-pub static PIVOT_INDEXER: std::sync::OnceLock<PivotIndexer> = std::sync::OnceLock::new();
 
 fn norm(s: &str) -> String {
     s.trim().to_lowercase()
@@ -324,27 +131,6 @@ impl std::fmt::Debug for PivotLookup {
     }
 }
 
-/// Saved as the list of value cells (or nothing before the first refresh); the hash is rebuilt.
-/// An empty list is never saved: it is no index, and restoring one would lock the shared lookup
-/// against the lazy rebuild that a reopened workbook needs.
-impl Serialize for PivotLookup {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        self.cells().filter(|cells| !cells.is_empty()).serialize(s)
-    }
-}
-
-impl<'de> Deserialize<'de> for PivotLookup {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let l = PivotLookup::default();
-        if let Some(cells) = Option::<Vec<PivotDataCell>>::deserialize(d)?
-            && !cells.is_empty()
-        {
-            l.set_cells(cells);
-        }
-        Ok(l)
-    }
-}
-
 /// The index is a cache, not part of a PivotTable's identity.
 impl PartialEq for PivotLookup {
     fn eq(&self, _: &Self) -> bool {
@@ -353,46 +139,11 @@ impl PartialEq for PivotLookup {
 }
 
 /// A row or column field item: the field's source column, the item's label and its value.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PivotItemRef {
     pub field: String,
     pub label: String,
     pub value: Value,
-}
-
-impl Default for PivotTable {
-    fn default() -> Self {
-        PivotTable {
-            id: 0,
-            name: "PivotTable1".into(),
-            source: String::new(),
-            anchor: CellRef::default(),
-            rows: vec![],
-            columns: vec![],
-            values: vec![],
-            filters: vec![],
-            layout: PivotLayout::Compact,
-            enable_show_details: true,
-            grand_totals_rows: true,
-            grand_totals_cols: true,
-            subtotals: true,
-            subtotals_top: true,
-            style: "PivotStyleLight16".into(),
-            show_headers: true,
-            last_range: None,
-            row_header_caption: None,
-            col_header_caption: None,
-            data_caption: None,
-            grand_total_caption: None,
-            empty_caption: None,
-            show_values_row: true,
-            classic_layout: false,
-            calculated_fields: vec![],
-            data_index: PivotLookup::default(),
-            values_on_rows: false,
-            values_position: None,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -426,27 +177,5 @@ mod pivot_lookup_tests {
         l.set_cells(vec![cell("Flag", "TRUE", Value::Text("TRUE".into()), 1), cell("Flag", "TRUE", Value::Bool(true), 2)]);
         assert_eq!(l.find("Sales", &[("Flag", "TRUE", true)]).unwrap().row, 2);
         assert_eq!(l.find("Sales", &[("Flag", "TRUE", false)]).unwrap().row, 1);
-    }
-
-    #[test]
-    fn index_round_trips_through_serde() {
-        let l = PivotLookup::default();
-        l.set_cells(vec![cell("Region", "East", Value::Text("East".into()), 1)]);
-        let back: PivotLookup = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
-        assert_eq!(back.find("Sales", &[("Region", "East", false)]).unwrap().row, 1);
-        let none: PivotLookup = serde_json::from_str(&serde_json::to_string(&PivotLookup::default()).unwrap()).unwrap();
-        assert!(none.cells().is_none());
-    }
-
-    #[test]
-    fn an_empty_lookup_is_saved_as_no_index() {
-        // An empty cell list is no index, so it must not be saved as an empty one: restoring an
-        // empty index counts as an initialized lookup, which blocks the lazy rebuild.
-        let l = PivotLookup::default();
-        l.set_cells(vec![]);
-        let saved = serde_json::to_string(&l).unwrap();
-        assert_eq!(saved, "null", "an empty lookup saves no index: {saved}");
-        let back: PivotLookup = serde_json::from_str("[]").unwrap();
-        assert!(back.cells().is_none(), "an empty saved list restores no index");
     }
 }

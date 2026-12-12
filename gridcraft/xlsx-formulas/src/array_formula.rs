@@ -5,7 +5,7 @@
 //! intersected with the formula's row or column, and a multi-valued result shows its top-left
 //! value. Dynamic-array Excel displays such a formula with the implicit intersection operator `@`
 //! inserted where that happens (Microsoft support, "Implicit intersection operator: @"). The
-//! reader does the same ([`apply_legacy`]), so the dynamic-array evaluator computes the legacy
+//! reader does the same ([`apply_legacy_in`]), so the dynamic-array evaluator computes the legacy
 //! result; the writer ([`export`]) saves a formula that is the legacy reading of some text as
 //! that text, without the implied `@` (an `@` of a single value stays, as `_xlfn.SINGLE`), and
 //! gives every other formula dynamic-array metadata.

@@ -1,52 +1,85 @@
 # gridcraft
 
 The formula engine that xljs (`book.calculate()`, `cell.calc()`) and RAS (the stand-in for
-Excel, the sheet preview, RAS on web) share: a part of
-[GridCraft](https://github.com/storytold/gridcraft), a spreadsheet application in Rust,
-copied here and changed where Japanese Excel differs. It was in xljs (`vendor/gridcraft`) until
-2026-12-11; it is in this fork so that RAS does not depend on xljs. xljs's
-`docs/design/calc-design.md` says how xljs uses it and why it is copied rather than depended on.
+Excel, the sheet preview, RAS on web) share. It began as a part of
+[GridCraft](https://github.com/storytold/gridcraft), a spreadsheet application in Rust, changed
+where Japanese Excel differs. It was in xljs (`vendor/gridcraft`) until 2026-12-11; it is in this
+repository so that RAS does not depend on xljs.
 
 The crates do not depend on umya-spreadsheet (the engine reads a host's cells through the `Cells`
 and `Outline` traits below), and umya-spreadsheet does not depend on them: they only share this
 repository and its branches (`README.md`, 6).
 
-- Source: https://github.com/storytold/gridcraft, commit
-  `a13d6261ae6585032c7150415f3609950eda4cc7` (2026-12-11, version 0.20.0).
-- License: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`). The regional format
-  data in `core/src/region.rs` follows Unicode CLDR (Unicode License v3, in `NOTICE`).
+- **The last commit taken from GridCraft** is
+  `a13d6261ae6585032c7150415f3609950eda4cc7` (2026-12-11, version 0.20.0) of
+  https://github.com/storytold/gridcraft.
+- **From there on this is this repository's own code.** GridCraft is no longer followed: nothing
+  is merged from it, and nothing here has to stay close to it. What the engine does not use was
+  cut ("What was cut" below), and names and structure change as this repository needs.
+- Comments that start with `xljs:` mark the changes made while GridCraft was followed. They
+  may stay; new changes need no marker.
+- License: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`).
 
 ## What is here
 
-| Directory | GridCraft's | What it is |
-|---|---|---|
-| `core/` | `crates/core` | Cell addresses, values, errors, date serials |
-| `formula/` | `crates/formula` | The formula language: lexer, parser, printer, reference adjustment |
-| `functions/` | `crates/functions` | The worksheet functions (about 490) |
-| `numfmt/` | `crates/numfmt` | Number formats, for `TEXT()` |
-| `model/` | `crates/model` | The document model the engine calculates on |
-| `calc/` | `crates/calc` | Evaluator, dependency graph, recalculation, spills |
-| `xlsx-formulas/` | three files of `crates/xlsx` | How formulas are spelled in files (`_xlfn.`) and how legacy formulas are read (implicit intersection) |
+| Directory | What it is |
+|---|---|
+| `core/` | Cell addresses, values, errors, date serials, kanji numerals |
+| `formula/` | The formula language: lexer, parser, printer, reference adjustment, formulas of one shape |
+| `functions/` | The worksheet functions (about 490) |
+| `numfmt/` | Number formats, for `TEXT()` |
+| `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `Cell`, `DefinedName`, `Table`...) |
+| `calc/` | Evaluator, dependency graph, recalculation, spills; the `Cells` and `Outline` traits |
+| `xlsx-formulas/` | How formulas are spelled in files (`_xlfn.`) and how legacy formulas are read (implicit intersection) |
 
-Only `src/` of each crate is copied (no integration tests, benches or fixtures). The rest of
-GridCraft (its xlsx reader and writer, charts, PDF, the engine of commands, the UI) is not here.
+Each crate has `src/` only (unit tests inside; no integration tests, benches or fixtures).
 
-## Changes
+## What was cut
 
-Each change is marked with a comment that starts with `xljs:` (also the ones made for RAS, and
-those made after the move: the marker is kept so that one search finds them all).
+The engine is a formula engine and nothing else, so what served GridCraft the application went:
 
-- **Manifests** (`*/Cargo.toml`): written for this tree (GridCraft's inherit from its
-  workspace). No `[lints]`.
-- **`model/src/math.rs`** (new) stands in for the `gridcraft-math` crate (LaTeX equations laid
-  out with RaTeX), which is not copied: no equation is laid out. `model/src/features.rs` uses it
-  under the old name; the tests of the equation cache, which need the real layout, are removed.
-- **`xlsx-formulas/`**: `src/lib.rs` is xljs's (the `FunctionInfo` type of `crates/xlsx/src/lib.rs`
-  and what xljs calls of `array_formula.rs`: `apply_legacy` for the formulas of a file, `save_as`
-  for the form a formula a script writes is saved in, `legacy_reading` for a formula as Excel
-  shows it); `fmla.rs` is unchanged and `array_formula.rs` too but for `legacy`, which is
-  `pub(crate)`; `tables.rs` is the list of functions that take the `_xlfn.` prefix, cut out of
-  `crates/xlsx/src/tables.rs`.
+- **`model/`** is what the engine reads: cells and formulas (`cell.rs`), the copy-on-write cell
+  store (`store.rs`: get, set, remove, walk; no shifting of rows and columns, no diff), sheets
+  (`sheet.rs`: cells, spills, hidden rows, column widths, merged cells, tables, the AutoFilter,
+  PivotTable reports, protection), workbooks (`workbook.rs`: sheets, names, styles, the date
+  system, calculation settings, phonetic readings, the file's path), styles (`style.rs`: the
+  number format and the protection of a cell) and `features.rs` (`Table`, `TableColumn`,
+  `FilterCriterion`, `AutoFilter`, `LineInfo`, `SheetProtection`, and of a PivotTable the fields,
+  the area and the index of value cells that GETPIVOTDATA reads). Gone: macros, preserved parts
+  of files, passwords, base64, equations, Python cells, charts, shapes, pictures, form controls,
+  slicers, comments, hyperlinks, conditional formats, validation, print settings, views, themes,
+  fonts, fills, borders, the rewriting of references, and serde (nothing here is serialized; the
+  hosts save their own workbooks).
+- **Python cells**: `CellView::python`, `Cells::python_result` and the branches of the
+  recalculation for them.
+- **Regional input**: `core/src/region.rs` (the CLDR data), `formula/src/input.rs` (formulas typed
+  with another list separator and translated function names) and the `locale` of the lexer and
+  the parser. Formulas are read and printed in the one form files hold.
+- **Entry points for the model's workbook alone**: `Calc::rebuild`, `recalc_all`,
+  `cells_changed`, `recalc::evaluate`, `evaluate_expr` and `xlsx_formulas::apply_legacy`. The
+  forms for any `Cells` stay under their names (`Calc::rebuild_in`, `recalc_all_in`,
+  `cells_changed_in`, `evaluate_in`, `evaluate_expr_in`, `evaluate_bounded_in`,
+  `apply_legacy_in`); a `Workbook` is a `Cells`.
+- **Unused parts of the traits**: `Cells::stored` and `Cells::has_formula` (ISFORMULA asks the
+  cell's view), `Host::outline()` (`Host::book()` answers both), `Host::note_volatile` and
+  `FnSpec::volatile` (the graph finds volatile calls by name), the profiling under
+  `GRIDCRAFT_PROFILE`, `Calc::last_recalc_cells` (tests only now), the formats
+  `DisplayedPrecision` kept (it asks the shared cache of parsed formats).
+- **`xlsx-formulas/src/fmla.rs`**: the unwrapping of Google Sheets' `__xludf.DUMMYFUNCTION`.
+- GETPIVOTDATA stays. The engine asks `Outline::pivot_report` (which report a range touches, for
+  the dependency graph) and `Outline::pivot_data` (the cell of a report that shows a value); both
+  have defaults that answer "no report" (`#REF!`), and the `Workbook` answers from
+  `PivotTable::data_index`, which whoever builds the workbook sets.
+
+## Design
+
+What differs from the GridCraft commit above, besides the cuts.
+
+- **Manifests** (`*/Cargo.toml`): written for this tree. No `[lints]`.
+- **`xlsx-formulas/`**: `src/lib.rs` has the `FunctionInfo` type and what the hosts call of
+  `array_formula.rs`: `apply_legacy_in` for the formulas of a file, `save_as` for the form a
+  formula a script writes is saved in, `legacy_reading` for a formula as Excel shows it;
+  `tables.rs` is the list of functions that take the `_xlfn.` prefix.
 - **`calc/src/recalc.rs`**: `Calc::seed`, so that `RAND()` does not draw the same numbers in
   every run. `Calc::changes`: while it is `Some`, the cells whose values a calculation
   changed (the results of formulas, the areas spills filled or left) are listed in it, for a host
@@ -88,23 +121,21 @@ those made after the move: the marker is kept so that one search finds them all)
   and every result back. The direction (item 76 of RAS's roadmap) is that the host's workbook owns
   the cells and the engine keeps only what it can work out again (parsed formulas, the dependency
   graph); this is the boundary for it, with no change of behaviour. The trait covers cells only:
-  the value, formula (`FormulaData`: tree, text, legacy array range) and Python result of a stored
-  cell, walks of a range and of a sheet in row order (visitors that are lent a `CellView` for the
+  the value and formula (`FormulaData`: tree, text, legacy array range) of a stored cell, walks of a range and of a sheet in row order (visitors that are lent a `CellView` for the
   call, so a host need not store `Value`s), the used range, the spilled values and spill areas,
   and the writes of a calculation (a result, a spill laid out or removed, a formula replaced by
   its legacy reading). What is not a cell (sheets, names, tables, merged cells, hidden rows,
   formats, settings) is asked through `Outline`, its supertrait (below). `Workbook` implements the
   trait at the end of the file, which is the only code of `calc` and `xlsx-formulas` (tests aside)
-  that touches the three fields. The entry points keep their signatures and have a variant for
-  any `Cells` beside them: `Calc::rebuild_in`, `recalc_all_in`, `cells_changed_in`,
-  `recalc::evaluate_in`, `evaluate_expr_in`, and `apply_legacy_in` of `xlsx-formulas` (which now
-  depends on `gridcraft-calc` for the trait). Changed for it: `calc/src/recalc.rs` (the graph is
+  that touches the three fields. The entry points take any `Cells`: `Calc::rebuild_in`, `recalc_all_in`, `cells_changed_in`,
+  `recalc::evaluate_in`, `evaluate_expr_in`, `evaluate_bounded_in`, and `apply_legacy_in` of
+  `xlsx-formulas` (which depends on `gridcraft-calc` for the trait). Changed for it: `calc/src/recalc.rs` (the graph is
   built, the dirty set found and the results written through the trait; `spill_is_blocked` walks
   the range instead of looking up each cell), `recalc/pass_host.rs` (`PassHost` is generic over
   the cells; `spills_as_before` and the range reads walk them; `stored_spill_in` moved into the
   `Workbook` implementation), `eval.rs` (`Host::book`, the cells the evaluator reads apart from
   values; the default `spill_range` and `used_range` and the formula of a computed criterion go
-  through it), `eval/call.rs` (ISFORMULA, FORMULATEXT),
+  through it), `eval/call.rs` (FORMULATEXT),
   `eval/reference_fns.rs` (SUBTOTAL's nested SUBTOTALs) and `xlsx-formulas/src/array_formula.rs`
   (`apply_legacy`; `legacy_expr` split off `legacy`). `calc/src/cells_tests.rs` (new) runs the
   same calculations on a `Workbook` and on a second implementation with the cells in hash maps.
@@ -117,17 +148,18 @@ those made after the move: the marker is kept so that one search finds them all)
   `table_at`, `in_table`), `merged_in`, `row_hidden` and `row_filtered` (SUBTOTAL and AGGREGATE,
   once for each row), `column_width`, `sheet_protected`, the format of a cell (`number_format`,
   `cell_locked`, `formula_hidden`: precision as displayed, `CELL("format")` and
-  `CELL("protect")`, FORMULATEXT of a hidden formula), `source_path` and `phonetic`. The model's
+  `CELL("protect")`, FORMULATEXT of a hidden formula), `source_path`, `phonetic`, and the
+  PivotTable reports (`pivot_report`, `pivot_data`; GETPIVOTDATA). A name written `[0]!Name` (the
+  workbook's, whatever the sheet has) is asked with `name(bare, usize::MAX)`
+  (`outline::name_reference`). The model's
   value types (`Table`, `DefinedName`, `CalcSettings`, `PhoneticString`) are still what some
   answers come in, as plain data (`Cow`: borrowed from a `Workbook`, built for the call by another
   host). `Workbook` implements it at the end of the file with the answers the engine read from it
   before. `Cells: Outline`, and `Cells::outline() -> &Workbook` is gone; a sheet that does not
   exist is one whose number is not below `sheet_count()`. `eval::Host::workbook() -> &Workbook`
-  is gone too: a host gives `Host::book() -> &dyn Cells` (it was optional), and
-  `Host::outline() -> &dyn Outline` is that unless the host overrides it. What took a `&Workbook`
+  is gone too: a host gives `Host::book() -> &dyn Cells`, which answers both. What took a `&Workbook`
   only to read these takes a `&dyn Outline` (a `&Workbook` still passes): `eval::precedents`,
-  `DisplayedPrecision::round` and `round_value` (which now remembers the parsed formats by their
-  code, not by the style's number), and `save_as` and `legacy_reading` of `xlsx-formulas`
+  `DisplayedPrecision::round` and `round_value`, and `save_as` and `legacy_reading` of `xlsx-formulas`
   (`array_formula.rs`: `export`, `legacy`, `legacy_expr`, `Legacy::wb`). Changed for it besides:
   `eval.rs` (names, tables, structured references, sheet names), `eval/call.rs` (FORMULATEXT,
   SHEET, SHEETS), `eval/reference_fns.rs` (CELL, PHONETIC, SUBTOTAL's hidden rows), `recalc.rs`
@@ -198,8 +230,8 @@ those made after the move: the marker is kept so that one search finds them all)
   value (it reads rows the formula did not name, and must calculate nothing for them); other
   columns are read as before.
 
-`NOW()` and `TODAY()` need no change: xljs gives the engine the local time (`Calc::fixed_now`).
-Iterative calculation needs none either: xljs sets `Workbook::calc` from the workbook's `calcPr`.
+`NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
+calculation: a host answers `Outline::calc_settings` from the workbook's `calcPr`.
 
 ## Building and testing
 
@@ -209,23 +241,9 @@ only; the crates' own tests run with
     cargo test --workspace --exclude umya-spreadsheet
 
 The engine recurses deeply and measures its stack use, so the `Cargo.toml` of this repository,
-of xljs and of RAS optimize these crates in debug builds too (as GridCraft's own profile does);
+of xljs and of RAS optimize these crates in debug builds too;
 without that some of their tests overflow the stack.
 
 xljs and RAS take the crates from this repository (`cool0707/spreadsheet-core`) by git (the
 `main` branch, as umya-spreadsheet), and build against a branch of the same name as theirs when there is one
 (`README.md`, 6.3).
-
-## Updating
-
-1. Check out the new GridCraft commit and copy `crates/{core,formula,functions,numfmt,model,calc}/src`
-   over the directories here, and `crates/xlsx/src/{array_formula,fmla}.rs` over
-   `xlsx-formulas/src/`.
-2. Put the changes above back (search the old tree for `xljs:`; `core/src/kanji.rs`,
-   `model/src/math.rs`, `functions/src/text/japanese.rs`, `calc/src/cells.rs`,
-   `calc/src/outline.rs`, `calc/src/cells_tests.rs`, `calc/src/recalc/blocks.rs`, `calc/src/block_tests.rs`, `calc/src/shape_tests.rs`,
-   `formula/src/shape.rs`, `model/src/shapes.rs`,
-   `functions/src/block.rs` and `xlsx-formulas/src/lib.rs` are whole files of xljs), and cut the list of prefixed functions out of `crates/xlsx/src/tables.rs` again.
-3. Compare the dependencies in GridCraft's manifests with the ones here.
-4. Run the tests above, xljs's `cargo test --lib xlsx_calc` and RAS's `cargo test -p ras-workbook`
-   against the new tree, and note the new commit at the top.

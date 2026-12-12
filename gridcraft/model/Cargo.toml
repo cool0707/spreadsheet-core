@@ -4,22 +4,12 @@ name = "gridcraft-model"
 version = "0.20.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "GridCraft document model: workbooks, sheets, cells, styles, tables, charts"
+description = "The engine's own workbook: sheets, cells, styles, names, tables"
 publish = false
 
 [lib]
 doctest = false
 
-[features]
-# Counts work for other crates' growth tests (a dev-dependency feature; never enabled in a
-# shipped build).
-test-support = []
-
 [dependencies]
 gridcraft-core = { path = "../core" }
 gridcraft-formula = { path = "../formula" }
-sha1 = { version = "0.11", default-features = false }
-sha2 = { version = "0.11", default-features = false }
-serde = { version = "1", features = ["derive", "rc"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
-thiserror = "2"

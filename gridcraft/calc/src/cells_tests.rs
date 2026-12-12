@@ -14,7 +14,7 @@ use std::sync::Arc;
 use gridcraft_core::{Array, CellError, CellRef, DateSystem, RangeRef, Value};
 use gridcraft_formula::Expr;
 use gridcraft_model::{
-    CalcSettings, Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn, TotalsFn,
+    CalcSettings, Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn,
     Workbook,
 };
 
@@ -134,24 +134,14 @@ impl MapBook {
 /// The table of the story, as the model has it. The engine reads its range, its header and
 /// totals rows and its columns.
 fn sales(name: &str, range: RangeRef, columns: &[&str], filter: Vec<(u32, FilterCriterion)>) -> Table {
-    let column = |name: &&str| TableColumn { name: name.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None, query_field_id: None };
+    let column = |name: &&str| TableColumn { name: name.to_string() };
     Table {
-        id: 1,
         name: name.to_string(),
         range,
         header_row: true,
         totals_row: false,
         columns: columns.iter().map(column).collect(),
-        style: String::new(),
-        banded_rows: false,
-        banded_cols: false,
-        first_col: false,
-        last_col: false,
-        filter_button: true,
-        query_table: None,
         filter,
-        table_type: None,
-        connection_id: None,
     }
 }
 
@@ -333,7 +323,7 @@ fn two_sheets() -> Workbook {
     let unlocked = wb.styles.derive(StyleId::DEFAULT, |s| s.protection.locked = false);
     let concealed = wb.styles.derive(StyleId::DEFAULT, |s| s.protection.hidden = true);
     if let Some(sh) = wb.sheet_mut(0) {
-        let filter = vec![(0, FilterCriterion::Values { values: vec!["a".into()], blanks: false, identities: vec![] })];
+        let filter = vec![(0, FilterCriterion::Values { values: vec!["a".into()], blanks: false })];
         sh.tables.push(sales("Sales", range("O1:R5"), SALES, filter));
         sh.merges.push(range("U1:V2"));
         sh.rows.entry(2).or_default().hidden = true;
@@ -751,7 +741,7 @@ fn the_provided_lookups_agree_with_the_models() {
 /// Probe: the cost of the paths that read and write cells.
 /// `cargo test -p gridcraft-calc --release -- --ignored --nocapture cell_access_probe`
 #[test]
-#[ignore]
+#[ignore = "a measurement"]
 #[allow(clippy::disallowed_methods)]
 fn cell_access_probe() {
     use std::time::Instant;
@@ -873,7 +863,7 @@ fn cell_access_probe() {
 /// Probe: precision as displayed, which asks for the format of each result.
 /// `cargo test -p gridcraft-calc --release -- --ignored --nocapture precision_probe`
 #[test]
-#[ignore]
+#[ignore = "a measurement"]
 #[allow(clippy::disallowed_methods)]
 fn precision_probe() {
     let rows = 200_000u32;

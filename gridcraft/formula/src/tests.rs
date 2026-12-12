@@ -504,25 +504,6 @@ fn longest_flat_chains_clone_compare_walk_and_adjust_without_deep_recursion() ->
 }
 
 #[test]
-fn spanish_input_counts_left_operand_of_a_chain_at_the_same_depth() -> Result<(), Box<dyn std::error::Error>> {
-    // The leftmost operand of a flat chain is not nested, so `(((…1)))+1` is accepted whenever
-    // `(((…1)))` is, in both the pre-check and `normalize`.
-    let wrap = |n: usize| {
-        let mut e = Expr::Number(1.0);
-        for _ in 0..n {
-            e = Expr::Paren(Box::new(e));
-        }
-        e
-    };
-    let es = |e: &Expr| crate::print_input(e, FormulaLocale::Es, |_| false);
-    let deepest = (0..400).take_while(|&n| es(&wrap(n)).is_ok()).last().ok_or("none")?;
-    assert!(deepest > 1 && deepest < 400);
-    let chain = Expr::Binary(BinOp::Add, Box::new(wrap(deepest)), Box::new(Expr::Number(1.0)));
-    assert!(es(&chain).is_ok());
-    Ok(())
-}
-
-#[test]
 fn walk_is_preorder_and_map_is_postorder_left_to_right() -> Result<(), Box<dyn std::error::Error>> {
     // `(A1+B1)+SUM(C1,D1)-E1`: a chain with a call on its right. walk visits parents before
     // children, map rewrites children (left to right) before their parent.

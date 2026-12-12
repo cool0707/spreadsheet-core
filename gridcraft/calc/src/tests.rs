@@ -795,22 +795,12 @@ fn arrays_do_not_spill_in_tables() {
     // Excel: spilled array formulas aren't supported in tables.
     let mut t = T::new();
     t.wb.sheet_mut(0).unwrap().tables.push(gridcraft_model::Table {
-        id: 1,
         name: "Table1".into(),
         range: gridcraft_core::RangeRef::parse("B3:C6").unwrap(),
         header_row: true,
         totals_row: false,
         columns: vec![],
-        style: String::new(),
-        banded_rows: false,
-        banded_cols: false,
-        first_col: false,
-        last_col: false,
-        filter_button: false,
         filter: vec![],
-        table_type: None,
-        connection_id: None,
-        query_table: None,
     });
     t.set("C4", "=SEQUENCE(2)");
     t.set("E1", "=SEQUENCE(4)");
@@ -825,22 +815,12 @@ fn arrays_do_not_spill_in_tables() {
 fn one_value_array_in_a_table_is_not_a_spill() {
     // Excel shows a one-value dynamic-array result in a table column; two or more is #SPILL! (#2335).
     let table = |range: &str| gridcraft_model::Table {
-        id: 1,
         name: "Table1".into(),
         range: gridcraft_core::RangeRef::parse(range).unwrap(),
         header_row: true,
         totals_row: false,
         columns: vec![],
-        style: String::new(),
-        banded_rows: false,
-        banded_cols: false,
-        first_col: false,
-        last_col: false,
-        filter_button: false,
         filter: vec![],
-        table_type: None,
-        connection_id: None,
-        query_table: None,
     };
     let mut t = T::new();
     t.wb.sheet_mut(0).unwrap().tables.push(table("B3:C6"));
@@ -973,7 +953,6 @@ fn indirect_uses_the_workbook_convention_and_distinguishes_omission_from_a_gap()
         [(None, &value, &bad_ref, &bad_ref), (Some(ExcelA1), &value, &bad_ref, &value), (Some(ExcelR1C1), &bad_ref, &value, &value)]
     {
         t.wb.calc.indirect_reference_syntax = setting;
-        t.wb.calc.r1c1 = setting == Some(ExcelA1);
         for (formula, expected) in [
             (r#"=INDIRECT("A1")"#, a1),
             (r#"=INDIRECT("R1C1")"#, r1c1),
@@ -1632,30 +1611,14 @@ fn subtotal_skips_filtered_rows() {
     let crit = || vec![(0, FilterCriterion::Custom { a: (">".into(), "1".into()), b: None, and: false })];
     let sh = t.wb.sheet_mut(0).unwrap();
     sh.tables.push(gridcraft_model::Table {
-        id: 1,
         name: "Sales".into(),
         range: gridcraft_core::RangeRef::parse("A1:A7").unwrap(),
         header_row: true,
         totals_row: false,
         columns: vec![gridcraft_model::TableColumn {
             name: "Amount".into(),
-            totals: Default::default(),
-            totals_label: None,
-            formula: None,
-            unique_name: None,
-            query_field_id: None,
-            xml: None,
         }],
-        style: String::new(),
-        banded_rows: false,
-        banded_cols: false,
-        first_col: false,
-        last_col: false,
-        filter_button: true,
         filter: crit(),
-        table_type: None,
-        connection_id: None,
-        query_table: None,
     });
     sh.autofilter = Some(AutoFilter { range: gridcraft_core::RangeRef::parse("C1:C7").unwrap(), criteria: crit() });
     // Rows 3 and 5 are filtered out; row 9 (outside both filters) is hidden by hand.
@@ -3399,7 +3362,7 @@ fn an_edit_far_left_of_many_spill_errors_does_not_disturb_them() {
 /// Probe: single-cell edits in column A below a block of `#SPILL!` cells to its right.
 /// `cargo test -p gridcraft-calc --release -- --ignored --nocapture spill_error_field_probe`
 #[test]
-#[ignore]
+#[ignore = "a measurement"]
 #[allow(clippy::disallowed_methods)]
 fn spill_error_field_probe() {
     let mut t = spill_error_field();
@@ -3447,7 +3410,7 @@ fn a_paste_beside_a_tall_spill_leaves_it_alone_and_one_over_it_blocks_it() {
 /// Probe: `cells_changed` for a 17-cell paste in column F beside the tall spill.
 /// `cargo test -p gridcraft-calc --release -- --ignored --nocapture tall_spill_paste_probe`
 #[test]
-#[ignore]
+#[ignore = "a measurement"]
 #[allow(clippy::disallowed_methods)]
 fn tall_spill_paste_probe() {
     let mut t = tall_spill_book();
@@ -3952,4 +3915,49 @@ fn the_cells_a_calculation_changed_are_listed_when_asked() {
     t.set("A6", "=SEQUENCE(1,3)");
     let got = t.calc.changes.replace(Vec::new()).unwrap();
     assert!(got.contains(&(0, gridcraft_core::RangeRef::new(c("A6"), c("C6")))), "{got:?}");
+}
+
+#[test]
+fn getpivotdata_reads_the_report_cell_its_index_names() {
+    use gridcraft_model::{PivotDataCell, PivotField, PivotFilter, PivotItemRef, PivotTable};
+    let mut t = T::new();
+    // The report stands at E1:F3: a header row, then one row for each Region.
+    t.set("E2", "East");
+    t.set("F2", "10");
+    t.set("E3", "West");
+    t.set("F3", "32");
+    let cell = |label: &str, row: u32| PivotDataCell {
+        data_field: "Sum of Sales".into(),
+        source_col: "Sales".into(),
+        items: vec![PivotItemRef { field: "Region".into(), label: label.into(), value: Value::Text(label.into()) }],
+        row,
+        col: 1,
+    };
+    let pt = PivotTable {
+        name: "PivotTable1".into(),
+        rows: vec![PivotField { source_col: "Region".into() }],
+        columns: vec![],
+        filters: vec![PivotFilter { source_col: "Year".into(), selected: Some(vec!["2024".into()]) }],
+        last_range: Some(gridcraft_core::RangeRef::parse("E1:F3").unwrap()),
+        data_index: Default::default(),
+    };
+    pt.data_index.set_cells(vec![cell("East", 1), cell("West", 2)]);
+    t.wb.sheet_mut(0).unwrap().pivots.push(pt);
+    t.set("A1", r#"=GETPIVOTDATA("Sales",E1,"Region","West")"#);
+    t.set("A2", r#"=GETPIVOTDATA("Sum of Sales",$E$1,"Region","east","Year",2024)"#);
+    t.set("A3", r#"=GETPIVOTDATA("Sales",E1,"Region","North")"#);
+    t.set("A4", r#"=GETPIVOTDATA("Sales",E1,"Region","West","Year",2023)"#);
+    t.set("A5", r#"=GETPIVOTDATA("Sales",H9,"Region","West")"#);
+    assert_eq!(t.num("A1"), 32.0);
+    assert_eq!(t.num("A2"), 10.0, "names ignore case; a filter field may be named with its one shown item");
+    assert_eq!(t.get("A3"), Value::Error(CellError::Ref), "no such item");
+    assert_eq!(t.get("A4"), Value::Error(CellError::Ref), "an item the filter does not show");
+    assert_eq!(t.get("A5"), Value::Error(CellError::Ref), "no report there");
+    // The formula follows the report cell.
+    t.set("F3", "40");
+    assert_eq!(t.num("A1"), 40.0);
+    // A report without an index answers #REF!.
+    t.wb.sheet_mut(0).unwrap().pivots[0].data_index = Default::default();
+    t.set("A6", r#"=GETPIVOTDATA("Sales",E1,"Region","West")"#);
+    assert_eq!(t.get("A6"), Value::Error(CellError::Ref));
 }

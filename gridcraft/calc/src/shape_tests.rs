@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use gridcraft_core::{CellRef, RangeRef, Value};
-use gridcraft_model::{Cell, DefinedName, Formula, Shapes, Sheet, Table, TableColumn, TotalsFn, Workbook};
+use gridcraft_model::{Cell, DefinedName, Formula, Shapes, Sheet, Table, TableColumn, Workbook};
 
 use crate::Calc;
 
@@ -159,24 +159,14 @@ fn filled_columns_calculate_as_their_own_trees_do() {
 #[test]
 fn arrays_tables_and_criteria_calculate_as_their_own_trees_do() {
     let mut wb = Workbook::new();
-    let column = |n: &str| TableColumn { name: n.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None, query_field_id: None };
+    let column = |n: &str| TableColumn { name: n.to_string() };
     wb.sheet_mut(0).unwrap().tables.push(Table {
-        id: 1,
         name: "Sales".into(),
         range: RangeRef::parse("A1:D31").unwrap(),
         header_row: true,
         totals_row: false,
         columns: vec![column("Qty"), column("Price"), column("Kind"), column("Total")],
-        style: String::new(),
-        banded_rows: false,
-        banded_cols: false,
-        first_col: false,
-        last_col: false,
-        filter_button: true,
-        query_table: None,
         filter: Vec::new(),
-        table_type: None,
-        connection_id: None,
     });
     let mut p = Pair::new(wb);
     p.all(&[(0, "A1".into(), "Qty".into()), (0, "B1".into(), "Price".into()), (0, "C1".into(), "Kind".into()), (0, "D1".into(), "Total".into())]);
