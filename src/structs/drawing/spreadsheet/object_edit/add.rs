@@ -454,7 +454,10 @@ fn new_text_box(b: Bx, id: u32, name: &str, text: &str) -> Result<Shape, AddErro
     let mut ln = Outline::default();
     ln.set_width(9525)
         .set_compound_line_type("sng")
-        .set_solid_fill(theme_fill(theme_color(SchemeColorValues::Light1, Some(50000))));
+        .set_solid_fill(theme_fill(theme_color(
+            SchemeColorValues::Light1,
+            Some(50000),
+        )));
     pr.set_outline(ln);
     sp.set_shape_properties(pr);
     sp.set_shape_style(text_box_style()?);
@@ -511,7 +514,8 @@ fn new_picture(b: Bx, id: u32, name: &str, data: &[u8], media: &str) -> Picture 
     image.set_image_name(media).set_image_data(data);
     let fill = pic.blip_fill_mut();
     fill.blip_mut().set_image(image).set_plain();
-    fill.stretch_mut().set_fill_rectangle(FillRectangle::default());
+    fill.stretch_mut()
+        .set_fill_rectangle(FillRectangle::default());
     pic.set_shape_properties(properties(b, "rect", (false, false)));
     pic
 }
@@ -912,7 +916,9 @@ impl WorksheetDrawing {
                 frame.set_attribute(pr, "name", &name);
                 anchor.content.other = Some(Box::new(frame));
                 let part = KeptPart::new("xl/charts/chart1.xml", CHART_TYPE, part.clone());
-                anchor.set_parts(Some(Box::new(AnchorParts::of_part("rId1", CHART_REL, part))));
+                anchor.set_parts(Some(Box::new(AnchorParts::of_part(
+                    "rId1", CHART_REL, part,
+                ))));
             }
         }
         self.add_two_cell_anchor_collection(anchor);

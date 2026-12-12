@@ -67,8 +67,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // The relationships read that what is written as it was read refers to
     // (by the ids read): the first, for their ids to stay.
     let mut rels = PartRelationships::new();
-    wb.kept_content()
-        .add_relationships(&mut rels, writer_mng)?;
+    wb.kept_content().add_relationships(&mut rels, writer_mng)?;
     let _ids = crate::tree::RelationshipIds::enter(rels.renamed());
 
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));

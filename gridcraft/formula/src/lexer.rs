@@ -269,7 +269,7 @@ fn number(src: &str, chars: &[(usize, char)], i: usize, start: usize, out: &mut 
     }
     let text = src.get(start..byte_pos(src, chars, j)).unwrap_or("");
     let value: f64 =
-        text.replace('.', ".").parse().map_err(|_| LexError { msg: format!("bad number `{text}`"), pos: start })?;
+        text.parse().map_err(|_| LexError { msg: format!("bad number `{text}`"), pos: start })?;
     if !value.is_finite() {
         return Err(LexError { msg: format!("number too large `{text}`"), pos: start });
     }

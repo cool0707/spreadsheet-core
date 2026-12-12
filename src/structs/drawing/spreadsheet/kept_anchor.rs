@@ -250,7 +250,8 @@ pub(crate) struct HeldParts<'a>(pub(crate) Vec<Cow<'a, KeptPart>>);
 impl<'a> HeldParts<'a> {
     /// The part the target `target` of a relationship names.
     pub(crate) fn of_target(&self, target: &str) -> Option<&Cow<'a, KeptPart>> {
-        self.0.get(target.strip_prefix("/#")?.parse::<usize>().ok()?)
+        self.0
+            .get(target.strip_prefix("/#")?.parse::<usize>().ok()?)
     }
 }
 

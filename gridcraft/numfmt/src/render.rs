@@ -253,9 +253,9 @@ const JAPANESE_ERAS: [((i32, u32, u32), &str, &str); 5] =
 
 /// xljs: the era of a date (initial, name) and the year in it. Dates before Meiji count as Meiji.
 fn japanese_era(dt: &gridcraft_core::date::DateTime) -> (&'static str, &'static str, i64) {
-    let day = (dt.year as i32, dt.month, dt.day);
+    let day = (dt.year, dt.month, dt.day);
     let (start, initial, name) = JAPANESE_ERAS.iter().rev().find(|(start, _, _)| day >= *start).unwrap_or(&JAPANESE_ERAS[0]);
-    (initial, name, i64::from(dt.year as i32 - start.0 + 1))
+    (initial, name, i64::from(dt.year - start.0 + 1))
 }
 
 /// Appends `n`, zero padded to `w` digits (at most 20) when `w` is 2 or more.

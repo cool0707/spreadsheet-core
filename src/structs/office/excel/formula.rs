@@ -37,13 +37,21 @@ impl Formula {
         self
     }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
+    pub(crate) fn rewrite_formulas(
+        &mut self,
+        host: Option<&str>,
+        f: &mut crate::helper::formula::Rewriter<'_>,
+    ) {
         if let Some(new) = f.text(host, &self.text) {
             self.text = new.into();
         }
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(&mut self, reader: &mut Reader<R>, e: &BytesStart) {
+    pub(crate) fn set_attributes<R: std::io::BufRead>(
+        &mut self,
+        reader: &mut Reader<R>,
+        e: &BytesStart,
+    ) {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
         self.set_text(crate::helper::utils::unescape_xml_text(&text));

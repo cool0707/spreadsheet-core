@@ -368,12 +368,11 @@ impl Worksheet {
         let mut out = Vec::new();
         for (at, value) in self.spills.values() {
             let raw = match value {
-                gridcraft_core::Value::Empty => continue,
+                gridcraft_core::Value::Empty | gridcraft_core::Value::Array(_) => continue,
                 gridcraft_core::Value::Number(n) => CellRawValue::Numeric(*n),
                 gridcraft_core::Value::Bool(b) => CellRawValue::Bool(*b),
                 gridcraft_core::Value::Text(s) => CellRawValue::String(s.clone()),
                 gridcraft_core::Value::Error(e) => CellRawValue::of_error(*e),
-                gridcraft_core::Value::Array(_) => continue,
             };
             let (col, row) = (at.col + 1, at.row + 1);
             let mut cell = match self.cells.get((col, row)) {

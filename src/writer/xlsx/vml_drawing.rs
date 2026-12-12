@@ -276,9 +276,7 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
 
         for (comment, &id) in comments.iter().zip(&comment_ids) {
             // v:shape
-            comment
-                .shape()
-                .write_to(&mut writer, id, &mut rels);
+            comment.shape().write_to(&mut writer, id, &mut rels);
         }
     }
 

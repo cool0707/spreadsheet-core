@@ -9,12 +9,9 @@ use quick_xml::{
     events::Event,
 };
 
-use super::{
-    XlsxError,
-    driver::{
-        get_attribute,
-        xml_read_loop,
-    },
+use super::driver::{
+    get_attribute,
+    xml_read_loop,
 };
 use crate::{
     AutoFilter,
@@ -41,7 +38,7 @@ pub(crate) fn read(
     relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
-) -> Result<(), XlsxError> {
+) {
     let plain = super::worksheet_namespace::names_are_plain(source);
     let data = io::Cursor::new(source);
     read_from_reader(
@@ -51,7 +48,7 @@ pub(crate) fn read(
         relationships,
         shared_string_table,
         stylesheet,
-    )
+    );
 }
 
 /// The elements of a sheet the model has nothing for, kept as read and
@@ -92,7 +89,7 @@ fn read_from_reader<R: io::BufRead>(
     relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
-) -> Result<(), XlsxError> {
+) {
     let mut reader = Reader::from_reader(
         super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
     );
@@ -324,8 +321,6 @@ fn read_from_reader<R: io::BufRead>(
         },
         Event::Eof => break,
     );
-
-    Ok(())
 }
 
 /// Reads a hyperlink and the cell it belongs to. `ref` can be a range (Excel

@@ -81,7 +81,8 @@ fn renaming_a_sheet_of_a_new_workbook_renames_formulas() {
     sheet
         .cell_mut("A1")
         .set_formula("SUM(Data!A1:A3)+'Data'!B1+DataX!A1");
-    book.add_defined_name("Area", "Data!$A$1:$A$3", None).unwrap();
+    book.add_defined_name("Area", "Data!$A$1:$A$3", None)
+        .unwrap();
     book.set_sheet_name(1, "1月").unwrap();
     let sheet = book.sheet_by_name("Sheet1").unwrap();
     assert_eq!(

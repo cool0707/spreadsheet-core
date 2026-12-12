@@ -120,7 +120,7 @@ impl Worksheet {
 
     /// What the relationships `rels` of a part written for the sheet refer
     /// to: the parts `held` of them, else the pictures of the model.
-    fn related<'a>(&'a self, rels: &PartRelationships, held: HeldParts<'a>) -> Relationships<'a> {
+    fn related<'a>(&'a self, rels: &PartRelationships, held: &HeldParts<'a>) -> Relationships<'a> {
         let mut out = HashMap::new();
         for (id, rel_type, target, external) in rels.iter() {
             let target = if external {
@@ -172,7 +172,7 @@ impl Worksheet {
         drawing.write_to(&mut writer, &mut rels, &renamed);
         Some(TreeParts {
             tree:          parse(&writer.into_inner().into_inner())?,
-            relationships: self.related(&rels, held),
+            relationships: self.related(&rels, &held),
         })
     }
 
@@ -195,7 +195,7 @@ impl Worksheet {
         let (xml, rels) = vml_drawing::xml_with_relationships(self)?;
         Some(TreeParts {
             tree:          parse_lenient(&xml)?,
-            relationships: self.related(&rels, HeldParts::default()),
+            relationships: self.related(&rels, &HeldParts::default()),
         })
     }
 

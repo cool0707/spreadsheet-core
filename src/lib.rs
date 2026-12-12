@@ -143,16 +143,20 @@
 //!
 //! // Insert 3 rows at row 2: what is on the sheet moves, and the formulas
 //! // of the workbook follow.
-//! book.edit_lines("Sheet1", &LineEdit::insert_rows(2, 3)).unwrap();
+//! book.edit_lines("Sheet1", &LineEdit::insert_rows(2, 3))
+//!     .unwrap();
 //!
 //! // Insert 3 columns at column B
-//! book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 3)).unwrap();
+//! book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 3))
+//!     .unwrap();
 //!
 //! // Remove 2 rows from row 6
-//! book.edit_lines("Sheet1", &LineEdit::remove_rows(6, 2)).unwrap();
+//! book.edit_lines("Sheet1", &LineEdit::remove_rows(6, 2))
+//!     .unwrap();
 //!
 //! // Remove 2 columns from column F
-//! book.edit_lines("Sheet1", &LineEdit::remove_columns(6, 2)).unwrap();
+//! book.edit_lines("Sheet1", &LineEdit::remove_columns(6, 2))
+//!     .unwrap();
 //! ```
 //!
 //! ### Writer

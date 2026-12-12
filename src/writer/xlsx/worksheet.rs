@@ -311,13 +311,14 @@ fn write_sheet_data(
     let mut bare = bare.into_iter().peekable();
     // (A row without a dimension is written as a row with nothing set.)
     let mut plain = Row::default();
-    let mut write_row = |row_num: u32, cells_in_row: &mut dyn Iterator<Item = &Cell>, first_last: Option<(u32, u32)>| {
-        let row = match rows.get(&row_num) {
-            Some(row) => row.as_ref(),
-            None => {
-                plain.set_row_num(row_num);
-                &plain
-            }
+    let mut write_row = |row_num: u32,
+                         cells_in_row: &mut dyn Iterator<Item = &Cell>,
+                         first_last: Option<(u32, u32)>| {
+        let row = if let Some(row) = rows.get(&row_num) {
+            row.as_ref()
+        } else {
+            plain.set_row_num(row_num);
+            &plain
         };
         write_row_with_cells(
             writer,
@@ -330,20 +331,28 @@ fn write_sheet_data(
             cell_metadata,
         );
     };
-    // The cells written for what the arrays spill, among the cells of their rows.
+    // The cells written for what the arrays spill, among the cells of their
+    // rows.
     let spilled = worksheet.spilled_cells();
     if spilled.is_empty() {
         for (row_num, cells_in_row) in cells.iter_rows() {
             while let Some(before) = bare.next_if(|bare| *bare < row_num) {
                 write_row(before, &mut std::iter::empty(), None);
             }
-            let first = cells_in_row.clone().next().map(|cell| cell.coordinate().col_num());
-            let last = cells_in_row.clone().last().map(|cell| cell.coordinate().col_num());
+            let first = cells_in_row
+                .clone()
+                .next()
+                .map(|cell| cell.coordinate().col_num());
+            let last = cells_in_row
+                .clone()
+                .last()
+                .map(|cell| cell.coordinate().col_num());
             let mut cells_in_row = cells_in_row;
             write_row(row_num, &mut cells_in_row, first.zip(last));
         }
     } else {
-        let mut merged: std::collections::BTreeMap<u32, Vec<&Cell>> = std::collections::BTreeMap::new();
+        let mut merged: std::collections::BTreeMap<u32, Vec<&Cell>> =
+            std::collections::BTreeMap::new();
         for (row_num, cells_in_row) in cells.iter_rows() {
             merged.insert(row_num, cells_in_row.collect());
         }
@@ -380,7 +389,11 @@ fn write_sheet_data(
 fn build_formula_shared_list(cells: &Cells) -> HashMap<(u32, u32), Option<String>> {
     crate::helper::formula::shared_groups(cells.iter_collection().filter_map(|cell| {
         let formula = cell.cell_value().formula_obj()?;
-        Some((cell.coordinate().col_num(), cell.coordinate().row_num(), formula))
+        Some((
+            cell.coordinate().col_num(),
+            cell.coordinate().row_num(),
+            formula,
+        ))
     }))
 }
 
@@ -489,6 +502,9 @@ fn write_kept(writer: &mut InternalWriter, worksheet: &Worksheet, name: &str) {
 ///
 /// Writes a single row and its cells (`first_last`: the columns of its first
 /// and last cells, when it has cells).
+// Each argument is a separate piece of the writer's state, borrowed apart
+// by the one closure that calls this.
+#[allow(clippy::too_many_arguments)]
 fn write_row_with_cells(
     writer: &mut InternalWriter,
     row: &Row,

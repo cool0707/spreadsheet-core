@@ -1573,7 +1573,9 @@ impl DrawingItem {
     /// Whether it is a form or `ActiveX` control (its mirror).
     fn is_control(&self) -> bool {
         match self {
-            Self::Alternate(alternate) => alternate.anchors().any(|a| a.content().mirrors_control()),
+            Self::Alternate(alternate) => {
+                alternate.anchors().any(|a| a.content().mirrors_control())
+            }
             Self::Anchor(_) => false,
         }
     }
@@ -1898,11 +1900,17 @@ impl WorksheetDrawing {
     }
 
     /// Each anchor of the mirror `m` of the control `id` changed with `f`.
-    fn each_mirror_anchor(&mut self, m: Option<usize>, id: u32, f: &mut dyn FnMut(&mut DrawingAnchor)) {
+    fn each_mirror_anchor(
+        &mut self,
+        m: Option<usize>,
+        id: u32,
+        f: &mut dyn FnMut(&mut DrawingAnchor),
+    ) {
         match m {
             None => {}
             Some(i) => {
-                let Some(alternate) = self.alternate_content_collection_mut().into_iter().nth(i) else {
+                let Some(alternate) = self.alternate_content_collection_mut().into_iter().nth(i)
+                else {
                     return;
                 };
                 for anchor in alternate.anchors_mut() {

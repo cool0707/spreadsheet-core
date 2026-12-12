@@ -50,7 +50,8 @@ fn book() -> Workbook {
         let row = r as u32 + 2;
         ws.cell_mut((1, row)).set_value_string(*month);
         for c in 0..4u32 {
-            ws.cell_mut((c + 2, row)).set_value_number(f64::from((r as u32 + 1) * 10 + c));
+            ws.cell_mut((c + 2, row))
+                .set_value_number(f64::from((r as u32 + 1) * 10 + c));
         }
     }
     book
@@ -64,54 +65,208 @@ fn source() -> RangeRef {
 /// has them (those written here).
 fn order(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
-        "chartSpace" => &["date1904", "lang", "roundedCorners", "chart", "spPr", "txPr", "printSettings"],
-        "chart" => &[
-            "title", "autoTitleDeleted", "pivotFmts", "view3D", "floor", "sideWall", "backWall", "plotArea", "legend",
-            "plotVisOnly", "dispBlanksAs",
+        "chartSpace" => &[
+            "date1904",
+            "lang",
+            "roundedCorners",
+            "chart",
+            "spPr",
+            "txPr",
+            "printSettings",
         ],
-        "view3D" => &["rotX", "hPercent", "rotY", "depthPercent", "rAngAx", "perspective"],
+        "chart" => &[
+            "title",
+            "autoTitleDeleted",
+            "pivotFmts",
+            "view3D",
+            "floor",
+            "sideWall",
+            "backWall",
+            "plotArea",
+            "legend",
+            "plotVisOnly",
+            "dispBlanksAs",
+        ],
+        "view3D" => &[
+            "rotX",
+            "hPercent",
+            "rotY",
+            "depthPercent",
+            "rAngAx",
+            "perspective",
+        ],
         "floor" | "sideWall" | "backWall" => &["thickness", "spPr"],
         "title" => &["tx", "layout", "overlay", "spPr", "txPr"],
-        "legend" => &["legendPos", "legendEntry", "layout", "overlay", "spPr", "txPr"],
-        "barChart" => &["barDir", "grouping", "varyColors", "ser", "dLbls", "gapWidth", "overlap", "serLines", "axId"],
-        "bar3DChart" => &["barDir", "grouping", "varyColors", "ser", "dLbls", "gapWidth", "gapDepth", "shape", "axId"],
-        "lineChart" => &[
-            "grouping", "varyColors", "ser", "dLbls", "dropLines", "hiLowLines", "upDownBars", "marker", "smooth", "axId",
+        "legend" => &[
+            "legendPos",
+            "legendEntry",
+            "layout",
+            "overlay",
+            "spPr",
+            "txPr",
         ],
-        "line3DChart" | "area3DChart" => &["grouping", "varyColors", "ser", "dLbls", "dropLines", "gapDepth", "axId"],
-        "areaChart" => &["grouping", "varyColors", "ser", "dLbls", "dropLines", "axId"],
+        "barChart" => &[
+            "barDir",
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "gapWidth",
+            "overlap",
+            "serLines",
+            "axId",
+        ],
+        "bar3DChart" => &[
+            "barDir",
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "gapWidth",
+            "gapDepth",
+            "shape",
+            "axId",
+        ],
+        "lineChart" => &[
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "dropLines",
+            "hiLowLines",
+            "upDownBars",
+            "marker",
+            "smooth",
+            "axId",
+        ],
+        "line3DChart" | "area3DChart" => &[
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "dropLines",
+            "gapDepth",
+            "axId",
+        ],
+        "areaChart" => &[
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "dropLines",
+            "axId",
+        ],
         "pieChart" => &["varyColors", "ser", "dLbls", "firstSliceAng"],
         "pie3DChart" => &["varyColors", "ser", "dLbls"],
         "doughnutChart" => &["varyColors", "ser", "dLbls", "firstSliceAng", "holeSize"],
         "ofPieChart" => &[
-            "ofPieType", "varyColors", "ser", "dLbls", "gapWidth", "splitType", "splitPos", "custSplit", "secondPieSize",
+            "ofPieType",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "gapWidth",
+            "splitType",
+            "splitPos",
+            "custSplit",
+            "secondPieSize",
             "serLines",
         ],
         "scatterChart" => &["scatterStyle", "varyColors", "ser", "dLbls", "axId"],
         "radarChart" => &["radarStyle", "varyColors", "ser", "dLbls", "axId"],
         "bubbleChart" => &[
-            "varyColors", "ser", "dLbls", "bubble3D", "bubbleScale", "showNegBubbles", "sizeRepresents", "axId",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "bubble3D",
+            "bubbleScale",
+            "showNegBubbles",
+            "sizeRepresents",
+            "axId",
         ],
         "catAx" => &[
-            "axId", "scaling", "delete", "axPos", "majorGridlines", "minorGridlines", "title", "numFmt", "majorTickMark",
-            "minorTickMark", "tickLblPos", "spPr", "txPr", "crossAx", "crosses", "crossesAt", "auto", "lblAlgn",
-            "lblOffset", "tickLblSkip", "tickMarkSkip", "noMultiLvlLbl",
+            "axId",
+            "scaling",
+            "delete",
+            "axPos",
+            "majorGridlines",
+            "minorGridlines",
+            "title",
+            "numFmt",
+            "majorTickMark",
+            "minorTickMark",
+            "tickLblPos",
+            "spPr",
+            "txPr",
+            "crossAx",
+            "crosses",
+            "crossesAt",
+            "auto",
+            "lblAlgn",
+            "lblOffset",
+            "tickLblSkip",
+            "tickMarkSkip",
+            "noMultiLvlLbl",
         ],
         "valAx" => &[
-            "axId", "scaling", "delete", "axPos", "majorGridlines", "minorGridlines", "title", "numFmt", "majorTickMark",
-            "minorTickMark", "tickLblPos", "spPr", "txPr", "crossAx", "crosses", "crossesAt", "crossBetween", "majorUnit",
-            "minorUnit", "dispUnits",
+            "axId",
+            "scaling",
+            "delete",
+            "axPos",
+            "majorGridlines",
+            "minorGridlines",
+            "title",
+            "numFmt",
+            "majorTickMark",
+            "minorTickMark",
+            "tickLblPos",
+            "spPr",
+            "txPr",
+            "crossAx",
+            "crosses",
+            "crossesAt",
+            "crossBetween",
+            "majorUnit",
+            "minorUnit",
+            "dispUnits",
         ],
         "serAx" => &[
-            "axId", "scaling", "delete", "axPos", "majorGridlines", "minorGridlines", "title", "numFmt", "majorTickMark",
-            "minorTickMark", "tickLblPos", "spPr", "txPr", "crossAx", "crosses", "crossesAt", "tickLblSkip",
+            "axId",
+            "scaling",
+            "delete",
+            "axPos",
+            "majorGridlines",
+            "minorGridlines",
+            "title",
+            "numFmt",
+            "majorTickMark",
+            "minorTickMark",
+            "tickLblPos",
+            "spPr",
+            "txPr",
+            "crossAx",
+            "crosses",
+            "crossesAt",
+            "tickLblSkip",
             "tickMarkSkip",
         ],
         "dLbls" => &[
-            "showLegendKey", "showVal", "showCatName", "showSerName", "showPercent", "showBubbleSize", "separator",
+            "showLegendKey",
+            "showVal",
+            "showCatName",
+            "showSerName",
+            "showPercent",
+            "showBubbleSize",
+            "separator",
             "showLeaderLines",
         ],
-        "dPt" => &["idx", "invertIfNegative", "marker", "bubble3D", "explosion", "spPr"],
+        "dPt" => &[
+            "idx",
+            "invertIfNegative",
+            "marker",
+            "bubble3D",
+            "explosion",
+            "spPr",
+        ],
         "numCache" => &["formatCode", "ptCount", "pt"],
         "strCache" | "strLit" => &["ptCount", "pt"],
         _ => return None,
@@ -122,25 +277,89 @@ fn order(name: &str) -> Option<&'static [&'static str]> {
 fn series_order(group: &str) -> &'static [&'static str] {
     match group {
         "barChart" | "bar3DChart" => &[
-            "idx", "order", "tx", "spPr", "invertIfNegative", "pictureOptions", "dPt", "dLbls", "trendline", "errBars",
-            "cat", "val", "shape",
+            "idx",
+            "order",
+            "tx",
+            "spPr",
+            "invertIfNegative",
+            "pictureOptions",
+            "dPt",
+            "dLbls",
+            "trendline",
+            "errBars",
+            "cat",
+            "val",
+            "shape",
         ],
         "lineChart" | "line3DChart" => &[
-            "idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "trendline", "errBars", "cat", "val", "smooth",
+            "idx",
+            "order",
+            "tx",
+            "spPr",
+            "marker",
+            "dPt",
+            "dLbls",
+            "trendline",
+            "errBars",
+            "cat",
+            "val",
+            "smooth",
         ],
-        "pieChart" | "pie3DChart" | "doughnutChart" | "ofPieChart" => {
-            &["idx", "order", "tx", "spPr", "explosion", "dPt", "dLbls", "cat", "val"]
-        }
-        "areaChart" | "area3DChart" => {
-            &["idx", "order", "tx", "spPr", "pictureOptions", "dPt", "dLbls", "trendline", "errBars", "cat", "val"]
-        }
+        "pieChart" | "pie3DChart" | "doughnutChart" | "ofPieChart" => &[
+            "idx",
+            "order",
+            "tx",
+            "spPr",
+            "explosion",
+            "dPt",
+            "dLbls",
+            "cat",
+            "val",
+        ],
+        "areaChart" | "area3DChart" => &[
+            "idx",
+            "order",
+            "tx",
+            "spPr",
+            "pictureOptions",
+            "dPt",
+            "dLbls",
+            "trendline",
+            "errBars",
+            "cat",
+            "val",
+        ],
         "scatterChart" => &[
-            "idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "trendline", "errBars", "xVal", "yVal", "smooth",
+            "idx",
+            "order",
+            "tx",
+            "spPr",
+            "marker",
+            "dPt",
+            "dLbls",
+            "trendline",
+            "errBars",
+            "xVal",
+            "yVal",
+            "smooth",
         ],
-        "radarChart" => &["idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "cat", "val"],
+        "radarChart" => &[
+            "idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "cat", "val",
+        ],
         "bubbleChart" => &[
-            "idx", "order", "tx", "spPr", "invertIfNegative", "dPt", "dLbls", "trendline", "errBars", "xVal", "yVal",
-            "bubbleSize", "bubble3D",
+            "idx",
+            "order",
+            "tx",
+            "spPr",
+            "invertIfNegative",
+            "dPt",
+            "dLbls",
+            "trendline",
+            "errBars",
+            "xVal",
+            "yVal",
+            "bubbleSize",
+            "bubble3D",
         ],
         other => panic!("a series in {other}"),
     }
@@ -158,8 +377,15 @@ fn in_order(node: &Node, parent: &str, what: &str) {
             let i = list
                 .iter()
                 .position(|n| *n == child.name)
-                .unwrap_or_else(|| panic!("{what}: <{}> is not a child of <{}>", child.name, node.name));
-            assert!(i >= at, "{what}: <{}> comes too late in <{}>", child.name, node.name);
+                .unwrap_or_else(|| {
+                    panic!("{what}: <{}> is not a child of <{}>", child.name, node.name)
+                });
+            assert!(
+                i >= at,
+                "{what}: <{}> comes too late in <{}>",
+                child.name,
+                node.name
+            );
             at = i;
         }
     }
@@ -183,11 +409,22 @@ fn checked(book: &Workbook, spec: &ChartSpec) -> String {
         .filter(|c| c.name.ends_with("Ax"))
         .map(|a| a.val("axId").unwrap())
         .collect();
-    let group = plot.children.iter().find(|c| c.name.ends_with("Chart")).unwrap();
-    let used: Vec<&str> = group.children("axId").map(|a| a.attr("val").unwrap()).filter(|a| *a != "0").collect();
+    let group = plot
+        .children
+        .iter()
+        .find(|c| c.name.ends_with("Chart"))
+        .unwrap();
+    let used: Vec<&str> = group
+        .children("axId")
+        .map(|a| a.attr("val").unwrap())
+        .filter(|a| *a != "0")
+        .collect();
     assert_eq!(used, axes, "{what}: the axes of the group");
     for axis in plot.children.iter().filter(|c| c.name.ends_with("Ax")) {
-        assert!(axes.contains(&axis.val("crossAx").unwrap()), "{what}: crossAx");
+        assert!(
+            axes.contains(&axis.val("crossAx").unwrap()),
+            "{what}: crossAx"
+        );
     }
     xml
 }
@@ -213,7 +450,12 @@ fn every_kind_is_written_in_order_and_read_back() {
         let spec = ChartSpec::from_source(&book, 0, source(), None, kind);
         assert!(!spec.series.is_empty(), "{}", kind.name());
         let xml = checked(&book, &spec);
-        assert_eq!(ChartSpec::read(&xml), Some(settled(&spec)), "{}", kind.name());
+        assert_eq!(
+            ChartSpec::read(&xml),
+            Some(settled(&spec)),
+            "{}",
+            kind.name()
+        );
         // With all that can be said of one.
         let mut full = spec.clone();
         full.title = ChartTitle::Text("売上 <1>\n2 行目".to_string());
@@ -224,10 +466,20 @@ fn every_kind_is_written_in_order_and_read_back() {
         }
         full.series[0].name = Some(SeriesName::Text("A & B".to_string()));
         if !kind.xy() {
-            full.series[0].cats = Some(Categories::Texts(vec!["P1".into(), "P2".into(), String::new(), "P4".into()]));
+            full.series[0].cats = Some(Categories::Texts(vec![
+                "P1".into(),
+                "P2".into(),
+                String::new(),
+                "P4".into(),
+            ]));
         }
         let xml = checked(&book, &full);
-        assert_eq!(ChartSpec::read(&xml), Some(settled(&full)), "{}", kind.name());
+        assert_eq!(
+            ChartSpec::read(&xml),
+            Some(settled(&full)),
+            "{}",
+            kind.name()
+        );
         // Without a title, a legend, names or categories.
         let mut bare = spec.clone();
         bare.title = ChartTitle::None;
@@ -237,7 +489,12 @@ fn every_kind_is_written_in_order_and_read_back() {
             s.cats = None;
         }
         let xml = checked(&book, &bare);
-        assert_eq!(ChartSpec::read(&xml), Some(settled(&bare)), "{}", kind.name());
+        assert_eq!(
+            ChartSpec::read(&xml),
+            Some(settled(&bare)),
+            "{}",
+            kind.name()
+        );
     }
 }
 
@@ -246,36 +503,51 @@ fn the_series_of_a_source() {
     let book = book();
     let spec = ChartSpec::from_source(&book, 0, source(), None, ChartKind::Column);
     assert_eq!(spec.series.len(), 4);
-    assert_eq!(spec.series[0], ChartSeries {
-        name:  Some(SeriesName::Cells("Sheet1!$B$1".to_string())),
-        cats:  Some(Categories::Cells("Sheet1!$A$2:$A$5".to_string())),
-        vals:  "Sheet1!$B$2:$B$5".to_string(),
-        sizes: None,
-    });
+    assert_eq!(
+        spec.series[0],
+        ChartSeries {
+            name:  Some(SeriesName::Cells("Sheet1!$B$1".to_string())),
+            cats:  Some(Categories::Cells("Sheet1!$A$2:$A$5".to_string())),
+            vals:  "Sheet1!$B$2:$B$5".to_string(),
+            sizes: None,
+        }
+    );
     // By rows.
     let spec = ChartSpec::from_source(&book, 0, source(), Some(true), ChartKind::Line);
-    assert_eq!(spec.series[1], ChartSeries {
-        name:  Some(SeriesName::Cells("Sheet1!$A$3".to_string())),
-        cats:  Some(Categories::Cells("Sheet1!$B$1:$E$1".to_string())),
-        vals:  "Sheet1!$B$3:$E$3".to_string(),
-        sizes: None,
-    });
-    // Numbers alone, for a bubble chart: x, then values and sizes by two.
-    let spec = ChartSpec::from_source(&book, 0, RangeRef::parse("B2:E5").unwrap(), Some(false), ChartKind::Bubble);
-    assert_eq!(spec.series, vec![
+    assert_eq!(
+        spec.series[1],
         ChartSeries {
-            name:  None,
-            cats:  Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
-            vals:  "Sheet1!$C$2:$C$5".to_string(),
-            sizes: Some("Sheet1!$D$2:$D$5".to_string()),
-        },
-        ChartSeries {
-            name:  None,
-            cats:  Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
-            vals:  "Sheet1!$E$2:$E$5".to_string(),
+            name:  Some(SeriesName::Cells("Sheet1!$A$3".to_string())),
+            cats:  Some(Categories::Cells("Sheet1!$B$1:$E$1".to_string())),
+            vals:  "Sheet1!$B$3:$E$3".to_string(),
             sizes: None,
-        },
-    ]);
+        }
+    );
+    // Numbers alone, for a bubble chart: x, then values and sizes by two.
+    let spec = ChartSpec::from_source(
+        &book,
+        0,
+        RangeRef::parse("B2:E5").unwrap(),
+        Some(false),
+        ChartKind::Bubble,
+    );
+    assert_eq!(
+        spec.series,
+        vec![
+            ChartSeries {
+                name:  None,
+                cats:  Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
+                vals:  "Sheet1!$C$2:$C$5".to_string(),
+                sizes: Some("Sheet1!$D$2:$D$5".to_string()),
+            },
+            ChartSeries {
+                name:  None,
+                cats:  Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
+                vals:  "Sheet1!$E$2:$E$5".to_string(),
+                sizes: None,
+            },
+        ]
+    );
 }
 
 #[test]
@@ -291,28 +563,45 @@ fn the_cache_holds_the_cells_of_the_model() {
         pts.into_iter().map(|v| v.text.clone()).collect()
     };
     assert_eq!(texts(ser.child("tx").unwrap()), ["東京"]);
-    assert_eq!(texts(ser.child("cat").unwrap()), ["1月", "2月", "3月", "4月"]);
+    assert_eq!(
+        texts(ser.child("cat").unwrap()),
+        ["1月", "2月", "3月", "4月"]
+    );
     assert_eq!(texts(ser.child("val").unwrap()), ["10", "20", "30", "40"]);
     assert!(ser.child("val").unwrap().child("numRef").is_some());
     assert!(xml.contains("<c:lang val=\"en-US\"/>"));
     // A reference that cannot be read is written without a cache.
     let points = book.chart_points(0, "Nope!$A$1");
     assert!(points.is_none());
-    assert_eq!(book.chart_points(0, "(Sheet1!$B$2:$B$3,Sheet1!$B$5)").unwrap().len(), 3);
+    assert_eq!(
+        book.chart_points(0, "(Sheet1!$B$2:$B$3,Sheet1!$B$5)")
+            .unwrap()
+            .len(),
+        3
+    );
 }
 
 fn round(book: &Workbook) -> (Workbook, Vec<u8>) {
     let mut out = Cursor::new(Vec::new());
     writer::xlsx::write_writer(book, &mut out).unwrap();
     let bytes = out.into_inner();
-    (reader::xlsx::read_reader(Cursor::new(bytes.clone())).unwrap(), bytes)
+    (
+        reader::xlsx::read_reader(Cursor::new(bytes.clone())).unwrap(),
+        bytes,
+    )
 }
 
 #[test]
 fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
     let mut book = book();
     let sizes = Sizes::of(book.sheet(0).unwrap(), DefaultFont::YU_GOTHIC_11);
-    let spec = settled(&ChartSpec::from_source(&book, 0, source(), None, ChartKind::LineMarkers));
+    let spec = settled(&ChartSpec::from_source(
+        &book,
+        0,
+        source(),
+        None,
+        ChartKind::LineMarkers,
+    ));
     let place = ObjectPlace::Cells {
         from_col: 6,
         from_row: 1,
@@ -320,11 +609,28 @@ fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
         to_row:   14,
     };
     let id = book
-        .add_chart(0, &sizes, &spec, Some(place), ObjectName::Given("売上のグラフ".to_string()), "ja-JP")
+        .add_chart(
+            0,
+            &sizes,
+            &spec,
+            Some(place),
+            ObjectName::Given("売上のグラフ".to_string()),
+            "ja-JP",
+        )
         .unwrap();
-    let pie = settled(&ChartSpec::new(ChartKind::Pie3D, vec![spec.series[0].clone()]));
+    let pie = settled(&ChartSpec::new(
+        ChartKind::Pie3D,
+        vec![spec.series[0].clone()],
+    ));
     let second = book
-        .add_chart(0, &sizes, &pie, None, ObjectName::Numbered("グラフ".to_string()), "ja-JP")
+        .add_chart(
+            0,
+            &sizes,
+            &pie,
+            None,
+            ObjectName::Numbered("グラフ".to_string()),
+            "ja-JP",
+        )
         .unwrap();
     assert_ne!(id, second);
     assert_eq!(book.sheet(0).unwrap().chart_spec(id).as_ref(), Some(&spec));
@@ -334,17 +640,26 @@ fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
     assert_eq!(frames.len(), 2, "{frames:?}");
     assert_eq!(frames[0], (id, "売上のグラフ".to_string()));
     assert_eq!(read.sheet(0).unwrap().chart_spec(id).as_ref(), Some(&spec));
-    assert_eq!(read.sheet(0).unwrap().chart_spec(second).as_ref(), Some(&pie));
+    assert_eq!(
+        read.sheet(0).unwrap().chart_spec(second).as_ref(),
+        Some(&pie)
+    );
     // The parts are the file's.
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     for name in ["xl/charts/chart1.xml", "xl/charts/chart2.xml"] {
         let mut text = String::new();
-        zip.by_name(name).unwrap().read_to_string(&mut text).unwrap();
+        zip.by_name(name)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
         assert!(ChartSpec::read(&text).is_some(), "{name}");
     }
 
     // Changed: another kind, a title, the values as they are now.
-    read.sheet_mut(0).unwrap().cell_mut("B2").set_value_number(99);
+    read.sheet_mut(0)
+        .unwrap()
+        .cell_mut("B2")
+        .set_value_number(99);
     let mut changed = spec.clone();
     changed.kind = ChartKind::BarStacked;
     changed.title = ChartTitle::Text("変更後".to_string());
@@ -365,12 +680,17 @@ fn charts_not_made_here_are_not_read() {
     let xml = book.chart_xml(0, &spec, "ja-JP");
     let combined = xml.replace(
         "<c:catAx>",
-        "<c:lineChart><c:grouping val=\"standard\"/><c:axId val=\"111111111\"/><c:axId val=\"222222222\"/></c:lineChart><c:catAx>",
+        "<c:lineChart><c:grouping val=\"standard\"/><c:axId val=\"111111111\"/><c:axId \
+         val=\"222222222\"/></c:lineChart><c:catAx>",
     );
     assert!(ChartSpec::read(&combined).is_none());
     // Values written in the chart.
     let literal = xml
-        .replacen("<c:val><c:numRef><c:f>Sheet1!$B$2:$B$5</c:f><c:numCache>", "<c:val><c:numLit>", 1)
+        .replacen(
+            "<c:val><c:numRef><c:f>Sheet1!$B$2:$B$5</c:f><c:numCache>",
+            "<c:val><c:numLit>",
+            1,
+        )
         .replacen("</c:numCache></c:numRef></c:val>", "</c:numLit></c:val>", 1);
     assert_ne!(literal, xml);
     assert!(ChartSpec::read(&literal).is_none());

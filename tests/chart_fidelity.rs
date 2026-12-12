@@ -20,7 +20,6 @@ use std::{
 
 use umya_spreadsheet::{
     Workbook,
-    reader,
     drawingml::{
         chart_spec::{
             ChartKind,
@@ -32,6 +31,7 @@ use umya_spreadsheet::{
             Sizes,
         },
     },
+    reader,
     structs::drawing::spreadsheet::{
         ObjectName,
         ObjectPlace,
@@ -284,8 +284,15 @@ fn a_new_chart_beside_kept_ones() {
         to_row:   12,
     };
     let name = ObjectName::Numbered("グラフ".to_string());
-    book.add_chart(at, &sizes, &line("売上!$B$2:$B$4"), Some(place), name, "ja-JP")
-        .unwrap();
+    book.add_chart(
+        at,
+        &sizes,
+        &line("売上!$B$2:$B$4"),
+        Some(place),
+        name,
+        "ja-JP",
+    )
+    .unwrap();
 
     let before = parts(&file("charts_one_cell_anchor.xlsx"));
     let after = parts(&write(&book));
@@ -308,7 +315,11 @@ fn inserted_rows_move_kept_charts_and_their_references() {
     // openpyxl: the first chart is at F2 (row 1, 0-based) and refers to
     // '売上'!B1 and '売上'!$B$2:$B$4.
     let mut book = read(&file("charts_one_cell_anchor.xlsx"));
-    book.edit_lines("売上", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3)).unwrap();
+    book.edit_lines(
+        "売上",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3),
+    )
+    .unwrap();
     let after = parts(&write(&book));
     let drawing = text(&after, "xl/drawings/drawing1.xml");
     assert!(
@@ -332,7 +343,11 @@ fn inserted_rows_move_kept_charts_and_their_references() {
 
     // Excel's charts (in the model too) on another sheet than the cells.
     let mut book = read(&file("aaa.xlsx"));
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(8, 2)).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(8, 2),
+    )
+    .unwrap();
     let after = parts(&write(&book));
     let all: String = after
         .iter()
@@ -350,7 +365,11 @@ fn inserted_rows_keep_the_rest_of_excel_charts() {
     // not as the model would write it.
     let before = parts(&file("aaa.xlsx"));
     let mut book = read(&file("aaa.xlsx"));
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(8, 2)).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(8, 2),
+    )
+    .unwrap();
     let after = parts(&write(&book));
     let moved = |data: &[u8]| {
         String::from_utf8_lossy(data)

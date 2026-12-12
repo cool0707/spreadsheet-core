@@ -47,11 +47,9 @@ impl CellRawValue {
     pub fn data_type(&self) -> &str {
         match self {
             Self::String(_) | Self::RichText(_) => "s",
-            Self::Numeric(_) => "n",
+            Self::Numeric(_) | Self::CalcError(CellError::Circ) => "n",
             Self::Bool(_) => "b",
-            Self::Error(_) => "e",
-            Self::CalcError(CellError::Circ) => "n",
-            Self::CalcError(_) => "e",
+            Self::Error(_) | Self::CalcError(_) => "e",
             Self::Empty => "",
         }
     }

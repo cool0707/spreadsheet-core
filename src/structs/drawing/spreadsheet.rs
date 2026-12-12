@@ -43,10 +43,6 @@ pub use self::two_cell_anchor::*;
 mod worksheet_drawing;
 pub use self::worksheet_drawing::*;
 
-
-
-
-
 mod edit_as_values;
 pub use self::edit_as_values::*;
 

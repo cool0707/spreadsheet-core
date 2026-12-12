@@ -639,6 +639,11 @@ mod tests {
         long[2] += 3;
         assert!(Stream::read("CommandButton", &long).is_none());
         assert!(Stream::control("CommandButton", &long).is_none());
-        assert!(Stream::control("SpinButton", &[0, 2, 4, 0, 0, 0, 0, 0]).unwrap().font().is_none());
+        assert!(
+            Stream::control("SpinButton", &[0, 2, 4, 0, 0, 0, 0, 0])
+                .unwrap()
+                .font()
+                .is_none()
+        );
     }
 }

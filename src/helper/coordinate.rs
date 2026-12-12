@@ -283,7 +283,6 @@ pub fn coordinate_from_index_with_lock(
     )
 }
 
-
 /// Type alias for a tuple representing cell index information.
 ///
 /// This tuple contains:

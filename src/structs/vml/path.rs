@@ -22,7 +22,7 @@ use crate::{
 pub struct Path {
     connection_point_type: EnumValue<ConnectValues>,
     /// The attributes and children it does not read.
-    unknown: Unknown,
+    unknown:               Unknown,
 }
 impl Path {
     #[must_use]

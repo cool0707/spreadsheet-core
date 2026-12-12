@@ -76,7 +76,10 @@ pub fn print(expr: &Expr) -> String {
 pub fn moved(text: &str, dr: i64, dc: i64) -> Option<String> {
     let (lead, formula) = body(text);
     let expr = file::parse_file(formula).ok()?;
-    Some(format!("{lead}{}", print(&adjust::shift_relative(expr, dr, dc))))
+    Some(format!(
+        "{lead}{}",
+        print(&adjust::shift_relative(expr, dr, dc))
+    ))
 }
 
 /// A formula without what is around it: (the `=` and the spaces before it,
@@ -112,17 +115,20 @@ impl<'a> Rewriter<'a> {
 
     /// The formula of a cell rewritten, with what is kept with it
     /// ([`ParsedFormula`]); whether it changed.
-    pub(crate) fn cell(&mut self, host: Option<&str>, formula: &mut crate::structs::CellFormula) -> bool {
+    pub(crate) fn cell(
+        &mut self,
+        host: Option<&str>,
+        formula: &mut crate::structs::CellFormula,
+    ) -> bool {
         let kept = formula.parsed_any();
-        let expr = match &kept {
-            Some(kept) => kept.expr(),
-            None => {
-                let text = formula.text();
-                if text.is_empty() {
-                    return false;
-                }
-                parse(text).map(Arc::new)
+        let expr = if let Some(kept) = &kept {
+            kept.expr()
+        } else {
+            let text = formula.text();
+            if text.is_empty() {
+                return false;
             }
+            parse(text).map(Arc::new)
         };
         let Some(expr) = expr else { return false };
         let Some(new) = (self.f)(host, &expr) else {
@@ -154,7 +160,11 @@ pub(crate) struct SharedMaster {
 
 impl SharedMaster {
     pub(crate) fn new(col: u32, row: u32, text: &str) -> Self {
-        Self { col, row, expr: parse(text) }
+        Self {
+            col,
+            row,
+            expr: parse(text),
+        }
     }
 
     /// The formula as it is in the cell at (`col`, `row`): the relative
@@ -163,8 +173,15 @@ impl SharedMaster {
     /// parse.
     pub(crate) fn text_at(&self, col: u32, row: u32) -> Option<String> {
         let expr = self.expr.as_ref()?;
-        let (dr, dc) = (i64::from(row) - i64::from(self.row), i64::from(col) - i64::from(self.col));
-        Some(print(&adjust::shift_relative_wrapping(expr.clone(), dr, dc)))
+        let (dr, dc) = (
+            i64::from(row) - i64::from(self.row),
+            i64::from(col) - i64::from(self.col),
+        );
+        Some(print(&adjust::shift_relative_wrapping(
+            expr.clone(),
+            dr,
+            dc,
+        )))
     }
 }
 
@@ -177,6 +194,8 @@ impl SharedMaster {
 /// group whose formula does not parse is written as it was read). The range
 /// is the one that holds them all (the first cell need not be its corner:
 /// Excel writes such groups).
+// The lifetime must be named: an anonymous one in `impl Trait` is not stable.
+#[allow(single_use_lifetimes)]
 pub(crate) fn shared_groups<'a>(
     cells: impl Iterator<Item = (u32, u32, &'a crate::structs::CellFormula)>,
 ) -> std::collections::HashMap<(u32, u32), Option<String>> {
@@ -200,12 +219,15 @@ pub(crate) fn shared_groups<'a>(
         let index = formula.shared_index();
         match groups.get_mut(&index) {
             None => {
-                groups.insert(index, Group {
-                    master: SharedMaster::new(col, row, formula.text()),
-                    cols:   (col, col),
-                    last:   row,
-                    count:  0,
-                });
+                groups.insert(
+                    index,
+                    Group {
+                        master: SharedMaster::new(col, row, formula.text()),
+                        cols:   (col, col),
+                        last:   row,
+                        count:  0,
+                    },
+                );
             }
             Some(group) => {
                 let shares = row >= group.master.row
@@ -224,7 +246,10 @@ pub(crate) fn shared_groups<'a>(
     for group in groups.values().filter(|g| g.count > 0) {
         let a = CellRef::new(group.master.row - 1, group.cols.0 - 1);
         let b = CellRef::new(group.last - 1, group.cols.1 - 1);
-        out.insert((group.master.col, group.master.row), Some(RangeRef::new(a, b).a1()));
+        out.insert(
+            (group.master.col, group.master.row),
+            Some(RangeRef::new(a, b).a1()),
+        );
     }
     for (at, _) in members {
         out.insert(at, None);
@@ -268,7 +293,10 @@ impl LineEdit {
 
 /// The rewrite that moves the references to the cells of the sheet `sheet`
 /// as `edit` moves the cells.
-pub(crate) fn lines_edited<'a>(sheet: &'a str, edit: &LineEdit) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + 'a {
+pub(crate) fn lines_edited<'a>(
+    sheet: &'a str,
+    edit: &LineEdit,
+) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + 'a {
     let edit = edit.formula_edit();
     move |host, expr| adjust::adjust_if_changed(expr, host.unwrap_or(NO_SHEET), sheet, &edit)
 }
@@ -285,7 +313,9 @@ pub(crate) fn names_sheet(expr: &Expr, name: &str) -> bool {
             Expr::Ref(r) => match &r.sheet {
                 SheetSel::Current => false,
                 SheetSel::Named(n) => n.eq_ignore_ascii_case(name),
-                SheetSel::Span(a, b) => a.eq_ignore_ascii_case(name) || b.eq_ignore_ascii_case(name),
+                SheetSel::Span(a, b) => {
+                    a.eq_ignore_ascii_case(name) || b.eq_ignore_ascii_case(name)
+                }
             },
             Expr::Name(n) => n
                 .rsplit_once('!')
@@ -300,14 +330,20 @@ pub(crate) fn names_sheet(expr: &Expr, name: &str) -> bool {
 /// Excel, the name is compared without regard to case, and the sheets of
 /// other workbooks (`[1]Sheet1!A1`) and the text of strings
 /// (`INDIRECT("Sheet1!A1")`) are left alone.
-pub(crate) fn sheet_renamed<'a>(old: &'a str, new: &'a str) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + 'a {
+pub(crate) fn sheet_renamed<'a>(
+    old: &'a str,
+    new: &'a str,
+) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + 'a {
     move |_, expr| names_sheet(expr, old).then(|| adjust::rename_sheet(expr.clone(), old, new))
 }
 
 /// The rewrite that makes the references to the sheet `name` `#REF!`, as
 /// Excel does when it removes the sheet. `order` is the names of the sheets
 /// before that: a span of sheets that loses an end narrows.
-pub(crate) fn sheet_removed<'a>(name: &'a str, order: &'a [String]) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + 'a {
+pub(crate) fn sheet_removed<'a>(
+    name: &'a str,
+    order: &'a [String],
+) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + 'a {
     move |_, expr| {
         if !names_sheet(expr, name) {
             return None;
@@ -329,9 +365,15 @@ pub(crate) fn sheet_removed<'a>(name: &'a str, order: &'a [String]) -> impl FnMu
 
 /// The rewrite that renames tables (old name, new name) in the structured
 /// references to them.
-pub(crate) fn tables_renamed(renamed: &[(String, String)]) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + '_ {
+pub(crate) fn tables_renamed(
+    renamed: &[(String, String)],
+) -> impl FnMut(Option<&str>, &Expr) -> Option<Expr> + '_ {
     move |_, expr| {
-        let is = |table: &str| renamed.iter().find(|(old, _)| old.eq_ignore_ascii_case(table));
+        let is = |table: &str| {
+            renamed
+                .iter()
+                .find(|(old, _)| old.eq_ignore_ascii_case(table))
+        };
         let mut found = false;
         expr.walk(&mut |x| {
             if let Expr::Struct(s) = x {
@@ -364,9 +406,15 @@ mod tests {
     fn references_follow_the_lines() {
         let edit = LineEdit::insert_rows(3, 2);
         let mut f = lines_edited("Sheet1", &edit);
-        assert_eq!(rewrite("SUM(A1:A5)+B7", Some("Sheet1"), &mut f).as_deref(), Some("SUM(A1:A7)+B9"));
+        assert_eq!(
+            rewrite("SUM(A1:A5)+B7", Some("Sheet1"), &mut f).as_deref(),
+            Some("SUM(A1:A7)+B9")
+        );
         assert_eq!(rewrite("SUM(A1:A5)", Some("Other"), &mut f), None);
-        assert_eq!(rewrite("Sheet1!$B$2:$B$5", None, &mut f).as_deref(), Some("Sheet1!$B$2:$B$7"));
+        assert_eq!(
+            rewrite("Sheet1!$B$2:$B$5", None, &mut f).as_deref(),
+            Some("Sheet1!$B$2:$B$7")
+        );
         assert_eq!(rewrite("$B$5", None, &mut f), None);
         assert_eq!(
             rewrite("(Sheet1!$A$3,Sheet1!$C$1)", None, &mut f).as_deref(),
@@ -374,7 +422,12 @@ mod tests {
         );
         // What the file spells its own way is written so again.
         assert_eq!(
-            rewrite("_xlfn.XLOOKUP(A4,_xlfn.ANCHORARRAY(B3),C:C)", Some("Sheet1"), &mut f).as_deref(),
+            rewrite(
+                "_xlfn.XLOOKUP(A4,_xlfn.ANCHORARRAY(B3),C:C)",
+                Some("Sheet1"),
+                &mut f
+            )
+            .as_deref(),
             Some("_xlfn.XLOOKUP(A6,_xlfn.ANCHORARRAY(B5),C:C)")
         );
         // The references to other workbooks stay.
@@ -385,40 +438,86 @@ mod tests {
         let edit = LineEdit::remove_rows(3, 2);
         let mut f = lines_edited("Sheet1", &edit);
         // The series of charts: absolute references move too.
-        assert_eq!(rewrite("Sheet1!$B$2:$B$10", None, &mut f).as_deref(), Some("Sheet1!$B$2:$B$8"));
-        assert_eq!(rewrite("Sheet1!$B$3:$B$4", None, &mut f).as_deref(), Some("#REF!"));
-        assert_eq!(rewrite("Sheet1!$B$3:$B$9", None, &mut f).as_deref(), Some("Sheet1!$B$3:$B$7"));
-        assert_eq!(rewrite("A3+A5", Some("Sheet1"), &mut f).as_deref(), Some("#REF!+A3"));
-        assert_eq!(rewrite("=A5", Some("Sheet1"), &mut f).as_deref(), Some("=A3"));
+        assert_eq!(
+            rewrite("Sheet1!$B$2:$B$10", None, &mut f).as_deref(),
+            Some("Sheet1!$B$2:$B$8")
+        );
+        assert_eq!(
+            rewrite("Sheet1!$B$3:$B$4", None, &mut f).as_deref(),
+            Some("#REF!")
+        );
+        assert_eq!(
+            rewrite("Sheet1!$B$3:$B$9", None, &mut f).as_deref(),
+            Some("Sheet1!$B$3:$B$7")
+        );
+        assert_eq!(
+            rewrite("A3+A5", Some("Sheet1"), &mut f).as_deref(),
+            Some("#REF!+A3")
+        );
+        assert_eq!(
+            rewrite("=A5", Some("Sheet1"), &mut f).as_deref(),
+            Some("=A3")
+        );
     }
 
     #[test]
     fn whole_columns_move_with_columns() {
         let edit = LineEdit::insert_columns(2, 1);
         let mut f = lines_edited("Sheet1", &edit);
-        assert_eq!(rewrite("Sheet1!$B:$B", None, &mut f).as_deref(), Some("Sheet1!$C:$C"));
-        assert_eq!(rewrite("'売上 表'!$A$1:$D$1", None, &mut lines_edited("売上 表", &edit)).as_deref(), Some("'売上 表'!$A$1:$E$1"));
+        assert_eq!(
+            rewrite("Sheet1!$B:$B", None, &mut f).as_deref(),
+            Some("Sheet1!$C:$C")
+        );
+        assert_eq!(
+            rewrite(
+                "'売上 表'!$A$1:$D$1",
+                None,
+                &mut lines_edited("売上 表", &edit)
+            )
+            .as_deref(),
+            Some("'売上 表'!$A$1:$E$1")
+        );
     }
 
     #[test]
     fn cells_inserted_move_the_references_within_the_band() {
         let edit = LineEdit::insert_rows(2, 1).within(2, 3);
         let mut f = lines_edited("S", &edit);
-        assert_eq!(rewrite("B2+A2+B1:C5+A1:D5", Some("S"), &mut f).as_deref(), Some("B3+A2+B1:C6+A1:D5"));
+        assert_eq!(
+            rewrite("B2+A2+B1:C5+A1:D5", Some("S"), &mut f).as_deref(),
+            Some("B3+A2+B1:C6+A1:D5")
+        );
     }
 
     #[test]
     fn a_sheet_is_renamed_and_removed() {
         let mut f = sheet_renamed("Sheet1", "売上 表");
         assert_eq!(
-            rewrite("sheet1!A1+Sheet1:Sheet3!B2+Sheet1!Total+Sheet10!A1", None, &mut f).as_deref(),
+            rewrite(
+                "sheet1!A1+Sheet1:Sheet3!B2+Sheet1!Total+Sheet10!A1",
+                None,
+                &mut f
+            )
+            .as_deref(),
             Some("'売上 表'!A1+'売上 表:Sheet3'!B2+'売上 表'!Total+Sheet10!A1")
         );
-        assert_eq!(rewrite("INDIRECT(\"Sheet1!A1\")+[1]Sheet1!A1", None, &mut f), None);
-        let order = ["Sheet1".to_string(), "Sheet2".to_string(), "Sheet3".to_string()];
+        assert_eq!(
+            rewrite("INDIRECT(\"Sheet1!A1\")+[1]Sheet1!A1", None, &mut f),
+            None
+        );
+        let order = [
+            "Sheet1".to_string(),
+            "Sheet2".to_string(),
+            "Sheet3".to_string(),
+        ];
         let mut f = sheet_removed("Sheet1", &order);
         assert_eq!(
-            rewrite("Sheet1!$A$1+Sheet1:Sheet3!B2+Sheet2!A1+Sheet1!Total", None, &mut f).as_deref(),
+            rewrite(
+                "Sheet1!$A$1+Sheet1:Sheet3!B2+Sheet2!A1+Sheet1!Total",
+                None,
+                &mut f
+            )
+            .as_deref(),
             Some("#REF!+Sheet2:Sheet3!B2+Sheet2!A1+#REF!")
         );
     }
@@ -428,7 +527,12 @@ mod tests {
         let renamed = [("表1".to_string(), "表1_2".to_string())];
         let mut f = tables_renamed(&renamed);
         assert_eq!(
-            rewrite("SUM(表1[金額])+表1[[#This Row],[数量]]+表10[金額]", None, &mut f).as_deref(),
+            rewrite(
+                "SUM(表1[金額])+表1[[#This Row],[数量]]+表10[金額]",
+                None,
+                &mut f
+            )
+            .as_deref(),
             Some("SUM(表1_2[金額])+表1_2[[#This Row],[数量]]+表10[金額]")
         );
     }

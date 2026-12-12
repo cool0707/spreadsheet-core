@@ -347,8 +347,16 @@ fn array_range_moves_with_rows_and_columns() {
     );
     let mut book = read(&bytes);
     let name = book.sheet(0).unwrap().name().to_string();
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 2)).unwrap();
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 1)).unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 2),
+    )
+    .unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 1),
+    )
+    .unwrap();
     let f = formula(&book, "D3");
     assert_eq!(f.reference(), "D3:D5");
     assert_eq!(f.text(), "A3:A5*2");
@@ -356,11 +364,27 @@ fn array_range_moves_with_rows_and_columns() {
     assert_eq!(formula(&book, "F3").reference(), "F3");
 
     // A row inside the range.
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(4, 1)).unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(4, 1),
+    )
+    .unwrap();
     assert_eq!(formula(&book, "D3").reference(), "D3:D6");
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1)).unwrap();
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(1, 2)).unwrap();
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(2, 1)).unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1),
+    )
+    .unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(1, 2),
+    )
+    .unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(2, 1),
+    )
+    .unwrap();
     assert_eq!(formula(&book, "C1").reference(), "C1:C3");
 
     let xml = part(&write(&book), SHEET).unwrap();

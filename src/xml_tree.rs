@@ -433,6 +433,14 @@ mod tests {
             ReadOptions,
             Tree,
         };
+        /// The element without the attributes named `declared`, in all of
+        /// it (the declarations of namespaces are not taken).
+        fn undeclared(n: &mut Node, declared: &[&str]) {
+            n.attrs.retain(|(k, _)| !declared.contains(&k.as_str()));
+            for c in &mut n.children {
+                undeclared(c, declared);
+            }
+        }
         // The element of a tree is the element read of what the tree
         // writes.
         for xml in [
@@ -445,13 +453,6 @@ mod tests {
             let top = tree.document_element().unwrap();
             let written = tree.to_xml();
             let mut read = parse_lenient(written.as_bytes()).unwrap();
-            // (The declarations of namespaces are not taken.)
-            fn undeclared(n: &mut Node, declared: &[&str]) {
-                n.attrs.retain(|(k, _)| !declared.contains(&k.as_str()));
-                for c in &mut n.children {
-                    undeclared(c, declared);
-                }
-            }
             undeclared(&mut read, &["v", "o", "x"]);
             assert_eq!(Node::of_tree(&tree, top, true).unwrap(), read, "{xml}");
         }

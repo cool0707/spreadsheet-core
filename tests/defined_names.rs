@@ -222,19 +222,14 @@ fn names_of_removed_sheets() {
         0
     );
     // The workbook's: what referred to it is #REF!.
-    assert_eq!(
-        book.defined_name("全体", None).unwrap().text(),
-        "#REF!"
-    );
+    assert_eq!(book.defined_name("全体", None).unwrap().text(), "#REF!");
     assert_eq!(
         book.defined_name("二つ", None).unwrap().text(),
         "SUM(#REF!,一覧!$A$1)"
     );
     let xml = workbook_xml(&write(&book));
     assert!(
-        xml.contains(
-            r#"<definedName name="予備の名前" localSheetId="1">予備!$A$1</definedName>"#
-        ),
+        xml.contains(r#"<definedName name="予備の名前" localSheetId="1">予備!$A$1</definedName>"#),
         "{xml}"
     );
     assert!(

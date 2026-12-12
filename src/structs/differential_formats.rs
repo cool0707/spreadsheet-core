@@ -45,9 +45,9 @@ impl DifferentialFormats {
         differential_format.set_style(style);
 
         if let Some(id) = self.differential_format.iter().position(|v| *v == differential_format) {
-            return id as u32;
+            return u32::try_from(id).unwrap_or(u32::MAX);
         }
-        let id = self.differential_format.len() as u32;
+        let id = u32::try_from(self.differential_format.len()).unwrap_or(u32::MAX);
 
         self.set_differential_format(differential_format);
         id

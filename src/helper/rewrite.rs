@@ -345,12 +345,20 @@ impl LineEdit {
 
     /// The new number of the column `v` (1-based; see [`Self::moved`]).
     pub(crate) fn col(&self, v: u32) -> u32 {
-        if self.axis == LineAxis::Columns { self.moved(v) } else { v }
+        if self.axis == LineAxis::Columns {
+            self.moved(v)
+        } else {
+            v
+        }
     }
 
     /// The new number of the row `v` (1-based).
     pub(crate) fn row(&self, v: u32) -> u32 {
-        if self.axis == LineAxis::Rows { self.moved(v) } else { v }
+        if self.axis == LineAxis::Rows {
+            self.moved(v)
+        } else {
+            v
+        }
     }
 
     /// Whether the column `v` (1-based) is removed.

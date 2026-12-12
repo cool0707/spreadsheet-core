@@ -56,9 +56,9 @@ impl BordersCrate {
         match style.borders() {
             Some(v) => {
                 if let Some(id) = self.borders.iter().position(|x| x == v) {
-                    return id as u32;
+                    return u32::try_from(id).unwrap_or(u32::MAX);
                 }
-                let id = self.borders.len() as u32;
+                let id = u32::try_from(self.borders.len()).unwrap_or(u32::MAX);
                 self.set_borders(v.clone());
                 id
             }

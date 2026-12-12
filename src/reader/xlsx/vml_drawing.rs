@@ -7,8 +7,8 @@ use crate::structs::{
     Relationships,
     Worksheet,
     vml::{
-        VmlControlShape,
         Shape,
+        VmlControlShape,
     },
 };
 
@@ -106,9 +106,7 @@ pub(crate) fn read(
                 if let Ok(tree) =
                     crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options)
                 {
-                    worksheet
-                        .kept_content_mut()
-                        .add_tree("v:shapetype", tree);
+                    worksheet.kept_content_mut().add_tree("v:shapetype", tree);
                 }
             }
             _ => {}

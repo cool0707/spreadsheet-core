@@ -75,18 +75,11 @@ pub use self::body_properties::*;
 mod list_style;
 pub use self::list_style::*;
 
-
-
-
-
 mod paragraph_properties;
 pub use self::paragraph_properties::*;
 
 mod no_fill;
 pub use self::no_fill::*;
-
-
-
 
 mod gradient_fill;
 pub use self::gradient_fill::*;

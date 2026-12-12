@@ -14,7 +14,10 @@ pub fn join_address(sheet_name: &str, address: &str) -> String {
     }
     // (One rule for quoting the name of a sheet: the one formulas are
     // printed with.)
-    format!("{}!{address}", gridcraft_core::addr::quote_sheet(sheet_name))
+    format!(
+        "{}!{address}",
+        gridcraft_core::addr::quote_sheet(sheet_name)
+    )
 }
 
 /// Whether the text is a cell or an area of cells (`A1`, `$A$1:$B$2`), with

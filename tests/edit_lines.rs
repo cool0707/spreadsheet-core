@@ -116,7 +116,8 @@ fn columns_inserted_into_a_table_get_names() {
     sheet.add_table(table);
     book.edit_lines(
         "Sheet1",
-        &LineEdit::insert_columns(2, 2).with_table_column("列"))
+        &LineEdit::insert_columns(2, 2).with_table_column("列"),
+    )
     .unwrap();
     let sheet = book.sheet(0).unwrap();
     let t = &sheet.tables()[0];
@@ -177,16 +178,23 @@ fn copies_of_sheets_with_names_and_tables() {
     book.add_defined_name("OfB", "B!$A$1", Some("B")).unwrap();
     // A name of the workbook that refers to the sheet copied: the copy has
     // one of its own, as in Excel.
-    book.add_defined_name("Total", "SUM(Sheet1!$A:$A)", None).unwrap();
+    book.add_defined_name("Total", "SUM(Sheet1!$A:$A)", None)
+        .unwrap();
     book.add_defined_name("Rate", "0.1", None).unwrap();
     book.copy_sheet(0, "Sheet1 (2)", 1).unwrap();
     let copy = book.sheet(1).unwrap();
     assert_eq!(copy.tables()[0].name(), "Sales_2");
     // The formulas of the copy refer to its tables.
     assert_eq!(copy.cell("C1").unwrap().formula(), "SUM(Sales_2[x])+Local");
-    assert_eq!(book.sheet(0).unwrap().cell("C1").unwrap().formula(), "SUM(Sales[x])+Local");
-    let names: Vec<(Option<&str>, &str, &str)> =
-        book.all_defined_names().into_iter().map(|(scope, d)| (scope, d.name(), d.text())).collect();
+    assert_eq!(
+        book.sheet(0).unwrap().cell("C1").unwrap().formula(),
+        "SUM(Sales[x])+Local"
+    );
+    let names: Vec<(Option<&str>, &str, &str)> = book
+        .all_defined_names()
+        .into_iter()
+        .map(|(scope, d)| (scope, d.name(), d.text()))
+        .collect();
     assert_eq!(
         names,
         [
@@ -219,10 +227,8 @@ fn cells_inserted_and_removed_in_a_band() {
     sheet.add_comments(comment);
     // Two cells inserted at B2:B3, the cells below them in column B moving
     // down.
-    book.edit_lines(
-        "Sheet1",
-        &LineEdit::insert_rows(2, 2).within(2, 2))
-    .unwrap();
+    book.edit_lines("Sheet1", &LineEdit::insert_rows(2, 2).within(2, 2))
+        .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.value("B1"), "12");
     assert_eq!(sheet.value("B2"), "");
@@ -239,14 +245,10 @@ fn cells_inserted_and_removed_in_a_band() {
 
     // Removed again, the cells moving up; then a cell of row 1 removed, the row
     // moving left.
-    book.edit_lines(
-        "Sheet1",
-        &LineEdit::remove_rows(2, 2).within(2, 2))
-    .unwrap();
-    book.edit_lines(
-        "Sheet1",
-        &LineEdit::remove_columns(1, 1).within(1, 1))
-    .unwrap();
+    book.edit_lines("Sheet1", &LineEdit::remove_rows(2, 2).within(2, 2))
+        .unwrap();
+    book.edit_lines("Sheet1", &LineEdit::remove_columns(1, 1).within(1, 1))
+        .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.value("B2"), "22");
     assert_eq!(sheet.value("B4"), "42");
@@ -256,7 +258,6 @@ fn cells_inserted_and_removed_in_a_band() {
     assert_eq!(sheet.value("C1"), "");
     assert_eq!(sheet.value("A2"), "21");
 }
-
 
 /// What a program keeps with a formula (the formula as it parsed it) is
 /// rewritten with the text: the two stay one formula.
@@ -297,20 +298,34 @@ fn what_is_kept_with_a_formula_follows_it() {
     let tree = umya_spreadsheet::helper::formula::parse("A1+2").map(Arc::new);
     let mut formula = sheet.cell("B3").unwrap().formula_obj().unwrap().clone();
     formula.set_parsed(Some(Arc::new(Kept(tree, 7))));
-    sheet.cell_mut("B3").cell_value_mut().set_formula_obj(formula);
+    sheet
+        .cell_mut("B3")
+        .cell_value_mut()
+        .set_formula_obj(formula);
     // What did not parse is left as it is.
     let mut formula = sheet.cell("C3").unwrap().formula_obj().unwrap().clone();
     formula.set_parsed(Some(Arc::new(Kept(None, 1))));
-    sheet.cell_mut("C3").cell_value_mut().set_formula_obj(formula);
+    sheet
+        .cell_mut("C3")
+        .cell_value_mut()
+        .set_formula_obj(formula);
     let name = sheet.name().to_string();
-    book.edit_lines(&name, &LineEdit::insert_rows(1, 1)).unwrap();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 1))
+        .unwrap();
     let sheet = book.sheet(0).unwrap();
     assert_eq!(sheet.cell("A4").unwrap().formula(), "A2+1");
     let kept = sheet.cell("B4").unwrap().formula_obj().unwrap();
     assert_eq!(kept.text(), "A2+2");
     let parsed = kept.parsed::<Kept>().unwrap();
     assert_eq!(parsed.1, 8);
-    assert_eq!(parsed.0.as_deref().map(umya_spreadsheet::helper::formula::print).as_deref(), Some("A2+2"));
+    assert_eq!(
+        parsed
+            .0
+            .as_deref()
+            .map(umya_spreadsheet::helper::formula::print)
+            .as_deref(),
+        Some("A2+2")
+    );
     assert!(kept.parsed::<Other>().is_none());
     let kept = sheet.cell("C4").unwrap().formula_obj().unwrap();
     assert_eq!((kept.text(), kept.parsed::<Kept>().unwrap().1), ("A1+1", 1));
@@ -340,13 +355,31 @@ fn a_pivot_cache_is_one_part() {
     let cache = caches[0].rsplit('/').next().unwrap().to_string();
     for rels in tables {
         let mut text = String::new();
-        archive.by_name(rels).unwrap().read_to_string(&mut text).unwrap();
+        archive
+            .by_name(rels)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
         assert!(text.contains(&cache), "{rels}: {text}");
     }
     let mut text = String::new();
-    archive.by_name(caches[0]).unwrap().read_to_string(&mut text).unwrap();
-    assert!(text.contains("<worksheetSource ref=\"A1:B7\" sheet=\"元\""), "{text}");
+    archive
+        .by_name(caches[0])
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    assert!(
+        text.contains("<worksheetSource ref=\"A1:B7\" sheet=\"元\""),
+        "{text}"
+    );
     // (And it is read back.)
     let again = reader::xlsx::read_reader(Cursor::new(&file)).unwrap();
-    assert_eq!(again.sheet_by_name("写し").unwrap().pivot_table_areas().len(), 1);
+    assert_eq!(
+        again
+            .sheet_by_name("写し")
+            .unwrap()
+            .pivot_table_areas()
+            .len(),
+        1
+    );
 }

@@ -107,7 +107,6 @@ impl Package for Files {
     fn xml(&self, part: &str) -> Option<Node> {
         parse_lenient(self.0.get(part)?)
     }
-
 }
 
 fn read(bytes: &[u8]) -> Workbook {
@@ -218,7 +217,14 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
                         props.sort();
                         format!(
                             "{} {} {} {:?} {client:?} {props:?} {:?} {:?} {} {:?}",
-                            c.shape_id, c.name, c.kind, c.anchor, c.text, c.activex, c.hidden, c.image
+                            c.shape_id,
+                            c.name,
+                            c.kind,
+                            c.anchor,
+                            c.text,
+                            c.activex,
+                            c.hidden,
+                            c.image
                         )
                     })
                     .collect::<Vec<_>>()
@@ -231,7 +237,9 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
             // The pictures shown in their place are parts of the file.
             for c in &list {
                 if let Some(image) = &c.image {
-                    let data = ws.picture(image).unwrap_or_else(|| panic!("{name} {image}"));
+                    let data = ws
+                        .picture(image)
+                        .unwrap_or_else(|| panic!("{name} {image}"));
                     assert!(
                         whole.0.get(&format!("xl/media/{image}")).map(Vec::as_slice)
                             == Some(&*data),

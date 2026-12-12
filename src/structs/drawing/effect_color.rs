@@ -61,6 +61,9 @@ impl EffectColor<'_> {
     /// or, `None`, the one it has with its other transforms (black when it
     /// has none); with the alpha `alpha` (`Some(None)`: opaque), or, `None`,
     /// the one it has. The alpha is written after the other transforms.
+    // The alpha has three states (kept, opaque, a value), which the callers
+    // get as they are from mapping an optional transparency.
+    #[allow(clippy::option_option)]
     pub(crate) fn recolor(&mut self, color: Option<&str>, alpha: Option<Option<String>>) {
         let alpha = match alpha {
             Some(a) => a,

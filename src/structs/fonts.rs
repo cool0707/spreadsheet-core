@@ -56,9 +56,9 @@ impl Fonts {
         match style.font() {
             Some(v) => {
                 if let Some(id) = self.font.iter().position(|x| x == v) {
-                    return id as u32;
+                    return u32::try_from(id).unwrap_or(u32::MAX);
                 }
-                let id = self.font.len() as u32;
+                let id = u32::try_from(self.font.len()).unwrap_or(u32::MAX);
                 self.set_font(v.clone());
                 id
             }

@@ -1,8 +1,8 @@
 //! A shape of the VML drawing of a sheet that is neither the frame of a note
 //! nor an embedded object: a form control (a button, a check box, a list...)
-//! or an `ActiveX` control: a [`Tree`], which is all the model has of it. Excel 2007 and
-//! earlier and `LibreOffice` read the controls from there (Excel 2010 and
-//! later from the sheet's `controls`, the parts of `xl/ctrlProps` and the
+//! or an `ActiveX` control: a [`Tree`], which is all the model has of it. Excel
+//! 2007 and earlier and `LibreOffice` read the controls from there (Excel 2010
+//! and later from the sheet's `controls`, the parts of `xl/ctrlProps` and the
 //! drawing, kept as read too), and Excel writes them there on every save.
 
 use std::io::Cursor;
@@ -75,7 +75,11 @@ impl VmlControlShape {
                 images.push((node, image));
             }
         }
-        Some(Self { tree, shape_id, images })
+        Some(Self {
+            tree,
+            shape_id,
+            images,
+        })
     }
 
     fn shape(&self) -> Option<Node> {
@@ -638,10 +642,18 @@ impl VmlControlShape {
         let mut values = was;
         for at in [0, 2, 4, 6] {
             let column = at % 4 == 0;
-            values[at] = if column { edit.marker_col(was[at]) } else { edit.marker_row(was[at]) };
+            values[at] = if column {
+                edit.marker_col(was[at])
+            } else {
+                edit.marker_row(was[at])
+            };
             // Removed: from where they were removed, without the offset in
             // them.
-            let removed = if column { edit.removes_col(was[at] + 1) } else { edit.removes_row(was[at] + 1) };
+            let removed = if column {
+                edit.removes_col(was[at] + 1)
+            } else {
+                edit.removes_row(was[at] + 1)
+            };
             if removed {
                 values[at + 1] = 0;
             }

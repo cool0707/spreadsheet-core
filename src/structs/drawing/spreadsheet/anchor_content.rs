@@ -43,7 +43,6 @@ pub(crate) struct AnchorContent {
     pub(crate) client_data:      ClientData,
 }
 
-
 impl AnchorContent {
     /// Whether its object is the mirror of a control (or of an embedded
     /// object): a shape with an `a14:compatExt`.

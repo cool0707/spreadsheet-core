@@ -311,9 +311,12 @@ fn namespaces_at(tree: &Tree, node: Node) -> Context {
     while let Some(parent) = tree.parent(chain[chain.len() - 1]) {
         chain.push(parent);
     }
-    chain.iter().rev().fold(tree.context().clone(), |context, &n| {
-        context.with(tree.declarations(n))
-    })
+    chain
+        .iter()
+        .rev()
+        .fold(tree.context().clone(), |context, &n| {
+            context.with(tree.declarations(n))
+        })
 }
 
 /// A child kept: after the `n`-th (from 0) child named `name` that the

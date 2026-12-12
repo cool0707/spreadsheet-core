@@ -4,7 +4,10 @@
 use std::time::Instant;
 
 fn main() {
-    let rows: u32 = std::env::args().nth(1).and_then(|v| v.parse().ok()).unwrap_or(60_000);
+    let rows: u32 = std::env::args()
+        .nth(1)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60_000);
     let start = Instant::now();
     let mut book = umya_spreadsheet::new_file();
     let sheet = book.sheet_mut(0).unwrap();
@@ -35,11 +38,26 @@ fn main() {
         let start = Instant::now();
         let mut out = std::io::Cursor::new(Vec::new());
         umya_spreadsheet::writer::xlsx::write_writer(&book, &mut out).unwrap();
-        println!("write {round}: {:?} ({} bytes)", start.elapsed(), out.get_ref().len());
+        println!(
+            "write {round}: {:?} ({} bytes)",
+            start.elapsed(),
+            out.get_ref().len()
+        );
         if round == 2 {
             let start = Instant::now();
-            let again = umya_spreadsheet::reader::xlsx::read_reader(std::io::Cursor::new(out.into_inner())).unwrap();
-            println!("read: {:?} ({} cells)", start.elapsed(), again.sheet(0).unwrap().cell_collection().iter_collection().count());
+            let again =
+                umya_spreadsheet::reader::xlsx::read_reader(std::io::Cursor::new(out.into_inner()))
+                    .unwrap();
+            println!(
+                "read: {:?} ({} cells)",
+                start.elapsed(),
+                again
+                    .sheet(0)
+                    .unwrap()
+                    .cell_collection()
+                    .iter_collection()
+                    .count()
+            );
         }
     }
 }

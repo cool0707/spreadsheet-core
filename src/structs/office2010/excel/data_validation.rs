@@ -44,7 +44,6 @@ pub struct DataValidation {
     formula2:           Option<Box<DataValidationForumla2>>,
 }
 impl DataValidation {
-
     pub(crate) fn rewrite_formulas(
         &mut self,
         host: Option<&str>,

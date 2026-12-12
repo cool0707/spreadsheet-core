@@ -242,7 +242,7 @@ impl Stylesheet {
 
     /// Adds a style to the list of those the cell formats stand for.
     fn push_style(&mut self, style: Style) {
-        let index = self.maked_style_list.len() as u32;
+        let index = u32::try_from(self.maked_style_list.len()).unwrap_or(u32::MAX);
         self.style_index
             .entry(Self::style_hash(&style))
             .or_default()
@@ -274,7 +274,7 @@ impl Stylesheet {
         }) {
             return *found;
         }
-        let index = self.maked_style_list.len() as u32;
+        let index = u32::try_from(self.maked_style_list.len()).unwrap_or(u32::MAX);
         let mut cell_format = CellFormat::default();
 
         let number_format_id = self.numbering_formats.set_style(style);

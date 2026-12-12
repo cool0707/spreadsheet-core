@@ -60,13 +60,13 @@ struct Relationship {
 /// The relationships of a part being written.
 #[derive(Debug, Default)]
 pub(crate) struct PartRelationships {
-    list:       Vec<Relationship>,
+    list:  Vec<Relationship>,
     /// The ids given or kept for relationships to come.
-    taken:      HashSet<String>,
+    taken: HashSet<String>,
     /// The ids read and those they are written with.
-    reads:      Vec<(Box<str>, String)>,
+    reads: Vec<(Box<str>, String)>,
     /// The number of the next id to try (`rId<n>`).
-    next:       u32,
+    next:  u32,
 }
 
 impl PartRelationships {
@@ -182,9 +182,14 @@ impl PartRelationships {
 
     /// Them as they are written: (id, type, target, whether external).
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &str, &str, bool)> {
-        self.list
-            .iter()
-            .map(|r| (r.id.as_str(), r.rel_type.as_str(), r.target.as_str(), r.external))
+        self.list.iter().map(|r| {
+            (
+                r.id.as_str(),
+                r.rel_type.as_str(),
+                r.target.as_str(),
+                r.external,
+            )
+        })
     }
 
     pub(crate) fn is_empty(&self) -> bool {

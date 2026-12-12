@@ -21,7 +21,7 @@ pub struct Stroke {
     color_2:    StringValue,
     dash_style: StringValue,
     /// The attributes and children it does not read.
-    unknown: Unknown,
+    unknown:    Unknown,
 }
 
 impl Stroke {

@@ -15,9 +15,7 @@ use std::{
 use umya_spreadsheet::{
     Workbook,
     drawingml::{
-        controls::{
-            Control,
-        },
+        controls::Control,
         package::Package,
     },
     helper::rewrite::LineEdit,
@@ -74,7 +72,6 @@ impl Package for Files {
     fn xml(&self, part: &str) -> Option<Node> {
         parse_lenient(self.0.get(part)?)
     }
-
 }
 
 /// The controls of the sheet `sheet` (`sheet3.xml`...) as a reader of the
@@ -323,7 +320,8 @@ fn a_copy_of_a_control_changed_through_the_model_stays_one() {
 fn the_formulas_of_controls_in_vml_are_rewritten() {
     let mut book = read(&file("excel_features.xlsx"));
     let name = book.sheet(2).unwrap().name().to_string();
-    book.edit_lines(&name, &LineEdit::insert_rows(1, 2)).unwrap();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 2))
+        .unwrap();
     let vml = Files::of(&write(&book)).texts("xl/drawings/vmlDrawing");
     assert!(vml.contains("<x:FmlaLink>$B$4</x:FmlaLink>"), "{vml}");
     assert!(!vml.contains("<x:FmlaLink>$B$2</x:FmlaLink>"), "{vml}");
@@ -457,7 +455,8 @@ fn the_controls_of_the_sheet_are_in_the_model() {
 fn the_formulas_of_the_properties_of_controls_are_rewritten() {
     let mut book = read(&file("excel_features.xlsx"));
     let name = book.sheet(2).unwrap().name().to_string();
-    book.edit_lines(&name, &LineEdit::insert_rows(1, 2)).unwrap();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 2))
+        .unwrap();
     let props = Files::of(&write(&book)).texts("xl/ctrlProps/");
     assert!(props.contains("fmlaLink=\"$B$5\""), "{props}");
     assert!(!props.contains("fmlaLink=\"$B$3\""), "{props}");

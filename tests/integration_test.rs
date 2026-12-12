@@ -481,7 +481,10 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
         let id = book
             .add_chart(at, &sizes, &spec, Some(place), name, "ja-JP")
             .unwrap();
-        assert_eq!(book.sheet(at).unwrap().chart_spec(id).map(|s| s.kind), Some(kind));
+        assert_eq!(
+            book.sheet(at).unwrap().chart_spec(id).map(|s| s.kind),
+            Some(kind)
+        );
     }
 
     // Add Image
@@ -500,12 +503,32 @@ fn insert_and_remove_cells() {
     let path = std::path::Path::new("./tests/test_files/aaa_insertCell.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
 
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3)).unwrap();
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 3)).unwrap();
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 3)).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 3),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 3),
+    )
+    .unwrap();
 
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(6, 2)).unwrap();
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(6, 2)).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(6, 2),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(6, 2),
+    )
+    .unwrap();
 
     // writer
     let path = std::path::Path::new("./tests/result_files/bbb_insertCell.xlsx");
@@ -1184,7 +1207,11 @@ fn issue_178() {
 fn issue_181() {
     let path = std::path::Path::new("./tests/test_files/issue_181.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
-    book.edit_lines("LOV", &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(2, 1)).unwrap();
+    book.edit_lines(
+        "LOV",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(2, 1),
+    )
+    .unwrap();
     let sheet = book.sheet_by_name_mut("LOV").unwrap();
     for (key, row) in sheet.row_dimensions_to_hashmap() {
         assert_eq!(key, &1);
@@ -1202,12 +1229,27 @@ fn issue_181_2() {
     let mut book = reader::xlsx::read(path).unwrap();
     let name = book.sheet(0).unwrap().name().to_string();
     let new_row_index = 4;
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(new_row_index, 5)).unwrap();
-    book.sheet_mut(0).unwrap().cell_mut((1, new_row_index)).set_value("123");
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(new_row_index, 5),
+    )
+    .unwrap();
+    book.sheet_mut(0)
+        .unwrap()
+        .cell_mut((1, new_row_index))
+        .set_value("123");
 
     let template_row_index = 3;
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(template_row_index, 1)).unwrap();
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(2, 1)).unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(template_row_index, 1),
+    )
+    .unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(2, 1),
+    )
+    .unwrap();
 
     let path = std::path::Path::new("./tests/result_files/issue_181_2.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1302,21 +1344,37 @@ fn issue_190() {
     // remove
     {
         let name = book.sheet(0).unwrap().name().to_string();
-        book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(5, 1)).unwrap();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(5, 1),
+        )
+        .unwrap();
     }
     {
         let name = book.sheet(0).unwrap().name().to_string();
-        book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1)).unwrap();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1),
+        )
+        .unwrap();
     }
 
     // insert
     {
         let name = book.sheet(1).unwrap().name().to_string();
-        book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(5, 1)).unwrap();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(5, 1),
+        )
+        .unwrap();
     }
     {
         let name = book.sheet(1).unwrap().name().to_string();
-        book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(4, 1)).unwrap();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(4, 1),
+        )
+        .unwrap();
     }
 
     let path = std::path::Path::new("./tests/result_files/issue_190.xlsx");
@@ -1329,7 +1387,11 @@ fn issue_194() {
     let mut book = reader::xlsx::read(path).unwrap();
     {
         let name = book.sheet(0).unwrap().name().to_string();
-        book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(4, 1)).unwrap();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(4, 1),
+        )
+        .unwrap();
     }
 
     assert_eq!(
@@ -1431,7 +1493,11 @@ fn issue_188_4() {
     // remove
     {
         let name = book.sheet(0).unwrap().name().to_string();
-        book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(5, 1)).unwrap();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(5, 1),
+        )
+        .unwrap();
     }
 
     assert_eq!(
@@ -2623,7 +2689,11 @@ fn test_remove_row() {
     let path = std::path::Path::new("./tests/test_files/RemoveRow.xlsx");
     let mut book = umya_spreadsheet::reader::xlsx::read(path).unwrap();
     let name = book.sheet(0).unwrap().name().to_string();
-    book.edit_lines(&name, &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(3, 1)).unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(3, 1),
+    )
+    .unwrap();
     let out = std::path::Path::new("./tests/result_files/RemoveRow.xlsx");
     umya_spreadsheet::writer::xlsx::write(&book, out).unwrap();
 }

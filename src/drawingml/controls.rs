@@ -660,7 +660,7 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
             ctl.image = c
                 .properties()
                 .and_then(crate::structs::ControlProperties::picture)
-                .and_then(|id| ws.kept_content().parts().find(|(read, _, _)| *read == id))
+                .and_then(|id| ws.kept_content().parts().find(|(read, ..)| *read == id))
                 .and_then(|(_, _, part)| part.path().rsplit('/').next())
                 .map(str::to_string);
         }
@@ -690,7 +690,12 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
                 (col as u32, col_off as i64, row as u32, row_off as i64)
             };
             ctl.anchor = Some(Anchor {
-                from: Some(marker(from.col(), from.col_off(), from.row(), from.row_off())),
+                from: Some(marker(
+                    from.col(),
+                    from.col_off(),
+                    from.row(),
+                    from.row_off(),
+                )),
                 to: Some(marker(to.col(), to.col_off(), to.row(), to.row_off())),
                 ..Default::default()
             });
@@ -750,10 +755,7 @@ fn read_stream(ax: &mut ActiveX, data: &[u8]) {
     ax.position = r.number("Position").unwrap_or(0);
     // Automatic (-1): by the shape of the control, which is not known here;
     // vertical.
-    ax.orientation = r
-        .number("Orientation")
-        .filter(|o| *o != -1)
-        .unwrap_or(0);
+    ax.orientation = r.number("Orientation").filter(|o| *o != -1).unwrap_or(0);
     // TextProps after the pictures.
     let Some(t) = r.font() else {
         return;

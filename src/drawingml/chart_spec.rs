@@ -11,7 +11,10 @@
 //! surface charts, series whose values are written in the chart) is not
 //! read ([`ChartSpec::read`] gives None), and is kept as it was read.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    fmt::Write as _,
+};
 
 use gridcraft_core::{
     CellRef,
@@ -90,58 +93,251 @@ pub enum ChartKind {
 /// (kind, its name, `XlChartType`, Excel's name of it in Japanese and in
 /// English).
 const KINDS: &[(ChartKind, &str, i32, &str, &str)] = &[
-    (ChartKind::Column, "column", 51, "集合縦棒", "Clustered Column"),
-    (ChartKind::ColumnStacked, "columnStacked", 52, "積み上げ縦棒", "Stacked Column"),
-    (ChartKind::ColumnStacked100, "columnStacked100", 53, "100% 積み上げ縦棒", "100% Stacked Column"),
+    (
+        ChartKind::Column,
+        "column",
+        51,
+        "集合縦棒",
+        "Clustered Column",
+    ),
+    (
+        ChartKind::ColumnStacked,
+        "columnStacked",
+        52,
+        "積み上げ縦棒",
+        "Stacked Column",
+    ),
+    (
+        ChartKind::ColumnStacked100,
+        "columnStacked100",
+        53,
+        "100% 積み上げ縦棒",
+        "100% Stacked Column",
+    ),
     (ChartKind::Bar, "bar", 57, "集合横棒", "Clustered Bar"),
-    (ChartKind::BarStacked, "barStacked", 58, "積み上げ横棒", "Stacked Bar"),
-    (ChartKind::BarStacked100, "barStacked100", 59, "100% 積み上げ横棒", "100% Stacked Bar"),
+    (
+        ChartKind::BarStacked,
+        "barStacked",
+        58,
+        "積み上げ横棒",
+        "Stacked Bar",
+    ),
+    (
+        ChartKind::BarStacked100,
+        "barStacked100",
+        59,
+        "100% 積み上げ横棒",
+        "100% Stacked Bar",
+    ),
     (ChartKind::Line, "line", 4, "折れ線", "Line"),
-    (ChartKind::LineStacked, "lineStacked", 63, "積み上げ折れ線", "Stacked Line"),
-    (ChartKind::LineStacked100, "lineStacked100", 64, "100% 積み上げ折れ線", "100% Stacked Line"),
-    (ChartKind::LineMarkers, "lineMarkers", 65, "マーカー付き折れ線", "Line with Markers"),
-    (ChartKind::LineMarkersStacked, "lineMarkersStacked", 66, "マーカー付き積み上げ折れ線", "Stacked Line with Markers"),
-    (ChartKind::LineMarkersStacked100, "lineMarkersStacked100", 67, "マーカー付き 100% 積み上げ折れ線", "100% Stacked Line with Markers"),
+    (
+        ChartKind::LineStacked,
+        "lineStacked",
+        63,
+        "積み上げ折れ線",
+        "Stacked Line",
+    ),
+    (
+        ChartKind::LineStacked100,
+        "lineStacked100",
+        64,
+        "100% 積み上げ折れ線",
+        "100% Stacked Line",
+    ),
+    (
+        ChartKind::LineMarkers,
+        "lineMarkers",
+        65,
+        "マーカー付き折れ線",
+        "Line with Markers",
+    ),
+    (
+        ChartKind::LineMarkersStacked,
+        "lineMarkersStacked",
+        66,
+        "マーカー付き積み上げ折れ線",
+        "Stacked Line with Markers",
+    ),
+    (
+        ChartKind::LineMarkersStacked100,
+        "lineMarkersStacked100",
+        67,
+        "マーカー付き 100% 積み上げ折れ線",
+        "100% Stacked Line with Markers",
+    ),
     (ChartKind::Pie, "pie", 5, "円", "Pie"),
-    (ChartKind::Doughnut, "doughnut", -4120, "ドーナツ", "Doughnut"),
+    (
+        ChartKind::Doughnut,
+        "doughnut",
+        -4120,
+        "ドーナツ",
+        "Doughnut",
+    ),
     (ChartKind::Area, "area", 1, "面", "Area"),
-    (ChartKind::AreaStacked, "areaStacked", 76, "積み上げ面", "Stacked Area"),
-    (ChartKind::AreaStacked100, "areaStacked100", 77, "100% 積み上げ面", "100% Stacked Area"),
+    (
+        ChartKind::AreaStacked,
+        "areaStacked",
+        76,
+        "積み上げ面",
+        "Stacked Area",
+    ),
+    (
+        ChartKind::AreaStacked100,
+        "areaStacked100",
+        77,
+        "100% 積み上げ面",
+        "100% Stacked Area",
+    ),
     (ChartKind::Scatter, "scatter", -4169, "散布図", "Scatter"),
-    (ChartKind::ScatterLines, "scatterLines", 74, "散布図 (直線とマーカー)", "Scatter with Straight Lines and Markers"),
-    (ChartKind::ScatterLinesNoMarkers, "scatterLinesNoMarkers", 75, "散布図 (直線)", "Scatter with Straight Lines"),
-    (ChartKind::ScatterSmooth, "scatterSmooth", 72, "散布図 (平滑線とマーカー)", "Scatter with Smooth Lines and Markers"),
-    (ChartKind::ScatterSmoothNoMarkers, "scatterSmoothNoMarkers", 73, "散布図 (平滑線)", "Scatter with Smooth Lines"),
+    (
+        ChartKind::ScatterLines,
+        "scatterLines",
+        74,
+        "散布図 (直線とマーカー)",
+        "Scatter with Straight Lines and Markers",
+    ),
+    (
+        ChartKind::ScatterLinesNoMarkers,
+        "scatterLinesNoMarkers",
+        75,
+        "散布図 (直線)",
+        "Scatter with Straight Lines",
+    ),
+    (
+        ChartKind::ScatterSmooth,
+        "scatterSmooth",
+        72,
+        "散布図 (平滑線とマーカー)",
+        "Scatter with Smooth Lines and Markers",
+    ),
+    (
+        ChartKind::ScatterSmoothNoMarkers,
+        "scatterSmoothNoMarkers",
+        73,
+        "散布図 (平滑線)",
+        "Scatter with Smooth Lines",
+    ),
     (ChartKind::Radar, "radar", -4151, "レーダー", "Radar"),
-    (ChartKind::RadarMarkers, "radarMarkers", 81, "マーカー付きレーダー", "Radar with Markers"),
-    (ChartKind::RadarFilled, "radarFilled", 82, "塗りつぶしレーダー", "Filled Radar"),
-    (ChartKind::Column3D, "column3D", 54, "3-D 集合縦棒", "3-D Clustered Column"),
-    (ChartKind::ColumnStacked3D, "columnStacked3D", 55, "3-D 積み上げ縦棒", "3-D Stacked Column"),
-    (ChartKind::ColumnStacked1003D, "columnStacked1003D", 56, "3-D 100% 積み上げ縦棒", "3-D 100% Stacked Column"),
-    (ChartKind::Bar3D, "bar3D", 60, "3-D 集合横棒", "3-D Clustered Bar"),
-    (ChartKind::BarStacked3D, "barStacked3D", 61, "3-D 積み上げ横棒", "3-D Stacked Bar"),
-    (ChartKind::BarStacked1003D, "barStacked1003D", 62, "3-D 100% 積み上げ横棒", "3-D 100% Stacked Bar"),
+    (
+        ChartKind::RadarMarkers,
+        "radarMarkers",
+        81,
+        "マーカー付きレーダー",
+        "Radar with Markers",
+    ),
+    (
+        ChartKind::RadarFilled,
+        "radarFilled",
+        82,
+        "塗りつぶしレーダー",
+        "Filled Radar",
+    ),
+    (
+        ChartKind::Column3D,
+        "column3D",
+        54,
+        "3-D 集合縦棒",
+        "3-D Clustered Column",
+    ),
+    (
+        ChartKind::ColumnStacked3D,
+        "columnStacked3D",
+        55,
+        "3-D 積み上げ縦棒",
+        "3-D Stacked Column",
+    ),
+    (
+        ChartKind::ColumnStacked1003D,
+        "columnStacked1003D",
+        56,
+        "3-D 100% 積み上げ縦棒",
+        "3-D 100% Stacked Column",
+    ),
+    (
+        ChartKind::Bar3D,
+        "bar3D",
+        60,
+        "3-D 集合横棒",
+        "3-D Clustered Bar",
+    ),
+    (
+        ChartKind::BarStacked3D,
+        "barStacked3D",
+        61,
+        "3-D 積み上げ横棒",
+        "3-D Stacked Bar",
+    ),
+    (
+        ChartKind::BarStacked1003D,
+        "barStacked1003D",
+        62,
+        "3-D 100% 積み上げ横棒",
+        "3-D 100% Stacked Bar",
+    ),
     (ChartKind::Line3D, "line3D", -4101, "3-D 折れ線", "3-D Line"),
     (ChartKind::Pie3D, "pie3D", -4102, "3-D 円", "3-D Pie"),
     (ChartKind::Area3D, "area3D", -4098, "3-D 面", "3-D Area"),
-    (ChartKind::AreaStacked3D, "areaStacked3D", 78, "3-D 積み上げ面", "3-D Stacked Area"),
-    (ChartKind::AreaStacked1003D, "areaStacked1003D", 79, "3-D 100% 積み上げ面", "3-D 100% Stacked Area"),
+    (
+        ChartKind::AreaStacked3D,
+        "areaStacked3D",
+        78,
+        "3-D 積み上げ面",
+        "3-D Stacked Area",
+    ),
+    (
+        ChartKind::AreaStacked1003D,
+        "areaStacked1003D",
+        79,
+        "3-D 100% 積み上げ面",
+        "3-D 100% Stacked Area",
+    ),
     (ChartKind::Bubble, "bubble", 15, "バブル", "Bubble"),
-    (ChartKind::PieOfPie, "pieOfPie", 68, "補助円グラフ付き円", "Pie of Pie"),
-    (ChartKind::BarOfPie, "barOfPie", 71, "補助縦棒付き円", "Bar of Pie"),
+    (
+        ChartKind::PieOfPie,
+        "pieOfPie",
+        68,
+        "補助円グラフ付き円",
+        "Pie of Pie",
+    ),
+    (
+        ChartKind::BarOfPie,
+        "barOfPie",
+        71,
+        "補助縦棒付き円",
+        "Bar of Pie",
+    ),
 ];
 
 /// How the series of a kind are drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Group {
-    Bar { across: bool, three_d: bool },
-    Line { markers: bool, three_d: bool },
-    Pie { three_d: bool },
+    Bar {
+        across:  bool,
+        three_d: bool,
+    },
+    Line {
+        markers: bool,
+        three_d: bool,
+    },
+    Pie {
+        three_d: bool,
+    },
     Doughnut,
-    OfPie { bar: bool },
-    Area { three_d: bool },
-    Scatter { lines: bool, markers: bool, smooth: bool },
-    Radar { markers: bool, filled: bool },
+    OfPie {
+        bar: bool,
+    },
+    Area {
+        three_d: bool,
+    },
+    Scatter {
+        lines:   bool,
+        markers: bool,
+        smooth:  bool,
+    },
+    Radar {
+        markers: bool,
+        filled:  bool,
+    },
     Bubble,
 }
 
@@ -510,7 +706,9 @@ impl ChartSpec {
             "areaChart" => Group::Area { three_d: false },
             "area3DChart" => Group::Area { three_d: true },
             "scatterChart" => {
-                let smooth = g.val("scatterStyle").is_some_and(|s| s.starts_with("smooth"));
+                let smooth = g
+                    .val("scatterStyle")
+                    .is_some_and(|s| s.starts_with("smooth"));
                 // (Markers alone: the line of the first series has no fill.)
                 let no_line = sers.first().is_some_and(|s| {
                     s.path(&["spPr", "ln"])
@@ -628,9 +826,13 @@ impl ChartSpec {
 // ------------------------------------------------------------------ writing
 
 const NONE: &str = "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>";
-const GRAY: &str = "<a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"15000\"/><a:lumOff val=\"85000\"/></a:schemeClr></a:solidFill>";
-const GRAY25: &str = "<a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"25000\"/><a:lumOff val=\"75000\"/></a:schemeClr></a:solidFill>";
-const NO_LABELS: &str = "<c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>";
+const GRAY: &str = "<a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"15000\"/><a:lumOff \
+                    val=\"85000\"/></a:schemeClr></a:solidFill>";
+const GRAY25: &str = "<a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"25000\"/><a:lumOff \
+                      val=\"75000\"/></a:schemeClr></a:solidFill>";
+const NO_LABELS: &str = "<c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName \
+                         val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent \
+                         val=\"0\"/><c:showBubbleSize val=\"0\"/>";
 
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -641,7 +843,12 @@ fn escape(text: &str) -> String {
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             // (Characters XML cannot hold.)
-            '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
+            '\u{0}'..='\u{8}'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{e}'..='\u{1f}'
+            | '\u{fffe}'
+            | '\u{ffff}' => {}
             c => out.push(c),
         }
     }
@@ -657,20 +864,25 @@ fn number(n: f64) -> String {
 /// The properties of a text of the chart: its size (1/100 pt).
 fn def_rpr(size: u32) -> String {
     format!(
-        "<a:defRPr sz=\"{size}\" b=\"0\" i=\"0\" u=\"none\" strike=\"noStrike\" kern=\"1200\"{} baseline=\"0\"><a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"65000\"/><a:lumOff val=\"35000\"/></a:schemeClr></a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr>",
+        "<a:defRPr sz=\"{size}\" b=\"0\" i=\"0\" u=\"none\" strike=\"noStrike\" kern=\"1200\"{} \
+         baseline=\"0\"><a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"65000\"/><a:lumOff \
+         val=\"35000\"/></a:schemeClr></a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea \
+         typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr>",
         if size == 1400 { " spc=\"0\"" } else { "" }
     )
 }
 
 fn body_pr(rot: &str) -> String {
     format!(
-        "<a:bodyPr rot=\"{rot}\" spcFirstLastPara=\"1\" vertOverflow=\"ellipsis\" vert=\"horz\" wrap=\"square\" anchor=\"ctr\" anchorCtr=\"1\"/>"
+        "<a:bodyPr rot=\"{rot}\" spcFirstLastPara=\"1\" vertOverflow=\"ellipsis\" vert=\"horz\" \
+         wrap=\"square\" anchor=\"ctr\" anchorCtr=\"1\"/>"
     )
 }
 
 fn tx_pr(size: u32, rot: &str, lang: &str) -> String {
     format!(
-        "<c:txPr>{}<a:lstStyle/><a:p><a:pPr>{}</a:pPr><a:endParaRPr lang=\"{lang}\"/></a:p></c:txPr>",
+        "<c:txPr>{}<a:lstStyle/><a:p><a:pPr>{}</a:pPr><a:endParaRPr \
+         lang=\"{lang}\"/></a:p></c:txPr>",
         body_pr(rot),
         def_rpr(size)
     )
@@ -678,19 +890,19 @@ fn tx_pr(size: u32, rot: &str, lang: &str) -> String {
 
 /// A title saying `text` (its lines paragraphs), of that size, turned so.
 fn title_xml(text: &str, size: u32, rot: &str, lang: &str) -> String {
-    let paragraphs: String = text
-        .replace("\r\n", "\n")
-        .split('\n')
-        .map(|l| {
-            format!(
-                "<a:p><a:pPr>{}</a:pPr><a:r><a:rPr lang=\"{lang}\" altLang=\"en-US\"/><a:t>{}</a:t></a:r></a:p>",
-                def_rpr(size),
-                escape(l)
-            )
-        })
-        .collect();
+    let mut paragraphs = String::new();
+    for l in text.replace("\r\n", "\n").split('\n') {
+        let _ = write!(
+            paragraphs,
+            "<a:p><a:pPr>{}</a:pPr><a:r><a:rPr lang=\"{lang}\" \
+             altLang=\"en-US\"/><a:t>{}</a:t></a:r></a:p>",
+            def_rpr(size),
+            escape(l)
+        );
+    }
     format!(
-        "<c:title><c:tx><c:rich>{}<a:lstStyle/>{paragraphs}</c:rich></c:tx><c:overlay val=\"0\"/>{NONE}{}</c:title>",
+        "<c:title><c:tx><c:rich>{}<a:lstStyle/>{paragraphs}</c:rich></c:tx><c:overlay \
+         val=\"0\"/>{NONE}{}</c:title>",
         body_pr(rot),
         tx_pr(size, rot, lang)
     )
@@ -734,13 +946,14 @@ fn reference(formula: &str, points: Option<&[ChartPoint]>, numbers: bool) -> Str
             .find(|f| !f.is_empty())
             .unwrap_or("General");
         let mut out = format!(
-            "<c:numRef><c:f>{f}</c:f><c:numCache><c:formatCode>{}</c:formatCode><c:ptCount val=\"{}\"/>",
+            "<c:numRef><c:f>{f}</c:f><c:numCache><c:formatCode>{}</c:formatCode><c:ptCount \
+             val=\"{}\"/>",
             escape(format),
             points.len()
         );
         for (i, p) in points.iter().enumerate() {
             if let Some(n) = p.number {
-                out.push_str(&format!("<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", number(n)));
+                let _ = write!(out, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", number(n));
             }
         }
         out + "</c:numCache></c:numRef>"
@@ -751,10 +964,11 @@ fn reference(formula: &str, points: Option<&[ChartPoint]>, numbers: bool) -> Str
         );
         for (i, p) in points.iter().enumerate() {
             if !p.text.is_empty() {
-                out.push_str(&format!(
+                let _ = write!(
+                    out,
                     "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>",
                     escape(&p.text)
-                ));
+                );
             }
         }
         out + "</c:strCache></c:strRef>"
@@ -765,7 +979,7 @@ fn reference(formula: &str, points: Option<&[ChartPoint]>, numbers: bool) -> Str
 fn literal(texts: &[String]) -> String {
     let mut out = format!("<c:strLit><c:ptCount val=\"{}\"/>", texts.len());
     for (i, t) in texts.iter().enumerate() {
-        out.push_str(&format!("<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", escape(t)));
+        let _ = write!(out, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", escape(t));
     }
     out + "</c:strLit>"
 }
@@ -787,13 +1001,18 @@ impl ChartSpec {
         let xy = kind.xy();
         let pie = kind.pie();
         let markers = match group {
-            Group::Line { markers, .. } | Group::Scatter { markers, .. } | Group::Radar { markers, .. } => markers,
+            Group::Line { markers, .. }
+            | Group::Scatter { markers, .. }
+            | Group::Radar { markers, .. } => markers,
             _ => false,
         };
         let marker = |n: usize| {
             if markers {
                 format!(
-                    "<c:marker><c:symbol val=\"circle\"/><c:size val=\"5\"/><c:spPr><a:solidFill>{0}</a:solidFill><a:ln w=\"9525\"><a:solidFill>{0}</a:solidFill></a:ln><a:effectLst/></c:spPr></c:marker>",
+                    "<c:marker><c:symbol val=\"circle\"/><c:size \
+                     val=\"5\"/><c:spPr><a:solidFill>{0}</a:solidFill><a:ln \
+                     w=\"9525\"><a:solidFill>{0}</a:solidFill></a:ln><a:effectLst/></c:spPr></c:\
+                     marker>",
                     accent(n)
                 )
             } else {
@@ -803,27 +1022,32 @@ impl ChartSpec {
         let mut series = String::new();
         for (n, s) in self.series.iter().enumerate() {
             let values = points(&s.vals);
-            series.push_str(&format!("<c:ser><c:idx val=\"{n}\"/><c:order val=\"{n}\"/>"));
+            let _ = write!(series, "<c:ser><c:idx val=\"{n}\"/><c:order val=\"{n}\"/>");
             match &s.name {
-                Some(SeriesName::Cells(name)) => series.push_str(&format!(
-                    "<c:tx>{}</c:tx>",
-                    reference(name, points(name).as_deref(), false)
-                )),
+                Some(SeriesName::Cells(name)) => {
+                    let _ = write!(
+                        series,
+                        "<c:tx>{}</c:tx>",
+                        reference(name, points(name).as_deref(), false)
+                    );
+                }
                 Some(SeriesName::Text(name)) => {
-                    series.push_str(&format!("<c:tx><c:v>{}</c:v></c:tx>", escape(name)));
+                    let _ = write!(series, "<c:tx><c:v>{}</c:v></c:tx>", escape(name));
                 }
                 None => {}
             }
             let fill = |three_d: bool| {
                 format!(
-                    "<c:spPr><a:solidFill>{}</a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst/>{}</c:spPr>",
+                    "<c:spPr><a:solidFill>{}</a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst/\
+                     >{}</c:spPr>",
                     accent(n),
                     if three_d { "<a:sp3d/>" } else { "" }
                 )
             };
             let stroke = |width: u32, shown: bool| {
                 format!(
-                    "<c:spPr><a:ln w=\"{width}\" cap=\"rnd\">{}<a:round/></a:ln><a:effectLst/></c:spPr>",
+                    "<c:spPr><a:ln w=\"{width}\" \
+                     cap=\"rnd\">{}<a:round/></a:ln><a:effectLst/></c:spPr>",
                     if shown {
                         format!("<a:solidFill>{}</a:solidFill>", accent(n))
                     } else {
@@ -840,12 +1064,21 @@ impl ChartSpec {
                     };
                     let three_d = group == Group::Pie { three_d: true };
                     for i in 0..count {
-                        series.push_str(&format!(
-                            "<c:dPt><c:idx val=\"{i}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill>{}</a:solidFill><a:ln w=\"{}\"><a:solidFill><a:schemeClr val=\"lt1\"/></a:solidFill></a:ln><a:effectLst/>{}</c:spPr></c:dPt>",
+                        let _ = write!(
+                            series,
+                            "<c:dPt><c:idx val=\"{i}\"/><c:bubble3D \
+                             val=\"0\"/><c:spPr><a:solidFill>{}</a:solidFill><a:ln \
+                             w=\"{}\"><a:solidFill><a:schemeClr \
+                             val=\"lt1\"/></a:solidFill></a:ln><a:effectLst/>{}</c:spPr></c:dPt>",
                             accent(i),
                             if three_d { 25400 } else { 19050 },
-                            if three_d { "<a:sp3d contourW=\"25400\"><a:contourClr><a:schemeClr val=\"lt1\"/></a:contourClr></a:sp3d>" } else { "" }
-                        ));
+                            if three_d {
+                                "<a:sp3d contourW=\"25400\"><a:contourClr><a:schemeClr \
+                                 val=\"lt1\"/></a:contourClr></a:sp3d>"
+                            } else {
+                                ""
+                            }
+                        );
                     }
                 }
                 Group::Scatter { lines, .. } => {
@@ -864,38 +1097,46 @@ impl ChartSpec {
                 Group::Area { three_d } => series.push_str(&fill(three_d)),
                 Group::Radar { .. } => series.push_str(&fill(false)),
                 Group::Bubble => {
-                    series.push_str(&format!(
-                        "<c:spPr><a:solidFill><a:schemeClr val=\"accent{}\"><a:alpha val=\"75000\"/></a:schemeClr></a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr><c:invertIfNegative val=\"0\"/>",
+                    let _ = write!(
+                        series,
+                        "<c:spPr><a:solidFill><a:schemeClr val=\"accent{}\"><a:alpha \
+                         val=\"75000\"/></a:schemeClr></a:solidFill><a:ln><a:noFill/></a:ln><a:\
+                         effectLst/></c:spPr><c:invertIfNegative val=\"0\"/>",
                         n % 6 + 1
-                    ));
+                    );
                 }
             }
             let (cat, val) = if xy { ("xVal", "yVal") } else { ("cat", "val") };
             match &s.cats {
-                Some(Categories::Cells(cats)) => series.push_str(&format!(
-                    "<c:{cat}>{}</c:{cat}>",
-                    reference(cats, points(cats).as_deref(), false)
-                )),
+                Some(Categories::Cells(cats)) => {
+                    let _ = write!(
+                        series,
+                        "<c:{cat}>{}</c:{cat}>",
+                        reference(cats, points(cats).as_deref(), false)
+                    );
+                }
                 Some(Categories::Texts(texts)) => {
-                    series.push_str(&format!("<c:{cat}>{}</c:{cat}>", literal(texts)));
+                    let _ = write!(series, "<c:{cat}>{}</c:{cat}>", literal(texts));
                 }
                 None => {}
             }
-            series.push_str(&format!(
+            let _ = write!(
+                series,
                 "<c:{val}>{}</c:{val}>",
                 reference(&s.vals, values.as_deref(), true)
-            ));
+            );
             match group {
                 Group::Scatter { smooth, .. } => {
-                    series.push_str(&format!("<c:smooth val=\"{}\"/>", u8::from(smooth)));
+                    let _ = write!(series, "<c:smooth val=\"{}\"/>", u8::from(smooth));
                 }
                 Group::Line { .. } => series.push_str("<c:smooth val=\"0\"/>"),
                 Group::Bubble => {
                     if let Some(sizes) = &s.sizes {
-                        series.push_str(&format!(
+                        let _ = write!(
+                            series,
                             "<c:bubbleSize>{}</c:bubbleSize>",
                             reference(sizes, points(sizes).as_deref(), true)
-                        ));
+                        );
                     }
                     series.push_str("<c:bubble3D val=\"0\"/>");
                 }
@@ -917,7 +1158,8 @@ impl ChartSpec {
         // stacked, have an axis of their series.)
         let series_axis = matches!(
             (group, grouping),
-            (Group::Line { three_d: true, .. }, _) | (Group::Area { three_d: true }, Grouping::Plain)
+            (Group::Line { three_d: true, .. }, _)
+                | (Group::Area { three_d: true }, Grouping::Plain)
         );
         let third = if series_axis {
             format!("<c:axId val=\"{ax3}\"/>")
@@ -935,7 +1177,8 @@ impl ChartSpec {
                     _ => "<c:gapWidth val=\"150\"/><c:overlap val=\"100\"/>",
                 };
                 format!(
-                    "<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}{gaps}{axes}</c:barChart>",
+                    "<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{}\"/><c:varyColors \
+                     val=\"0\"/>{series}{labels}{gaps}{axes}</c:barChart>",
                     if across { "bar" } else { "col" },
                     grouping_of("clustered")
                 )
@@ -944,58 +1187,78 @@ impl ChartSpec {
                 across,
                 three_d: true,
             } => format!(
-                "<c:bar3DChart><c:barDir val=\"{}\"/><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}<c:gapWidth val=\"150\"/><c:shape val=\"box\"/>{axes}{third}</c:bar3DChart>",
+                "<c:bar3DChart><c:barDir val=\"{}\"/><c:grouping val=\"{}\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}<c:gapWidth val=\"150\"/><c:shape \
+                 val=\"box\"/>{axes}{third}</c:bar3DChart>",
                 if across { "bar" } else { "col" },
                 grouping_of("clustered")
             ),
-            Group::Line {
-                three_d: false, ..
-            } => format!(
-                "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}{}<c:smooth val=\"0\"/>{axes}</c:lineChart>",
+            Group::Line { three_d: false, .. } => format!(
+                "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}{}<c:smooth val=\"0\"/>{axes}</c:lineChart>",
                 grouping_of("standard"),
                 if markers { "<c:marker val=\"1\"/>" } else { "" }
             ),
             Group::Line { three_d: true, .. } => format!(
-                "<c:line3DChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{series}{labels}{axes}{third}</c:line3DChart>"
+                "<c:line3DChart><c:grouping val=\"standard\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}{axes}{third}</c:line3DChart>"
             ),
             Group::Pie { three_d: false } => format!(
-                "<c:pieChart><c:varyColors val=\"1\"/>{series}{pie_labels}<c:firstSliceAng val=\"0\"/></c:pieChart>"
+                "<c:pieChart><c:varyColors val=\"1\"/>{series}{pie_labels}<c:firstSliceAng \
+                 val=\"0\"/></c:pieChart>"
             ),
             Group::Pie { three_d: true } => {
-                format!("<c:pie3DChart><c:varyColors val=\"1\"/>{series}{pie_labels}</c:pie3DChart>")
+                format!(
+                    "<c:pie3DChart><c:varyColors val=\"1\"/>{series}{pie_labels}</c:pie3DChart>"
+                )
             }
             Group::Doughnut => format!(
-                "<c:doughnutChart><c:varyColors val=\"1\"/>{series}{pie_labels}<c:firstSliceAng val=\"0\"/><c:holeSize val=\"75\"/></c:doughnutChart>"
+                "<c:doughnutChart><c:varyColors val=\"1\"/>{series}{pie_labels}<c:firstSliceAng \
+                 val=\"0\"/><c:holeSize val=\"75\"/></c:doughnutChart>"
             ),
             Group::OfPie { bar } => format!(
-                "<c:ofPieChart><c:ofPieType val=\"{}\"/><c:varyColors val=\"1\"/>{series}{pie_labels}<c:gapWidth val=\"100\"/><c:secondPieSize val=\"75\"/><c:serLines><c:spPr><a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"35000\"/><a:lumOff val=\"65000\"/></a:schemeClr></a:solidFill><a:round/></a:ln><a:effectLst/></c:spPr></c:serLines></c:ofPieChart>",
+                "<c:ofPieChart><c:ofPieType val=\"{}\"/><c:varyColors \
+                 val=\"1\"/>{series}{pie_labels}<c:gapWidth val=\"100\"/><c:secondPieSize \
+                 val=\"75\"/><c:serLines><c:spPr><a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" \
+                 algn=\"ctr\"><a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod \
+                 val=\"35000\"/><a:lumOff \
+                 val=\"65000\"/></a:schemeClr></a:solidFill><a:round/></a:ln><a:effectLst/></c:\
+                 spPr></c:serLines></c:ofPieChart>",
                 if bar { "bar" } else { "pie" }
             ),
             Group::Area { three_d: false } => format!(
-                "<c:areaChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}{axes}</c:areaChart>",
+                "<c:areaChart><c:grouping val=\"{}\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}{axes}</c:areaChart>",
                 grouping_of("standard")
             ),
             Group::Area { three_d: true } => format!(
-                "<c:area3DChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}{axes}{third}</c:area3DChart>",
+                "<c:area3DChart><c:grouping val=\"{}\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}{axes}{third}</c:area3DChart>",
                 grouping_of("standard")
             ),
             Group::Scatter { smooth, .. } => format!(
-                "<c:scatterChart><c:scatterStyle val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}{axes}</c:scatterChart>",
+                "<c:scatterChart><c:scatterStyle val=\"{}\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}{axes}</c:scatterChart>",
                 if smooth { "smoothMarker" } else { "lineMarker" }
             ),
             Group::Radar { filled, .. } => format!(
-                "<c:radarChart><c:radarStyle val=\"{}\"/><c:varyColors val=\"0\"/>{series}{labels}{axes}</c:radarChart>",
+                "<c:radarChart><c:radarStyle val=\"{}\"/><c:varyColors \
+                 val=\"0\"/>{series}{labels}{axes}</c:radarChart>",
                 if filled { "filled" } else { "marker" }
             ),
             Group::Bubble => format!(
-                "<c:bubbleChart><c:varyColors val=\"0\"/>{series}{labels}<c:bubbleScale val=\"100\"/><c:showNegBubbles val=\"0\"/>{axes}</c:bubbleChart>"
+                "<c:bubbleChart><c:varyColors val=\"0\"/>{series}{labels}<c:bubbleScale \
+                 val=\"100\"/><c:showNegBubbles val=\"0\"/>{axes}</c:bubbleChart>"
             ),
         };
         let line = |color: &str| {
-            format!("<a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\">{color}<a:round/></a:ln>")
+            format!(
+                "<a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\">{color}<a:round/></a:ln>"
+            )
         };
         let scaling = "<c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/>";
-        let ticks = "<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/>";
+        let ticks = "<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos \
+                     val=\"nextTo\"/>";
         let grid = format!(
             "<c:majorGridlines><c:spPr>{}<a:effectLst/></c:spPr></c:majorGridlines>",
             line(GRAY)
@@ -1015,29 +1278,44 @@ impl ChartSpec {
         } else if xy {
             let own = format!("<c:spPr><a:noFill/>{}<a:effectLst/></c:spPr>", line(GRAY25));
             format!(
-                "<c:valAx><c:axId val=\"{ax1}\"/>{scaling}<c:axPos val=\"b\"/>{grid}{}<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>{ticks}{own}{text}<c:crossAx val=\"{ax2}\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"midCat\"/></c:valAx>\
-                 <c:valAx><c:axId val=\"{ax2}\"/>{scaling}<c:axPos val=\"l\"/>{grid}{}<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>{ticks}{own}{text}<c:crossAx val=\"{ax1}\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"midCat\"/></c:valAx>",
+                "<c:valAx><c:axId val=\"{ax1}\"/>{scaling}<c:axPos val=\"b\"/>{grid}{}<c:numFmt \
+                 formatCode=\"General\" sourceLinked=\"1\"/>{ticks}{own}{text}<c:crossAx \
+                 val=\"{ax2}\"/><c:crosses val=\"autoZero\"/><c:crossBetween \
+                 val=\"midCat\"/></c:valAx><c:valAx><c:axId val=\"{ax2}\"/>{scaling}<c:axPos \
+                 val=\"l\"/>{grid}{}<c:numFmt formatCode=\"General\" \
+                 sourceLinked=\"1\"/>{ticks}{own}{text}<c:crossAx val=\"{ax1}\"/><c:crosses \
+                 val=\"autoZero\"/><c:crossBetween val=\"midCat\"/></c:valAx>",
                 axis_title(&self.category_title, "b"),
                 axis_title(&self.value_title, "l")
             )
         } else {
             let cat_ticks = if area {
-                "<c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/>"
+                "<c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos \
+                 val=\"nextTo\"/>"
             } else {
                 ticks
             };
             let (cat_pos, val_pos) = if across { ("l", "b") } else { ("b", "l") };
             let series_axis = if series_axis {
                 format!(
-                    "<c:serAx><c:axId val=\"{ax3}\"/>{scaling}<c:axPos val=\"b\"/>{ticks}<c:spPr><a:noFill/>{}<a:effectLst/></c:spPr>{text}<c:crossAx val=\"{ax2}\"/><c:crosses val=\"autoZero\"/></c:serAx>",
+                    "<c:serAx><c:axId val=\"{ax3}\"/>{scaling}<c:axPos \
+                     val=\"b\"/>{ticks}<c:spPr><a:noFill/>{}<a:effectLst/></c:spPr>{text}<c:\
+                     crossAx val=\"{ax2}\"/><c:crosses val=\"autoZero\"/></c:serAx>",
                     line(GRAY)
                 )
             } else {
                 String::new()
             };
             format!(
-                "<c:catAx><c:axId val=\"{ax1}\"/>{scaling}<c:axPos val=\"{cat_pos}\"/>{}<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>{cat_ticks}<c:spPr><a:noFill/>{}<a:effectLst/></c:spPr>{text}<c:crossAx val=\"{ax2}\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>\
-                 <c:valAx><c:axId val=\"{ax2}\"/>{scaling}<c:axPos val=\"{val_pos}\"/>{grid}{}<c:numFmt formatCode=\"{}\" sourceLinked=\"1\"/>{ticks}{NONE}{text}<c:crossAx val=\"{ax1}\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"{}\"/></c:valAx>{series_axis}",
+                "<c:catAx><c:axId val=\"{ax1}\"/>{scaling}<c:axPos val=\"{cat_pos}\"/>{}<c:numFmt \
+                 formatCode=\"General\" \
+                 sourceLinked=\"1\"/>{cat_ticks}<c:spPr><a:noFill/>{}<a:effectLst/></c:\
+                 spPr>{text}<c:crossAx val=\"{ax2}\"/><c:crosses val=\"autoZero\"/><c:auto \
+                 val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl \
+                 val=\"0\"/></c:catAx><c:valAx><c:axId val=\"{ax2}\"/>{scaling}<c:axPos \
+                 val=\"{val_pos}\"/>{grid}{}<c:numFmt formatCode=\"{}\" \
+                 sourceLinked=\"1\"/>{ticks}{NONE}{text}<c:crossAx val=\"{ax1}\"/><c:crosses \
+                 val=\"autoZero\"/><c:crossBetween val=\"{}\"/></c:valAx>{series_axis}",
                 axis_title(&self.category_title, cat_pos),
                 line(GRAY),
                 axis_title(&self.value_title, val_pos),
@@ -1052,25 +1330,39 @@ impl ChartSpec {
                 tx_pr(1400, "0", lang)
             ),
             ChartTitle::Text(t) => {
-                format!("{}<c:autoTitleDeleted val=\"0\"/>", title_xml(t, 1400, "0", lang))
+                format!(
+                    "{}<c:autoTitleDeleted val=\"0\"/>",
+                    title_xml(t, 1400, "0", lang)
+                )
             }
         };
         // What a 3-D chart is seen from, and its walls.
-        let wall = "<c:thickness val=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/><a:sp3d/></c:spPr>";
+        let wall = "<c:thickness \
+                    val=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/><a:sp3d/\
+                    ></c:spPr>";
         let view = match group {
-            Group::Pie { three_d: true } => {
-                "<c:view3D><c:rotX val=\"30\"/><c:rotY val=\"0\"/><c:depthPercent val=\"100\"/><c:rAngAx val=\"0\"/></c:view3D>".to_string()
-            }
-            Group::Bar { three_d: true, .. } => "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:depthPercent val=\"100\"/><c:rAngAx val=\"1\"/></c:view3D>".to_string(),
+            Group::Pie { three_d: true } => "<c:view3D><c:rotX val=\"30\"/><c:rotY \
+                                             val=\"0\"/><c:depthPercent val=\"100\"/><c:rAngAx \
+                                             val=\"0\"/></c:view3D>"
+                .to_string(),
+            Group::Bar { three_d: true, .. } => "<c:view3D><c:rotX val=\"15\"/><c:rotY \
+                                                 val=\"20\"/><c:depthPercent \
+                                                 val=\"100\"/><c:rAngAx val=\"1\"/></c:view3D>"
+                .to_string(),
             Group::Line { three_d: true, .. } | Group::Area { three_d: true } => {
-                "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:depthPercent val=\"100\"/><c:rAngAx val=\"0\"/><c:perspective val=\"30\"/></c:view3D>".to_string()
+                "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:depthPercent \
+                 val=\"100\"/><c:rAngAx val=\"0\"/><c:perspective val=\"30\"/></c:view3D>"
+                    .to_string()
             }
             _ => String::new(),
         };
         let view = if view.is_empty() {
             view
         } else {
-            format!("{view}<c:floor>{wall}</c:floor><c:sideWall>{wall}</c:sideWall><c:backWall>{wall}</c:backWall>")
+            format!(
+                "{view}<c:floor>{wall}</c:floor><c:sideWall>{wall}</c:sideWall><c:\
+                 backWall>{wall}</c:backWall>"
+            )
         };
         let legend = match &self.legend {
             None => String::new(),
@@ -1084,7 +1376,17 @@ impl ChartSpec {
             ),
         };
         format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<c:chartSpace xmlns:c=\"{C_NS}\" xmlns:a=\"{A_NS}\" xmlns:r=\"{R_NS}\"><c:date1904 val=\"0\"/><c:lang val=\"{lang}\"/><c:roundedCorners val=\"0\"/><c:chart>{title}{view}<c:plotArea><c:layout/>{plot}{axes_xml}{NONE}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart><c:spPr><a:solidFill><a:schemeClr val=\"bg1\"/></a:solidFill>{}<a:effectLst/></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr/></a:pPr><a:endParaRPr lang=\"{lang}\"/></a:p></c:txPr><c:printSettings><c:headerFooter/><c:pageMargins b=\"0.75\" l=\"0.7\" r=\"0.7\" t=\"0.75\" header=\"0.3\" footer=\"0.3\"/><c:pageSetup/></c:printSettings></c:chartSpace>",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<c:chartSpace \
+             xmlns:c=\"{C_NS}\" xmlns:a=\"{A_NS}\" xmlns:r=\"{R_NS}\"><c:date1904 \
+             val=\"0\"/><c:lang val=\"{lang}\"/><c:roundedCorners \
+             val=\"0\"/><c:chart>{title}{view}<c:plotArea><c:layout/>{plot}{axes_xml}{NONE}</c:\
+             plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs \
+             val=\"gap\"/></c:chart><c:spPr><a:solidFill><a:schemeClr \
+             val=\"bg1\"/></a:solidFill>{}<a:effectLst/></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/\
+             ><a:p><a:pPr><a:defRPr/></a:pPr><a:endParaRPr \
+             lang=\"{lang}\"/></a:p></c:txPr><c:printSettings><c:headerFooter/><c:pageMargins \
+             b=\"0.75\" l=\"0.7\" r=\"0.7\" t=\"0.75\" header=\"0.3\" \
+             footer=\"0.3\"/><c:pageSetup/></c:printSettings></c:chartSpace>",
             line(GRAY)
         )
     }
@@ -1124,14 +1426,20 @@ pub fn series_of_source(
     cell: &dyn Fn(u32, u32) -> SourceCell,
 ) -> (Vec<ChartSeries>, bool) {
     let xy = kind.xy();
-    let (r0, c0, r1, c1) = (range.start.row, range.start.col, range.end.row, range.end.col);
+    let (r0, c0, r1, c1) = (
+        range.start.row,
+        range.start.col,
+        range.end.row,
+        range.end.col,
+    );
     let (h, w) = (range.height(), range.width());
     let corner = h > 1 && w > 1 && cell(r0, c0) == SourceCell::Empty;
     let from = if w > 1 { c0 + 1 } else { c0 };
     let mut head_row = h > 1 && (corner || (from..=c1).any(|c| cell(r0, c) == SourceCell::Text));
     let top = r0 + u32::from(head_row);
     let mut head_col = w > 1
-        && (corner || (top..=r1).any(|r| matches!(cell(r, c0), SourceCell::Text | SourceCell::Date)));
+        && (corner
+            || (top..=r1).any(|r| matches!(cell(r, c0), SourceCell::Text | SourceCell::Date)));
     // (Headings alone are data.)
     if head_row && top > r1 {
         head_row = false;
@@ -1143,14 +1451,29 @@ pub fn series_of_source(
     let rows = by_rows.unwrap_or((r1 - top + 1) < (c1 - left + 1));
     let at = |r: u32, c: u32| RangeRef::cell(CellRef::new(r, c));
     let span = |a: (u32, u32), b: (u32, u32)| {
-        reference_to(sheet, RangeRef::new(CellRef::new(a.0, a.1), CellRef::new(b.0, b.1)))
+        reference_to(
+            sheet,
+            RangeRef::new(CellRef::new(a.0, a.1), CellRef::new(b.0, b.1)),
+        )
     };
     // The lines (rows or columns) of the series, in the other direction
     // from `first` to `last`; `head`: the line of the names of the points.
     let (lines, first, last, names, head): (Vec<u32>, u32, u32, bool, Option<u32>) = if rows {
-        ((top..=r1).collect(), left, c1, head_col, head_row.then_some(r0))
+        (
+            (top..=r1).collect(),
+            left,
+            c1,
+            head_col,
+            head_row.then_some(r0),
+        )
     } else {
-        ((left..=c1).collect(), top, r1, head_row, head_col.then_some(c0))
+        (
+            (left..=c1).collect(),
+            top,
+            r1,
+            head_row,
+            head_col.then_some(c0),
+        )
     };
     let along = |line: u32| {
         if rows {
@@ -1303,7 +1626,13 @@ impl Workbook {
     /// # Errors
     ///
     /// When there is no such sheet or chart.
-    pub fn set_chart(&mut self, sheet: usize, id: u32, spec: &ChartSpec, lang: &str) -> Result<(), EditError> {
+    pub fn set_chart(
+        &mut self,
+        sheet: usize,
+        id: u32,
+        spec: &ChartSpec,
+        lang: &str,
+    ) -> Result<(), EditError> {
         let xml = self.chart_xml(sheet, spec, lang).into_bytes();
         self.sheet_mut(sheet)
             .map_err(|_| EditError::NotFound)?
@@ -1344,12 +1673,19 @@ impl ChartSpec {
                     let date = c.style().number_format().is_some_and(|f| {
                         gridcraft_numfmt::NumberFormat::parse_cached(f.format_code()).is_date()
                     });
-                    if date { SourceCell::Date } else { SourceCell::Number }
+                    if date {
+                        SourceCell::Date
+                    } else {
+                        SourceCell::Number
+                    }
                 }
                 CellRawValue::String(s) if s.is_empty() => SourceCell::Empty,
                 _ => SourceCell::Text,
             },
         };
-        ChartSpec::new(kind, series_of_source(ws.name(), range, by_rows, kind, &cell).0)
+        ChartSpec::new(
+            kind,
+            series_of_source(ws.name(), range, by_rows, kind, &cell).0,
+        )
     }
 }

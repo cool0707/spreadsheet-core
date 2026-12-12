@@ -74,13 +74,14 @@ impl Theme {
     /// fonts of the model. `None` for a theme made here (written from the
     /// model).
     pub(crate) fn written_tree(&self) -> Option<crate::tree::Tree> {
+        type XmlWriter = Writer<Cursor<Vec<u8>>>;
         let mut tree = self.tree.as_deref()?.clone();
         let root = tree.document_element()?;
         if tree.attribute(root, "name") != Some(self.name()) && self.name.has_value() {
             tree.set_attribute(root, "name", self.name());
         }
         let elements = tree.child(root, "a:themeElements")?;
-        let written = |write: &dyn Fn(&mut Writer<Cursor<Vec<u8>>>)| {
+        let written = |write: &dyn Fn(&mut XmlWriter)| {
             let mut writer = Writer::new(Cursor::new(Vec::new()));
             write(&mut writer);
             writer.into_inner().into_inner()

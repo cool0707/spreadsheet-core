@@ -56,9 +56,9 @@ impl Fills {
         match style.fill() {
             Some(v) => {
                 if let Some(id) = self.fill.iter().position(|x| x == v) {
-                    return id as u32;
+                    return u32::try_from(id).unwrap_or(u32::MAX);
                 }
-                let id = self.fill.len() as u32;
+                let id = u32::try_from(self.fill.len()).unwrap_or(u32::MAX);
                 self.set_fill(v.clone());
                 id
             }

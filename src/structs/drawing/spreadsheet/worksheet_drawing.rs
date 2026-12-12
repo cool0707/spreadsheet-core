@@ -6,9 +6,9 @@ use quick_xml::Writer;
 use super::{
     AbsoluteAnchor,
     AlternateContent,
+    AnchorParts,
     ConnectionShape,
     DrawingAnchor,
-    AnchorParts,
     OneCellAnchor,
     Picture,
     Shape,
@@ -187,13 +187,21 @@ impl WorksheetDrawing {
     #[must_use]
     pub fn images(&self, col: u32, row: u32) -> Vec<&DrawingAnchor> {
         self.anchors()
-            .filter(|a| a.is_image() && a.from_marker().is_some_and(|m| m.col() == col - 1 && m.row() == row - 1))
+            .filter(|a| {
+                a.is_image()
+                    && a.from_marker()
+                        .is_some_and(|m| m.col() == col - 1 && m.row() == row - 1)
+            })
             .collect()
     }
 
     pub fn images_mut(&mut self, col: u32, row: u32) -> Vec<&mut DrawingAnchor> {
         self.anchors_mut()
-            .filter(|a| a.is_image() && a.from_marker().is_some_and(|m| m.col() == col - 1 && m.row() == row - 1))
+            .filter(|a| {
+                a.is_image()
+                    && a.from_marker()
+                        .is_some_and(|m| m.col() == col - 1 && m.row() == row - 1)
+            })
             .collect()
     }
 
@@ -258,7 +266,10 @@ impl WorksheetDrawing {
     /// kinds, the slicers...
     #[must_use]
     pub fn alternate_content_collection(&self) -> Vec<&AlternateContent> {
-        self.items.iter().filter_map(DrawingItem::alternate).collect()
+        self.items
+            .iter()
+            .filter_map(DrawingItem::alternate)
+            .collect()
     }
 
     pub fn alternate_content_collection_mut(&mut self) -> Vec<&mut AlternateContent> {

@@ -268,7 +268,11 @@ fn errors_not_flagged() {
     let list = book.sheet(0).unwrap().ignored_errors();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].sqref(), "B2:C7 D7");
-    book.edit_lines("Sheet1", &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 1)).unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 1),
+    )
+    .unwrap();
     assert_eq!(
         book.sheet(0).unwrap().ignored_errors()[0].sqref(),
         "B3:C8 D8"

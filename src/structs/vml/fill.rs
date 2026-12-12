@@ -28,7 +28,7 @@ pub struct Fill {
     focus_size: StringValue,
     image:      Option<MediaObject>,
     /// The attributes and children it does not read.
-    unknown: Unknown,
+    unknown:    Unknown,
 }
 
 impl Fill {
@@ -140,12 +140,7 @@ impl Fill {
 
     /// Reads the element `node` of `tree` (`rels`: the relationships of the
     /// drawing, for its picture).
-    pub(crate) fn read_node(
-        &mut self,
-        tree: &Tree,
-        node: Node,
-        rels: Option<&Relationships<'_>>,
-    ) {
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node, rels: Option<&Relationships<'_>>) {
         if let Some(v) = tree.attribute(node, "color") {
             self.color.set_value_string(v);
         }

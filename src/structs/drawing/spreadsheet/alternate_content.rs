@@ -158,7 +158,6 @@ impl DrawingAnchor {
         })
     }
 
-
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
@@ -233,7 +232,13 @@ impl DrawingAnchor {
         let size = imagesize::size(path).unwrap();
         let image_name = path.file_name().unwrap().to_str().unwrap();
         let buf = std::fs::read(path).unwrap();
-        Self::new_image_with_dimensions(size.height as u32, size.width as u32, image_name, buf, marker)
+        Self::new_image_with_dimensions(
+            size.height as u32,
+            size.width as u32,
+            image_name,
+            buf,
+            marker,
+        )
     }
 
     /// A picture of the data `bytes` (named `image_name`), `width` ×
@@ -335,7 +340,9 @@ impl DrawingAnchor {
     /// sheet).
     #[must_use]
     pub fn coordinate(&self) -> String {
-        self.from_marker().map(MarkerType::coordinate).unwrap_or_default()
+        self.from_marker()
+            .map(MarkerType::coordinate)
+            .unwrap_or_default()
     }
 
     /// The column of its top left corner (from 0).
@@ -483,11 +490,11 @@ impl AlternateAnchors {
 #[derive(Clone, Debug, Default)]
 pub struct AlternateContent {
     /// Its `mc:Choice` elements (Excel writes one).
-    choices:          Vec<AlternateAnchors>,
+    choices:  Vec<AlternateAnchors>,
     /// Its `mc:Fallback` (`None`: it has none).
-    fallback:         Option<AlternateAnchors>,
+    fallback: Option<AlternateAnchors>,
     /// The parts what its anchors hold refer to.
-    parts:            Option<Box<AnchorParts>>,
+    parts:    Option<Box<AnchorParts>>,
 }
 
 impl AlternateContent {

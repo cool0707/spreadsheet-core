@@ -24,7 +24,7 @@ pub struct Shadow {
     color:    StringValue,
     obscured: TrueFalseValue,
     /// The attributes and children it does not read.
-    unknown: Unknown,
+    unknown:  Unknown,
 }
 impl Shadow {
     #[must_use]
