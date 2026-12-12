@@ -53,11 +53,11 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
    - `helper/html.rs`、`helper/date.rs` の chrono 側と呼ばれない関数、`helper/color.rs` の旧い HLS、`helper/string_helper.rs`、`helper/time_zone.rs`、`version.rs`、`writer/streaming_writer.rs`、`reader/xlsx/rels.rs`。
    - `Workbook.ribbon_xml_data`、`CellRawValue::Lazy` と `set_value_lazy`、`handle_scientific_notation` の届かない分岐、`trait AnchorEdit`（実装は 1 つ）、`ControlMirror`（`Option<usize>` にする）、`OleObject::two_cell_anchor` と各 `write_to` の `ole_id` の引数。
    - 2 つずつある小さい関数を 1 つにする: `vml_anchor`・`vml_style`・`marker_xml`・`emu`・`EMU_PX`/`EMU_PT`・`CTRL_PROP_TYPE`・`ACTIVEX_BINARY`。
-   - 依存: `thousands`・`chrono`・`byteorder`・`rgb`・`num-traits`・`html5gum`。`extern crate` の行。
+   - 依存: `thousands`・`chrono`・`rgb`・`num-traits`・`html5gum`。`extern crate` の行。
    - 本家 umya を指したままのもの: `USS.code-workspace`、`.github/FUNDING.yml`、`images/`。
 4. `#[deprecated] get_*` の別名（約 2,200）: RAS の呼び出しを置き換えてから一括で消す（xljs の分は D7 により後で）。
 
-**未決**: パスワード付きの書き出し（`helper/crypt/*` 約 1,460 行、`aes`・`cbc`・`hmac`）。ホストは使っていない。残すなら復号側の分岐だけ消す。
+**残すもの**: パスワード付きの書き出し（`helper/crypt/*`、`aes`・`cbc`・`hmac`）。パスワード付きのファイルの読み込みをいずれ実装するので、復号側の分岐（`algo.rs` の `encrypt: bool`）も残す。`byteorder` はその 1 か所のために残すか、`from_le_bytes` に替えて外す。
 
 **完了の条件**: 警告 0。往復テストが全ファイルで通る。
 
@@ -78,7 +78,11 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
    - `DisplayedPrecision.formats`（`parse_cached` と同じキーのキャッシュ）。
 4. **残すもの**: `gridcraft_model::Workbook` とその `Cells`/`Outline` の実装は、エンジンのテスト（約 4,700 行）の土台として残す。`_in` の付かない入口は消し、`_in` の付く方から接尾辞を取る（M7 で）。
 
-**未決**: `CalcMode::Manual`、表示桁の精度、`Calc::circular`・`last_recalc_cells` はホストが読んでいない。機能として要るなら残す。
+**残すもの（M7 でブックの設定につなぐ）**: エンジンの手動計算（`CalcMode::Manual`）と表示桁の精度（`precision.rs`）。今はどちらのホストのアダプタも `CalcSettings` に反復計算の設定しか入れないので、エンジンのこの 2 つには届いていない。
+- 手動計算: RAS は自前のフラグ（`Book::manual`）で、再計算を呼ぶかどうかを決め、手動のときに入力した数式だけを自分で評価している（`book.rs:2097`）。エンジンの `Manual` の分岐と同じ仕事の二重。
+- 表示桁の精度: RAS は `PrecisionAsDisplayed` の名前を知っているだけで、実装はない。umya は `fullPrecision` を読んでいる（`CalculationProperties::full_precision`）。
+
+**未決**: `Calc::circular`（循環参照の一覧）と `last_recalc_cells` は誰も読んでいない。循環参照の警告を出す予定があれば残す。
 
 **完了の条件**: `cargo test --workspace` が通る。RAS の計算のテストが通る。
 
@@ -171,10 +175,11 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
    - 計算結果はセルに直に書く（`existing_cell_mut`）。
    - スピルの範囲と値は `Worksheet` が持つ（保存では今と同じくセルの値として書く。保存の前に書き込み、後で戻す手順をなくす）。
    - ファイルが持てないエラー（`#SPILL!` など）もブックが持つ。
-3. **エンジンの入口を直す**: `_in` の接尾辞を取る（M1 で `Workbook` 専用の入口を消した後）。`evaluate_expr` は読むだけのトレイトを受け、`Calc` の種・時刻・ユーザー関数を通す（ホストの書き込みの空実装 5 つと、xljs の自前の `Host` が要らなくなる）。`set_dbcs` は `Calc` の設定にする。
-4. **`Outline` の答えの型**: 名前・テーブルを `gridcraft_model` の型で返すために変換とキャッシュが要る。umya の型から直に答えられる形に変える（変換のキャッシュがなくなる）。
-5. **RAS を移す**: 自前のアダプタ、`gm::Cell` を作る中間の表現（`grid.rs` の `taken()` など）を消す。
-6. xljs は後で合わせる（D7）: `SheetState.formulas`・`pending`・`store()`・`calc_reset` が要らなくなる。`book.calculate()` まで保存された値を見せる仕様なら、その見せ方は xljs 側で決める。
+3. **計算の設定をブックから答える**: アダプタの `calc_settings` が、ブックの `calcPr` の計算方法（`calc_mode`）と表示桁の精度（`full_precision` の逆）も入れる。手動計算はエンジンの `CalcMode::Manual` に任せ、RAS の `Book::manual` と、手動のときに入力した数式を自分で評価する処理をなくす（`Application.Calculation` はブックの `calc_mode` を読み書きする）。
+4. **エンジンの入口を直す**: `_in` の接尾辞を取る（M1 で `Workbook` 専用の入口を消した後）。`evaluate_expr` は読むだけのトレイトを受け、`Calc` の種・時刻・ユーザー関数を通す（ホストの書き込みの空実装 5 つと、xljs の自前の `Host` が要らなくなる）。`set_dbcs` は `Calc` の設定にする。
+5. **`Outline` の答えの型**: 名前・テーブルを `gridcraft_model` の型で返すために変換とキャッシュが要る。umya の型から直に答えられる形に変える（変換のキャッシュがなくなる）。
+6. **RAS を移す**: 自前のアダプタ、`gm::Cell` を作る中間の表現（`grid.rs` の `taken()` など）を消す。
+7. xljs は後で合わせる（D7）: `SheetState.formulas`・`pending`・`store()`・`calc_reset` が要らなくなる。`book.calculate()` まで保存された値を見せる仕様なら、その見せ方は xljs 側で決める。
 
 **完了の条件**: RAS の計算・並べ替え・ユーザー関数のテストが通る。エンジンのテスト（`cells_tests.rs`）がアダプタでも同じ結果になる。
 
