@@ -29,7 +29,7 @@ use crate::{
         DRAWING_MAIN_NS,
         MC_NS,
     },
-    structs::raw::RawRelationships,
+    structs::Relationships,
     traits::{
         AdjustmentCoordinate,
         AdjustmentCoordinateWithSheet,
@@ -116,7 +116,7 @@ impl DrawingAnchor {
     pub(crate) fn read<R: std::io::BufRead>(
         reader: &mut Reader<R>,
         e: &BytesStart,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
     ) -> Option<Self> {
         Some(match e.local_name().into_inner() {
             b"twoCellAnchor" => {
@@ -143,7 +143,7 @@ impl DrawingAnchor {
     pub(crate) fn read_without_charts<R: std::io::BufRead>(
         reader: &mut Reader<R>,
         e: &BytesStart,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
     ) -> Option<Self> {
         if e.local_name().into_inner() == b"twoCellAnchor" {
             let mut anchor = TwoCellAnchor::default();
@@ -227,7 +227,7 @@ impl AlternateAnchors {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty: bool,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
     ) -> Self {
         let mut out = Self::default();
         for a in e.attributes().with_checks(false).flatten() {
@@ -387,7 +387,7 @@ impl AlternateContent {
 
     /// Reads an `mc:AlternateContent` of a drawing from its XML (`xml`, as
     /// it is in the file). `None` when it is not one, or holds no anchor.
-    pub(crate) fn read(xml: &[u8], rels: Option<&RawRelationships>) -> Option<Self> {
+    pub(crate) fn read(xml: &[u8], rels: Option<&Relationships<'_>>) -> Option<Self> {
         let mut reader = Reader::from_reader(xml);
         reader.config_mut().trim_text(true);
         let start = loop {

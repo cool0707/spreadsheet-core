@@ -1,11 +1,9 @@
 use std::io::{
     self,
     Cursor,
-    Read,
 };
 
 use quick_xml::{
-    Reader,
     Writer,
     events::{
         BytesDecl,
@@ -18,12 +16,8 @@ use crate::{
         PKG_MEDIA,
         REL_NS,
     },
-    reader::driver::{
-        get_attribute,
-        join_paths,
-        zip_by_name,
-    },
     structs::{
+        Relationships,
         WriterManager,
         XlsxError,
     },
@@ -85,15 +79,6 @@ pub(crate) fn is_rich_data_relationship(rel_type: &str) -> bool {
     name.starts_with("rd") || name.starts_with("richValue") || name.starts_with("richStyles")
 }
 
-fn read_part<R: Read + io::Seek>(
-    arv: &mut zip::read::ZipArchive<R>,
-    path: &str,
-) -> Option<Vec<u8>> {
-    let mut data = Vec::new();
-    zip_by_name(arv, path).ok()?.read_to_end(&mut data).ok()?;
-    Some(data)
-}
-
 fn directory(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
@@ -118,35 +103,40 @@ impl RichData {
         })
     }
 
-    /// Reads the parts the relationships of the workbook (id, type, target
-    /// from `xl/`) refer to. A part that cannot be read is left out.
-    pub(crate) fn read<R: Read + io::Seek>(
-        arv: &mut zip::read::ZipArchive<R>,
-        workbook_rel: &[(String, String, String)],
-    ) -> Self {
+    /// Reads the parts the relationships of the workbook refer to. A part
+    /// that cannot be read is left out.
+    pub(crate) fn read(workbook_rels: &Relationships<'_>) -> Self {
+        let store = workbook_rels.store();
         let mut parts = Vec::new();
-        for (_, rel_type, target) in workbook_rel {
-            if !is_rich_data_relationship(rel_type) {
+        for rel in workbook_rels.iter() {
+            if rel.external || !is_rich_data_relationship(&rel.rel_type) {
                 continue;
             }
-            let path = join_paths("xl", target);
-            let Some(data) = read_part(arv, &path) else {
+            let path = workbook_rels.path(rel);
+            let Some(data) = store.bytes(&path) else {
                 continue;
             };
-            let dir = directory(&path).to_string();
-            let rels_path = format!("{dir}/_rels/{}.rels", file_name(&path));
-            let mut relationships = read_part(arv, &rels_path)
-                .map(|rels| read_relationships(&rels))
-                .unwrap_or_default();
-            for relationship in &mut relationships {
-                if relationship.target_mode.as_deref() == Some("External") {
-                    continue;
-                }
-                let target_path = join_paths(&dir, &relationship.target);
-                relationship.part = read_part(arv, &target_path).map(|data| (target_path, data));
-            }
+            let own = store.relationships(&path);
+            let relationships = own
+                .iter()
+                .map(|r| {
+                    let part = if r.external {
+                        None
+                    } else {
+                        let target_path = own.path(r);
+                        store.bytes(&target_path).map(|data| (target_path, data))
+                    };
+                    RichDataRelationship {
+                        id: r.id.clone(),
+                        rel_type: r.rel_type.clone(),
+                        target: r.target.clone(),
+                        target_mode: r.external.then(|| "External".to_string()),
+                        part,
+                    }
+                })
+                .collect();
             parts.push(RichDataPart {
-                rel_type: rel_type.clone(),
+                rel_type: rel.rel_type.clone(),
                 path,
                 data,
                 relationships,
@@ -236,40 +226,6 @@ fn free_name<W: io::Seek + io::Write>(writer_mng: &mut WriterManager<W>, path: &
     }
 }
 
-fn read_relationships(data: &[u8]) -> Vec<RichDataRelationship> {
-    let mut reader = Reader::from_reader(data);
-    reader.config_mut().trim_text(true);
-    let mut list = Vec::new();
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e) | Event::Empty(e)) => {
-                if e.local_name().into_inner() != b"Relationship" {
-                    continue;
-                }
-                let (Some(id), Some(rel_type), Some(target)) = (
-                    get_attribute(&e, b"Id"),
-                    get_attribute(&e, b"Type"),
-                    get_attribute(&e, b"Target"),
-                ) else {
-                    continue;
-                };
-                list.push(RichDataRelationship {
-                    id,
-                    rel_type,
-                    target,
-                    target_mode: get_attribute(&e, b"TargetMode"),
-                    part: None,
-                });
-            }
-            Ok(Event::Eof) | Err(_) => break,
-            Ok(_) => {}
-        }
-    }
-    list
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,15 +252,5 @@ mod tests {
         assert!(!is_rich_data_relationship(
             "http://schemas.microsoft.com/office/2017/10/relationships/person"
         ));
-    }
-
-    #[test]
-    fn relationships_of_a_part() {
-        let list = read_relationships(
-            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="t/image" Target="../media/image1.png"/><Relationship Id="rId2" Type="t/hyperlink" Target="https://example.com/a.png" TargetMode="External"/></Relationships>"#,
-        );
-        assert_eq!(list.len(), 2);
-        assert_eq!(list[0].target, "../media/image1.png");
-        assert_eq!(list[1].target_mode.as_deref(), Some("External"));
     }
 }

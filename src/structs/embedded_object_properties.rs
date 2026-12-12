@@ -23,7 +23,7 @@ use crate::{
     },
     structs::{
         MediaObject,
-        raw::RawRelationships,
+        Relationships,
     },
     writer::driver::{
         write_end_tag,
@@ -181,15 +181,13 @@ impl EmbeddedObjectProperties {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        relationships: &RawRelationships,
+        relationships: &Relationships<'_>,
     ) {
         let r_id = get_attribute(e, b"r:id").unwrap();
-        let attached_file = relationships.relationship_by_rid(&r_id).raw_file();
-
-        self.image_mut()
-            .set_image_name(attached_file.file_name());
-        self.image_mut()
-            .set_image_data(attached_file.file_data());
+        if let Some(related) = relationships.related(&r_id) {
+            self.image_mut().set_image_name(related.file_name());
+            self.image_mut().set_image_data(related.data);
+        }
 
         set_string_from_xml!(self, e, default_size, "defaultSize");
         set_string_from_xml!(self, e, auto_pict, "autoPict");

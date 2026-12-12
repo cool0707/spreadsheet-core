@@ -14,7 +14,7 @@ use crate::{
     structs::{
         MediaObject,
         StringValue,
-        raw::RawRelationships,
+        Relationships,
     },
     writer::driver::write_start_tag,
 };
@@ -76,14 +76,13 @@ impl ImageData {
         &mut self,
         _reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         if let Some(relid) = get_attribute(e, b"o:relid") {
-            if let Some(rel) = drawing_relationships {
-                let relationship = rel.relationship_by_rid(&relid);
+            if let Some(related) = drawing_relationships.and_then(|rels| rels.related(&relid)) {
                 let mut obj = MediaObject::default();
-                obj.set_image_name(relationship.raw_file().file_name());
-                obj.set_image_data(relationship.raw_file().file_data());
+                obj.set_image_name(related.file_name());
+                obj.set_image_data(related.data);
                 self.set_image(obj);
             }
         }

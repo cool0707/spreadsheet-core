@@ -21,7 +21,7 @@ use crate::{
     },
     structs::{
         MediaObject,
-        raw::RawRelationships,
+        Relationships,
     },
     writer::driver::{
         write_end_tag,
@@ -107,7 +107,7 @@ impl Blip {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: &RawRelationships,
+        drawing_relationships: &Relationships<'_>,
         empty_flag: bool,
     ) {
         if let Some(v) = get_attribute(e, b"cstate") {
@@ -118,11 +118,10 @@ impl Blip {
             .read_attributes(e, &[b"cstate", b"r:embed", b"r:link"]);
 
         let picture_id = get_attribute(e, b"r:embed").unwrap();
-        let relationship = drawing_relationships.relationship_by_rid(&picture_id);
-        self.image_mut()
-            .set_image_name(relationship.raw_file().file_name());
-        self.image_mut()
-            .set_image_data(relationship.raw_file().file_data());
+        if let Some(related) = drawing_relationships.related(&picture_id) {
+            self.image_mut().set_image_name(related.file_name());
+            self.image_mut().set_image_data(related.data);
+        }
 
         if empty_flag {
             return;

@@ -16,7 +16,6 @@ pub mod drawing;
 pub mod office;
 pub mod office2010;
 pub mod office2019;
-pub mod raw;
 pub mod vml;
 
 mod activex_stream;

@@ -17,11 +17,11 @@ use crate::{
     structs::Workbook,
 };
 
-pub(crate) fn read<R: io::Read + io::Seek>(
-    arv: &mut zip::ZipArchive<R>,
+pub(crate) fn read(
+    store: &crate::structs::PartStore<'_>,
     wb: &mut Workbook,
 ) -> Result<(), XlsxError> {
-    let r = io::BufReader::new(super::driver::zip_by_name(arv, CONTENT_TYPES)?);
+    let r = io::BufReader::new(store.part_reader(CONTENT_TYPES)?);
     let mut reader = Reader::from_reader(r);
     reader.config_mut().trim_text(true);
     let mut list: Vec<(String, String)> = Vec::new();

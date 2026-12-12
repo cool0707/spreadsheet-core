@@ -11,11 +11,11 @@ use crate::{
     structs::Workbook,
 };
 
-pub(crate) fn read<R: io::Read + io::Seek>(
-    arv: &mut zip::ZipArchive<R>,
+pub(crate) fn read(
+    store: &crate::structs::PartStore<'_>,
     wb: &mut Workbook,
 ) -> Result<(), XlsxError> {
-    let r = io::BufReader::new(match super::driver::zip_by_name(arv, ARC_CORE) {
+    let r = io::BufReader::new(match store.part_reader(ARC_CORE) {
         Ok(v) => v,
         Err(zip::result::ZipError::FileNotFound) => {
             return Ok(());

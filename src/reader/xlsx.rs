@@ -8,9 +8,11 @@ use super::driver;
 use crate::{
     XlsxError,
     helper::const_str::{
+        CALC_CHAIN_NS,
         COMMENTS_NS,
         DRAWINGS_NS,
         PERSION_NS,
+        PKG_WORKBOOK,
         SHEET_METADATA_NS,
         TABLE_NS,
         THEME_NS,
@@ -20,13 +22,13 @@ use crate::{
     structs::{
         CellMetadata,
         PartStore,
+        ReadRelationship,
         RichData,
         SharedStringTable,
         Stylesheet,
         Workbook,
         Worksheet,
         drawing::Theme,
-        raw::RawWorksheet,
     },
 };
 
@@ -46,7 +48,6 @@ pub(crate) mod threaded_comment;
 mod vba_project_bin;
 pub(crate) mod vml_drawing;
 mod workbook;
-mod workbook_rels;
 pub(crate) mod worksheet;
 mod worksheet_namespace;
 
@@ -56,105 +57,86 @@ mod worksheet_namespace;
 ///
 /// When the package or a part the model reads cannot be read.
 pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxError> {
-    let mut arv = zip::read::ZipArchive::new(reader)?;
+    let store = &PartStore::open(reader)?;
 
-    let mut book = workbook::read(&mut arv)?;
-    doc_props_app::read(&mut arv, &mut book)?;
-    doc_props_core::read(&mut arv, &mut book)?;
-    doc_props_custom::read(&mut arv, &mut book)?;
-    vba_project_bin::read(&mut arv, &mut book)?;
-    jsa_project_bin::read(&mut arv, &mut book)?;
-    content_types::read(&mut arv, &mut book)?;
-    let workbook_rel = workbook_rels::read(&mut arv)?;
+    let mut book = workbook::read(store)?;
+    doc_props_app::read(store, &mut book)?;
+    doc_props_core::read(store, &mut book)?;
+    doc_props_custom::read(store, &mut book)?;
+    vba_project_bin::read(store, &mut book)?;
+    jsa_project_bin::read(store, &mut book)?;
+    content_types::read(store, &mut book)?;
+    let workbook_rels = store.relationships(PKG_WORKBOOK);
+    let part_of = |rel_type: &str| {
+        workbook_rels
+            .iter()
+            .find(|r| r.rel_type == rel_type && !r.external)
+            .map(|r| workbook_rels.path(r))
+    };
 
-    book.set_theme(Theme::default_value());
-    for (_, type_value, rel_target) in &workbook_rel {
-        if type_value == THEME_NS {
-            let theme = theme::read(&mut arv, rel_target)?;
-            book.set_theme(theme);
-        }
-    }
-
+    book.set_theme(match part_of(THEME_NS) {
+        Some(path) => theme::read(store, &path)?,
+        None => Theme::default_value(),
+    });
     // What the `cm` (dynamic array formulas) and the `vm` (rich values) of
     // the cells mean.
-    for (_, type_value, rel_target) in &workbook_rel {
-        if type_value == SHEET_METADATA_NS {
-            if let Ok(file) = driver::zip_by_name(&mut arv, &format!("xl/{rel_target}")) {
-                book.set_cell_metadata(CellMetadata::read(io::BufReader::new(file)));
-            }
-        }
+    if let Some(data) = part_of(SHEET_METADATA_NS).and_then(|path| store.bytes(&path)) {
+        book.set_cell_metadata(CellMetadata::read(data.as_slice()));
     }
-
     // The calculation chain.
-    for (_, type_value, rel_target) in &workbook_rel {
-        if type_value == crate::helper::const_str::CALC_CHAIN_NS {
-            let path = driver::join_paths("xl", rel_target);
-            if let Ok(mut file) = driver::zip_by_name(&mut arv, &path) {
-                let mut data = Vec::new();
-                if io::Read::read_to_end(&mut file, &mut data).is_ok() {
-                    book.set_calc_chain(crate::structs::CalcChain::read(&data));
-                }
-            }
-        }
+    if let Some(data) = part_of(CALC_CHAIN_NS).and_then(|path| store.bytes(&path)) {
+        book.set_calc_chain(crate::structs::CalcChain::read(&data));
     }
-
     // The authors of the threaded comments.
-    for (_, type_value, rel_target) in &workbook_rel {
-        if type_value == PERSION_NS {
-            let path = driver::join_paths("xl", rel_target);
-            if let Ok(mut file) = driver::zip_by_name(&mut arv, &path) {
-                let mut data = Vec::new();
-                if io::Read::read_to_end(&mut file, &mut data).is_ok() {
-                    *book.persons_mut() =
-                        crate::structs::office2019::person::Person::read_list(&data);
-                }
-            }
-        }
+    if let Some(data) = part_of(PERSION_NS).and_then(|path| store.bytes(&path)) {
+        *book.persons_mut() = crate::structs::office2019::person::Person::read_list(&data);
     }
-
     // What the `vm` of the cells refers to (pictures placed in cells).
-    book.set_rich_data(RichData::read(&mut arv, &workbook_rel));
+    book.set_rich_data(RichData::read(&workbook_rels));
 
-    // What the charts of the drawings are made of (and the other parts kept
-    // as they were read).
-    let store = PartStore::read(&mut arv);
-    for (id, rel_type, target) in &workbook_rel {
-        if crate::structs::KeptRelationships::is_kept_type(rel_type) {
-            let path = driver::join_paths("xl", target);
-            book.kept_relationships_mut()
-                .add(&store, id, rel_type, &path);
+    // The parts the model has nothing for, kept as they were read.
+    for rel in workbook_rels.iter() {
+        if !rel.external && crate::structs::KeptRelationships::is_kept_type(&rel.rel_type) {
+            book.kept_relationships_mut().add(
+                store,
+                &rel.id,
+                &rel.rel_type,
+                &workbook_rels.path(rel),
+            );
         }
     }
-    if let Some(rels) = crate::structs::read_part(&mut arv, "_rels/.rels") {
-        for rel in crate::structs::read_relationships(&rels) {
-            if !rel.external && crate::structs::is_package_kept_type(&rel.rel_type) {
-                let path = crate::structs::join_part("", &rel.target);
-                book.package_relationships_mut()
-                    .add(&store, &rel.id, &rel.rel_type, &path);
-            }
+    let package_rels = store.relationships("");
+    for rel in package_rels.iter() {
+        if !rel.external && crate::structs::is_package_kept_type(&rel.rel_type) {
+            book.package_relationships_mut().add(
+                store,
+                &rel.id,
+                &rel.rel_type,
+                &package_rels.path(rel),
+            );
         }
     }
-    let shared_strings = &shared_strings::read(&mut arv)?;
-    styles::read(&mut arv, &mut book)?;
+
+    let shared_strings = &shared_strings::read(store)?;
+    styles::read(store, &mut book)?;
 
     let stylesheet = book.stylesheet().clone();
     let cell_metadata = book.cell_metadata().clone();
     for sheet in book.sheet_collection_mut() {
-        for (rel_id, _, rel_target) in &workbook_rel {
-            if sheet.r_id() != rel_id {
-                continue;
-            }
-            let mut raw_worksheet = RawWorksheet::default();
-            raw_worksheet.read(&mut arv, rel_target);
-            read_sheet(
-                sheet,
-                &raw_worksheet,
-                shared_strings,
-                &stylesheet,
-                &cell_metadata,
-                &store,
-            )?;
-        }
+        let Some(path) = workbook_rels
+            .find(sheet.r_id())
+            .map(|rel| workbook_rels.path(rel))
+        else {
+            continue;
+        };
+        read_sheet(
+            sheet,
+            store,
+            &path,
+            shared_strings,
+            &stylesheet,
+            &cell_metadata,
+        )?;
     }
 
     Ok(book)
@@ -173,69 +155,62 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
 /// ```
 #[inline]
 pub fn read<P: AsRef<Path>>(path: P) -> Result<Workbook, XlsxError> {
-    read_reader(File::open(path)?)
+    read_reader(io::BufReader::new(File::open(path)?))
 }
 
-/// A sheet and the parts it refers to: its drawing, comments, tables,
-/// controls, and the parts kept as they were read.
+/// The sheet at `path` and the parts it refers to: its drawing, comments,
+/// tables, controls, and the parts kept as they were read.
 fn read_sheet(
     worksheet: &mut Worksheet,
-    raw_data_of_worksheet: &RawWorksheet,
+    store: &PartStore<'_>,
+    path: &str,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
     cell_metadata: &CellMetadata,
-    chart_parts: &PartStore,
 ) -> Result<(), XlsxError> {
-    worksheet::read(
-        worksheet,
-        raw_data_of_worksheet,
-        shared_string_table,
-        stylesheet,
-    )?;
+    let relationships = store.relationships(path);
+    {
+        let source = store.xml(path).unwrap_or_default();
+        worksheet::read(
+            worksheet,
+            &source,
+            &relationships,
+            shared_string_table,
+            stylesheet,
+        )?;
+    }
     if !cell_metadata.is_empty() {
         for cell in worksheet.cells_crate_mut().collection_mut() {
             cell.resolve_cell_metadata(cell_metadata);
         }
     }
 
-    let Some(v) = raw_data_of_worksheet.worksheet_relationships() else {
-        return Ok(());
-    };
-    for relationship in v.relationship_list() {
-        match relationship.get_type() {
+    let part = |rel: &ReadRelationship| store.xml(&relationships.path(rel)).unwrap_or_default();
+    for rel in relationships.iter().filter(|r| !r.external) {
+        let target = relationships.path(rel);
+        match rel.rel_type.as_str() {
             // drawing, chart
             DRAWINGS_NS => {
-                drawing::read(
-                    worksheet,
-                    relationship.raw_file(),
-                    raw_data_of_worksheet.drawing_relationships(),
-                    chart_parts,
-                );
+                drawing::read(worksheet, &part(rel), Some(&store.relationships(&target)), store);
             }
             // comment
             COMMENTS_NS => {
-                comment::read(worksheet, relationship.raw_file());
+                comment::read(worksheet, &part(rel));
             }
             // threaded_comment
             THREADED_COMMENT_NS => {
-                threaded_comment::read(worksheet, relationship.raw_file());
+                threaded_comment::read(worksheet, &part(rel));
             }
             // table
             TABLE_NS => {
-                table::read(worksheet, relationship.raw_file())?;
+                table::read(worksheet, &part(rel))?;
                 // The query table of a table of external data.
-                let sheet_path = raw_data_of_worksheet.worksheet_file().file_target();
-                let dir = sheet_path.rsplit_once('/').map_or("", |(d, _)| d);
-                let path = driver::join_paths(dir, relationship.target());
-                let kept = chart_parts.kept_relationships_of(&path);
+                let kept = store.kept_relationships_of(&target);
                 if let Some(table) = worksheet.tables_mut().last_mut() {
                     for (id, rel_type, target) in kept {
-                        table.kept_relationships_mut().add(
-                            chart_parts,
-                            &id,
-                            &rel_type,
-                            &target,
-                        );
+                        table
+                            .kept_relationships_mut()
+                            .add(store, &id, &rel_type, &target);
                     }
                 }
             }
@@ -243,48 +218,30 @@ fn read_sheet(
             rel_type
                 if (rel_type.ends_with("/ctrlProp") || rel_type.ends_with("/control"))
                     && !worksheet.sheet_controls().is_empty()
-                    && {
-                        let sheet_path = raw_data_of_worksheet.worksheet_file().file_target();
-                        let dir = sheet_path.rsplit_once('/').map_or("", |(d, _)| d);
-                        let path = driver::join_paths(dir, relationship.target());
-                        chart_parts.part(&path).is_some_and(|part| {
-                            worksheet.sheet_controls_mut().attach(
-                                relationship.id(),
-                                rel_type,
-                                part,
-                            )
-                        })
-                    } => {}
+                    && store.part(&target).is_some_and(|part| {
+                        worksheet
+                            .sheet_controls_mut()
+                            .attach(&rel.id, rel_type, part)
+                    }) => {}
             rel_type
                 if crate::structs::KeptRelationships::is_kept_type(rel_type)
                     // The picture of an ActiveX control (its controlPr),
                     // what the elements kept as read refer to.
                     || (crate::structs::is_sheet_kept_target(rel_type)
-                        && worksheet.refers_to_kept(relationship.id())) =>
+                        && worksheet.refers_to_kept(&rel.id)) =>
             {
-                let sheet_path = raw_data_of_worksheet.worksheet_file().file_target();
-                let dir = sheet_path.rsplit_once('/').map_or("", |(d, _)| d);
-                let path = driver::join_paths(dir, relationship.target());
-                worksheet.kept_relationships_mut().add(
-                    chart_parts,
-                    relationship.id(),
-                    rel_type,
-                    &path,
-                );
+                worksheet
+                    .kept_relationships_mut()
+                    .add(store, &rel.id, rel_type, &target);
             }
             _ => {}
         }
     }
-    for relationship in v.relationship_list() {
+    for rel in relationships.iter().filter(|r| !r.external) {
         // vmlDrawing (not that of the headers and footers, kept as read)
-        if relationship.get_type() == VML_DRAWING_NS
-            && !worksheet.refers_to_kept(relationship.id())
-        {
-            vml_drawing::read(
-                worksheet,
-                relationship.raw_file(),
-                raw_data_of_worksheet.vml_drawing_relationships(),
-            );
+        if rel.rel_type == VML_DRAWING_NS && !worksheet.refers_to_kept(&rel.id) {
+            let target = relationships.path(rel);
+            vml_drawing::read(worksheet, &part(rel), Some(&store.relationships(&target)));
         }
     }
     Ok(())

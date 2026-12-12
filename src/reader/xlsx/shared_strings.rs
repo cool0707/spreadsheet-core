@@ -12,11 +12,11 @@ use crate::{
     xml_read_loop,
 };
 
-pub(crate) fn read<R: io::Read + io::Seek>(
-    arv: &mut zip::ZipArchive<R>,
+pub(crate) fn read(
+    store: &crate::structs::PartStore<'_>,
 ) -> Result<SharedStringTable, XlsxError> {
     let mut table = SharedStringTable::default();
-    let r = io::BufReader::new(match super::driver::zip_by_name(arv, PKG_SHARED_STRINGS) {
+    let r = io::BufReader::new(match store.part_reader(PKG_SHARED_STRINGS) {
         Ok(v) => v,
         Err(zip::result::ZipError::FileNotFound) => {
             return Ok(table);

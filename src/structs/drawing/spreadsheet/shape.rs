@@ -24,7 +24,7 @@ use crate::{
     },
     structs::{
         StringValue,
-        raw::RawRelationships,
+        Relationships,
     },
     writer::driver::{
         write_end_tag,
@@ -254,7 +254,7 @@ impl Shape {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         self.read = true;
         if let Some(v) = get_attribute(e, b"macro") {

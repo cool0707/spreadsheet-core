@@ -27,7 +27,7 @@ use crate::{
         set_string_from_xml,
         xml_read_loop,
     },
-    structs::raw::RawRelationships,
+    structs::Relationships,
     traits::{
         AdjustmentCoordinate,
         AdjustmentCoordinateWithSheet,
@@ -383,7 +383,7 @@ impl TwoCellAnchor {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         self.read_with(reader, e, drawing_relationships, true);
     }
@@ -394,7 +394,7 @@ impl TwoCellAnchor {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
         charts: bool,
     ) {
         set_string_from_xml!(self, e, edit_as, "editAs");

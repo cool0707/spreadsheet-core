@@ -24,7 +24,7 @@ use super::{
 use crate::{
     structs::{
         MediaObject,
-        raw::RawRelationships,
+        Relationships,
     },
     tree::Tree,
     writer::driver::write_start_tag,
@@ -71,7 +71,7 @@ impl AnchorContent {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty: bool,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
         charts: bool,
     ) -> bool {
         let local = e.local_name().into_inner().to_vec();
@@ -189,7 +189,7 @@ fn is_chart(tree: &Tree) -> bool {
 
 /// A chart's frame read into the model from its tree (`None` when the
 /// model cannot read it).
-fn model_frame(tree: &Tree, rels: Option<&RawRelationships>) -> Option<GraphicFrame> {
+fn model_frame(tree: &Tree, rels: Option<&Relationships<'_>>) -> Option<GraphicFrame> {
     rels?;
     let xml = tree.to_xml();
     let mut reader = Reader::from_reader(xml.as_bytes());

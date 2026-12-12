@@ -5,10 +5,7 @@ use quick_xml::{
 
 use crate::structs::{
     Worksheet,
-    raw::{
-        RawFile,
-        RawRelationships,
-    },
+    Relationships,
     vml::{
         KeptVmlShape,
         Shape,
@@ -17,10 +14,9 @@ use crate::structs::{
 
 pub(crate) fn read(
     worksheet: &mut Worksheet,
-    drawing_file: &RawFile,
-    drawing_relationships: Option<&RawRelationships>,
+    raw: &[u8],
+    drawing_relationships: Option<&Relationships<'_>>,
 ) {
-    let raw = drawing_file.file_data();
     let data = std::io::Cursor::new(raw);
     let mut reader = Reader::from_reader(data);
     reader.config_mut().trim_text(true);

@@ -22,7 +22,7 @@ use crate::{
         set_string_from_xml,
         xml_read_loop,
     },
-    structs::raw::RawRelationships,
+    structs::Relationships,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -151,7 +151,7 @@ impl BlipFill {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         set_string_from_xml!(self, e, rotate_with_shape, "rotWithShape");
 

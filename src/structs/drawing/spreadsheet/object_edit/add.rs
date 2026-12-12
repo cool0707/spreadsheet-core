@@ -44,11 +44,8 @@ use crate::{
             Place,
         },
         kept_parts::KeptPart,
-        raw::{
-            RawFile,
-            RawRelationship,
-            RawRelationships,
-        },
+        PartStore,
+        ReadRelationship,
     },
     tree::{
         Context,
@@ -874,16 +871,16 @@ impl WorksheetDrawing {
                      xdr:twoCellAnchor>",
                     xfrm("")
                 );
-                let mut file = RawFile::default();
-                file.set_file_target(format!("xl/media/{media}"));
-                file.set_file_data(data);
-                let mut rel = RawRelationship::default();
-                rel.set_id("rId1");
-                rel.set_type(IMAGE_REL);
-                rel.set_target(format!("../media/{media}"));
-                rel.set_raw_file(file);
-                let mut rels = RawRelationships::default();
-                rels.add_relationship_list(rel);
+                let store = PartStore::of_parts(vec![(format!("xl/media/{media}"), data.to_vec())]);
+                let rels = store.relationships_made(
+                    "xl/drawings/drawing.xml",
+                    vec![ReadRelationship {
+                        id:       "rId1".to_string(),
+                        rel_type: IMAGE_REL.to_string(),
+                        target:   format!("../media/{media}"),
+                        external: false,
+                    }],
+                );
                 let kept = KeptAnchor::made(anchor_tree(&xml)?);
                 let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(Some(&rels)) else {
                     return Err(AddError::Xml);

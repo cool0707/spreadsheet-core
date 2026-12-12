@@ -30,7 +30,7 @@ use crate::{
         Int32Value,
         StringValue,
         TrueFalseValue,
-        raw::RawRelationships,
+        Relationships,
     },
     traits::AdjustmentCoordinate,
     writer::driver::{
@@ -414,7 +414,7 @@ impl Shape {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         set_string_from_xml!(self, e, r_type, "type");
         set_string_from_xml!(self, e, style, "style");

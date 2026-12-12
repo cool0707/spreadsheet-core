@@ -32,27 +32,24 @@ use crate::{
         Stylesheet,
         Worksheet,
         office2010::excel::DataValidations as DataValidations2010,
-        raw::{
-            RawRelationships,
-            RawWorksheet,
-        },
+        Relationships,
     },
 };
 
 pub(crate) fn read(
     worksheet: &mut Worksheet,
-    raw_data_of_worksheet: &RawWorksheet,
+    source: &[u8],
+    relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
 ) -> Result<(), XlsxError> {
-    let source = raw_data_of_worksheet.worksheet_file().file_data();
     let plain = super::worksheet_namespace::names_are_plain(source);
     let data = io::Cursor::new(source);
     read_from_reader(
         worksheet,
         data,
         plain,
-        raw_data_of_worksheet,
+        relationships,
         shared_string_table,
         stylesheet,
     )
@@ -93,7 +90,7 @@ fn read_from_reader<R: io::BufRead>(
     worksheet: &mut Worksheet,
     data: R,
     plain: bool,
-    raw_data_of_worksheet: &RawWorksheet,
+    relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
 ) -> Result<(), XlsxError> {
@@ -215,7 +212,7 @@ fn read_from_reader<R: io::BufRead>(
                 obj.set_attributes(
                     &mut reader,
                     e,
-                    raw_data_of_worksheet.worksheet_relationships().unwrap(),
+                    relationships,
                 );
                 worksheet.set_ole_objects(obj);
             }
@@ -297,7 +294,7 @@ fn read_from_reader<R: io::BufRead>(
             b"hyperlink" => {
                 if let Some((coor, hyperlink)) = get_hyperlink(
                     e,
-                    raw_data_of_worksheet.worksheet_relationships()
+                    Some(relationships)
                 ) {
                     worksheet.cell_mut_as_read(coor).set_hyperlink(hyperlink);
                 }
@@ -333,7 +330,7 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.page_setup_mut().set_attributes(
                     &mut reader,
                     e,
-                    raw_data_of_worksheet.worksheet_relationships(),
+                    Some(relationships),
                 );
             }
             b"sheetProtection" => {
@@ -359,7 +356,7 @@ fn read_from_reader<R: io::BufRead>(
 /// keeps both.
 fn get_hyperlink(
     e: &quick_xml::events::BytesStart<'_>,
-    raw_relationships: Option<&RawRelationships>,
+    raw_relationships: Option<&Relationships<'_>>,
 ) -> Option<(String, Hyperlink)> {
     let mut hyperlink = Hyperlink::default();
 
@@ -385,8 +382,8 @@ fn get_hyperlink(
     // leaves the hyperlink without a URL instead of aborting the read.
     let target = get_attribute(e, b"r:id").and_then(|v| {
         raw_relationships
-            .and_then(|rels| rels.find_relationship_by_rid(&v))
-            .map(|relationship| escape::unescape(relationship.target()).unwrap().to_string())
+            .and_then(|rels| rels.find(&v))
+            .map(|relationship| relationship.target.clone())
     });
     match (target, location) {
         (Some(target), location) => {

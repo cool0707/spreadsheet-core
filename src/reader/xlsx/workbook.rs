@@ -19,12 +19,12 @@ use crate::{
     xml_read_loop,
 };
 
-pub(crate) fn read<R: io::Read + io::Seek>(
-    arv: &mut zip::read::ZipArchive<R>,
+pub(crate) fn read(
+    store: &crate::structs::PartStore<'_>,
 ) -> Result<Workbook, XlsxError> {
     let mut source = Vec::new();
     io::Read::read_to_end(
-        &mut super::driver::zip_by_name(arv, PKG_WORKBOOK)?,
+        &mut store.part_reader(PKG_WORKBOOK)?,
         &mut source,
     )?;
     // (Read through the namespaces when its names are not those of Excel:

@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     reader::driver::xml_read_loop,
-    structs::raw::RawRelationships,
+    structs::Relationships,
     traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
@@ -274,7 +274,7 @@ impl OneCellAnchor {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         xml_read_loop!(
             reader,
