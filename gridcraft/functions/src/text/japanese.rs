@@ -1,13 +1,11 @@
 //! xljs: the text functions as Japanese Excel has them. This file is not GridCraft's.
 //!
 //! - The byte functions (LENB, LEFTB, RIGHTB, MIDB, REPLACEB, FINDB, SEARCHB) count a full-width
-//!   character as two bytes when the host says its Excel is a double-byte one ([`set_dbcs`]);
+//!   character as two bytes when the host says its Excel is a double-byte one ([`Ctx::dbcs`]);
 //!   otherwise they are the character functions, as in GridCraft.
 //! - ASC and JIS (DBCS) convert between full-width and half-width letters, digits, symbols and
 //!   katakana.
 //! - YEN, DATESTRING and NUMBERSTRING, which only Japanese Excel has.
-
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use gridcraft_core::kanji::Kanji;
 use gridcraft_core::{CellError, Value};
@@ -15,18 +13,6 @@ use gridcraft_core::{CellError, Value};
 use super::{check_len, chars, count_arg, find, left, len, mid, replace, right, search};
 use crate::util::{R, num, num_val, opt_num, round_half_away, text, text_val};
 use crate::{Arg, Ctx};
-
-static DBCS: AtomicBool = AtomicBool::new(false);
-
-/// Whether the byte functions count as an Excel with a double-byte default language does
-/// (Japanese, Chinese, Korean). For the whole process.
-pub fn set_dbcs(on: bool) {
-    DBCS.store(on, Ordering::Relaxed);
-}
-
-fn dbcs() -> bool {
-    DBCS.load(Ordering::Relaxed)
-}
 
 /// Bytes of a character in the Japanese code page: ASCII and half-width katakana take one.
 fn width(c: char) -> usize {
@@ -57,14 +43,14 @@ fn bytes(s: &[char]) -> usize {
 }
 
 pub(super) fn lenb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    if !dbcs() {
+    if !c.dbcs() {
         return len(a, c);
     }
     num_val(bytes(&chars(&text(a, 0)?)) as f64)
 }
 
 pub(super) fn leftb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    if !dbcs() {
+    if !c.dbcs() {
         return left(a, c);
     }
     let s = chars(&text(a, 0)?);
@@ -73,7 +59,7 @@ pub(super) fn leftb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 }
 
 pub(super) fn rightb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    if !dbcs() {
+    if !c.dbcs() {
         return right(a, c);
     }
     let s = chars(&text(a, 0)?);
@@ -83,7 +69,7 @@ pub(super) fn rightb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 }
 
 pub(super) fn midb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    if !dbcs() {
+    if !c.dbcs() {
         return mid(a, c);
     }
     let s = chars(&text(a, 0)?);
@@ -97,7 +83,7 @@ pub(super) fn midb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 }
 
 pub(super) fn replaceb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    if !dbcs() {
+    if !c.dbcs() {
         return replace(a, c);
     }
     let s = chars(&text(a, 0)?);
@@ -118,7 +104,7 @@ pub(super) fn replaceb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 /// FINDB and SEARCHB: the start and the result are byte positions.
 fn findb_impl(a: &[Arg], c: &mut dyn Ctx, by_chars: fn(&[Arg], &mut dyn Ctx) -> R<Value>) -> R<Value> {
-    if !dbcs() {
+    if !c.dbcs() {
         return by_chars(a, c);
     }
     let hay = chars(&text(a, 1)?);
@@ -319,45 +305,38 @@ mod tests {
         assert_eq!(phonetic_form("ｽｽﾞｷ", Some("noConversion")), "ｽｽﾞｷ");
     }
 
-    /// The switch is the process's: these tests take turns.
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    fn with_dbcs<T>(on: bool, f: impl FnOnce() -> T) -> T {
-        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_dbcs(on);
-        let out = f();
-        set_dbcs(false);
-        out
+    /// Calls a function as an Excel that is (or is not) a double-byte one does.
+    fn evb(dbcs: bool, name: &str, args: Vec<Arg>) -> Value {
+        let spec = crate::lookup(name).unwrap_or_else(|| panic!("function {name} not registered"));
+        crate::call(spec, &args, &mut TestCtx { dbcs, ..TestCtx::default() })
     }
 
     #[test]
     fn byte_functions_count_full_width_as_two() {
-        with_dbcs(true, || {
-            close(ev("LENB", vec![t("あいうabc")]), 9.0);
-            close(ev("LENB", vec![t("ｱｲｳ")]), 3.0);
-            is_text(ev("LEFTB", vec![t("東京都abc"), n(4.0)]), "東京");
-            // Half of a character is a space.
-            is_text(ev("LEFTB", vec![t("東京都"), n(3.0)]), "東 ");
-            is_text(ev("RIGHTB", vec![t("東京都"), n(3.0)]), " 都");
-            is_text(ev("RIGHTB", vec![t("abc東京"), n(5.0)]), "c東京");
-            is_text(ev("MIDB", vec![t("東京都千代田区"), n(7.0), n(6.0)]), "千代田");
-            is_text(ev("MIDB", vec![t("a東京"), n(3.0), n(2.0)]), "  ");
-            is_text(ev("REPLACEB", vec![t("東京都港区"), n(7.0), n(2.0), t("中央")]), "東京都中央区");
-            close(ev("FINDB", vec![t("都"), t("東京都")]), 5.0);
-            close(ev("FINDB", vec![t("b"), t("あab")]), 4.0);
-            close(ev("FINDB", vec![t("京"), t("京都東京"), n(2.0)]), 7.0);
-            close(ev("SEARCHB", vec![t("?都"), t("東京都")]), 3.0);
-            is_err(ev("FINDB", vec![t("x"), t("東京都")]), CellError::Value);
-        });
+        let ev = |name: &str, args: Vec<Arg>| evb(true, name, args);
+        close(ev("LENB", vec![t("あいうabc")]), 9.0);
+        close(ev("LENB", vec![t("ｱｲｳ")]), 3.0);
+        is_text(ev("LEFTB", vec![t("東京都abc"), n(4.0)]), "東京");
+        // Half of a character is a space.
+        is_text(ev("LEFTB", vec![t("東京都"), n(3.0)]), "東 ");
+        is_text(ev("RIGHTB", vec![t("東京都"), n(3.0)]), " 都");
+        is_text(ev("RIGHTB", vec![t("abc東京"), n(5.0)]), "c東京");
+        is_text(ev("MIDB", vec![t("東京都千代田区"), n(7.0), n(6.0)]), "千代田");
+        is_text(ev("MIDB", vec![t("a東京"), n(3.0), n(2.0)]), "  ");
+        is_text(ev("REPLACEB", vec![t("東京都港区"), n(7.0), n(2.0), t("中央")]), "東京都中央区");
+        close(ev("FINDB", vec![t("都"), t("東京都")]), 5.0);
+        close(ev("FINDB", vec![t("b"), t("あab")]), 4.0);
+        close(ev("FINDB", vec![t("京"), t("京都東京"), n(2.0)]), 7.0);
+        close(ev("SEARCHB", vec![t("?都"), t("東京都")]), 3.0);
+        is_err(ev("FINDB", vec![t("x"), t("東京都")]), CellError::Value);
     }
 
     #[test]
     fn byte_functions_follow_the_characters_without_dbcs() {
-        with_dbcs(false, || {
-            close(ev("LENB", vec![t("あいうabc")]), 6.0);
-            is_text(ev("LEFTB", vec![t("東京都"), n(2.0)]), "東京");
-            close(ev("FINDB", vec![t("都"), t("東京都")]), 3.0);
-        });
+        let ev = |name: &str, args: Vec<Arg>| evb(false, name, args);
+        close(ev("LENB", vec![t("あいうabc")]), 6.0);
+        is_text(ev("LEFTB", vec![t("東京都"), n(2.0)]), "東京");
+        close(ev("FINDB", vec![t("都"), t("東京都")]), 3.0);
     }
 
     #[test]

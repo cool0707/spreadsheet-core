@@ -130,8 +130,8 @@ fn product(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 /// argument holding text (a literal or a single-cell reference) is `#VALUE!` (observed:
 /// `SUMPRODUCT(G1330:G1330,I1330:I1330)` with G1330 = the text "4" is `#VALUE!`).
 fn sumproduct(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    // xljs: an argument may be the rows of a kept block (`Table`).
-    let arrays: Vec<_> = a.iter().map(|x| (crate::block::Table::of(x), x.window.is_none() && !matches!(x.value, Value::Array(_)))).collect();
+    // xljs: an argument may be the rows of a kept block (`ArgRows`).
+    let arrays: Vec<_> = a.iter().map(|x| (crate::block::ArgRows::of(x), x.window.is_none() && !matches!(x.value, Value::Array(_)))).collect();
     let Some((first, _)) = arrays.first() else { return Err(CellError::Value) };
     let (rows, cols) = (first.rows, first.cols);
     if arrays.iter().any(|(x, _)| x.rows != rows || x.cols != cols) {

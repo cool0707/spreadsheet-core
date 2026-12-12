@@ -21,40 +21,40 @@ fn a1(s: &str) -> CellRef {
 }
 
 /// A workbook of one sheet from `cells` (an input starting with `=` is a formula).
-fn book(cells: &[(&str, &str)]) -> Workbook {
-    let mut wb = Workbook::new();
+fn book_of(cells: &[(&str, &str)]) -> Workbook {
+    let mut book = Workbook::new();
     for (c, input) in cells {
-        put(&mut wb, c, input);
+        put(&mut book, c, input);
     }
-    wb
+    book
 }
 
-fn put(wb: &mut Workbook, c: &str, input: &str) {
+fn put(book: &mut Workbook, c: &str, input: &str) {
     let cell = if input.starts_with('=') {
         Cell::formula(Formula::new(input))
     } else {
-        Cell::value(gridcraft_core::parse::parse_input(input, wb.date_system).value)
+        Cell::value(gridcraft_core::parse::parse_input(input, book.date_system).value)
     };
-    wb.sheet_mut(0).unwrap().cells.set(a1(c), cell);
+    book.sheet_mut(0).unwrap().cells.set(a1(c), cell);
 }
 
 /// What every cell of `range` shows after everything is calculated.
-fn shown(wb: &Workbook, range: &str) -> Vec<(String, Value)> {
-    let mut wb = wb.clone();
+fn shown(book: &Workbook, range: &str) -> Vec<(String, Value)> {
+    let mut book = book.clone();
     let mut calc = Calc::new();
-    calc.rebuild_in(&wb);
-    calc.recalc_all_in(&mut wb);
-    let sheet = wb.sheet(0).unwrap();
+    calc.rebuild(&book);
+    calc.recalc_all(&mut book);
+    let sheet = book.sheet(0).unwrap();
     RangeRef::parse(range).unwrap().iter().map(|c| (c.to_string(), sheet.value(c))).collect()
 }
 
-/// Calculates `wb` with the blocks and without, compares what `range` shows, and returns it with
+/// Calculates `book` with the blocks and without, compares what `range` shows, and returns it with
 /// the number of blocks the first calculation kept.
-fn both(wb: &Workbook, range: &str) -> (Vec<(String, Value)>, usize) {
+fn both(book: &Workbook, range: &str) -> (Vec<(String, Value)>, usize) {
     blocks::kept_since();
-    let with = shown(wb, range);
+    let with = shown(book, range);
     let kept = blocks::kept_since();
-    let without = blocks::without(|| shown(wb, range));
+    let without = blocks::without(|| shown(book, range));
     assert_eq!(blocks::kept_since(), 0);
     for (w, o) in with.iter().zip(&without) {
         assert_eq!(w, o, "with the blocks, and without");
@@ -70,7 +70,7 @@ fn value(shown: &[(String, Value)], c: &str) -> Value {
 /// repeats among them), a group, a number, a formula on the number, and text that looks like
 /// numbers.
 fn records() -> Workbook {
-    let mut wb = book(&[("A1", "Key"), ("B1", "Group"), ("C1", "Amount"), ("D1", "Double"), ("E1", "Code")]);
+    let mut book = book_of(&[("A1", "Key"), ("B1", "Group"), ("C1", "Amount"), ("D1", "Double"), ("E1", "Code")]);
     for r in 2..=41u32 {
         let key = match r {
             5 => "42".to_string(),
@@ -87,48 +87,48 @@ fn records() -> Workbook {
             23 => "äpfel".to_string(),
             _ => format!("Item{:02}", r % 17),
         };
-        put(&mut wb, &format!("A{r}"), &key);
-        put(&mut wb, &format!("B{r}"), ["North", "south", "EAST", "", "North "][(r % 5) as usize]);
-        put(&mut wb, &format!("C{r}"), &if r == 30 { "=NA()".to_string() } else { format!("{}", f64::from(r) * 1.25) });
-        put(&mut wb, &format!("D{r}"), &format!("=IF(ISNUMBER(C{r}),C{r}*2,C{r})"));
-        put(&mut wb, &format!("E{r}"), &if r % 3 == 0 { format!("'{}", r % 4) } else { format!("{}", r % 4) });
+        put(&mut book, &format!("A{r}"), &key);
+        put(&mut book, &format!("B{r}"), ["North", "south", "EAST", "", "North "][(r % 5) as usize]);
+        put(&mut book, &format!("C{r}"), &if r == 30 { "=NA()".to_string() } else { format!("{}", f64::from(r) * 1.25) });
+        put(&mut book, &format!("D{r}"), &format!("=IF(ISNUMBER(C{r}),C{r}*2,C{r})"));
+        put(&mut book, &format!("E{r}"), &if r % 3 == 0 { format!("'{}", r % 4) } else { format!("{}", r % 4) });
     }
-    wb
+    book
 }
 
 #[test]
 fn exact_lookups_answer_as_a_scan_does() {
-    let mut wb = records();
+    let mut book = records();
     let needles = [
         "\"item03\"", "\"ITEM03\"", "\"Item16\"", "\"nothing\"", "42", "\"42\"", "TRUE", "0.3", "0.1+0.2", "0", "\"\"", "\"a*c\"", "\"a~*c\"",
         "\"it?m05\"", "\"äpfel\"", "\"Äpfel\"", "\"ｉtem\"", "A9", "A7", "A8", "G1",
     ];
     for (i, n) in needles.iter().enumerate() {
         let r = i + 1;
-        put(&mut wb, &format!("H{r}"), &format!("=VLOOKUP({n},$A$2:$E$41,3,FALSE)"));
-        put(&mut wb, &format!("I{r}"), &format!("=MATCH({n},$A$2:$A$41,0)"));
-        put(&mut wb, &format!("J{r}"), &format!("=XLOOKUP({n},$A$2:$A$41,$D$2:$D$41,\"none\")"));
-        put(&mut wb, &format!("K{r}"), &format!("=XLOOKUP({n},$A$2:$A$41,$D$2:$D$41,\"none\",0,-1)"));
-        put(&mut wb, &format!("L{r}"), &format!("=XMATCH({n},$A$2:$A$41,0,-1)"));
-        put(&mut wb, &format!("M{r}"), &format!("=XMATCH({n},$A$2:$A$41,2)"));
-        put(&mut wb, &format!("N{r}"), &format!("=INDEX($C$2:$C$41,MATCH({n},$A$2:$A$41,0))"));
-        put(&mut wb, &format!("O{r}"), &format!("=VLOOKUP({n},$A$2:$E$41,4,TRUE)"));
-        put(&mut wb, &format!("P{r}"), &format!("=XLOOKUP({n},$A$2:$A$41,$C$2:$C$41,,1)"));
+        put(&mut book, &format!("H{r}"), &format!("=VLOOKUP({n},$A$2:$E$41,3,FALSE)"));
+        put(&mut book, &format!("I{r}"), &format!("=MATCH({n},$A$2:$A$41,0)"));
+        put(&mut book, &format!("J{r}"), &format!("=XLOOKUP({n},$A$2:$A$41,$D$2:$D$41,\"none\")"));
+        put(&mut book, &format!("K{r}"), &format!("=XLOOKUP({n},$A$2:$A$41,$D$2:$D$41,\"none\",0,-1)"));
+        put(&mut book, &format!("L{r}"), &format!("=XMATCH({n},$A$2:$A$41,0,-1)"));
+        put(&mut book, &format!("M{r}"), &format!("=XMATCH({n},$A$2:$A$41,2)"));
+        put(&mut book, &format!("N{r}"), &format!("=INDEX($C$2:$C$41,MATCH({n},$A$2:$A$41,0))"));
+        put(&mut book, &format!("O{r}"), &format!("=VLOOKUP({n},$A$2:$E$41,4,TRUE)"));
+        put(&mut book, &format!("P{r}"), &format!("=XLOOKUP({n},$A$2:$A$41,$C$2:$C$41,,1)"));
     }
     // A lookup lifted over an array of needles, and one across a row.
-    put(&mut wb, "R1", "=SUM(IFERROR(VLOOKUP({\"item01\";\"ITEM02\";\"zzz\"},$A$2:$E$41,3,FALSE),0))");
+    put(&mut book, "R1", "=SUM(IFERROR(VLOOKUP({\"item01\";\"ITEM02\";\"zzz\"},$A$2:$E$41,3,FALSE),0))");
     for (c, v) in ["S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AI", "AJ", "AK", "AL"]
         .iter()
         .zip(["b", "A", "c", "a", "7", "B", "", "x", "y", "z", "p", "q", "r", "s", "t", "u", "v", "w", "A", "b"])
     {
-        put(&mut wb, &format!("{c}50"), v);
-        put(&mut wb, &format!("{c}51"), &format!("{c}!"));
+        put(&mut book, &format!("{c}50"), v);
+        put(&mut book, &format!("{c}51"), &format!("{c}!"));
     }
-    put(&mut wb, "R2", "=HLOOKUP(\"a\",$S$50:$AL$51,2,FALSE)");
-    put(&mut wb, "R3", "=HLOOKUP(\"B\",$S$50:$AL$51,2,FALSE)");
-    put(&mut wb, "R4", "=MATCH(\"b\",$S$50:$AL$50,0)&\"/\"&XMATCH(\"b\",$S$50:$AL$50,0,-1)");
-    put(&mut wb, "R5", "=MATCH(7,$S$50:$AL$50,0)");
-    let (shown, kept) = both(&wb, "H1:R30");
+    put(&mut book, "R2", "=HLOOKUP(\"a\",$S$50:$AL$51,2,FALSE)");
+    put(&mut book, "R3", "=HLOOKUP(\"B\",$S$50:$AL$51,2,FALSE)");
+    put(&mut book, "R4", "=MATCH(\"b\",$S$50:$AL$50,0)&\"/\"&XMATCH(\"b\",$S$50:$AL$50,0,-1)");
+    put(&mut book, "R5", "=MATCH(7,$S$50:$AL$50,0)");
+    let (shown, kept) = both(&book, "H1:R30");
     // The table, its keys and the two rows of R2 and R3 (the single row of R4 is too small).
     assert_eq!(kept, 3);
     assert_eq!(value(&shown, "H1"), Value::Number(3.0 * 1.25));
@@ -151,7 +151,7 @@ fn exact_lookups_answer_as_a_scan_does() {
 
 #[test]
 fn criteria_answer_as_a_test_of_each_cell_does() {
-    let mut wb = records();
+    let mut book = records();
     let criteria = [
         "\"north\"", "\"North \"", "\"<>north\"", "\"n*\"", "\"\"", "\"=\"", "\"<>\"", "\"*\"", "\"<>*\"", "\"?????\"", "\">m\"", "\"<=EAST\"", "B3",
         "B5", "\"~*\"",
@@ -159,20 +159,20 @@ fn criteria_answer_as_a_test_of_each_cell_does() {
     let numeric = ["1", "\"1\"", "\">1\"", "\"<>1\"", "\">=2\"", "\"<>\"", "0", "\"\"", "E3", "E4", "\"=3\"", "TRUE", "\"#N/A\"", "\"<3\"", "\"0*\""];
     for (i, (c, n)) in criteria.iter().zip(numeric).enumerate() {
         let r = i + 1;
-        put(&mut wb, &format!("H{r}"), &format!("=COUNTIF($B$2:$B$41,{c})"));
-        put(&mut wb, &format!("I{r}"), &format!("=SUMIF($B$2:$B$41,{c},$D$2:$D$41)"));
-        put(&mut wb, &format!("J{r}"), &format!("=SUMIFS($E$2:$E$41,$B$2:$B$41,{c},$E$2:$E$41,{n})"));
-        put(&mut wb, &format!("K{r}"), &format!("=COUNTIFS($B$2:$B$41,{c},$E$2:$E$41,{n})"));
-        put(&mut wb, &format!("L{r}"), &format!("=COUNTIF($E$2:$E$41,{n})"));
-        put(&mut wb, &format!("M{r}"), &format!("=AVERAGEIFS($E$2:$E$41,$E$2:$E$41,{n})"));
-        put(&mut wb, &format!("N{r}"), &format!("=MAXIFS($E$2:$E$41,$B$2:$B$41,{c})-MINIFS($E$2:$E$41,$B$2:$B$41,{c})"));
-        put(&mut wb, &format!("O{r}"), &format!("=COUNTIF($A$2:$E$41,{n})"));
-        put(&mut wb, &format!("P{r}"), &format!("=SUMIF($C$2:$C$41,{n})"));
-        put(&mut wb, &format!("Q{r}"), &format!("=AVERAGEIF($B$2:$B$41,{c},$E$2:$E$41)"));
-        put(&mut wb, &format!("R{r}"), &format!("=SUMIFS($C$2:$C$41,$B$2:$B$41,{c})"));
-        put(&mut wb, &format!("S{r}"), &format!("=COUNTIF($A$2:$A$41,{c})+COUNTIF($C$2:$D$41,{n})"));
+        put(&mut book, &format!("H{r}"), &format!("=COUNTIF($B$2:$B$41,{c})"));
+        put(&mut book, &format!("I{r}"), &format!("=SUMIF($B$2:$B$41,{c},$D$2:$D$41)"));
+        put(&mut book, &format!("J{r}"), &format!("=SUMIFS($E$2:$E$41,$B$2:$B$41,{c},$E$2:$E$41,{n})"));
+        put(&mut book, &format!("K{r}"), &format!("=COUNTIFS($B$2:$B$41,{c},$E$2:$E$41,{n})"));
+        put(&mut book, &format!("L{r}"), &format!("=COUNTIF($E$2:$E$41,{n})"));
+        put(&mut book, &format!("M{r}"), &format!("=AVERAGEIFS($E$2:$E$41,$E$2:$E$41,{n})"));
+        put(&mut book, &format!("N{r}"), &format!("=MAXIFS($E$2:$E$41,$B$2:$B$41,{c})-MINIFS($E$2:$E$41,$B$2:$B$41,{c})"));
+        put(&mut book, &format!("O{r}"), &format!("=COUNTIF($A$2:$E$41,{n})"));
+        put(&mut book, &format!("P{r}"), &format!("=SUMIF($C$2:$C$41,{n})"));
+        put(&mut book, &format!("Q{r}"), &format!("=AVERAGEIF($B$2:$B$41,{c},$E$2:$E$41)"));
+        put(&mut book, &format!("R{r}"), &format!("=SUMIFS($C$2:$C$41,$B$2:$B$41,{c})"));
+        put(&mut book, &format!("S{r}"), &format!("=COUNTIF($A$2:$A$41,{c})+COUNTIF($C$2:$D$41,{n})"));
     }
-    let (shown, kept) = both(&wb, "H1:S15");
+    let (shown, kept) = both(&book, "H1:S15");
     assert!(kept >= 6, "{kept} blocks kept");
     assert_eq!(value(&shown, "H1"), Value::Number(8.0));
     assert_eq!(value(&shown, "H2"), Value::Number(8.0));
@@ -187,12 +187,12 @@ fn criteria_answer_as_a_test_of_each_cell_does() {
 #[test]
 fn a_block_of_formulas_is_kept_with_their_results() {
     // D is a formula on C, which reads the lookups' own column back for some rows.
-    let mut wb = records();
+    let mut book = records();
     for r in 1..=20u32 {
-        put(&mut wb, &format!("H{r}"), &format!("=VLOOKUP(\"item{:02}\",$A$2:$D$41,4,FALSE)", r % 17));
-        put(&mut wb, &format!("I{r}"), &format!("=SUMIF($B$2:$B$41,\"north\",$D$2:$D$41)+H{r}"));
+        put(&mut book, &format!("H{r}"), &format!("=VLOOKUP(\"item{:02}\",$A$2:$D$41,4,FALSE)", r % 17));
+        put(&mut book, &format!("I{r}"), &format!("=SUMIF($B$2:$B$41,\"north\",$D$2:$D$41)+H{r}"));
     }
-    let (shown, kept) = both(&wb, "H1:I20");
+    let (shown, kept) = both(&book, "H1:I20");
     assert_eq!(kept, 3);
     assert_eq!(value(&shown, "H1"), Value::Number(18.0 * 1.25 * 2.0));
 }
@@ -200,92 +200,92 @@ fn a_block_of_formulas_is_kept_with_their_results() {
 #[test]
 fn a_block_read_through_a_circular_reference_is_not_kept() {
     // H1:H40 look themselves up: every read of H meets the formula in progress.
-    let mut wb = records();
+    let mut book = records();
     for r in 1..=40u32 {
-        put(&mut wb, &format!("H{r}"), &format!("=COUNTIF($H$1:$H$40,\">0\")+MATCH(\"item03\",$A$2:$A$41,0)"));
+        put(&mut book, &format!("H{r}"), &format!("=COUNTIF($H$1:$H$40,\">0\")+MATCH(\"item03\",$A$2:$A$41,0)"));
     }
-    let (_, kept) = both(&wb, "H1:H40");
+    let (_, kept) = both(&book, "H1:H40");
     // The keys are kept; the block of the formulas themselves never is.
     assert_eq!(kept, 1);
 }
 
 #[test]
 fn a_block_an_array_spills_into_is_read_again() {
-    let mut wb = book(&[]);
+    let mut book = book_of(&[]);
     for r in 1..=40u32 {
-        put(&mut wb, &format!("A{r}"), &format!("{r}"));
+        put(&mut book, &format!("A{r}"), &format!("{r}"));
     }
     // B1 spills over B1:B40 only when it is calculated; the readers before and after it in the
     // order of calculation must both see what the sheet shows in the end.
-    put(&mut wb, "D1", "=SUMIF($B$1:$B$40,\">0\")");
-    put(&mut wb, "D2", "=COUNTIF($B$1:$B$40,\">0\")");
-    put(&mut wb, "D3", "=MATCH(40,$B$1:$B$40,0)");
-    put(&mut wb, "B1", "=SEQUENCE(40)*(A1>0)");
-    put(&mut wb, "D4", "=SUMIF($B$1:$B$40,\">0\")");
-    put(&mut wb, "D5", "=MATCH(40,$B$1:$B$40,0)");
-    put(&mut wb, "D6", "=VLOOKUP(40,$B$1:$C$40,1,FALSE)");
-    put(&mut wb, "D7", "=VLOOKUP(39,$B$1:$C$40,1,FALSE)");
-    let (shown, _) = both(&wb, "D1:D7");
+    put(&mut book, "D1", "=SUMIF($B$1:$B$40,\">0\")");
+    put(&mut book, "D2", "=COUNTIF($B$1:$B$40,\">0\")");
+    put(&mut book, "D3", "=MATCH(40,$B$1:$B$40,0)");
+    put(&mut book, "B1", "=SEQUENCE(40)*(A1>0)");
+    put(&mut book, "D4", "=SUMIF($B$1:$B$40,\">0\")");
+    put(&mut book, "D5", "=MATCH(40,$B$1:$B$40,0)");
+    put(&mut book, "D6", "=VLOOKUP(40,$B$1:$C$40,1,FALSE)");
+    put(&mut book, "D7", "=VLOOKUP(39,$B$1:$C$40,1,FALSE)");
+    let (shown, _) = both(&book, "D1:D7");
     assert_eq!(value(&shown, "D1"), Value::Number(820.0));
     assert_eq!(value(&shown, "D3"), Value::Number(40.0));
     assert_eq!(value(&shown, "D7"), Value::Number(39.0));
     // Calculated again, the spilled values are stored ones.
-    let mut wb2 = wb.clone();
+    let mut book2 = book.clone();
     let mut calc = Calc::new();
-    calc.rebuild_in(&wb2);
-    calc.recalc_all_in(&mut wb2);
-    put(&mut wb2, "A1", "0");
-    calc.cells_changed_in(&mut wb2, &[(0, a1("A1"))]);
-    assert_eq!(wb2.sheet(0).unwrap().value(a1("D1")), Value::Number(0.0));
-    assert_eq!(wb2.sheet(0).unwrap().value(a1("D5")), Value::Error(CellError::NA));
+    calc.rebuild(&book2);
+    calc.recalc_all(&mut book2);
+    put(&mut book2, "A1", "0");
+    calc.cells_changed(&mut book2, &[(0, a1("A1"))]);
+    assert_eq!(book2.sheet(0).unwrap().value(a1("D1")), Value::Number(0.0));
+    assert_eq!(book2.sheet(0).unwrap().value(a1("D5")), Value::Error(CellError::NA));
 }
 
 #[test]
 fn long_chains_through_kept_blocks_calculate() {
     // Each formula reads the block of the formulas above it: deeper than the engine nests, so
     // evaluations are abandoned and started again while blocks are being read.
-    let mut wb = book(&[("A1", "1")]);
+    let mut book = book_of(&[("A1", "1")]);
     for r in 2..=400u32 {
-        put(&mut wb, &format!("A{r}"), &format!("=A{}+COUNTIF($C$1:$C$40,\"x\")+0*SUMIF($A$1:$A$400,\"<0\")", r - 1));
+        put(&mut book, &format!("A{r}"), &format!("=A{}+COUNTIF($C$1:$C$40,\"x\")+0*SUMIF($A$1:$A$400,\"<0\")", r - 1));
     }
     for r in 1..=40u32 {
-        put(&mut wb, &format!("C{r}"), if r % 4 == 0 { "x" } else { "y" });
+        put(&mut book, &format!("C{r}"), if r % 4 == 0 { "x" } else { "y" });
     }
-    put(&mut wb, "E1", "=SUMIFS($A$1:$A$400,$A$1:$A$400,\">0\")");
-    put(&mut wb, "E2", "=SUMIFS($A$1:$A$400,$A$1:$A$400,\">0\")");
-    let with = shown(&wb, "A400:A400");
-    let without = blocks::without(|| shown(&wb, "A400:A400"));
+    put(&mut book, "E1", "=SUMIFS($A$1:$A$400,$A$1:$A$400,\">0\")");
+    put(&mut book, "E2", "=SUMIFS($A$1:$A$400,$A$1:$A$400,\">0\")");
+    let with = shown(&book, "A400:A400");
+    let without = blocks::without(|| shown(&book, "A400:A400"));
     assert_eq!(with, without);
 }
 
 #[test]
 fn iterative_calculation_keeps_nothing() {
-    let mut wb = records();
-    wb.calc.iterative = true;
+    let mut book = records();
+    book.calc.iterative = true;
     for r in 1..=10u32 {
-        put(&mut wb, &format!("H{r}"), "=VLOOKUP(\"item03\",$A$2:$E$41,3,FALSE)+COUNTIF($B$2:$B$41,\"north\")");
+        put(&mut book, &format!("H{r}"), "=VLOOKUP(\"item03\",$A$2:$E$41,3,FALSE)+COUNTIF($B$2:$B$41,\"north\")");
     }
-    let (shown, kept) = both(&wb, "H1:H10");
+    let (shown, kept) = both(&book, "H1:H10");
     assert_eq!(kept, 0);
     assert_eq!(value(&shown, "H1"), Value::Number(3.75 + 8.0));
 }
 
 #[test]
 fn ranges_read_once_and_small_ones_are_not_kept() {
-    let mut wb = records();
+    let mut book = records();
     for r in 2..=41u32 {
         // A growing range (a different one in every row) and a small one read by every row.
-        put(&mut wb, &format!("H{r}"), &format!("=COUNTIF($B$2:$B{r},\"north\")+MATCH(E{r},$E$2:$E$5,0)"));
+        put(&mut book, &format!("H{r}"), &format!("=COUNTIF($B$2:$B{r},\"north\")+MATCH(E{r},$E$2:$E$5,0)"));
     }
-    let (_, kept) = both(&wb, "H2:H41");
+    let (_, kept) = both(&book, "H2:H41");
     assert_eq!(kept, 0);
 }
 
 /// A table of `rows` records from row 2 down: A the key (text), B a category (one of 20 texts),
 /// C a region (one of 5), D and E numbers.
 fn table(rows: u32) -> Workbook {
-    let mut wb = Workbook::new();
-    let cells = &mut wb.sheet_mut(0).unwrap().cells;
+    let mut book = Workbook::new();
+    let cells = &mut book.sheet_mut(0).unwrap().cells;
     for (c, h) in ["Key", "Category", "Region", "Amount", "Count"].iter().enumerate() {
         cells.set(at(0, c as u32), Cell::value(Value::text(*h)));
     }
@@ -296,14 +296,14 @@ fn table(rows: u32) -> Workbook {
         cells.set(at(r, 3), Cell::value(Value::Number(f64::from(r % 997) * 1.5)));
         cells.set(at(r, 4), Cell::value(Value::Number(f64::from(r % 13))));
     }
-    wb
+    book
 }
 
 /// 120 records in A2:E121, constants alone but for D: a key (text in mixed case, numbers,
 /// logicals, blanks and an error among them, with repeats), a group, a number, a formula on the
 /// number, and a number as text.
 fn constants() -> Workbook {
-    let mut wb = book(&[("A1", "Key"), ("B1", "Group"), ("C1", "Amount"), ("D1", "Double"), ("E1", "Code")]);
+    let mut book = book_of(&[("A1", "Key"), ("B1", "Group"), ("C1", "Amount"), ("D1", "Double"), ("E1", "Code")]);
     for r in 2..=121u32 {
         let key = match r % 17 {
             0 => "12".to_string(),
@@ -313,22 +313,22 @@ fn constants() -> Workbook {
             9 => format!("KEY{}", r % 5),
             _ => format!("key{}", r % 23),
         };
-        put(&mut wb, &format!("A{r}"), &key);
-        put(&mut wb, &format!("B{r}"), ["g1", "G1", "g2", "other", ""][(r % 5) as usize]);
-        put(&mut wb, &format!("C{r}"), &format!("{}", (r * 7) % 31));
-        put(&mut wb, &format!("D{r}"), &format!("=C{r}*2"));
-        put(&mut wb, &format!("E{r}"), &format!("'{}", r % 9));
+        put(&mut book, &format!("A{r}"), &key);
+        put(&mut book, &format!("B{r}"), ["g1", "G1", "g2", "other", ""][(r % 5) as usize]);
+        put(&mut book, &format!("C{r}"), &format!("{}", (r * 7) % 31));
+        put(&mut book, &format!("D{r}"), &format!("=C{r}*2"));
+        put(&mut book, &format!("E{r}"), &format!("'{}", r % 9));
     }
-    wb
+    book
 }
 
-/// Calculates `wb` with the covers and without and compares what `range` shows; returns it with
+/// Calculates `book` with the covers and without and compares what `range` shows; returns it with
 /// the number of covers made.
-fn both_covered(wb: &Workbook, range: &str) -> (Vec<(String, Value)>, usize) {
+fn both_covered(book: &Workbook, range: &str) -> (Vec<(String, Value)>, usize) {
     blocks::covers_since();
-    let with = shown(wb, range);
+    let with = shown(book, range);
     let covers = blocks::covers_since();
-    let without = blocks::without(|| shown(wb, range));
+    let without = blocks::without(|| shown(book, range));
     assert_eq!(blocks::covers_since(), 0);
     for (w, o) in with.iter().zip(&without) {
         assert_eq!(w, o, "with the covers, and without");
@@ -338,7 +338,7 @@ fn both_covered(wb: &Workbook, range: &str) -> (Vec<(String, Value)>, usize) {
 
 #[test]
 fn ranges_that_move_with_their_formula_are_windows() {
-    let mut wb = constants();
+    let mut book = constants();
     let needles = ["\"KEY3\"", "\"key21\"", "12", "TRUE", "\"zz\"", "\"k*1\"", "\"\"", "\"Key0\"", "\"12\"", "#N/A"];
     for r in 2..=121u32 {
         let n = needles[(r as usize) % needles.len()];
@@ -370,14 +370,14 @@ fn ranges_that_move_with_their_formula_are_windows() {
             format!("=COUNTIF(AA{r}:AA{},\">3\")+COUNTIF(AC{r}:AC{},\">3\")", r + 40, r + 40),
         ];
         for (i, text) in f.iter().enumerate() {
-            formula(&mut wb, at(r - 1, 6 + i as u32), text);
+            formula(&mut book, at(r - 1, 6 + i as u32), text);
         }
     }
     // An array that spills from the first row, and one from lower down into a column whose
     // cover was made before it.
-    put(&mut wb, "AA1", "=SEQUENCE(50)");
-    put(&mut wb, "AB60", "=SEQUENCE(3,3)");
-    let (shown, covers) = both_covered(&wb, "G2:AA121");
+    put(&mut book, "AA1", "=SEQUENCE(50)");
+    put(&mut book, "AB60", "=SEQUENCE(3,3)");
+    let (shown, covers) = both_covered(&book, "G2:AA121");
     assert!(covers >= 5, "{covers} covers");
     assert_eq!(value(&shown, "O2"), Value::Number(7.0));
     assert!(shown.iter().any(|(_, v)| *v == Value::Error(CellError::NA)));
@@ -386,14 +386,14 @@ fn ranges_that_move_with_their_formula_are_windows() {
 
 #[test]
 fn moving_ranges_over_formula_columns_are_windows() {
-    let mut wb = constants();
+    let mut book = constants();
     let needles = ["\"KEY3\"", "\"key21\"", "12", "TRUE", "\"zz\"", "\"k*1\"", "\"\"", "\"Key0\"", "\"12\"", "#N/A"];
     // Helper columns of formulas beside the constants: a key made of two columns, a running
     // total, and a column that reads a formula column below its own row.
     for r in 2..=400u32 {
-        formula(&mut wb, at(r - 1, 30), &format!("=A{r}&\"|\"&B{r}"));
-        formula(&mut wb, at(r - 1, 31), &format!("=C{r}*2+IF(ISNUMBER(AF{}),1,0)", r + 3));
-        formula(&mut wb, at(r - 1, 32), &format!("=LEN(AE{r})"));
+        formula(&mut book, at(r - 1, 30), &format!("=A{r}&\"|\"&B{r}"));
+        formula(&mut book, at(r - 1, 31), &format!("=C{r}*2+IF(ISNUMBER(AF{}),1,0)", r + 3));
+        formula(&mut book, at(r - 1, 32), &format!("=LEN(AE{r})"));
     }
     for r in 2..=161u32 {
         let n = needles[(r as usize) % needles.len()];
@@ -420,11 +420,11 @@ fn moving_ranges_over_formula_columns_are_windows() {
             format!("=INDEX(AF{r}:AF{},MATCH(AE{},AE{r}:AE{},0))", r + 50, r + 9, r + 50),
         ];
         for (i, text) in f.iter().enumerate() {
-            formula(&mut wb, at(r - 1, 6 + i as u32), text);
+            formula(&mut book, at(r - 1, 6 + i as u32), text);
         }
     }
     blocks::extended_since();
-    let (shown, covers) = both_covered(&wb, "G2:AG161");
+    let (shown, covers) = both_covered(&book, "G2:AG161");
     let extended = blocks::extended_since();
     assert!(covers >= 6 && extended >= 500, "{covers} covers, extended {extended} times");
     assert!(shown.iter().filter(|(_, v)| matches!(v, Value::Number(_))).count() > 1500);
@@ -435,38 +435,38 @@ fn moving_ranges_over_formula_columns_are_windows() {
 fn covers_of_formula_columns_hold_only_rows_formulas_read() {
     // D depends on the count beside it in the row above: reading D below the range would be a
     // circular reference no formula has.
-    let mut wb = book(&[("D1", "Key")]);
+    let mut book = book_of(&[("D1", "Key")]);
     for r in 2..=300u32 {
-        put(&mut wb, &format!("A{r}"), &format!("g{}", r % 7));
+        put(&mut book, &format!("A{r}"), &format!("g{}", r % 7));
         let d = if r == 2 { "=A2".to_string() } else { format!("=IF(E{}>2,\"x\",A{r})", r - 1) };
-        put(&mut wb, &format!("D{r}"), &d);
-        put(&mut wb, &format!("E{r}"), &format!("=COUNTIF($D$2:D{r},D{r})"));
-        put(&mut wb, &format!("F{r}"), &format!("=SUMPRODUCT(--($D$2:D{r}=\"x\"))+MATCH(D{r},D$2:D{r},0)"));
+        put(&mut book, &format!("D{r}"), &d);
+        put(&mut book, &format!("E{r}"), &format!("=COUNTIF($D$2:D{r},D{r})"));
+        put(&mut book, &format!("F{r}"), &format!("=SUMPRODUCT(--($D$2:D{r}=\"x\"))+MATCH(D{r},D$2:D{r},0)"));
         // An array that spills next to the column half way down drops nothing it should not.
         if r == 150 {
-            put(&mut wb, "G150", "=SEQUENCE(3)");
+            put(&mut book, "G150", "=SEQUENCE(3)");
         }
-        put(&mut wb, &format!("H{r}"), &format!("=COUNTIF($G$2:G{r},\">1\")+COUNTIF($D$2:D{r},\"x\")"));
+        put(&mut book, &format!("H{r}"), &format!("=COUNTIF($G$2:G{r},\">1\")+COUNTIF($D$2:D{r},\"x\")"));
     }
     blocks::extended_since();
-    let (shown, covers) = both_covered(&wb, "D2:H300");
+    let (shown, covers) = both_covered(&book, "D2:H300");
     let extended = blocks::extended_since();
     assert!(covers >= 2 && extended >= 200, "{covers} covers, extended {extended} times");
     assert!(!shown.iter().any(|(_, v)| *v == Value::Error(CellError::Circ)));
     assert!(shown.iter().any(|(_, v)| *v == Value::text("x")));
 }
 
-fn formula(wb: &mut Workbook, c: CellRef, text: &str) {
-    wb.sheet_mut(0).unwrap().cells.set(c, Cell::formula(Formula::new(text)));
+fn formula(book: &mut Workbook, c: CellRef, text: &str) {
+    book.sheet_mut(0).unwrap().cells.set(c, Cell::formula(Formula::new(text)));
 }
 
-fn timed(name: &str, wb: &mut Workbook) -> f64 {
+fn timed(name: &str, book: &mut Workbook) -> f64 {
     let mut calc = Calc::new();
     let t = Instant::now();
-    calc.rebuild_in(wb);
+    calc.rebuild(book);
     let graph = t.elapsed().as_secs_f64() * 1000.0;
     let t = Instant::now();
-    calc.recalc_all_in(wb);
+    calc.recalc_all(book);
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     println!("{name}: {ms:.1} ms (parsing and the graph before it: {graph:.1} ms)");
     ms
@@ -478,44 +478,44 @@ fn timed(name: &str, wb: &mut Workbook) -> f64 {
 fn timings() {
     const ROWS: u32 = 60_000;
     let last = ROWS + 1;
-    let mut wb = table(ROWS);
+    let mut book = table(ROWS);
     for i in 0..300u32 {
-        formula(&mut wb, at(i + 1, 7), &format!("=VLOOKUP(\"K{:06}\",$A$2:$E${last},4,FALSE)", 1 + (i * 199) % ROWS));
+        formula(&mut book, at(i + 1, 7), &format!("=VLOOKUP(\"K{:06}\",$A$2:$E${last},4,FALSE)", 1 + (i * 199) % ROWS));
     }
-    timed("VLOOKUP x300", &mut wb);
-    let mut wb = table(ROWS);
+    timed("VLOOKUP x300", &mut book);
+    let mut book = table(ROWS);
     for i in 0..300u32 {
-        formula(&mut wb, at(i + 1, 7), &format!("=INDEX($D$2:$D${last},MATCH(\"K{:06}\",$A$2:$A${last},0))", 1 + (i * 199) % ROWS));
+        formula(&mut book, at(i + 1, 7), &format!("=INDEX($D$2:$D${last},MATCH(\"K{:06}\",$A$2:$A${last},0))", 1 + (i * 199) % ROWS));
     }
-    timed("INDEX/MATCH x300", &mut wb);
-    let mut wb = table(ROWS);
+    timed("INDEX/MATCH x300", &mut book);
+    let mut book = table(ROWS);
     for i in 0..300u32 {
-        formula(&mut wb, at(i + 1, 7), &format!("=XLOOKUP(\"K{:06}\",$A$2:$A${last},$D$2:$D${last})", 1 + (i * 199) % ROWS));
+        formula(&mut book, at(i + 1, 7), &format!("=XLOOKUP(\"K{:06}\",$A$2:$A${last},$D$2:$D${last})", 1 + (i * 199) % ROWS));
     }
-    timed("XLOOKUP x300", &mut wb);
-    let mut wb = table(ROWS);
+    timed("XLOOKUP x300", &mut book);
+    let mut book = table(ROWS);
     for i in 0..100u32 {
         formula(
-            &mut wb,
+            &mut book,
             at(i + 1, 7),
             &format!("=SUMIFS($D$2:$D${last},$B$2:$B${last},\"Cat{:02}\",$C$2:$C${last},\"Region{}\")", i % 20, i % 5),
         );
     }
-    timed("SUMIFS x100", &mut wb);
-    let mut wb = table(ROWS);
+    timed("SUMIFS x100", &mut book);
+    let mut book = table(ROWS);
     for i in 0..100u32 {
-        formula(&mut wb, at(i + 1, 7), &format!("=COUNTIF($B$2:$B${last},\"Cat{:02}\")+SUMIF($C:$C,\"Region{}\",$D:$D)", i % 20, i % 5));
+        formula(&mut book, at(i + 1, 7), &format!("=COUNTIF($B$2:$B${last},\"Cat{:02}\")+SUMIF($C:$C,\"Region{}\",$D:$D)", i % 20, i % 5));
     }
-    timed("COUNTIF+SUMIF x100", &mut wb);
-    let mut wb = table(ROWS);
+    timed("COUNTIF+SUMIF x100", &mut book);
+    let mut book = table(ROWS);
     for r in 1..=ROWS {
-        formula(&mut wb, at(r, 5), &format!("=D{0}*E{0}", r + 1));
-        formula(&mut wb, at(r, 6), &format!("=IF(E{0}>6,F{0}+1,F{0}-1)", r + 1));
-        formula(&mut wb, at(r, 7), &format!("=B{0}&\"-\"&C{0}", r + 1));
+        formula(&mut book, at(r, 5), &format!("=D{0}*E{0}", r + 1));
+        formula(&mut book, at(r, 6), &format!("=IF(E{0}>6,F{0}+1,F{0}-1)", r + 1));
+        formula(&mut book, at(r, 7), &format!("=B{0}&\"-\"&C{0}", r + 1));
     }
-    timed("row formulas x180000", &mut wb);
+    timed("row formulas x180000", &mut book);
     for i in 0..300u32 {
-        formula(&mut wb, at(i + 1, 9), &format!("=VLOOKUP(\"K{:06}\",$A$2:$H${last},7,FALSE)", 1 + (i * 199) % ROWS));
+        formula(&mut book, at(i + 1, 9), &format!("=VLOOKUP(\"K{:06}\",$A$2:$H${last},7,FALSE)", 1 + (i * 199) % ROWS));
     }
-    timed("row formulas + VLOOKUP x300 of a formula column", &mut wb);
+    timed("row formulas + VLOOKUP x300 of a formula column", &mut book);
 }

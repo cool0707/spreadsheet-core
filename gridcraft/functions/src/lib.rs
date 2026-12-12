@@ -63,7 +63,7 @@ pub(crate) mod util;
 pub use block::{Block, Window, reads_window};
 pub use ets::Timeline;
 // xljs: whether the byte functions (LENB…) count as a double-byte Excel does.
-pub use text::{phonetic_form, set_dbcs};
+pub use text::phonetic_form;
 pub use stat::{aggregate_values, aggregate_values_k};
 
 /// The numbers `SUM` adds from `args`, in order, with its coercion and error rules: numbers in a
@@ -128,6 +128,12 @@ pub trait Ctx {
     fn now_serial(&self) -> f64;
     /// Uniform in [0, 1).
     fn random(&mut self) -> f64;
+    /// xljs: whether the byte functions (LENB, LEFTB, RIGHTB, MIDB, REPLACEB, FINDB, SEARCHB)
+    /// count a full-width character as two bytes, as an Excel with a double-byte default language
+    /// does (Japanese, Chinese, Korean). Off, they are the character functions.
+    fn dbcs(&self) -> bool {
+        false
+    }
     /// For the database functions: whether the formula in the criteria cell at (`row`, `col`) holds
     /// for `record` (a row of `db` below its labels). `None` when that cell holds no formula or the
     /// criteria didn't come from a reference.

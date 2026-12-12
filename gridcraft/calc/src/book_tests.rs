@@ -1,6 +1,6 @@
 //! xljs: the engine over cells it does not hold itself. This file is xljs's.
 //!
-//! `MapBook` is a second implementation of [`Cells`] and [`Outline`], as unlike the model's own
+//! `MapBook` is a second implementation of [`BookRead`], [`BookWrite`] and [`BookInfo`], as unlike the model's own
 //! as a host's is: the cells are in hash maps, their values in a type of its own (converted for
 //! each visit), and what is not a cell (sheets, names, a table, merged cells, hidden rows,
 //! formats, settings) is in a `Plan` of its own: it holds no `Workbook` and no `Sheet`. The same
@@ -18,8 +18,8 @@ use gridcraft_model::{
     Workbook,
 };
 
-use crate::cells::{CellView, Cells, FormulaData, with_cell};
-use crate::{Calc, Key, Outline};
+use crate::book::{BookRead, BookWrite, CellView, FormulaData, with_cell};
+use crate::{BookInfo, Calc, Key};
 
 /// A value as `MapBook` keeps it.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,7 +154,7 @@ impl Plan {
     }
 }
 
-impl Outline for MapBook {
+impl BookInfo for MapBook {
     fn sheet_count(&self) -> usize {
         self.plan.sheets.len()
     }
@@ -219,7 +219,7 @@ impl Outline for MapBook {
     }
 }
 
-impl Cells for MapBook {
+impl BookRead for MapBook {
     fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>)) {
         self.visit((sheet, c), &mut |_, view| {
             f(view);
@@ -262,6 +262,9 @@ impl Cells for MapBook {
             }
         }
     }
+}
+
+impl BookWrite for MapBook {
     fn set_value(&mut self, sheet: usize, c: CellRef, v: Value) -> Option<bool> {
         let slot = self.slots.get_mut(&(sheet, c))?;
         let new = plain(&v);
@@ -292,7 +295,7 @@ impl Cells for MapBook {
 }
 
 /// What the test does to either book.
-trait Edit: Cells + Sized {
+trait Edit: BookWrite + Sized {
     fn new_book() -> Self;
     /// A formula (`=`), a legacy array formula (`{=...}` over `array`), a number, text, or
     /// nothing (the cell is removed).
@@ -306,23 +309,23 @@ fn range(s: &str) -> RangeRef {
     RangeRef::parse(s).unwrap_or(RangeRef::cell(CellRef::new(0, 0)))
 }
 
-/// Two sheets, `Sheet1` and `Data`, with what the story asks the outline for: names of the
+/// Two sheets, `Sheet1` and `Data`, with what the story asks the book for: names of the
 /// workbook and of a sheet, a filtered table, merged cells, a row the filter hides and one
 /// hidden by hand, a hidden and a wide column, formats, a protected sheet with a hidden formula,
 /// precision as displayed, a file name and a reading. `MapBook::new_book` has the same.
 fn two_sheets() -> Workbook {
-    let mut wb = Workbook::new();
-    wb.sheets.push(Arc::new(Sheet::new("Data")));
+    let mut book = Workbook::new();
+    book.sheets.push(Arc::new(Sheet::new("Data")));
     let name = |name: &str, scope, formula: &str| DefinedName { name: name.into(), scope, formula: formula.into(), comment: String::new(), hidden: false };
-    wb.names = vec![name("Rate", None, "0.5"), name("First", None, "$A$1"), name("Top", Some(1), "$A$2")];
-    wb.calc.precision_as_displayed = true;
-    wb.source_path = Some(FILE.into());
-    wb.phonetics.push(PhoneticString { text: "東京".into(), runs: vec![PhoneticRun { start: 0, end: 2, text: "トウキョウ".into() }], props: None });
-    let format = |wb: &mut Workbook, code: &str| wb.styles.derive(StyleId::DEFAULT, |s| s.num_fmt = NumFmt::new(code));
-    let (fixed, date, tenths) = (format(&mut wb, "0.00"), format(&mut wb, "yyyy/mm/dd"), format(&mut wb, "0.0"));
-    let unlocked = wb.styles.derive(StyleId::DEFAULT, |s| s.protection.locked = false);
-    let concealed = wb.styles.derive(StyleId::DEFAULT, |s| s.protection.hidden = true);
-    if let Some(sh) = wb.sheet_mut(0) {
+    book.names = vec![name("Rate", None, "0.5"), name("First", None, "$A$1"), name("Top", Some(1), "$A$2")];
+    book.calc.precision_as_displayed = true;
+    book.source_path = Some(FILE.into());
+    book.phonetics.push(PhoneticString { text: "東京".into(), runs: vec![PhoneticRun { start: 0, end: 2, text: "トウキョウ".into() }], props: None });
+    let format = |book: &mut Workbook, code: &str| book.styles.derive(StyleId::DEFAULT, |s| s.num_fmt = NumFmt::new(code));
+    let (fixed, date, tenths) = (format(&mut book, "0.00"), format(&mut book, "yyyy/mm/dd"), format(&mut book, "0.0"));
+    let unlocked = book.styles.derive(StyleId::DEFAULT, |s| s.protection.locked = false);
+    let concealed = book.styles.derive(StyleId::DEFAULT, |s| s.protection.hidden = true);
+    if let Some(sh) = book.sheet_mut(0) {
         let filter = vec![(0, FilterCriterion::Values { values: vec!["a".into()], blanks: false })];
         sh.tables.push(sales("Sales", range("O1:R5"), SALES, filter));
         sh.merges.push(range("U1:V2"));
@@ -334,11 +337,11 @@ fn two_sheets() -> Workbook {
             sh.set_style(at(c), style);
         }
     }
-    if let Some(sh) = wb.sheet_mut(1) {
+    if let Some(sh) = book.sheet_mut(1) {
         sh.protection = Some(Default::default());
         sh.set_style(at("C1"), concealed);
     }
-    wb
+    book
 }
 
 impl Edit for Workbook {
@@ -399,7 +402,7 @@ fn at(s: &str) -> CellRef {
 }
 
 /// What every cell of both sheets' first rows and columns shows.
-fn shown<B: Cells>(book: &B) -> Vec<(usize, String, Value)> {
+fn shown<B: BookRead>(book: &B) -> Vec<(usize, String, Value)> {
     let mut out = Vec::new();
     for sheet in 0..2 {
         for c in RangeRef::new(CellRef::new(0, 0), CellRef::new(24, 20)).iter() {
@@ -460,7 +463,7 @@ fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, String)> 
         ("K1", "=SUM("),
         ("L1", "=L2+1"),
         ("L2", "=L1+1"),
-        // What is asked of the outline. Names: of the workbook (its reference is on the sheet
+        // What is asked of the book. Names: of the workbook (its reference is on the sheet
         // that uses it), of another sheet, and one this sheet does not see.
         ("A17", "=Rate*P2"),
         ("A18", "=First"),
@@ -515,41 +518,41 @@ fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, String)> 
     book.put(1, at("F8"), "=PIVOTBY(Sheet1!C1:C10,Sheet1!B1:B10,Sheet1!A1:A10,SUM)", None);
     book.put(1, at("E9"), "=SEQUENCE(1,3)", None);
     calc.changes = Some(Vec::new());
-    calc.recalc_all_in(&mut book);
+    calc.recalc_all(&mut book);
     snap("all", &book, &mut calc);
     // A constant under the blocks and the sort; the formula that does not parse, entered again.
     book.put(0, at("A1"), "40", None);
-    calc.cells_changed_in(&mut book, &[(0, at("A1")), (0, at("K1"))]);
+    calc.cells_changed(&mut book, &[(0, at("A1")), (0, at("K1"))]);
     snap("a value", &book, &mut calc);
     // The spill shrinks; the value in the other's way goes; one that parses replaces the bad one.
     book.put(0, at("F1"), "=SEQUENCE(2,2,10)", None);
     book.put(0, at("J2"), "", None);
     book.put(0, at("K1"), "=H1+H3", None);
-    calc.cells_changed_in(&mut book, &[(0, at("F1")), (0, at("J2")), (0, at("K1"))]);
+    calc.cells_changed(&mut book, &[(0, at("F1")), (0, at("J2")), (0, at("K1"))]);
     snap("spills", &book, &mut calc);
     // A paste of more cells than the spill areas are walked for, one of them into a spill.
     let pasted: Vec<Key> = (0..20u32).map(|i| (0, CellRef::new(12 + i / 10, i % 10))).chain([(0, at("I4"))]).collect();
     for k in &pasted {
         book.put(k.0, k.1, "3", None);
     }
-    calc.cells_changed_in(&mut book, &pasted);
+    calc.cells_changed(&mut book, &pasted);
     snap("a paste", &book, &mut calc);
     // A spilling formula becomes a constant, the loop is broken, and a value on the other sheet.
     book.put(0, at("I1"), "7", None);
     book.put(0, at("I4"), "", None);
     book.put(0, at("L2"), "5", None);
     book.put(1, at("A3"), "1", None);
-    calc.cells_changed_in(&mut book, &[(0, at("I1")), (0, at("I4")), (0, at("L2")), (1, at("A3"))]);
+    calc.cells_changed(&mut book, &[(0, at("I1")), (0, at("I4")), (0, at("L2")), (1, at("A3"))]);
     snap("constants", &book, &mut calc);
     // A value entered again as it was: the arrays that read it are laid out as before, blanks
     // and all, so nothing is reported as changed.
     book.put(0, at("C1"), "pear", None);
-    calc.cells_changed_in(&mut book, &[(0, at("C1"))]);
+    calc.cells_changed(&mut book, &[(0, at("C1"))]);
     snap("the same value", &book, &mut calc);
     // Everything again, from the spills laid out so far.
-    calc.recalc_all_in(&mut book);
+    calc.recalc_all(&mut book);
     snap("all again", &book, &mut calc);
-    let probe = crate::recalc::evaluate_in(&book, 1, at("E5"), "=SUM(Sheet1!F1#)+Sheet1!D1+A3+ROWS(C3#)");
+    let probe = crate::Calc::new().evaluate(&book, 1, at("E5"), "=SUM(Sheet1!F1#)+Sheet1!D1+A3+ROWS(C3#)");
     steps.push(("evaluate", vec![(1, "E5".to_string(), probe)], String::new()));
     steps
 }
@@ -586,7 +589,7 @@ fn the_engine_calculates_cells_it_does_not_hold() {
     assert_eq!(cell(0, 1, "E9"), Value::Error(CellError::Spill));
     assert!(model.get(5).is_some_and(|s| s.2.starts_with("[] ")), "{:?}", model.get(5).map(|s| &s.2));
     assert_eq!(model.get(4).map(|s| &s.1), model.get(6).map(|s| &s.1), "calculating everything again changes nothing");
-    // What the outline was asked for.
+    // What the book was asked for.
     let text = |s: &str| Value::text(s);
     assert_eq!(cell(0, 0, "A17"), Value::Number(5.0), "a name of the workbook");
     assert_eq!((cell(0, 0, "A18"), cell(0, 1, "E1")), (Value::Number(1.0), Value::Number(0.0)), "its reference is on the sheet that uses it");
@@ -609,44 +612,44 @@ fn the_engine_calculates_cells_it_does_not_hold() {
     assert_eq!(cell(0, 0, "E17"), text(&Path::new("/books").join("[budget.xlsx]Data").to_string_lossy()));
     assert_eq!(cell(0, 0, "E18"), text("hidden=SUM(A1:B10)"), "a hidden formula on a protected sheet");
     assert_eq!(cell(0, 0, "E19"), text("222"));
-    assert_eq!(cell(0, 0, "E20"), text("トウキョウpear"), "a reading the outline has, and a text without one");
+    assert_eq!(cell(0, 0, "E20"), text("トウキョウpear"), "a reading the book has, and a text without one");
     assert_eq!(cell(0, 0, "N1"), Value::Number(3.3), "precision as displayed");
     assert_eq!(cell(0, 0, "R2"), Value::Error(CellError::Spill), "no array spills from a table");
     assert_eq!(cell(0, 0, "T1"), Value::Error(CellError::Spill), "nor over merged cells");
 }
 
-/// What the provided methods of [`Cells`] work out is what the model's own lookups give.
+/// What the provided methods of [`BookRead`] work out is what the model's own lookups give.
 #[test]
 fn the_provided_lookups_agree_with_the_models() {
-    let mut wb = Workbook::new();
-    wb.put(0, at("A1"), "=SEQUENCE(2)", None);
-    wb.put(0, at("B1"), "=SUM(", None);
-    wb.put(0, at("C1"), "text", None);
-    wb.put(0, at("D1"), "=A1:A2", Some(RangeRef::new(at("D1"), at("D2"))));
-    Calc::new().recalc_all_in(&mut wb);
+    let mut book = Workbook::new();
+    book.put(0, at("A1"), "=SEQUENCE(2)", None);
+    book.put(0, at("B1"), "=SUM(", None);
+    book.put(0, at("C1"), "text", None);
+    book.put(0, at("D1"), "=A1:A2", Some(RangeRef::new(at("D1"), at("D2"))));
+    Calc::new().recalc_all(&mut book);
     /// The workbook through the required methods only.
     struct Bare(Workbook);
-    impl Outline for Bare {
+    impl BookInfo for Bare {
         fn sheet_count(&self) -> usize {
             self.0.sheet_count()
         }
         fn sheet_index(&self, name: &str) -> Option<usize> {
-            Outline::sheet_index(&self.0, name)
+            BookInfo::sheet_index(&self.0, name)
         }
         fn sheet_name(&self, sheet: usize) -> Option<Cow<'_, str>> {
             self.0.sheet_name(sheet)
         }
         fn date_system(&self) -> DateSystem {
-            Outline::date_system(&self.0)
+            BookInfo::date_system(&self.0)
         }
         fn calc_settings(&self) -> CalcSettings {
             self.0.calc_settings()
         }
         fn name(&self, name: &str, sheet: usize) -> Option<Cow<'_, DefinedName>> {
-            Outline::name(&self.0, name, sheet)
+            BookInfo::name(&self.0, name, sheet)
         }
         fn table(&self, name: &str) -> Option<(usize, Cow<'_, Table>)> {
-            Outline::table(&self.0, name)
+            BookInfo::table(&self.0, name)
         }
         fn table_at(&self, sheet: usize, c: CellRef) -> Option<Cow<'_, Table>> {
             self.0.table_at(sheet, c)
@@ -676,7 +679,7 @@ fn the_provided_lookups_agree_with_the_models() {
             self.0.formula_hidden(sheet, c)
         }
     }
-    impl Cells for Bare {
+    impl BookRead for Bare {
         fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>)) {
             self.0.cell(sheet, c, f);
         }
@@ -684,7 +687,7 @@ fn the_provided_lookups_agree_with_the_models() {
             self.0.walk(sheet, range, f);
         }
         fn used_range(&self, sheet: usize) -> Option<RangeRef> {
-            Cells::used_range(&self.0, sheet)
+            BookRead::used_range(&self.0, sheet)
         }
         fn spilled(&self, sheet: usize, c: CellRef) -> Option<Value> {
             self.0.spilled(sheet, c)
@@ -698,6 +701,8 @@ fn the_provided_lookups_agree_with_the_models() {
         fn walk_spill_areas(&self, sheet: usize, f: &mut dyn FnMut(CellRef, RangeRef) -> bool) {
             self.0.walk_spill_areas(sheet, f);
         }
+    }
+    impl BookWrite for Bare {
         fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool> {
             self.0.set_value(sheet, c, value)
         }
@@ -714,7 +719,7 @@ fn the_provided_lookups_agree_with_the_models() {
             self.0.clear_spills(sheet);
         }
     }
-    let bare = Bare(wb.clone());
+    let bare = Bare(book.clone());
     let mut walked = Vec::new();
     bare.walk_sheet(0, &mut |c, _| {
         walked.push(c);
@@ -723,9 +728,9 @@ fn the_provided_lookups_agree_with_the_models() {
     assert_eq!(walked, [at("A1"), at("B1"), at("C1"), at("D1")]);
     for name in ["A1", "A2", "B1", "C1", "D1", "D2", "E9"] {
         let c = at(name);
-        let cell = wb.sheet(0).and_then(|s| s.cell(c));
-        assert_eq!(bare.value(0, c), wb.sheet(0).map(|s| s.value(c)).unwrap_or_default(), "{name}");
-        assert_eq!(bare.value(0, c), wb.value(0, c), "{name}");
+        let cell = book.sheet(0).and_then(|s| s.cell(c));
+        assert_eq!(bare.value(0, c), book.sheet(0).map(|s| s.value(c)).unwrap_or_default(), "{name}");
+        assert_eq!(bare.value(0, c), book.value(0, c), "{name}");
         assert_eq!(with_cell(&bare, 0, c, |x| x.value.clone()), cell.map(|x| x.value.clone()), "{name}");
         assert_eq!(bare.has_content(0, c), cell.is_some_and(Cell::has_content), "{name}");
         assert_eq!(with_cell(&bare, 0, c, |x| x.formula.is_some()).unwrap_or(false), cell.is_some_and(|x| x.formula.is_some()), "{name}");
@@ -748,30 +753,30 @@ fn cell_access_probe() {
     fn best(n: usize, mut f: impl FnMut() -> std::time::Duration) -> std::time::Duration {
         (0..n).map(|_| f()).min().unwrap_or_default()
     }
-    let put = |wb: &mut Workbook, r: u32, c: u32, text: &str| {
+    let put = |book: &mut Workbook, r: u32, c: u32, text: &str| {
         let cell = if text.starts_with('=') { Cell::formula(Formula::new(text)) } else { Cell::value(Value::Number(text.parse().unwrap())) };
-        wb.sheet_mut(0).unwrap().cells.set(CellRef::new(r, c), cell);
+        book.sheet_mut(0).unwrap().cells.set(CellRef::new(r, c), cell);
     };
     // Rows of six numbers and a SUM of each; a running total down a column.
     let rows = 200_000u32;
-    let mut wb = Workbook::new();
+    let mut book = Workbook::new();
     for r in 0..rows {
         for c in 0..6 {
-            put(&mut wb, r, c, &format!("{}", r % 97 + c));
+            put(&mut book, r, c, &format!("{}", r % 97 + c));
         }
-        put(&mut wb, r, 6, &format!("=SUM(A{0}:F{0})", r + 1));
-        put(&mut wb, r, 7, &if r == 0 { "=G1".to_string() } else { format!("=H{}+G{}", r, r + 1) });
+        put(&mut book, r, 6, &format!("=SUM(A{0}:F{0})", r + 1));
+        put(&mut book, r, 7, &if r == 0 { "=G1".to_string() } else { format!("=H{}+G{}", r, r + 1) });
     }
     let mut calc = Calc::new();
     let t = best(5, || {
         let s = Instant::now();
-        calc.rebuild_in(&wb);
+        calc.rebuild(&book);
         s.elapsed()
     });
     eprintln!("rebuild, 400k formulas: {t:?}");
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all_in(&mut wb);
+        calc.recalc_all(&mut book);
         s.elapsed()
     });
     eprintln!("recalc_all, 400k formulas: {t:?}");
@@ -780,81 +785,81 @@ fn cell_access_probe() {
     let t = best(5, || {
         n += 1.0;
         for k in &changed {
-            wb.sheet_mut(0).unwrap().cells.set(k.1, Cell::value(Value::Number(n)));
+            book.sheet_mut(0).unwrap().cells.set(k.1, Cell::value(Value::Number(n)));
         }
         let s = Instant::now();
-        calc.cells_changed_in(&mut wb, &changed);
+        calc.cells_changed(&mut book, &changed);
         s.elapsed()
     });
     eprintln!("cells_changed, 200k values: {t:?}");
     let t = best(9, || {
         n += 1.0;
-        put(&mut wb, 0, 0, &format!("{n}"));
+        put(&mut book, 0, 0, &format!("{n}"));
         let s = Instant::now();
-        calc.cells_changed_in(&mut wb, &[(0, CellRef::new(0, 0))]);
+        calc.cells_changed(&mut book, &[(0, CellRef::new(0, 0))]);
         s.elapsed()
     });
     eprintln!("cells_changed, one value above a 200k chain: {t:?}");
     // Growing sums, arrays read whole, and lookups.
-    let mut wb = Workbook::new();
+    let mut book = Workbook::new();
     let rows = 4_000u32;
     for r in 0..rows {
-        put(&mut wb, r, 0, &format!("{}", (r * 7919) % 1000));
-        put(&mut wb, r, 1, &format!("=SUM(A$1:A{})", r + 1));
-        put(&mut wb, r, 2, &format!("=SUMPRODUCT(A$1:A${rows}*2)"));
-        put(&mut wb, r, 3, &format!("=COUNTIF(A$1:A${rows},A{})", r + 1));
-        put(&mut wb, r, 4, &format!("=MATCH(A{},B$1:B${rows},0)", r + 1));
+        put(&mut book, r, 0, &format!("{}", (r * 7919) % 1000));
+        put(&mut book, r, 1, &format!("=SUM(A$1:A{})", r + 1));
+        put(&mut book, r, 2, &format!("=SUMPRODUCT(A$1:A${rows}*2)"));
+        put(&mut book, r, 3, &format!("=COUNTIF(A$1:A${rows},A{})", r + 1));
+        put(&mut book, r, 4, &format!("=MATCH(A{},B$1:B${rows},0)", r + 1));
     }
     let mut calc = Calc::new();
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all_in(&mut wb);
+        calc.recalc_all(&mut book);
         s.elapsed()
     });
     eprintln!("recalc_all, 16k range formulas over 4k rows: {t:?}");
     // A large spill laid out, laid out again unchanged, and read.
-    let mut wb = Workbook::new();
-    put(&mut wb, 0, 0, "=SEQUENCE(1000,500)");
-    put(&mut wb, 0, 600, "=SUM(A1:SF1000)");
-    put(&mut wb, 1, 600, "=COUNT(A1#)");
+    let mut book = Workbook::new();
+    put(&mut book, 0, 0, "=SEQUENCE(1000,500)");
+    put(&mut book, 0, 600, "=SUM(A1:SF1000)");
+    put(&mut book, 1, 600, "=COUNT(A1#)");
     let mut calc = Calc::new();
     let s = Instant::now();
-    calc.recalc_all_in(&mut wb);
+    calc.recalc_all(&mut book);
     eprintln!("recalc_all, a 500k spill, first: {:?}", s.elapsed());
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all_in(&mut wb);
+        calc.recalc_all(&mut book);
         s.elapsed()
     });
     eprintln!("recalc_all, a 500k spill, again: {t:?}");
     let t = best(5, || {
         let s = Instant::now();
-        calc.cells_changed_in(&mut wb, &[(0, CellRef::new(0, 0))]);
+        calc.cells_changed(&mut book, &[(0, CellRef::new(0, 0))]);
         s.elapsed()
     });
     eprintln!("cells_changed, the anchor of a 500k spill: {t:?}");
-    assert_eq!(wb.sheet(0).map(|s| s.value(CellRef::new(1, 600))), Some(Value::Number(500_000.0)));
-    // What is asked of the outline: hidden rows (SUBTOTAL asks per row), names, sheet names.
-    let mut wb = Workbook::new();
+    assert_eq!(book.sheet(0).map(|s| s.value(CellRef::new(1, 600))), Some(Value::Number(500_000.0)));
+    // What is asked of the book: hidden rows (SUBTOTAL asks per row), names, sheet names.
+    let mut book = Workbook::new();
     let rows = 200_000u32;
     for r in 0..rows {
-        put(&mut wb, r, 0, &format!("{}", r % 97));
+        put(&mut book, r, 0, &format!("{}", r % 97));
         if r < 20_000 {
-            put(&mut wb, r, 2, &format!("=Rate*A{}", r + 1));
-            put(&mut wb, r, 3, &format!("=Sheet1!A{}+1", r + 1));
+            put(&mut book, r, 2, &format!("=Rate*A{}", r + 1));
+            put(&mut book, r, 3, &format!("=Sheet1!A{}+1", r + 1));
         }
         if r % 3 == 0 {
-            wb.sheet_mut(0).unwrap().rows.entry(r).or_default().hidden = true;
+            book.sheet_mut(0).unwrap().rows.entry(r).or_default().hidden = true;
         }
     }
     for r in 0..20 {
-        put(&mut wb, r, 1, &format!("=SUBTOTAL(109,A1:A{})", rows - r));
+        put(&mut book, r, 1, &format!("=SUBTOTAL(109,A1:A{})", rows - r));
     }
-    wb.names.push(gridcraft_model::DefinedName { name: "Rate".into(), scope: None, formula: "0.07".into(), comment: String::new(), hidden: false });
+    book.names.push(gridcraft_model::DefinedName { name: "Rate".into(), scope: None, formula: "0.07".into(), comment: String::new(), hidden: false });
     let mut calc = Calc::new();
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all_in(&mut wb);
+        calc.recalc_all(&mut book);
         s.elapsed()
     });
     eprintln!("recalc_all, 20 SUBTOTALs of 200k rows, 20k names, 20k sheet references: {t:?}");
@@ -867,10 +872,10 @@ fn cell_access_probe() {
 #[allow(clippy::disallowed_methods)]
 fn precision_probe() {
     let rows = 200_000u32;
-    let mut wb = Workbook::new();
-    wb.calc.precision_as_displayed = true;
-    let fixed = wb.styles.derive(gridcraft_model::StyleId::DEFAULT, |s| s.num_fmt = gridcraft_model::NumFmt::new("0.00"));
-    let sh = wb.sheet_mut(0).unwrap();
+    let mut book = Workbook::new();
+    book.calc.precision_as_displayed = true;
+    let fixed = book.styles.derive(gridcraft_model::StyleId::DEFAULT, |s| s.num_fmt = gridcraft_model::NumFmt::new("0.00"));
+    let sh = book.sheet_mut(0).unwrap();
     for r in 0..rows {
         sh.cells.set(CellRef::new(r, 0), Cell::value(Value::Number(r as f64)));
         sh.cells.set(CellRef::new(r, 1), Cell { style: fixed, ..Cell::formula(Formula::new(&format!("=A{}/3", r + 1))) });
@@ -880,11 +885,127 @@ fn precision_probe() {
     let t = (0..7)
         .map(|_| {
             let s = std::time::Instant::now();
-            calc.recalc_all_in(&mut wb);
+            calc.recalc_all(&mut book);
             s.elapsed()
         })
         .min()
         .unwrap_or_default();
     eprintln!("recalc_all, precision as displayed, 400k formulas: {t:?}");
-    assert_eq!(wb.sheet(0).map(|s| s.value(CellRef::new(10, 1))), Some(Value::Number(3.33)));
+    assert_eq!(book.sheet(0).map(|s| s.value(CellRef::new(10, 1))), Some(Value::Number(3.33)));
+}
+
+/// A formula evaluated on the side reads a book that cannot be written to, and gets the time,
+/// the user-defined functions, the double-byte setting and the random numbers of the `Calc`.
+#[test]
+fn a_formula_on_the_side_reads_a_read_only_book_with_the_settings_of_the_calc() {
+    use crate::{UserCall, UserFunctions, UserFunctionsSlot};
+
+    /// One sheet with a text in A1; no way to write.
+    struct ReadOnly(Value);
+    impl BookInfo for ReadOnly {
+        fn sheet_count(&self) -> usize {
+            1
+        }
+        fn sheet_index(&self, name: &str) -> Option<usize> {
+            name.eq_ignore_ascii_case("Sheet1").then_some(0)
+        }
+        fn sheet_name(&self, sheet: usize) -> Option<Cow<'_, str>> {
+            (sheet == 0).then_some(Cow::Borrowed("Sheet1"))
+        }
+        fn date_system(&self) -> DateSystem {
+            DateSystem::D1900
+        }
+        fn calc_settings(&self) -> CalcSettings {
+            CalcSettings::default()
+        }
+        fn name(&self, _name: &str, _sheet: usize) -> Option<Cow<'_, DefinedName>> {
+            None
+        }
+        fn table(&self, _name: &str) -> Option<(usize, Cow<'_, Table>)> {
+            None
+        }
+        fn table_at(&self, _sheet: usize, _c: CellRef) -> Option<Cow<'_, Table>> {
+            None
+        }
+        fn merged_in(&self, _sheet: usize, _range: RangeRef) -> bool {
+            false
+        }
+        fn row_hidden(&self, _sheet: usize, _row: u32) -> bool {
+            false
+        }
+        fn row_filtered(&self, _sheet: usize, _row: u32) -> bool {
+            false
+        }
+        fn column_width(&self, _sheet: usize, _col: u32) -> f64 {
+            8.43
+        }
+        fn sheet_protected(&self, _sheet: usize) -> bool {
+            false
+        }
+        fn number_format(&self, _sheet: usize, _c: CellRef) -> Cow<'_, str> {
+            Cow::Borrowed("General")
+        }
+        fn cell_locked(&self, _sheet: usize, _c: CellRef) -> bool {
+            true
+        }
+        fn formula_hidden(&self, _sheet: usize, _c: CellRef) -> bool {
+            false
+        }
+    }
+    impl BookRead for ReadOnly {
+        fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>)) {
+            if sheet == 0 && c == CellRef::new(0, 0) {
+                f(CellView { value: &self.0, formula: None });
+            }
+        }
+        fn walk(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) {
+            if sheet == 0 && range.contains(CellRef::new(0, 0)) {
+                f(CellRef::new(0, 0), CellView { value: &self.0, formula: None });
+            }
+        }
+        fn used_range(&self, sheet: usize) -> Option<RangeRef> {
+            (sheet == 0).then(|| RangeRef::new(CellRef::new(0, 0), CellRef::new(0, 0)))
+        }
+        fn spilled(&self, _sheet: usize, _c: CellRef) -> Option<Value> {
+            None
+        }
+        fn walk_spilled(&self, _sheet: usize, _range: RangeRef, _f: &mut dyn FnMut(CellRef, &Value) -> bool) {}
+        fn spill_area(&self, _sheet: usize, _anchor: CellRef) -> Option<RangeRef> {
+            None
+        }
+        fn walk_spill_areas(&self, _sheet: usize, _f: &mut dyn FnMut(CellRef, RangeRef) -> bool) {}
+    }
+
+    struct Shout;
+    impl UserFunctions for Shout {
+        fn has(&self, name: &str) -> bool {
+            name.eq_ignore_ascii_case("SHOUT")
+        }
+        fn call(&self, call: &UserCall) -> Option<Value> {
+            Some(Value::text(format!("{}!", call.args.len())))
+        }
+    }
+
+    let book = ReadOnly(Value::text("東京ab"));
+    let here = at("C3");
+    let mut calc = Calc::new();
+    assert_eq!(calc.evaluate(&book, 0, here, "=LENB(A1)&\"/\"&COUNTA(A1:B2)"), Value::text("4/1"));
+    assert_eq!(calc.evaluate(&book, 0, here, "=SHOUT(A1,2)"), Value::Error(CellError::Name));
+
+    calc.dbcs = true;
+    calc.fixed_now = Some(46000.25);
+    calc.user_functions = UserFunctionsSlot::new(Shout);
+    assert_eq!(calc.evaluate(&book, 0, here, "=LENB(A1)"), Value::Number(6.0));
+    assert_eq!(calc.evaluate(&book, 0, here, "=NOW()"), Value::Number(46000.25));
+    assert_eq!(calc.evaluate(&book, 0, here, "=SHOUT(A1,2)"), Value::text("2!"));
+    let parsed = gridcraft_formula::parse("LEFTB(A1,2)").unwrap();
+    assert_eq!(calc.evaluate_expr(&book, 0, here, &parsed), Value::text("東"));
+    assert!(matches!(calc.evaluate_bounded(&book, 0, here, "=A1:B2", 1_000), crate::Bounded::Areas(a) if a.len() == 1));
+    assert!(matches!(calc.evaluate_expr_bounded(&book, 0, here, &parsed, u64::MAX), crate::Bounded::Value(v) if v == Value::text("東")));
+
+    // The generator is the `Calc`'s: an evaluation does not move it on, a new seed does.
+    let first = calc.evaluate(&book, 0, here, "=RAND()");
+    assert_eq!(calc.evaluate(&book, 0, here, "=RAND()"), first);
+    calc.seed(7);
+    assert_ne!(calc.evaluate(&book, 0, here, "=RAND()"), first);
 }

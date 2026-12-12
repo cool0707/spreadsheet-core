@@ -6,8 +6,8 @@ Excel, the sheet preview, RAS on web) share. It began as a part of
 where Japanese Excel differs. It was in xljs (`vendor/gridcraft`) until 2026-12-11; it is in this
 repository so that RAS does not depend on xljs.
 
-The crates do not depend on umya-spreadsheet (the engine reads a host's cells through the `Cells`
-and `Outline` traits below), and umya-spreadsheet does not depend on them: they only share this
+The crates do not depend on umya-spreadsheet (the engine reads a host's workbook through the
+`BookInfo`, `BookRead` and `BookWrite` traits below), and umya-spreadsheet does not depend on them: they only share this
 repository and its branches (`README.md`, 6).
 
 - **The last commit taken from GridCraft** is
@@ -29,7 +29,7 @@ repository and its branches (`README.md`, 6).
 | `functions/` | The worksheet functions (about 490) |
 | `numfmt/` | Number formats, for `TEXT()` |
 | `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `Cell`, `DefinedName`, `Table`...) |
-| `calc/` | Evaluator, dependency graph, recalculation, spills; the `Cells` and `Outline` traits |
+| `calc/` | Evaluator, dependency graph, recalculation, spills; the `BookInfo`, `BookRead` and `BookWrite` traits |
 | `xlsx-formulas/` | How legacy formulas are read (implicit intersection) and saved. How formulas are spelled in files (`_xlfn.`) is `formula/src/file.rs` (`gridcraft_formula::file`), which umya-spreadsheet rewrites the formulas of a workbook with; `fmla` and `tables` here re-export it |
 
 Each crate has `src/` only (unit tests inside; no integration tests, benches or fixtures).
@@ -50,24 +50,23 @@ The engine is a formula engine and nothing else, so what served GridCraft the ap
   slicers, comments, hyperlinks, conditional formats, validation, print settings, views, themes,
   fonts, fills, borders, the rewriting of references, and serde (nothing here is serialized; the
   hosts save their own workbooks).
-- **Python cells**: `CellView::python`, `Cells::python_result` and the branches of the
+- **Python cells**: `CellView::python`, `BookRead::python_result` and the branches of the
   recalculation for them.
 - **Regional input**: `core/src/region.rs` (the CLDR data), `formula/src/input.rs` (formulas typed
   with another list separator and translated function names) and the `locale` of the lexer and
   the parser. Formulas are read and printed in the one form files hold.
-- **Entry points for the model's workbook alone**: `Calc::rebuild`, `recalc_all`,
-  `cells_changed`, `recalc::evaluate`, `evaluate_expr` and `xlsx_formulas::apply_legacy`. The
-  forms for any `Cells` stay under their names (`Calc::rebuild_in`, `recalc_all_in`,
-  `cells_changed_in`, `evaluate_in`, `evaluate_expr_in`, `evaluate_bounded_in`,
-  `apply_legacy_in`); a `Workbook` is a `Cells`.
-- **Unused parts of the traits**: `Cells::stored` and `Cells::has_formula` (ISFORMULA asks the
-  cell's view), `Host::outline()` (`Host::book()` answers both), `Host::note_volatile` and
+- **Entry points for the model's workbook alone**: each entry point is one generic function
+  that takes any book (`Calc::rebuild`, `recalc_all`, `cells_changed`, `Calc::evaluate`,
+  `evaluate_expr`, `evaluate_bounded` and `xlsx_formulas::apply_legacy`); a `Workbook` is one
+  such book.
+- **Unused parts of the traits**: `BookRead::stored` and `BookRead::has_formula` (ISFORMULA asks the
+  cell's view), `Pass::outline()` (`Pass::book()` answers both), `Pass::note_volatile` and
   `FnSpec::volatile` (the graph finds volatile calls by name), the profiling under
   `GRIDCRAFT_PROFILE`, `Calc::last_recalc_cells` (tests only now), the formats
   `DisplayedPrecision` kept (it asks the shared cache of parsed formats).
 - **`xlsx-formulas/src/fmla.rs`**: the unwrapping of Google Sheets' `__xludf.DUMMYFUNCTION`.
-- GETPIVOTDATA stays. The engine asks `Outline::pivot_report` (which report a range touches, for
-  the dependency graph) and `Outline::pivot_data` (the cell of a report that shows a value); both
+- GETPIVOTDATA stays. The engine asks `BookInfo::pivot_report` (which report a range touches, for
+  the dependency graph) and `BookInfo::pivot_data` (the cell of a report that shows a value); both
   have defaults that answer "no report" (`#REF!`), and the `Workbook` answers from
   `PivotTable::data_index`, which whoever builds the workbook sets.
 
@@ -77,7 +76,7 @@ What differs from the GridCraft commit above, besides the cuts.
 
 - **Manifests** (`*/Cargo.toml`): written for this tree. No `[lints]`.
 - **`xlsx-formulas/`**: `src/lib.rs` has the `FunctionInfo` type and what the hosts call of
-  `array_formula.rs`: `apply_legacy_in` for the formulas of a file, `save_as` for the form a
+  `array_formula.rs`: `apply_legacy` for the formulas of a file, `save_as` for the form a
   formula a script writes is saved in, `legacy_reading` for a formula as Excel shows it;
   `tables.rs` is the list of functions that take the `_xlfn.` prefix.
 - **`calc/src/recalc.rs`**: `Calc::seed`, so that `RAND()` does not draw the same numbers in
@@ -95,9 +94,9 @@ What differs from the GridCraft commit above, besides the cuts.
   NUMBERSTRING and what xljs's own cells show (`src/api/numfmt.rs`).
 - **`functions/src/text/japanese.rs`** (new): the byte functions (`LENB`, `LEFTB`, `RIGHTB`,
   `MIDB`, `REPLACEB`, `FINDB`, `SEARCHB`) count a full-width character as two bytes when the host
-  asks (`gridcraft_functions::set_dbcs`); `ASC`, `JIS` and `DBCS` convert the width; `YEN`,
-  `DATESTRING` and `NUMBERSTRING` are new. `functions/src/text.rs` registers them, `lib.rs`
-  exports `set_dbcs`.
+  asks (`Calc::dbcs`, which the functions read as `Ctx::dbcs`); `ASC`, `JIS` and `DBCS` convert
+  the width; `YEN`, `DATESTRING` and `NUMBERSTRING` are new. `functions/src/text.rs` registers
+  them.
 
 - **`core/Cargo.toml`**: the dependency on `js-sys` for wasm32, which `src/date.rs` uses there
   (`js_sys::Date::now()`): RAS builds the engine for the browser.
@@ -106,40 +105,44 @@ What differs from the GridCraft commit above, besides the cuts.
 - **`calc/src/user.rs`** (new, with `pub mod user` in `lib.rs`): functions the host defines
   (user-defined functions, as RAS's stand-in for Excel has the `@udf` functions of a program).
   `Calc::user_functions` holds them; a call to a name that is neither a worksheet function nor a
-  name holding a LAMBDA goes to `Host::user_function` (`eval/call.rs`, `user_call`), which the
-  recalculation's host (`recalc/pass_host.rs`) passes to them. References are passed as
+  name holding a LAMBDA goes to `Pass::user_function` (`eval/call.rs`, `user_call`), which the
+  engine's pass (`recalc/pass.rs`) passes to them. References are passed as
   references with their values; `_xludf.` is taken off the name. Without them, such a call is
   `#NAME?` as before. A call to such a name no longer makes its formula dynamic (calculated on
   every change, `eval/special.rs`, `precedents`) unless a defined name has that name or the
   formula has a LET or a LAMBDA: a user-defined function depends on its arguments only, as
   Excel's that are not volatile.
 
-- **`calc/src/cells.rs`** (new, with `pub mod cells` in `lib.rs`): the `Cells` trait, through
-  which the engine reads and writes cells. The engine reached into the model's cell store
+- **`calc/src/book.rs`** (new, with `pub mod book` in `lib.rs`): the `BookRead` and `BookWrite`
+  traits, through which the engine reads and writes cells. The engine reached into the model's cell store
   itself (`Sheet::cells`, `Sheet::spill`, `Sheet::spill_ranges`), so a host whose own workbook
   holds the cells (xljs and RAS keep them in umya-spreadsheet) copied every cell into the model
   and every result back. The direction (item 76 of RAS's roadmap) is that the host's workbook owns
   the cells and the engine keeps only what it can work out again (parsed formulas, the dependency
-  graph); this is the boundary for it, with no change of behaviour. The trait covers cells only:
+  graph); this is the boundary for it, with no change of behaviour. The traits cover cells only:
   the value and formula (`FormulaData`: tree, text, legacy array range) of a stored cell, walks of a range and of a sheet in row order (visitors that are lent a `CellView` for the
-  call, so a host need not store `Value`s), the used range, the spilled values and spill areas,
-  and the writes of a calculation (a result, a spill laid out or removed, a formula replaced by
-  its legacy reading). What is not a cell (sheets, names, tables, merged cells, hidden rows,
-  formats, settings) is asked through `Outline`, its supertrait (below). `Workbook` implements the
-  trait at the end of the file, which is the only code of `calc` and `xlsx-formulas` (tests aside)
-  that touches the three fields. The entry points take any `Cells`: `Calc::rebuild_in`, `recalc_all_in`, `cells_changed_in`,
-  `recalc::evaluate_in`, `evaluate_expr_in`, `evaluate_bounded_in`, and `apply_legacy_in` of
-  `xlsx-formulas` (which depends on `gridcraft-calc` for the trait). Changed for it: `calc/src/recalc.rs` (the graph is
+  call, so a host need not store `Value`s), the used range, the spilled values and spill areas
+  (`BookRead`), and the writes of a calculation (a result, a spill laid out or removed, a formula
+  replaced by its legacy reading; `BookWrite: BookRead`). A formula evaluated on the side needs
+  `BookRead` alone, so a host that only reads has no writes to implement. What is not a cell (sheets, names, tables, merged cells, hidden rows,
+  formats, settings) is asked through `BookInfo`, the supertrait of `BookRead` (below). `Workbook` implements the
+  traits at the end of the file, which is the only code of `calc` and `xlsx-formulas` (tests aside)
+  that touches the three fields. The entry points take any such book: `Calc::rebuild` (`BookRead`), `recalc_all` and
+  `cells_changed` (`BookWrite`), `Calc::evaluate`, `evaluate_expr`, `evaluate_inner_expr`,
+  `evaluate_bounded` and `evaluate_expr_bounded` (`BookRead`; they take the time, the
+  user-defined functions, the double-byte setting and the state of the random generator from
+  the `Calc`, which they do not change), and `apply_legacy` of `xlsx-formulas` (`BookWrite`;
+  it depends on `gridcraft-calc` for the trait). Changed for it: `calc/src/recalc.rs` (the graph is
   built, the dirty set found and the results written through the trait; `spill_is_blocked` walks
-  the range instead of looking up each cell), `recalc/pass_host.rs` (`PassHost` is generic over
+  the range instead of looking up each cell), `recalc/pass.rs` (`BookPass` is generic over
   the cells; `spills_as_before` and the range reads walk them; `stored_spill_in` moved into the
-  `Workbook` implementation), `eval.rs` (`Host::book`, the cells the evaluator reads apart from
+  `Workbook` implementation), `eval.rs` (`Pass::book`, the cells the evaluator reads apart from
   values; the default `spill_range` and `used_range` and the formula of a computed criterion go
   through it), `eval/call.rs` (FORMULATEXT),
   `eval/reference_fns.rs` (SUBTOTAL's nested SUBTOTALs) and `xlsx-formulas/src/array_formula.rs`
-  (`apply_legacy`; `legacy_expr` split off `legacy`). `calc/src/cells_tests.rs` (new) runs the
+  (`apply_legacy`; `legacy_expr` split off `legacy`). `calc/src/book_tests.rs` (new) runs the
   same calculations on a `Workbook` and on a second implementation with the cells in hash maps.
-- **`calc/src/outline.rs`** (new, with `pub mod outline` in `lib.rs`): the `Outline` trait, through
+- **`calc/src/book_info.rs`** (new, with `pub mod book_info` in `lib.rs`): the `BookInfo` trait, through
   which the engine reads what is not a cell, so that a host needs no `gridcraft_model::Workbook`
   at all (RAS answers from its umya-spreadsheet workbook). It is object safe and has one method
   for each question the engine asks, none of which gives out a `Workbook`, a `Sheet` or the
@@ -151,20 +154,20 @@ What differs from the GridCraft commit above, besides the cuts.
   `CELL("protect")`, FORMULATEXT of a hidden formula), `source_path`, `phonetic`, and the
   PivotTable reports (`pivot_report`, `pivot_data`; GETPIVOTDATA). A name written `[0]!Name` (the
   workbook's, whatever the sheet has) is asked with `name(bare, usize::MAX)`
-  (`outline::name_reference`). The model's
+  (`book_info::name_reference`). The model's
   value types (`Table`, `DefinedName`, `CalcSettings`, `PhoneticString`) are still what some
   answers come in, as plain data (`Cow`: borrowed from a `Workbook`, built for the call by another
   host). `Workbook` implements it at the end of the file with the answers the engine read from it
-  before. `Cells: Outline`, and `Cells::outline() -> &Workbook` is gone; a sheet that does not
-  exist is one whose number is not below `sheet_count()`. `eval::Host::workbook() -> &Workbook`
-  is gone too: a host gives `Host::book() -> &dyn Cells`, which answers both. What took a `&Workbook`
-  only to read these takes a `&dyn Outline` (a `&Workbook` still passes): `eval::precedents`,
+  before. `BookRead: BookInfo`, and `BookRead::outline() -> &Workbook` is gone; a sheet that does not
+  exist is one whose number is not below `sheet_count()`. `eval::Pass::workbook() -> &Workbook`
+  is gone too: a pass gives `Pass::book() -> &dyn BookRead`, which answers both. What took a `&Workbook`
+  only to read these takes a `&dyn BookInfo` (a `&Workbook` still passes): `eval::precedents`,
   `DisplayedPrecision::round` and `round_value`, and `save_as` and `legacy_reading` of `xlsx-formulas`
-  (`array_formula.rs`: `export`, `legacy`, `legacy_expr`, `Legacy::wb`). Changed for it besides:
+  (`array_formula.rs`: `export`, `legacy`, `legacy_expr`, `Legacy::book`). Changed for it besides:
   `eval.rs` (names, tables, structured references, sheet names), `eval/call.rs` (FORMULATEXT,
   SHEET, SHEETS), `eval/reference_fns.rs` (CELL, PHONETIC, SUBTOTAL's hidden rows), `recalc.rs`
-  and `recalc/pass_host.rs` (`PassHost` has no `wb` field; what blocks a spill is asked with
-  `merged_in` and `in_table`). The second implementation of `cells_tests.rs` holds no `Workbook`:
+  and `recalc/pass.rs` (`BookPass` has no `Workbook` field; what blocks a spill is asked with
+  `merged_in` and `in_table`). The second implementation of `book_tests.rs` holds no `Workbook`:
   its story has names, a filtered table, merged cells, hidden rows, formats, a protected sheet
   and precision as displayed, and must show what the `Workbook` shows.
 
@@ -179,10 +182,10 @@ What differs from the GridCraft commit above, besides the cuts.
   (`Formula::shift` in `model/src/cell.rs`, not saved). `Formula::expr`, `expr_arc` and
   `with_expr` still answer the formula's own tree (a moved copy when it is shared), so what reads
   them is untouched; `Formula::shared` answers the tree as held and the shift, and the engine
-  reads that (`FormulaData::shared` in `calc/src/cells.rs`): `Evaluator::shift` moves each
+  reads that (`FormulaData::shared` in `calc/src/book.rs`): `Evaluator::shift` moves each
   reference of the tree as it is resolved (`reference_areas` in `eval.rs`), `precedents_shifted`
   in `eval/special.rs` does the same for the graph, and the pass hands each formula its shift
-  (`PassHost::with_shifts`). Trees that are not the formula's are read as written: a defined
+  (`BookPass::with_shifts`). Trees that are not the formula's are read as written: a defined
   name, the text INDIRECT parses, a computed criterion (`Evaluator::eval_unshifted`); a LAMBDA
   keeps the shift of the formula that wrote it (`Lambda::shift`). A host that never calls
   `Shapes::share` sees no difference. `calc/src/shape_tests.rs` (new) calculates each workbook
@@ -192,8 +195,8 @@ What differs from the GridCraft commit above, besides the cuts.
   of 60,000 rows copied the table 300 times, copied its key column and compared the keys one by
   one; SUMIFS and MATCH copied their columns for every formula.
   `calc/src/recalc/blocks.rs` (new, with `mod blocks` in `recalc.rs`): a pass keeps the array of a
-  range from its second read on (`Host::block` in `eval.rs`, which `Evaluator::area_read` asks
-  before `range_values`; `PassHost::block` in `recalc/pass_host.rs`). The values of the cells
+  range from its second read on (`Pass::block` in `eval.rs`, which `Evaluator::area_read` asks
+  before `range_values`; `BookPass::block` in `recalc/pass.rs`). The values of the cells
   can't change during a pass, so nothing is invalidated but for the cases the file lists (nothing
   is kept during iterative calculation, of a range with spilled values, or of a read that met a
   circular reference or was abandoned; an array that spills later drops the blocks it reaches).
@@ -221,17 +224,40 @@ What differs from the GridCraft commit above, besides the cuts.
   arguments `gridcraft_functions::reads_window` names (the table of VLOOKUP, HLOOKUP, MATCH and
   XMATCH; the ranges of COUNTIF(S), SUMIF(S), AVERAGEIF(S), MAXIFS and MINIFS) the pass keeps the
   columns of such ranges from the top of the sheet to its last used row as one block, a cover,
-  from the second range read in them (`Host::window`, `Evaluator::area_window`,
-  `PassHost::window`, the covers in `recalc/blocks.rs`), and the argument is a `Window` of it
+  from the second range read in them (`Pass::window`, `Evaluator::area_window`,
+  `BookPass::window`, the covers in `recalc/blocks.rs`), and the argument is a `Window` of it
   (`Arg::window`: rows of the block; `value` is empty and no array is built). Those functions
-  read their ranges through `Table` (`functions/src/block.rs`), which is an array or a window;
+  read their ranges through `ArgRows` (`functions/src/block.rs`), which is an array or a window;
   the index of a column lists every position of a key, so the first one inside a window is
   found by bisection. A cover is made only of columns that hold constants alone and no spilled
   value (it reads rows the formula did not name, and must calculate nothing for them); other
   columns are read as before.
 
 `NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
-calculation: a host answers `Outline::calc_settings` from the workbook's `calcPr`.
+calculation: a host answers `BookInfo::calc_settings` from the workbook's `calcPr`.
+
+## Names
+
+The names the engine has now, for a host written against the earlier ones.
+
+| Earlier | Now |
+|---|---|
+| `gridcraft_calc::Outline` (module `outline`) | `BookInfo` (module `book_info`): what is not a cell |
+| `gridcraft_calc::Cells` (module `cells`) | `BookRead` (the reads) and `BookWrite: BookRead` (`set_value`, `set_formula`, `set_spill`, `remove_spill`, `clear_spills`), in module `book` |
+| `Calc::rebuild_in`, `recalc_all_in`, `cells_changed_in` | `Calc::rebuild` (`BookRead`), `recalc_all`, `cells_changed` (`BookWrite`) |
+| `recalc::evaluate_in`, `evaluate_expr_in`, `evaluate_inner_expr`, `evaluate_bounded_in` (free functions) | `Calc::evaluate`, `evaluate_expr`, `evaluate_inner_expr`, `evaluate_bounded` (methods on `&Calc`, any `BookRead`); `Calc::evaluate_expr_bounded` is new |
+| `gridcraft_xlsx_formulas::apply_legacy_in` | `apply_legacy` (`BookWrite`) |
+| `gridcraft_functions::set_dbcs` (for the process) | `Calc::dbcs` (a field; `Ctx::dbcs` and `Pass::dbcs` carry it to the functions) |
+| `eval::Host`, `Evaluator::host` | `eval::Pass`, `Evaluator::pass` ("host" means the application only) |
+| `recalc::pass_host::PassHost` | `recalc::pass::BookPass` |
+| `Block`, `BLOCK`, `blocks` of `spill_index.rs` (squares of 16 x 16 cells) | tiles (`TILE`, `tiles`); a block is the kept values of a range (`gridcraft_functions::Block`) |
+| `Cover` of `spill_index.rs` | `Covering`; a cover is the kept block of a strip of columns (`recalc/blocks.rs`) |
+| `Table` of `functions/src/block.rs` | `ArgRows`; a table is a table of a sheet (`gridcraft_model::Table`) |
+| variables `wb`, `outline` | `book` |
+
+A formula evaluated through `Calc::evaluate*` gets `NOW()` from `Calc::fixed_now`, calls the
+`Calc`'s user-defined functions and starts RAND from the state of the `Calc`'s generator (the
+free functions used the system clock, no user-defined functions and one fixed seed).
 
 ## Building and testing
 

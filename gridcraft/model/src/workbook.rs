@@ -191,15 +191,15 @@ mod tests {
 
     #[test]
     fn a_name_of_the_sheet_is_found_before_one_of_the_workbook() {
-        let mut wb = Workbook::new();
-        wb.sheets.push(Arc::new(Sheet::new("Data")));
+        let mut book = Workbook::new();
+        book.sheets.push(Arc::new(Sheet::new("Data")));
         let name = |scope, formula: &str| DefinedName { name: "Rate".into(), scope, formula: formula.into(), comment: String::new(), hidden: false };
-        wb.names.push(name(None, "0.1"));
-        wb.names.push(name(Some(1), "0.2"));
-        assert_eq!(wb.name("rate", 0).map(|n| n.formula.as_str()), Some("0.1"));
-        assert_eq!(wb.name("RATE", 1).map(|n| n.formula.as_str()), Some("0.2"));
-        assert!(wb.name("Other", 0).is_none());
-        assert_eq!(wb.sheet_index("data"), Some(1));
+        book.names.push(name(None, "0.1"));
+        book.names.push(name(Some(1), "0.2"));
+        assert_eq!(book.name("rate", 0).map(|n| n.formula.as_str()), Some("0.1"));
+        assert_eq!(book.name("RATE", 1).map(|n| n.formula.as_str()), Some("0.2"));
+        assert!(book.name("Other", 0).is_none());
+        assert_eq!(book.sheet_index("data"), Some(1));
     }
 
     #[test]

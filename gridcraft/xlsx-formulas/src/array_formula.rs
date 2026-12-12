@@ -5,7 +5,7 @@
 //! intersected with the formula's row or column, and a multi-valued result shows its top-left
 //! value. Dynamic-array Excel displays such a formula with the implicit intersection operator `@`
 //! inserted where that happens (Microsoft support, "Implicit intersection operator: @"). The
-//! reader does the same ([`apply_legacy_in`]), so the dynamic-array evaluator computes the legacy
+//! reader does the same ([`apply_legacy`]), so the dynamic-array evaluator computes the legacy
 //! result; the writer ([`export`]) saves a formula that is the legacy reading of some text as
 //! that text, without the implied `@` (an `@` of a single value stays, as `_xlfn.SINGLE`), and
 //! gives every other formula dynamic-array metadata.
@@ -21,8 +21,8 @@ use std::sync::Arc;
 
 use gridcraft_core::CellRef;
 use gridcraft_formula::{BinOp, Expr, RefKind, SheetSel, StructItem, UnOp};
-// xljs: names, tables and sheets are asked of an `Outline` (they were read from a `&Workbook`).
-use gridcraft_calc::Outline;
+// xljs: names, tables and sheets are asked of an `BookInfo` (they were read from a `&Workbook`).
+use gridcraft_calc::BookInfo;
 use gridcraft_model::Formula;
 
 use crate::FunctionInfo;
@@ -90,11 +90,11 @@ pub(crate) enum Export {
     Dynamic,
 }
 
-pub(crate) fn export(wb: &dyn Outline, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut NameCache) -> Export {
+pub(crate) fn export(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut NameCache) -> Export {
     let Some(expr) = formula.expr_arc() else { return Export::Unchanged };
     let mut explicit = false;
     expr.walk(&mut |e| explicit |= matches!(e, Expr::Unary(UnOp::At, _)));
-    let mut legacy = Legacy::new(wb, at, functions, names);
+    let mut legacy = Legacy::new(book, at, functions, names);
     if !explicit {
         legacy.formula(expr.as_ref().clone(), sheet);
         return if !legacy.certain {
@@ -121,7 +121,7 @@ pub(crate) fn export(wb: &dyn Outline, sheet: usize, at: CellRef, formula: &Form
             candidates.insert(0, unwrap_at(x.as_ref().clone()));
         }
         for text in candidates {
-            let read = self::legacy(wb, sheet, at, &Formula::from_expr(text.clone()), functions, names);
+            let read = self::legacy(book, sheet, at, &Formula::from_expr(text.clone()), functions, names);
             if read.map_or(text == *expr, |f| f.expr_arc().is_some_and(|e| *e == *expr)) {
                 return reads_back(text).map_or(Export::Dynamic, Export::Legacy);
             }
@@ -141,9 +141,9 @@ fn remove_at(e: Expr) -> Expr {
 
 /// Rewrites the legacy cell formulas at `cells` (model sheet index, positions) to their
 /// dynamic-array reading, with `@` where Excel intersects. Runs once names and tables are loaded.
-/// The formulas are read and replaced through `gridcraft_calc::Cells`, names and tables are asked
-/// of it as an `Outline`.
-pub(crate) fn apply_legacy_in<B: gridcraft_calc::Cells>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
+/// The formulas are read and replaced through `gridcraft_calc::BookWrite`, names and tables are asked
+/// of it as an `BookInfo`.
+pub(crate) fn apply_legacy<B: gridcraft_calc::BookWrite>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
     // Defined names do not change during the pass: each is analysed once for all the cells.
     let mut names = NameCache::default();
     for (si, positions) in cells {
@@ -171,17 +171,17 @@ pub(crate) fn apply_legacy_in<B: gridcraft_calc::Cells>(book: &mut B, cells: Vec
 
 /// The dynamic-array reading of a legacy formula, when it differs.
 // xljs: pub(crate), for `legacy_reading` of lib.rs.
-pub(crate) fn legacy(wb: &dyn Outline, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
+pub(crate) fn legacy(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
     if formula.array.is_some() {
         return None;
     }
-    legacy_expr(wb, sheet, at, formula.expr_arc()?, functions, names)
+    legacy_expr(book, sheet, at, formula.expr_arc()?, functions, names)
 }
 
 /// xljs: [`legacy`] of a parsed formula that is not a legacy array formula (split off, so that
-/// `apply_legacy_in` needs no `Formula` of the model).
-fn legacy_expr(wb: &dyn Outline, sheet: usize, at: CellRef, expr: Arc<Expr>, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
-    let mut legacy = Legacy::new(wb, at, functions, names);
+/// `apply_legacy` needs no `Formula` of the model).
+fn legacy_expr(book: &dyn BookInfo, sheet: usize, at: CellRef, expr: Arc<Expr>, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
+    let mut legacy = Legacy::new(book, at, functions, names);
     let out = legacy.formula(expr.as_ref().clone(), sheet);
     if legacy.certain && legacy.complete {
         if legacy.inserted == 0 {
@@ -280,7 +280,7 @@ pub(crate) struct NameCache {
 const MAX_CACHED_NAMES: usize = 65_536;
 
 struct Legacy<'a> {
-    wb: &'a dyn Outline,
+    book: &'a dyn BookInfo,
     /// Name analyses shared with the other formulas of this pass.
     shared: &'a mut NameCache,
     /// The analysis read a structured reference without a table name, which depends on `at`.
@@ -323,9 +323,9 @@ struct Legacy<'a> {
 }
 
 impl<'a> Legacy<'a> {
-    fn new(wb: &'a dyn Outline, at: CellRef, functions: FunctionInfo, shared: &'a mut NameCache) -> Self {
+    fn new(book: &'a dyn BookInfo, at: CellRef, functions: FunctionInfo, shared: &'a mut NameCache) -> Self {
         Legacy {
-            wb,
+            book,
             shared,
             position_dependent: false,
             reused: false,
@@ -475,9 +475,9 @@ impl<'a> Legacy<'a> {
             Expr::Struct(r) => {
                 let table = if r.table.is_empty() {
                     self.position_dependent = true;
-                    self.wb.table_at(sheet, self.at)
+                    self.book.table_at(sheet, self.at)
                 } else {
-                    self.wb.table(&r.table).map(|(_, t)| t)
+                    self.book.table(&r.table).map(|(_, t)| t)
                 };
                 let one_row = r.specifiers.iter().any(|s| matches!(s, StructItem::ThisRow | StructItem::Headers | StructItem::Totals));
                 let one_col = match (&r.col_start, &r.col_end) {
@@ -520,8 +520,8 @@ impl<'a> Legacy<'a> {
         if !workbook_name && let Some((_, kind)) = self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(n)) {
             return *kind;
         }
-        // xljs: the name from the outline.
-        let Some((bare, definition)) = gridcraft_calc::outline::name_reference(self.wb, sheet, n) else { return Kind::Scalar };
+        // xljs: the name from the book.
+        let Some((bare, definition)) = gridcraft_calc::book_info::name_reference(self.book, sheet, n) else { return Kind::Scalar };
         if let Some(def) = definition {
             let scope = def.scope.unwrap_or(sheet);
             let key = (bare.to_ascii_uppercase(), def.scope, scope, self.collapsed);
@@ -597,14 +597,14 @@ impl<'a> Legacy<'a> {
             self.names.insert(key, Some((kind, one_cell_range)));
             return kind;
         }
-        if !workbook_name && self.wb.table(bare).is_some() { Kind::Ref } else { Kind::Scalar }
+        if !workbook_name && self.book.table(bare).is_some() { Kind::Ref } else { Kind::Scalar }
     }
 
     fn call(&mut self, name: String, args: Vec<Expr>, sheet: usize, ctx: Ctx, depth: usize) -> (Expr, Kind) {
         if name == "LET" && args.len() >= 3 {
             return self.let_(args, sheet, ctx, depth);
         }
-        let lambda_name = !(self.functions.is_builtin)(&name) && !host_function(&name) && self.wb.name(&name, sheet).is_some();
+        let lambda_name = !(self.functions.is_builtin)(&name) && !host_function(&name) && self.book.name(&name, sheet).is_some();
         if args.len() > 255
             || lambda_name
             || matches!(name.as_str(), "LAMBDA" | "MAP" | "REDUCE" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" | "ISOMITTED")

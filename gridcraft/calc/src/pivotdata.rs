@@ -108,19 +108,19 @@ impl Evaluator<'_> {
             }
             pairs.push((field, item));
         }
-        // xljs: the report is asked of the outline, which answers the cell of it that shows the
+        // xljs: the report is asked of the book, which answers the cell of it that shows the
         // value; the value is the one the sheet shows, so the formula and the report cell always
         // agree.
-        let at = self.host.book().pivot_data(area.sheet, area.range, &data_field, &pairs)?;
-        Ok(self.host.book().value(area.sheet, at))
+        let at = self.pass.book().pivot_data(area.sheet, area.range, &data_field, &pairs)?;
+        Ok(self.pass.book().value(area.sheet, at))
     }
 }
 
-/// xljs: [`crate::Outline::pivot_data`] of the model's workbook: the cell of the report at `range`
+/// xljs: [`crate::BookInfo::pivot_data`] of the model's workbook: the cell of the report at `range`
 /// of `sheet` that shows the value of `data_field` for the items of `pairs`.
-pub(crate) fn workbook_pivot_cell(wb: &Workbook, sheet_index: usize, range: RangeRef, data_field: &str, pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
+pub(crate) fn workbook_pivot_cell(book: &Workbook, sheet_index: usize, range: RangeRef, data_field: &str, pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
     {
-        let sheet = wb.sheet(sheet_index).ok_or(CellError::Ref)?;
+        let sheet = book.sheet(sheet_index).ok_or(CellError::Ref)?;
         let pt = sheet.pivots.iter().find(|p| p.last_range.is_some_and(|r| r.intersects(&range))).ok_or(CellError::Ref)?;
         // A report filter field may be named when the report shows exactly that one item.
         let mut axis_pairs = Vec::with_capacity(pairs.len());

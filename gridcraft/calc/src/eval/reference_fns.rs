@@ -77,8 +77,8 @@ impl<'h> Evaluator<'h> {
                 Err(e) => err(e),
             },
             ReferenceTextSyntax::CalcA1 { excel_fallback } => {
-                // xljs: the sheet's name from the outline.
-                let Some(sheet_name) = self.host.book().sheet_name(self.sheet).map(Cow::into_owned) else { return err(CellError::Ref) };
+                // xljs: the sheet's name from the book.
+                let Some(sheet_name) = self.pass.book().sheet_name(self.sheet).map(Cow::into_owned) else { return err(CellError::Ref) };
                 match calc_a1_to_excel(&text, &sheet_name) {
                     Some(Cow::Borrowed(a1_text)) => self.indirect_reference(a1_text, true),
                     Some(Cow::Owned(a1_text)) => match self.indirect_reference(&text, false) {
@@ -92,8 +92,8 @@ impl<'h> Evaluator<'h> {
     }
 
     fn indirect_ref_syntax(&mut self, flag: Option<&Expr>) -> Result<ReferenceTextSyntax, CellError> {
-        // xljs: the settings from the outline.
-        let workbook = self.host.book();
+        // xljs: the settings from the book.
+        let workbook = self.pass.book();
         let date_system = workbook.date_system();
         let Some(syntax) = workbook.calc_settings().indirect_reference_syntax else {
             // Preserve GridCraft's existing Excel behavior for workbooks without the extension.
@@ -280,7 +280,7 @@ impl<'h> Evaluator<'h> {
             let same_len = if vertical { r.range.height() == l.range.height() } else { r.range.width() == l.range.width() };
             if !matches!(key, Value::Array(_)) && (vertical || horizontal) && same_len {
                 // xljs: with the block the host keeps for the lookup range, or as rows of what it
-                // keeps of the range's columns (`Host::window`).
+                // keeps of the range's columns (`Pass::window`).
                 let looked = match self.area_window(&l) {
                     Some(w) => Arg::window(w),
                     None => {
@@ -353,10 +353,10 @@ impl<'h> Evaluator<'h> {
         let range = self.trim_lines(&area);
         let mut out = String::new();
         for c in range.iter() {
-            if let Value::Text(t) = self.host.cell_value(area.sheet, c) {
+            if let Value::Text(t) = self.pass.cell_value(area.sheet, c) {
                 // As the kind of furigana shows them (full-width katakana when the text has none).
-                // xljs: the reading through `Host::outline`.
-                match self.host.book().phonetic(&t) {
+                // xljs: the reading through `Pass::book`.
+                match self.pass.book().phonetic(&t) {
                     Some(p) => out.push_str(&gridcraft_functions::phonetic_form(
                         &phonetic_text(&t, &p.runs),
                         p.props.as_ref().and_then(|props| props.kind.as_deref()),
@@ -381,36 +381,36 @@ impl<'h> Evaluator<'h> {
         };
         let Some(a) = area else { return err(CellError::Ref) };
         let c = a.range.start;
-        // xljs: each kind asks the outline its own question (they read the sheet and its styles).
-        let wb = self.host.book();
+        // xljs: each kind asks the book its own question (they read the sheet and its styles).
+        let book = self.pass.book();
         match kind.as_str() {
             "address" => Ev::V(Value::text(format!("${}${}", gridcraft_core::col_to_letters(c.col), c.row + 1))),
             "row" => Ev::V(Value::number(c.row as f64 + 1.0)),
             "col" => Ev::V(Value::number(c.col as f64 + 1.0)),
-            "contents" => Ev::V(self.host.cell_value(a.sheet, c)),
+            "contents" => Ev::V(self.pass.cell_value(a.sheet, c)),
             "type" => {
-                let v = self.host.cell_value(a.sheet, c);
+                let v = self.pass.cell_value(a.sheet, c);
                 Ev::V(Value::text(match v {
                     Value::Empty => "b",
                     Value::Text(_) => "l",
                     _ => "v",
                 }))
             }
-            "width" => Ev::V(Value::number(wb.column_width(a.sheet, c.col).round())),
+            "width" => Ev::V(Value::number(book.column_width(a.sheet, c.col).round())),
             // Excel's `<folder>/[<file>]<sheet>`, which the classic sheet-name formula splits on
             // the `]`. Empty until the workbook has a file of its own, as in Excel (#1489).
-            "filename" => Ev::V(Value::text(match wb.source_path() {
+            "filename" => Ev::V(Value::text(match book.source_path() {
                 Some(file) => {
                     let name = file.file_name().unwrap_or_default().to_string_lossy();
-                    let on = wb.sheet_name(a.sheet).unwrap_or_default();
+                    let on = book.sheet_name(a.sheet).unwrap_or_default();
                     file.parent().unwrap_or(std::path::Path::new("")).join(format!("[{name}]{on}")).to_string_lossy().into_owned()
                 }
                 None => String::new(),
             })),
-            "sheetname" => Ev::V(Value::text(wb.sheet_name(a.sheet).unwrap_or_default().into_owned())),
-            "protect" => Ev::V(Value::number(if wb.cell_locked(a.sheet, c) { 1.0 } else { 0.0 })),
+            "sheetname" => Ev::V(Value::text(book.sheet_name(a.sheet).unwrap_or_default().into_owned())),
+            "protect" => Ev::V(Value::number(if book.cell_locked(a.sheet, c) { 1.0 } else { 0.0 })),
             "format" => {
-                let code = wb.number_format(a.sheet, c);
+                let code = book.number_format(a.sheet, c);
                 Ev::V(Value::text(cell_format_code(&code)))
             }
             "color" | "parentheses" => Ev::V(Value::Number(0.0)),
@@ -460,7 +460,7 @@ impl<'h> Evaluator<'h> {
         // stay lazy) and charged before any cell is read: a value stored in XFD1048576 makes
         // `A:XFD` trim to the whole sheet, ~17 billion cells (#2175).
         enum Input {
-            Cells(usize, RangeRef),
+            BookRead(usize, RangeRef),
             Values(Value),
         }
         let mut inputs = Vec::new();
@@ -474,7 +474,7 @@ impl<'h> Evaluator<'h> {
                             Some(left) => left,
                             None => return err(CellError::Num),
                         };
-                        inputs.push(Input::Cells(a.sheet, range));
+                        inputs.push(Input::BookRead(a.sheet, range));
                     }
                 }
                 Ev::V(v) => {
@@ -493,15 +493,15 @@ impl<'h> Evaluator<'h> {
         }
         for input in inputs {
             match input {
-                Input::Cells(sheet, range) => {
+                Input::BookRead(sheet, range) => {
                     for c in range.iter() {
                         let (hidden, nested) = {
-                            // xljs: the rows through `Host::outline`.
-                            let wb = self.host.book();
-                            let hidden = if skip_hidden { wb.row_hidden(sheet, c.row) } else { skip_filtered && wb.row_filtered(sheet, c.row) };
-                            // xljs: the formula through `Host::book`.
+                            // xljs: the rows through `Pass::book`.
+                            let book = self.pass.book();
+                            let hidden = if skip_hidden { book.row_hidden(sheet, c.row) } else { skip_filtered && book.row_filtered(sheet, c.row) };
+                            // xljs: the formula through `Pass::book`.
                             let nested = skip_nested
-                                && self.host.book().formula_text(sheet, c).is_some_and(|text| {
+                                && self.pass.book().formula_text(sheet, c).is_some_and(|text| {
                                     let u = text.to_ascii_uppercase();
                                     u.contains("SUBTOTAL(") || u.contains("AGGREGATE(")
                                 });
@@ -510,7 +510,7 @@ impl<'h> Evaluator<'h> {
                         if hidden || nested {
                             continue;
                         }
-                        let v = self.host.cell_value(sheet, c);
+                        let v = self.pass.cell_value(sheet, c);
                         if skip_errors && v.is_error() {
                             continue;
                         }
@@ -541,18 +541,18 @@ fn index_picks_several_values(src: &Ev, row: i64, col: i64, two_args: bool) -> b
 
 #[cfg(test)]
 mod tests {
-    use super::super::Host;
+    use super::super::Pass;
     use super::*;
     use gridcraft_model::Workbook;
 
     /// A sheet of blanks that counts the blocks it is asked for.
     struct Counting {
-        wb: Workbook,
+        book: Workbook,
         cells_read: usize,
     }
-    impl Host for Counting {
-        fn book(&self) -> &dyn crate::Cells {
-            &self.wb
+    impl Pass for Counting {
+        fn book(&self) -> &dyn crate::BookRead {
+            &self.book
         }
         fn cell_value(&mut self, _sheet: usize, _c: CellRef) -> Value {
             Value::Empty
@@ -570,10 +570,10 @@ mod tests {
     }
 
     fn eval(src: &str) -> (Value, usize) {
-        let mut host = Counting { wb: Workbook::default(), cells_read: 0 };
-        let mut ev = Evaluator::new(&mut host, 0, CellRef::new(0, 0));
+        let mut pass = Counting { book: Workbook::default(), cells_read: 0 };
+        let mut ev = Evaluator::new(&mut pass, 0, CellRef::new(0, 0));
         let v = ev.value(&gridcraft_formula::parser::parse(src).unwrap_or_else(|e| panic!("{e}")));
-        (v, host.cells_read)
+        (v, pass.cells_read)
     }
 
     fn all_calc(v: &Value, n: usize) -> bool {

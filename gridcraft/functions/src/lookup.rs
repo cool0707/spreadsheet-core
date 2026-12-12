@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 
 use gridcraft_core::{Array, CellError, Value, col_to_letters, compare};
 
-use crate::block::{Block, Found, LineId, MIN_LEN, Table};
+use crate::block::{ArgRows, Block, Found, LineId, MIN_LEN};
 use crate::criteria::{has_wildcards, lookup_equal};
 use crate::util::{R, arg, array_val, as_array, has, int, num, opt_bool, opt_int, opt_num, text, text_val};
 use crate::{Arg, Ctx, FnSpec};
@@ -89,20 +89,20 @@ impl<'a> Hay<'a> {
     }
 
     /// Column `c` of a table (an array, or the rows of a kept block).
-    fn table_column(t: &'a Table<'_>, c: usize) -> Hay<'a> {
+    fn rows_column(t: &'a ArgRows<'_>, c: usize) -> Hay<'a> {
         Hay { data: t.data(), start: c, step: t.cols.max(1), len: t.rows, block: t.block.map(|b| (b, LineId::Column(c), t.row())) }
     }
 
-    fn table_row(t: &'a Table<'_>, r: usize) -> Hay<'a> {
+    fn rows_row(t: &'a ArgRows<'_>, r: usize) -> Hay<'a> {
         Hay { data: t.data(), start: r * t.cols, step: 1, len: t.cols, block: t.block.map(|b| (b, LineId::Row(t.row() + r), 0)) }
     }
 
     /// A table of one column or one row from end to end; `None` when it is 2-D.
-    fn table_vector(t: &'a Table<'_>) -> Option<Hay<'a>> {
+    fn rows_vector(t: &'a ArgRows<'_>) -> Option<Hay<'a>> {
         if t.cols == 1 {
-            Some(Hay::table_column(t, 0))
+            Some(Hay::rows_column(t, 0))
         } else if t.rows == 1 {
-            Some(Hay::table_row(t, 0))
+            Some(Hay::rows_row(t, 0))
         } else {
             None
         }
@@ -240,8 +240,8 @@ fn row(a: &Array, r: usize) -> Vec<Value> {
 
 fn vh_lookup(args: &[Arg], vertical: bool) -> R<Value> {
     let x = needle(args, 0)?;
-    // xljs: the keys are read in place, with the index of a kept block (`Table`).
-    let table = Table::of(arg(args, 1)?);
+    // xljs: the keys are read in place, with the index of a kept block (`ArgRows`).
+    let table = ArgRows::of(arg(args, 1)?);
     if let Value::Error(e) = &arg(args, 1)?.value {
         return Err(*e);
     }
@@ -252,7 +252,7 @@ fn vh_lookup(args: &[Arg], vertical: bool) -> R<Value> {
     }
     let idx = (idx.trunc() as usize).saturating_sub(1);
     let approx = opt_bool(args, 3, true)?;
-    let (keys, len) = if vertical { (Hay::table_column(&table, 0), table.cols) } else { (Hay::table_row(&table, 0), table.rows) };
+    let (keys, len) = if vertical { (Hay::rows_column(&table, 0), table.cols) } else { (Hay::rows_row(&table, 0), table.rows) };
     if idx >= len {
         return Err(CellError::Ref);
     }
@@ -278,15 +278,15 @@ fn lookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return Err(*e);
     }
     // xljs: read in place (`Hay`), here and below, from an array or the rows of a kept block
-    // (`Table`).
-    let la = Table::of(arg(args, 1)?);
+    // (`ArgRows`).
+    let la = ArgRows::of(arg(args, 1)?);
     if args.len() >= 3 {
-        let keys = Hay::table_vector(&la).unwrap_or_else(|| Hay::table_column(&la, 0));
+        let keys = Hay::rows_vector(&la).unwrap_or_else(|| Hay::rows_column(&la, 0));
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
         if let Value::Error(e) = &arg(args, 2)?.value {
             return Err(*e);
         }
-        let ra = Table::of(arg(args, 2)?);
+        let ra = ArgRows::of(arg(args, 2)?);
         let v = if ra.rows == 1 || ra.cols == 1 {
             ra.data().get(pos).cloned()
         } else if ra.rows >= keys.len {
@@ -299,11 +299,11 @@ fn lookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     // Array form: search the first row of a wide array, else the first column; return the
     // matching entry from the last row / column.
     if la.cols > la.rows {
-        let keys = Hay::table_row(&la, 0);
+        let keys = Hay::rows_row(&la, 0);
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
         Ok(la.get(la.rows - 1, pos).cloned().unwrap_or(Value::Empty))
     } else {
-        let keys = Hay::table_column(&la, 0);
+        let keys = Hay::rows_column(&la, 0);
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
         Ok(la.get(pos, la.cols - 1).cloned().unwrap_or(Value::Empty))
     }
@@ -316,8 +316,8 @@ fn match_fn(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return Err(*e);
     }
     // xljs: read in place (`Hay`).
-    let a = Table::of(arg(args, 1)?);
-    let hay = Hay::table_vector(&a).ok_or(CellError::NA)?;
+    let a = ArgRows::of(arg(args, 1)?);
+    let hay = Hay::rows_vector(&a).ok_or(CellError::NA)?;
     let hay = &hay;
     let mt = opt_num(args, 2, 1.0)?;
     let pos = if mt == 0.0 {
@@ -471,8 +471,8 @@ fn xmatch(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return Err(*e);
     }
     // xljs: read in place (`Hay`).
-    let la = Table::of(arg(args, 1)?);
-    let hay = Hay::table_vector(&la).ok_or(CellError::Value)?;
+    let la = ArgRows::of(arg(args, 1)?);
+    let hay = Hay::rows_vector(&la).ok_or(CellError::Value)?;
     let mm = if has(args, 2) { int(args, 2)? } else { 0 };
     let sm = if has(args, 3) { int(args, 3)? } else { 1 };
     xsearch(&x, &hay, mm, sm)?.map(|p| Value::Number((p + 1) as f64)).ok_or(CellError::NA)

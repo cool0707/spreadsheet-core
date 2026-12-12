@@ -3,14 +3,15 @@
 //! This file is xljs's. The engine used to reach into the cell store of
 //! [`gridcraft_model::Workbook`] itself; a host whose own workbook holds the cells (xljs and RAS
 //! keep them in umya-spreadsheet) had to copy every cell into that model and the results back.
-//! [`Cells`] is what the engine needs of the cells instead: the recalculation, the evaluator and
-//! the reading of legacy formulas go through it, and `Workbook` is one implementation of it (at
-//! the end of this file, the only place that touches the cell store, the spilled values and the
-//! spill areas of a `Sheet`).
+//! [`BookRead`] is what the engine reads of the cells instead and [`BookWrite`] what it writes:
+//! the evaluator reads through the first alone, the recalculation and the reading of legacy
+//! formulas write through the second, and `Workbook` is one implementation of both (at the end
+//! of this file, the only place that touches the cell store, the spilled values and the spill
+//! areas of a `Sheet`).
 //!
 //! Everything that is not a cell (sheets and their order, names, tables, merged cells, hidden
 //! rows, formats, the date system, the calculation settings) is asked of the same object through
-//! [`crate::Outline`], the supertrait of [`Cells`].
+//! [`crate::BookInfo`], the supertrait of [`BookRead`].
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -70,7 +71,8 @@ impl CellView<'_> {
     }
 }
 
-/// The cells of a workbook, by sheet index and position, with the values dynamic arrays spilled.
+/// The reading side of the cells of a workbook, by sheet index and position, with the values
+/// dynamic arrays spilled.
 ///
 /// *Stored cells* are the ones the host holds something for: a value, a formula, or
 /// only a format (such a cell has an empty value). *Spilled values* are kept apart from them: the
@@ -82,9 +84,8 @@ impl CellView<'_> {
 /// returns `false` to stop. A visitor may read again (a formula a range read meets is calculated
 /// on the spot), so reads must be re-entrant; the engine does not write while it reads.
 ///
-/// The sheet indexes are those of [`crate::Outline`]. A sheet that does not exist has no cells,
-/// and writes to it do nothing.
-pub trait Cells: crate::Outline {
+/// The sheet indexes are those of [`crate::BookInfo`]. A sheet that does not exist has no cells.
+pub trait BookRead: crate::BookInfo {
     /// Calls `f` with the cell stored at `c`; not at all when none is stored there.
     fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>));
 
@@ -114,28 +115,6 @@ pub trait Cells: crate::Outline {
     /// Calls `f` with each spill area of the sheet (anchor, area) in the order of the anchors
     /// (row by row), until it returns `false`.
     fn walk_spill_areas(&self, sheet: usize, f: &mut dyn FnMut(CellRef, RangeRef) -> bool);
-
-    /// Stores `value` as the value of the cell stored at `c`: the result of its formula. `None`: no cell is stored there, and nothing is written. Otherwise
-    /// whether the value differs from the one the cell had.
-    fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool>;
-
-    /// Replaces the formula of the cell stored at `c`, which keeps its value (a formula read
-    /// from a file, replaced by its dynamic-array reading). `false`: no cell is stored there.
-    fn set_formula(&mut self, sheet: usize, c: CellRef, formula: Formula) -> bool;
-
-    /// Lays out the array the formula at `anchor` spills: `values` (row by row) become the
-    /// spilled values of `area`, all but the first, which is the anchor's own value, and `area`
-    /// becomes the anchor's spill area. An empty value is spilled like any other. The engine has
-    /// removed the anchor's previous spill.
-    fn set_spill(&mut self, sheet: usize, anchor: CellRef, area: RangeRef, values: &Array);
-
-    /// Forgets the spill area of `anchor` and removes the spilled values inside it. Returns the
-    /// area; `None`: the anchor had none.
-    fn remove_spill(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef>;
-
-    /// Removes every spilled value and every spill area of the sheet (before a calculation of
-    /// everything, which lays them out again).
-    fn clear_spills(&mut self, sheet: usize);
 
     // What follows is worked out from the methods above; a host overrides what it can answer
     // faster.
@@ -167,9 +146,39 @@ pub trait Cells: crate::Outline {
     }
 }
 
-/// Runs `f` on the cell stored at `c` ([`Cells::cell`], with a result). `None`: no cell is
+/// The writing side of the cells: what a calculation stores. The engine writes the results of
+/// the formulas and the arrays they spill, and the reading of a file's legacy formulas replaces
+/// formulas; a host that only evaluates formulas on the side ([`crate::Calc::evaluate_expr`])
+/// implements [`BookRead`] alone.
+///
+/// Writes to a sheet that does not exist do nothing.
+pub trait BookWrite: BookRead {
+    /// Stores `value` as the value of the cell stored at `c`: the result of its formula. `None`: no cell is stored there, and nothing is written. Otherwise
+    /// whether the value differs from the one the cell had.
+    fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool>;
+
+    /// Replaces the formula of the cell stored at `c`, which keeps its value (a formula read
+    /// from a file, replaced by its dynamic-array reading). `false`: no cell is stored there.
+    fn set_formula(&mut self, sheet: usize, c: CellRef, formula: Formula) -> bool;
+
+    /// Lays out the array the formula at `anchor` spills: `values` (row by row) become the
+    /// spilled values of `area`, all but the first, which is the anchor's own value, and `area`
+    /// becomes the anchor's spill area. An empty value is spilled like any other. The engine has
+    /// removed the anchor's previous spill.
+    fn set_spill(&mut self, sheet: usize, anchor: CellRef, area: RangeRef, values: &Array);
+
+    /// Forgets the spill area of `anchor` and removes the spilled values inside it. Returns the
+    /// area; `None`: the anchor had none.
+    fn remove_spill(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef>;
+
+    /// Removes every spilled value and every spill area of the sheet (before a calculation of
+    /// everything, which lays them out again).
+    fn clear_spills(&mut self, sheet: usize);
+}
+
+/// Runs `f` on the cell stored at `c` ([`BookRead::cell`], with a result). `None`: no cell is
 /// stored there.
-pub fn with_cell<B: Cells + ?Sized, R>(book: &B, sheet: usize, c: CellRef, f: impl FnOnce(CellView<'_>) -> R) -> Option<R> {
+pub fn with_cell<B: BookRead + ?Sized, R>(book: &B, sheet: usize, c: CellRef, f: impl FnOnce(CellView<'_>) -> R) -> Option<R> {
     let (mut f, mut out) = (Some(f), None);
     book.cell(sheet, c, &mut |view| {
         if let Some(f) = f.take() {
@@ -197,7 +206,7 @@ fn view(cell: &Cell) -> CellView<'_> {
 
 /// The model's own workbook holds the cells in its sheets: a cell store, a map of the spilled
 /// values and one of the spill areas.
-impl Cells for Workbook {
+impl BookRead for Workbook {
     #[inline]
     fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>)) {
         if let Some(cell) = self.sheet(sheet).and_then(|s| s.cells.get(c)) {
@@ -284,6 +293,13 @@ impl Cells for Workbook {
     }
 
     #[inline]
+    fn value(&self, sheet: usize, c: CellRef) -> Value {
+        self.sheet(sheet).map(|s| s.value(c)).unwrap_or_default()
+    }
+}
+
+impl BookWrite for Workbook {
+    #[inline]
     fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool> {
         let cell = self.sheet_mut(sheet)?.cells.get_mut(c)?;
         let changed = cell.value != value;
@@ -324,10 +340,5 @@ impl Cells for Workbook {
             sh.spill.clear();
             sh.spill_ranges.clear();
         }
-    }
-
-    #[inline]
-    fn value(&self, sheet: usize, c: CellRef) -> Value {
-        self.sheet(sheet).map(|s| s.value(c)).unwrap_or_default()
     }
 }

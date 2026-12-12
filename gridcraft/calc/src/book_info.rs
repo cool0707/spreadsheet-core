@@ -1,11 +1,11 @@
 //! xljs: what the engine reads of a workbook apart from its cells.
 //!
-//! This file is xljs's. With the cells behind [`crate::Cells`], the engine still read the rest
+//! This file is xljs's. With the cells behind [`crate::BookRead`], the engine still read the rest
 //! (sheets, names, tables, merged cells, hidden rows, formats, settings) from a
 //! [`gridcraft_model::Workbook`], which a host that keeps its workbook elsewhere had to build and
-//! keep up to date only for that. [`Outline`] is those reads, one method for each question the
-//! engine asks; `Workbook` is one implementation of it (at the end of this file), and `Cells` has
-//! it as its supertrait, so whatever holds the cells answers these too.
+//! keep up to date only for that. [`BookInfo`] is those reads, one method for each question the
+//! engine asks; `Workbook` is one implementation of it (at the end of this file), and `BookRead`
+//! has it as its supertrait, so whatever holds the cells answers these too.
 //!
 //! The model's value types (`Table`, `DefinedName`, `CalcSettings`, `PhoneticString`) are still
 //! what some answers are given in: as plain data, borrowed from a host that keeps them and built
@@ -20,13 +20,13 @@ use gridcraft_model::{CalcSettings, DefinedName, PhoneticString, Table, Workbook
 /// Everything of a workbook the engine reads that is not a cell.
 ///
 /// Sheets are numbered from 0 in the order of their tabs, and every method that takes a sheet
-/// takes that number. A sheet "exists" when its number is below [`Outline::sheet_count`]; each
+/// takes that number. A sheet "exists" when its number is below [`BookInfo::sheet_count`]; each
 /// method says what it answers for one that does not. Rows and columns are numbered from 0.
 ///
 /// The answers must not change while the engine runs (one calculation, one evaluation). After a
 /// change of the sheets, the names or the tables the host rebuilds the graph
-/// ([`crate::Calc::rebuild_in`]), as it did when it changed them in a `Workbook`.
-pub trait Outline {
+/// ([`crate::Calc::rebuild`]), as it did when it changed them in a `Workbook`.
+pub trait BookInfo {
     /// How many sheets the workbook has, hidden ones and all.
     fn sheet_count(&self) -> usize;
 
@@ -72,7 +72,7 @@ pub trait Outline {
     /// no such sheet.
     fn table_at(&self, sheet: usize, c: CellRef) -> Option<Cow<'_, Table>>;
 
-    /// Whether the cell is inside a table ([`Outline::table_at`] finds one): an array does not
+    /// Whether the cell is inside a table ([`BookInfo::table_at`] finds one): an array does not
     /// spill from such a cell. Asked for each array a calculation lays out.
     fn in_table(&self, sheet: usize, c: CellRef) -> bool {
         self.table_at(sheet, c).is_some()
@@ -87,7 +87,7 @@ pub trait Outline {
     /// ask for each row they read: keep it cheap. `false` for a sheet that does not exist.
     fn row_hidden(&self, sheet: usize, row: u32) -> bool;
 
-    /// Whether a filter hides the row: the row is hidden ([`Outline::row_hidden`]) and is either
+    /// Whether a filter hides the row: the row is hidden ([`BookInfo::row_hidden`]) and is either
     /// below the header row of the sheet's AutoFilter, down to the last row of its range, while
     /// that filter has a criterion, or a data row (not the header or totals row) of a table whose
     /// filter has a criterion. A row hidden by hand outside those rows is not filtered, and
@@ -111,12 +111,12 @@ pub trait Outline {
 
     /// Whether the cell's format has Locked set, which is so unless it was cleared, whether or
     /// not the sheet is protected (`CELL("protect")`). The format is found as for
-    /// [`Outline::number_format`]. `false` for a sheet that does not exist.
+    /// [`BookInfo::number_format`]. `false` for a sheet that does not exist.
     fn cell_locked(&self, sheet: usize, c: CellRef) -> bool;
 
-    /// Whether the cell's format has Hidden set (Format Cells, Protection), whether or not the
+    /// Whether the cell's format has Hidden set (Format BookRead, Protection), whether or not the
     /// sheet is protected: FORMULATEXT does not show the formula of such a cell on a sheet that
-    /// is ([`Outline::sheet_protected`]). `false` for a sheet that does not exist.
+    /// is ([`BookInfo::sheet_protected`]). `false` for a sheet that does not exist.
     fn formula_hidden(&self, sheet: usize, c: CellRef) -> bool;
 
     /// The file the workbook was opened from or saved to, for `CELL("filename")`. `None`: it has
@@ -153,22 +153,22 @@ pub trait Outline {
 /// the bare name and its definition, if there is one. `[0]!Name` is the workbook's name, whatever
 /// the sheet defines; `Sheet2!Name` is the name as `Sheet2` sees it (the parser has unquoted the
 /// sheet, so it is used as is and split at the last `!`). `None`: the sheet named does not exist.
-pub fn name_reference<'n, 'o, O: Outline + ?Sized>(outline: &'o O, sheet: usize, name: &'n str) -> Option<(&'n str, Option<Cow<'o, DefinedName>>)> {
+pub fn name_reference<'n, 'o, O: BookInfo + ?Sized>(book: &'o O, sheet: usize, name: &'n str) -> Option<(&'n str, Option<Cow<'o, DefinedName>>)> {
     if let Some(bare) = name.strip_prefix(gridcraft_formula::WORKBOOK_NAME_PREFIX) {
         // A sheet that does not exist sees the workbook's names only.
-        return Some((bare, outline.name(bare, usize::MAX).filter(|def| def.scope.is_none())));
+        return Some((bare, book.name(bare, usize::MAX).filter(|def| def.scope.is_none())));
     }
     match name.rsplit_once('!') {
         Some((qualifier, bare)) => {
-            let at = outline.sheet_index(qualifier)?;
-            Some((bare, outline.name(bare, at)))
+            let at = book.sheet_index(qualifier)?;
+            Some((bare, book.name(bare, at)))
         }
-        None => Some((name, outline.name(name, sheet))),
+        None => Some((name, book.name(name, sheet))),
     }
 }
 
 /// The model's own workbook: its sheets, names, tables and styles.
-impl Outline for Workbook {
+impl BookInfo for Workbook {
     #[inline]
     fn sheet_count(&self) -> usize {
         self.sheets.len()

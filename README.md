@@ -113,7 +113,7 @@ let id = book.add_chart(0, &sizes, &spec, Some(place), name, "ja-JP").unwrap();
 ### 1.3 数式の計算
 
 このクレートは数式を文字列として読み書きするだけで、計算はしない（`Cell::formula` と、保存されていた結果の値）。
-計算は同じリポジトリの計算エンジン（`gridcraft/`。2.10）でする。エンジンは umya-spreadsheet に依存せず、自分のブック（`gridcraft_model::Workbook`）か、`Cells`・`Outline` トレイトを実装したホストのセルを計算する。
+計算は同じリポジトリの計算エンジン（`gridcraft/`。2.10）でする。エンジンは umya-spreadsheet に依存せず、自分のブック（`gridcraft_model::Workbook`）か、`BookInfo`・`BookRead`・`BookWrite` トレイトを実装したホストのブックを計算する。
 
 エンジンだけで計算する:
 
@@ -200,9 +200,10 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 ```
 
 - 名前の定義・テーブル・1904 年方式・反復計算の設定なども計算に効く。写すときは `gridcraft_model::Workbook` の `names`・`date_system`・`calc` などにも入れる。
-- 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::Cells`（セル）と `Outline`（シート・名前・テーブルなどセルでないもの）を実装し、`Calc::rebuild_in`・`recalc_all_in`・`cells_changed_in` に渡す。
+- 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::BookInfo`（シート・名前・テーブルなどセルでないもの）・`BookRead`（セルとスピルの読み取り）・`BookWrite`（計算結果の書き込み）を実装し、`Calc::rebuild`・`recalc_all`・`cells_changed` に渡す。
+  数式を保存せずに評価するだけ（条件付き書式・入力規則など）なら `BookRead` までを実装し、`Calc::evaluate`・`evaluate_expr`・`evaluate_bounded` に渡す（時刻・ホストの関数・乱数の状態は `Calc` のものを使い、`Calc` は変えない）。
   エンジンは解析済みの数式と依存関係だけを持つ。RAS はこの形で umya-spreadsheet のブックを直に計算する（2.9 の `CellFormula::set_parsed` に、`helper::formula::ParsedFormula` を実装した解析済みの数式を持たせる）。
-- 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）も設定できる。
+- 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）、`LENB` などが全角を 2 バイトと数えるか（`Calc::dbcs`。日本語の Excel なら `true`）も設定できる。
 - 作り・変えたところ・更新の手順は [gridcraft/README.md](gridcraft/README.md)。
 
 ## 2. 対応状況
@@ -425,7 +426,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 [GridCraft](https://github.com/storytold/gridcraft) の計算エンジン（数式の解析・関数・表示形式・再計算・ファイルでの数式の書き方）を写し、日本語の Excel に合わせて直したもの。7 つのクレート（`gridcraft-core`・`-formula`・`-functions`・`-numfmt`・`-model`・`-calc`・`-xlsx-formulas`）を、このリポジトリのワークスペースのメンバーとして置く。出どころ・変えたところ（`xljs:` の印）・更新の手順は `gridcraft/README.md`。
 
 - xljs の `vendor/gridcraft` にあったものを 2026-12-11 に移した（RAS が xljs のリポジトリに依存しないようにするため）。xljs の `book.calculate()`・`cell.calc()` と、RAS の互換レイヤー・シートプレビュー・RAS on web の計算が使う。
-- umya-spreadsheet とは互いに依存しない（エンジンはホストのセルを `Cells`・`Outline` トレイトで読む。2.9 と RAS のロードマップの 76）。リポジトリとブランチを共にするだけ。
+- umya-spreadsheet とは互いに依存しない（エンジンはホストのブックを `BookInfo`・`BookRead`・`BookWrite` トレイトで読み書きする。2.9 と RAS のロードマップの 76）。リポジトリとブランチを共にするだけ。
 - 深く再帰してスタックの使用量を測るので、開発ビルドでも最適化する（このリポジトリ・xljs・RAS の `Cargo.toml` の `[profile.dev.package.gridcraft-*]`）。
 
 ## 3. 保存で落ちないようにしたもの

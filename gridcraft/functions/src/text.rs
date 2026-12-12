@@ -15,7 +15,6 @@ use crate::{Arg, Ctx, FnSpec, VAR};
 // xljs: the byte functions, ASC, JIS, YEN, DATESTRING and NUMBERSTRING as Japanese Excel has them.
 mod japanese;
 pub use japanese::phonetic_form;
-pub use japanese::set_dbcs;
 
 const TJ: &[bool] = &[false, true, false];
 const TB: &[bool] = &[true, false, true, true, true, false];

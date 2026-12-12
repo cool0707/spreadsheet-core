@@ -63,15 +63,15 @@ impl<'h> Evaluator<'h> {
             "ISFORMULA" | "FORMULATEXT" => {
                 let Some(Ev::R(a)) = args.first().map(|a| self.eval(a)) else { return err(CellError::NA) };
                 let Some(a) = a.first() else { return err(CellError::NA) };
-                let wb = self.host.book();
+                let book = self.pass.book();
                 if name == "ISFORMULA" {
                     // The cell is asked whether it has a formula; its text is not read.
-                    let formula = crate::cells::with_cell(wb, a.sheet, a.range.start, |cell| cell.formula.is_some()).unwrap_or(false);
+                    let formula = crate::book::with_cell(book, a.sheet, a.range.start, |cell| cell.formula.is_some()).unwrap_or(false);
                     Ev::V(Value::Bool(formula))
                 } else {
                     // A formula formatted Hidden on a protected sheet stays hidden from FORMULATEXT too.
-                    let hidden = wb.sheet_protected(a.sheet) && wb.formula_hidden(a.sheet, a.range.start);
-                    match wb.formula_text(a.sheet, a.range.start) {
+                    let hidden = book.sheet_protected(a.sheet) && book.formula_hidden(a.sheet, a.range.start);
+                    match book.formula_text(a.sheet, a.range.start) {
                         Some(f) if !hidden => Ev::V(Value::text(format!("={f}"))),
                         _ => err(CellError::NA),
                     }
@@ -93,7 +93,7 @@ impl<'h> Evaluator<'h> {
                 }
                 let v = self.arg_val(args, 0).unwrap_or_default();
                 let f = self.arg_val(args, 1).unwrap_or_default();
-                let sys = self.host.book().date_system();
+                let sys = self.pass.book().date_system();
                 let one = |v: &Value, f: &Value| -> Value {
                     if let Value::Error(e) = v {
                         return Value::Error(*e);
@@ -283,7 +283,7 @@ impl<'h> Evaluator<'h> {
     fn sheet_call(&mut self, name: &str, args: &[Expr]) -> Ev {
         let is_sheet = name == "SHEET";
         if args.is_empty() {
-            let count = if is_sheet { self.sheet + 1 } else { self.host.book().sheet_count() };
+            let count = if is_sheet { self.sheet + 1 } else { self.pass.book().sheet_count() };
             return Ev::V(Value::number(count as f64));
         }
         match self.eval(&args[0]) {
@@ -294,7 +294,7 @@ impl<'h> Evaluator<'h> {
                 Ev::V(Value::number(sheets.len() as f64))
             }
             Ev::V(Value::Text(name)) if is_sheet => {
-                self.host.book().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
+                self.pass.book().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
             }
             _ => err(CellError::NA),
         }
@@ -440,7 +440,7 @@ impl<'h> Evaluator<'h> {
             // SUM and AVERAGE must walk so SUM can snap only its last addition (the remembered
             // block sum does not keep that last add).
             if kind == Agg::Count
-                && let Some((_sum, count)) = self.host.range_sum(a.sheet, a.range)
+                && let Some((_sum, count)) = self.pass.range_sum(a.sheet, a.range)
             {
                 acc.add_range_sum(0.0, count);
                 return Ok(());
@@ -452,7 +452,7 @@ impl<'h> Evaluator<'h> {
                 return Err(err(CellError::Calc));
             }
             let mut error = None;
-            let walked = self.host.visit_range(a.sheet, a.range, &mut |v| match acc.add_cell(kind, v) {
+            let walked = self.pass.visit_range(a.sheet, a.range, &mut |v| match acc.add_cell(kind, v) {
                 Ok(()) => true,
                 Err(e) => {
                     error = Some(e);
@@ -498,14 +498,14 @@ impl<'h> Evaluator<'h> {
     /// that name.
     pub(super) fn function_by_name(&self, e: &Expr) -> Option<String> {
         let Expr::Name(n) = e else { return None };
-        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.host.book().name(n, self.sheet).is_some() {
+        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.pass.book().name(n, self.sheet).is_some() {
             return None;
         }
         let u = n.to_ascii_uppercase();
         gridcraft_functions::lookup(&u).map(|_| u)
     }
 
-    /// xljs: a call to a user-defined function ([`super::Host::user_function`]): its arguments evaluated,
+    /// xljs: a call to a user-defined function ([`super::Pass::user_function`]): its arguments evaluated,
     /// references kept as references (with their values, which makes the cells they refer to be
     /// calculated first).
     fn user_call(&mut self, name: &str, args: &[Expr]) -> Ev {
@@ -530,7 +530,7 @@ impl<'h> Evaluator<'h> {
             _ => name,
         };
         let call = crate::UserCall { name, args: list, sheet: self.sheet, at: self.at };
-        match self.host.user_function(&call) {
+        match self.pass.user_function(&call) {
             Some(v) => Ev::V(v),
             None => err(CellError::Name),
         }

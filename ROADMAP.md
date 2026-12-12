@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。RAS は同じ名前のブランチで M0〜M6 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。M7 は 4（エンジンの入口）と命名の整理の M7 の行を実施した（下の「M7 で決めたこと」）。RAS は同じ名前のブランチで M0〜M6 と M7 のここまでに合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -40,6 +40,7 @@
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
 | M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。VML の図形の番号と `cNvPr` の id を型で分けることは、公開の関数の形が変わるので xljs を合わせるときに（下の「命名の整理の状態」）。 |
+| M7 | 4（エンジンの入口）と命名の整理の M7 の行は済み | 1（アダプタのクレート）・2（状態をブックに持つ）・3（計算の設定）・5（`BookInfo` の答えの型）・6（RAS を移す）は残っている。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -135,6 +136,29 @@
 - `Worksheet::vml_tree`・`vml_parts` は書くときの VML: コメントのないメモの図形（ファイルの VML に `ObjectType="Note"` の図形だけが残っているもの）は出ない。番号のないメモの図形（LibreOffice の書いたもの）には、書くときの番号（1025 から）が付く。
 - 消した公開の名前: `writer::xlsx::write_drawing_parts`、`drawingml::controls::controls`、`Package::bytes`、`Package::sheet_element`。xljs（`src/`）はどれも使っていない（`Package` は `xml` だけを実装し、`rels`・`sheet_part`・`theme_colors` を使う: そのまま）。
 - `EffectList` の反射は `reflection()`（`Reflection`）で、`unknown()` の木にはない。`Glow` の `a:prstClr`・`a:srgbClr` も `preset_color()`・`rgb_color_model_hex()` で、`unknown()` にはない。`edit_object` の光彩（`ObjectEdit::glow`）は、ぼかし・角度・距離を与えても書かない。
+
+**M7 で決めたこと**（4 と命名の整理）:
+- **トレイトは 3 段**: `BookInfo`（セルでないもの: シート・名前・テーブル・書式・設定。前の `Outline`）← `BookRead`（セルとスピルの読み取り）← `BookWrite`（計算結果の書き込み: `set_value`・`set_formula`・`set_spill`・`remove_spill`・`clear_spills`）。前の `Cells` を読む側と書く側に分けた。`Calc::rebuild` と `Calc::evaluate*` は `BookRead`、`recalc_all`・`cells_changed`・`apply_legacy` は `BookWrite` を受ける。読むだけのホストは書き込みを実装しない。
+- **保存しない評価は `Calc` のメソッド**: `Calc::evaluate(&self, book, sheet, at, formula)`・`evaluate_expr(&self, book, sheet, at, &Expr) -> Value`・`evaluate_inner_expr`・`evaluate_bounded`（文字列）・`evaluate_expr_bounded`（解析済み。参照を返す数式は `Bounded::Areas`。`work` に `u64::MAX` を渡すと再計算の 1 セルと同じ上限）。`Calc` は変えない（`&self`）。時刻は `Calc::fixed_now`、ユーザー関数は `Calc::user_functions`、全角のバイト数は `Calc::dbcs`、乱数は `Calc` の乱数の今の状態から引く（評価では進めないので、再計算か `Calc::seed` までは同じ数が出る。前は固定の種で、いつも同じ数だった）。
+- **`dbcs` は `Calc` の欄**（`pub dbcs: bool`。既定は `false`）。プロセス全体のスイッチ（`gridcraft_functions::set_dbcs`）はない。関数には `Ctx::dbcs()`、評価器には `Pass::dbcs()` で渡る。
+- **`eval::Host` は `eval::Pass`**（評価器が周りに求めるもの: ブック・セルの値・時刻・乱数・ユーザー関数）。「ホスト」はエンジンを使うアプリ（xljs・RAS）だけを指す。ブックを指す名前は `book`（`Pass::book()`、引数・変数の `book`）。エンジン自身の実装は `recalc::pass::BookPass`（前の `PassHost`）。
+- **2 つの意味があった名前**: 「ブロック」は範囲の値を計算の間持つもの（`gridcraft_functions::Block`）だけにし、スピルの索引の 16 × 16 の升目は「タイル」（`spill_index.rs` の `TILE`・`tiles`）。「カバー」は列の帯の持ち方（`recalc/blocks.rs` の `Cover`）だけにし、セルを覆うスピルの答えは `Covering`。`functions/src/block.rs` の `Table` は `ArgRows`（テーブルはシートのテーブル `gridcraft_model::Table` だけ）。
+- `gridcraft/calc/src/tests.rs` など元の GridCraft のテストも変数の `wb` を `book` にした（GridCraft にはもう追従しない。`gridcraft/README.md`）。`gridcraft_core` の `to_number_in`・`days_in_month_in`・`parse_number_text_in`（「この日付方式で」の意味）と、`merged_in`・`spill_errors_in`・`stored_spill_in`（「この範囲の中の」の意味）はそのまま。
+
+**M7 でホストから見える名前と動きが変わったところ**（xljs を合わせるときに見る。一覧は `gridcraft/README.md` の「Names」にも）:
+
+| 前 | 今 |
+|---|---|
+| `gridcraft_calc::Outline`（`gridcraft_calc::outline`） | `BookInfo`（`gridcraft_calc::book_info`。`book_info::name_reference`） |
+| `gridcraft_calc::Cells`（`gridcraft_calc::cells`） | `BookRead`（読み取り）と `BookWrite`（書き込みの 5 つ）。`gridcraft_calc::book` |
+| `Calc::rebuild_in`・`recalc_all_in`・`cells_changed_in` | `Calc::rebuild`・`recalc_all`・`cells_changed` |
+| `recalc::evaluate_in`・`evaluate_expr_in`・`evaluate_inner_expr`・`evaluate_bounded_in`（関数） | `Calc::evaluate`・`evaluate_expr`・`evaluate_inner_expr`・`evaluate_bounded`・`evaluate_expr_bounded`（`&Calc` のメソッド） |
+| `gridcraft_xlsx_formulas::apply_legacy_in` | `apply_legacy` |
+| `gridcraft_functions::set_dbcs(on)` | `calc.dbcs = on` |
+| `gridcraft_calc::eval::Host`・`Evaluator::host` | `eval::Pass`・`Evaluator::pass`（`Pass::dbcs()` が増えた。既定は `false`） |
+
+- xljs で要らなくなるもの: `GridRef` の書き込みの空実装 5 つ（`BookRead` だけを実装する）、`Reader`（自前の `Host`。`Engine::eval`・`eval_value` は `calc.evaluate_expr_bounded(&view, si, at, e, u64::MAX)`・`calc.evaluate_inner_expr(…)` に替わる）、`engine()` の `set_dbcs` の呼び出し（`calc.dbcs` に入れる）。`PictureHost`（セルの値を差し替える評価）は `eval::Pass` の実装として残る。
+- 保存しない評価の動き: `NOW()`・`TODAY()` は `Calc::fixed_now`（入っていれば）、ユーザー関数は `Calc::user_functions` を呼ぶ（前は `#NAME?`）、`LENB` などは `Calc::dbcs` に従う。
 
 **命名の整理の状態**（下の表。2026-12-12 に見直した）:
 - 直したもの: `chart_parts` → `parts`、`KeptRelationships` → `KeptContent`（`kept_content`・`package_kept`）、`rewrite_parts`・`rewrite_elements` → `rewrite_xml`・`rewrite_kept_elements`、`*_crate`（`set_result*`・`type_code`・`merged_ranges`・`set_*_opt`・`*_as_read`・`add_sheet_as_read`）、VML の `adjustment_*`（削除）、`Place`（なくなった）、`KeptShape`・`KeptAnchor`（なくなり、部品の持ち主は `AnchorParts`）、`KeptVmlShape` → `VmlControlShape`、`sheet_controls(ws)` → `controls_of(ws)`、VML の図形の番号の呼び方（クレートの中は `shape_id` に。`read_number`・`ole_id`・`ole_numbers`・`shape_numbers` はない）、`mirror`・copy・写し（写しは `mirror`。複製は copy）、2 つの `vml_style`（1 つに）。
@@ -312,19 +336,19 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 
 **目的**: 読む → 編集する → 計算する → 書く が同じブックの上で完結する。
 
-1. **アダプタのクレートを作る**（`spreadsheet-calc`。umya-spreadsheet と `gridcraft-calc` に依存する）: RAS の `book/grid.rs`・`book/beside.rs` を土台に、`Cells`/`Outline` の umya 向けの実装を置く。値とエラーの変換、名前・テーブル・フィルターの変換とそのキャッシュを含む。
+1. **アダプタのクレートを作る**（`spreadsheet-calc`。umya-spreadsheet と `gridcraft-calc` に依存する）: RAS の `book/grid.rs`・`book/beside.rs` を土台に、`BookInfo`・`BookRead`・`BookWrite`（前の `Outline`・`Cells`）の umya 向けの実装を置く。値とエラーの変換、名前・テーブル・フィルターの変換とそのキャッシュを含む。
 2. **状態をブックに持つ**:
    - 解析済みの数式は `CellFormula::parsed`（M3 で編集に追従する）。
    - 計算結果はセルに直に書く（`existing_cell_mut`）。
    - スピルの範囲と値は `Worksheet` が持つ（保存では今と同じくセルの値として書く。保存の前に書き込み、後で戻す手順をなくす）。
    - ファイルが持てないエラー（`#SPILL!` など）もブックが持つ。
 3. **計算の設定をブックから答える**: アダプタの `calc_settings` が、ブックの `calcPr` の計算方法（`calc_mode`）と表示桁の精度（`full_precision` の逆）も入れる。手動計算はエンジンの `CalcMode::Manual` に任せ、RAS の `Book::manual` と、手動のときに入力した数式を自分で評価する処理をなくす（`Application.Calculation` はブックの `calc_mode` を読み書きする）。
-4. **エンジンの入口を直す**: `_in` の接尾辞を取る（M1 で `Workbook` 専用の入口を消した後）。`evaluate_expr` は読むだけのトレイトを受け、`Calc` の種・時刻・ユーザー関数を通す（ホストの書き込みの空実装 5 つと、xljs の自前の `Host` が要らなくなる）。`set_dbcs` は `Calc` の設定にする。
-5. **`Outline` の答えの型**: 名前・テーブルを `gridcraft_model` の型で返すために変換とキャッシュが要る。umya の型から直に答えられる形に変える（変換のキャッシュがなくなる）。
+4. **エンジンの入口を直す**（済み。上の「M7 で決めたこと」）: `_in` の接尾辞を取る（M1 で `Workbook` 専用の入口を消した後）。`evaluate_expr` は読むだけのトレイトを受け、`Calc` の種・時刻・ユーザー関数を通す（ホストの書き込みの空実装 5 つと、xljs の自前の `Host` が要らなくなる）。`set_dbcs` は `Calc` の設定にする。
+5. **`BookInfo`（前の `Outline`）の答えの型**: 名前・テーブルを `gridcraft_model` の型で返すために変換とキャッシュが要る。umya の型から直に答えられる形に変える（変換のキャッシュがなくなる）。
 6. **RAS を移す**: 自前のアダプタ、`gm::Cell` を作る中間の表現（`grid.rs` の `taken()` など）を消す。
 7. xljs は後で合わせる（D7）: `SheetState.formulas`・`pending`・`store()`・`calc_reset` が要らなくなる。`book.calculate()` まで保存された値を見せる仕様なら、その見せ方は xljs 側で決める。
 
-**完了の条件**: RAS の計算・並べ替え・ユーザー関数のテストが通る。エンジンのテスト（`cells_tests.rs`）がアダプタでも同じ結果になる。
+**完了の条件**: RAS の計算・並べ替え・ユーザー関数のテストが通る。エンジンのテスト（`book_tests.rs`。前の `cells_tests.rs`）がアダプタでも同じ結果になる。
 
 ## M8 ホスト側の迂回をなくす
 
@@ -363,6 +387,6 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 | `shape_id`・`spid`・`control_shape_id`・`read_number`・`ole_id`、`edit_object` の id と `edit_control` の id | VML の図形番号と `cNvPr` の id を型で分ける | M6（呼び方は `shape_id` と `id` にそろえた。型は公開の形が変わるので M8） |
 | `mirror`・copy・写し、`CopyOf` | `mirror` に統一 | M6（済み。`CopyOf` は複製の元で、写しではないので残す） |
 | `Worksheet::sheet_controls()` と `drawingml::controls::sheet_controls(ws)`、`xml_tree::Node` と `tree::Node` | 片方を改名（`Node` は M6 で 1 つになる） | M6（`controls_of` は済み。`xml_tree::Node` は xljs を合わせるときに） |
-| `gridcraft_calc::Cells`（トレイト）と `structs::Cells`（入れ物）、`Outline`（ホストでは行・列のグループ化） | トレイトの側を改名 | M7 |
-| `Host`・`PassHost`・`book()`・`outline()`・変数の `wb`、`_in` の接尾辞 | `book` に統一。`_in` を取る | M1・M7 |
-| `Block`・`Cover`（それぞれ 2 つの別の意味）、`functions/src/block.rs` の `Table` | 片方を改名 | M7 |
+| `gridcraft_calc::Cells`（トレイト）と `structs::Cells`（入れ物）、`Outline`（ホストでは行・列のグループ化） | トレイトの側を改名 | M7（済み。`BookRead`・`BookWrite` と `BookInfo`） |
+| `Host`・`PassHost`・`book()`・`outline()`・変数の `wb`、`_in` の接尾辞 | `book` に統一。`_in` を取る | M1・M7（済み。`Host` は `Pass`、`PassHost` は `BookPass`、`outline`・`wb` は `book`） |
+| `Block`・`Cover`（それぞれ 2 つの別の意味）、`functions/src/block.rs` の `Table` | 片方を改名 | M7（済み。スピルの索引の `Block` は `TILE`・`tiles`、`Cover` は `Covering`、`Table` は `ArgRows`） |

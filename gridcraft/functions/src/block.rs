@@ -154,7 +154,7 @@ impl Window {
 
 /// Whether argument `i` of the function `name` may be a [`Window`]: the table of a lookup, the
 /// ranges of the functions that count or add by criteria, the arrays of SUMPRODUCT. They read it
-/// through [`Table`]. (INDEX and the ranges of XLOOKUP are references: the engine reads only the
+/// through [`ArgRows`]. (INDEX and the ranges of XLOOKUP are references: the engine reads only the
 /// cells they answer, and the lookup range of XLOOKUP as XMATCH's.)
 pub fn reads_window(name: &str, i: usize) -> bool {
     match name {
@@ -171,9 +171,9 @@ pub fn reads_window(name: &str, i: usize) -> bool {
 
 /// The values of an argument that is a range, an array or a single value, as the functions
 /// [`reads_window`] names read them: row by row, whether the argument is an array or a window.
-pub(crate) struct Table<'a> {
+pub(crate) struct ArgRows<'a> {
     array: Cow<'a, Array>,
-    /// The first row of the table in `array`.
+    /// The first row of the argument in `array`.
     row: usize,
     pub(crate) rows: usize,
     pub(crate) cols: usize,
@@ -181,18 +181,18 @@ pub(crate) struct Table<'a> {
     pub(crate) block: Option<&'a Block>,
 }
 
-impl<'a> Table<'a> {
-    pub(crate) fn of(arg: &'a crate::Arg) -> Table<'a> {
+impl<'a> ArgRows<'a> {
+    pub(crate) fn of(arg: &'a crate::Arg) -> ArgRows<'a> {
         if let Some(w) = &arg.window {
             let a = w.block.array.as_ref();
-            return Table { array: Cow::Borrowed(a), row: w.row, rows: w.rows, cols: a.cols, block: Some(&w.block) };
+            return ArgRows { array: Cow::Borrowed(a), row: w.row, rows: w.rows, cols: a.cols, block: Some(&w.block) };
         }
         let array = crate::util::as_array(&arg.value);
         let (rows, cols) = (array.rows, array.cols);
-        Table { array, row: 0, rows, cols, block: arg.block() }
+        ArgRows { array, row: 0, rows, cols, block: arg.block() }
     }
 
-    /// The first row of the table in its block.
+    /// The first row of the argument in its block.
     pub(crate) fn row(&self) -> usize {
         self.row
     }

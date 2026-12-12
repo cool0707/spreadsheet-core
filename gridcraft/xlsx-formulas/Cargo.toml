@@ -16,7 +16,7 @@ doctest = false
 gridcraft-core = { path = "../core" }
 gridcraft-formula = { path = "../formula" }
 gridcraft-model = { path = "../model" }
-# xljs: for `gridcraft_calc::Cells`, through which `apply_legacy_in` reads and replaces formulas.
+# xljs: for `gridcraft_calc::BookWrite`, through which `apply_legacy` reads and replaces formulas.
 gridcraft-calc = { path = "../calc" }
 
 [dev-dependencies]

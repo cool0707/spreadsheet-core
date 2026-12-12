@@ -1,14 +1,14 @@
 use super::blocks::{Blocks, Covered, Known, MAX_COVER_CELLS, MIN_CELLS};
 use super::graph::{HashMap, HashSet, Key};
-use super::{Evaluator, Host, Workbook, stack_position};
-use crate::cells::Cells;
-use crate::spill_index::{Cover, SpillIndex};
+use super::{Evaluator, Pass, Workbook, stack_position};
+use crate::book::BookRead;
+use crate::spill_index::{Covering, SpillIndex};
 use gridcraft_core::{Array, CellError, CellRef, RangeRef, Value};
 use gridcraft_formula::Expr;
 
 /// Formulas a formula may calculate on demand one inside the other (each needing one another's
 /// value before it is done). Each level takes stack, so a chain deeper than this is suspended and
-/// calculated from the top instead (see [`PassHost::calculate`]): long dependency chains calculate
+/// calculated from the top instead (see [`BookPass::calculate`]): long dependency chains calculate
 /// whatever order they come in, with bounded stack.
 const MAX_NESTED: usize = 64;
 
@@ -19,9 +19,9 @@ const MAX_ITERATION_WORK: usize = 10_000_000;
 /// A block's results by last row: its sum and count, or `None` when it can't be summed from constants.
 type BlockSums = std::collections::BTreeMap<u32, Option<(f64, u64)>>;
 
-// xljs: the cells are read through `Cells` (`book`), and what is not a cell through its
-// `Outline` (the field `wb: &Workbook` is gone).
-pub(super) struct PassHost<'a, B: Cells = Workbook> {
+// xljs: the cells are read through `BookRead` (`book`), and what is not a cell through its
+// `BookInfo` (GridCraft's field `wb: &Workbook` is gone).
+pub(super) struct BookPass<'a, B: BookRead = Workbook> {
     book: &'a B,
     exprs: &'a HashMap<Key, std::sync::Arc<Expr>>,
     pub(super) results: HashMap<Key, Value>,
@@ -92,6 +92,8 @@ pub(super) struct PassHost<'a, B: Cells = Workbook> {
     sums: HashMap<(usize, CellRef, u32), BlockSums>,
     /// xljs: the functions the host defines (`Calc::user_functions`).
     user: crate::UserFunctionsSlot,
+    /// xljs: whether the byte functions count a full-width character as two (`Calc::dbcs`).
+    dbcs: bool,
     /// xljs: the shifts of the formulas whose tree in `exprs` is one shared by formulas of its
     /// shape (`gridcraft_formula::shape`); the others have none.
     shifts: HashMap<Key, gridcraft_formula::Shift>,
@@ -102,9 +104,9 @@ pub(super) struct PassHost<'a, B: Cells = Workbook> {
     circular_reads: u64,
 }
 
-impl<'a, B: Cells> PassHost<'a, B> {
+impl<'a, B: BookRead> BookPass<'a, B> {
     pub(super) fn new(book: &'a B, exprs: &'a HashMap<Key, std::sync::Arc<Expr>>, rng: &'a mut u64, now: f64) -> Self {
-        PassHost {
+        BookPass {
             book,
             exprs,
             results: HashMap::with_capacity_and_hasher(exprs.len(), Default::default()),
@@ -141,6 +143,7 @@ impl<'a, B: Cells> PassHost<'a, B> {
             out_of_stack: false,
             sums: HashMap::default(),
             user: crate::UserFunctionsSlot::default(),
+            dbcs: false,
             shifts: HashMap::default(),
             blocks: Blocks::default(),
             circular_reads: 0,
@@ -150,6 +153,12 @@ impl<'a, B: Cells> PassHost<'a, B> {
     /// xljs: the functions the host defines.
     pub(super) fn with_user(mut self, user: crate::UserFunctionsSlot) -> Self {
         self.user = user;
+        self
+    }
+
+    /// xljs: whether the byte functions count a full-width character as two (`Calc::dbcs`).
+    pub(super) fn with_dbcs(mut self, dbcs: bool) -> Self {
+        self.dbcs = dbcs;
         self
     }
 
@@ -202,18 +211,18 @@ fn spill_hits_overlap(index: &SpillIndex, sheet: usize, hits: &[CellRef], range:
 /// overlaps merged cells, holds other cells, or the spill of another formula that outranks it on
 /// a cell they share (see `Standing`; unless that formula is recalculated in this pass, and so
 /// may spill elsewhere now). A spill it outranks gives way to it when written back.
-fn spill_blocked<B: Cells>(host: &PassHost<'_, B>, (sheet, anchor): Key, a: &Array) -> bool {
-    if sheet >= host.book.sheet_count() {
+fn spill_blocked<B: BookRead>(pass: &BookPass<'_, B>, (sheet, anchor): Key, a: &Array) -> bool {
+    if sheet >= pass.book.sheet_count() {
         return false;
     }
     let end =
         CellRef::new(anchor.row.saturating_add((a.rows as u32).saturating_sub(1)), anchor.col.saturating_add((a.cols as u32).saturating_sub(1)));
     let range = RangeRef::new(anchor, end);
-    // xljs: the cells, the spilled values and the spill areas through `Cells`.
-    let book = host.book;
+    // xljs: the cells, the spilled values and the spill areas through `BookRead`.
+    let book = pass.book;
     let own = book.spill_area(sheet, anchor);
     let default = super::Standing::default();
-    let standing = host.standing.unwrap_or(&default);
+    let standing = pass.standing.unwrap_or(&default);
     let spilled_over = |c: CellRef| {
         !own.is_some_and(|o| o.contains(c)) && {
             let mut over = false;
@@ -221,7 +230,7 @@ fn spill_blocked<B: Cells>(host: &PassHost<'_, B>, (sheet, anchor): Key, a: &Arr
                 // A formula recalculated in this pass lays its array out again.
                 over = o != anchor
                     && r.contains(c)
-                    && !host.exprs.contains_key(&(sheet, o))
+                    && !pass.exprs.contains_key(&(sheet, o))
                     && standing.outranks_at(((sheet, o), Some(r)), ((sheet, anchor), own), c);
                 !over
             });
@@ -244,7 +253,7 @@ fn spill_blocked<B: Cells>(host: &PassHost<'_, B>, (sheet, anchor): Key, a: &Arr
 }
 
 /// xljs: whether a stored cell of `range` other than `anchor` holds a value or a formula.
-fn occupied<B: Cells>(book: &B, sheet: usize, range: RangeRef, anchor: CellRef) -> bool {
+fn occupied<B: BookRead>(book: &B, sheet: usize, range: RangeRef, anchor: CellRef) -> bool {
     let mut found = false;
     book.walk(sheet, range, &mut |c, cell| {
         found = c != anchor && (!cell.value.is_empty() || cell.formula.is_some());
@@ -255,7 +264,7 @@ fn occupied<B: Cells>(book: &B, sheet: usize, range: RangeRef, anchor: CellRef) 
 
 /// Whether `arr`, anchored at `anchor`, would spill exactly what the sheet already holds over
 /// `range`: the same area, nothing new in the way, and the same values.
-pub(super) fn spills_as_before<B: Cells>(book: &B, sheet: usize, anchor: CellRef, range: RangeRef, arr: &Array) -> bool {
+pub(super) fn spills_as_before<B: BookRead>(book: &B, sheet: usize, anchor: CellRef, range: RangeRef, arr: &Array) -> bool {
     if sheet >= book.sheet_count() {
         return false;
     }
@@ -264,7 +273,7 @@ pub(super) fn spills_as_before<B: Cells>(book: &B, sheet: usize, anchor: CellRef
     if RangeRef::new(anchor, end) != range || book.merged_in(sheet, range) || (arr.data.len() > 1 && book.in_table(sheet, anchor)) {
         return false;
     }
-    // xljs: through `Cells`, as two walks instead of two lookups per cell of the range: no cell
+    // xljs: through `BookRead`, as two walks instead of two lookups per cell of the range: no cell
     // of it but the anchor holds content, and its spilled values are the array's, one for one.
     let mut clear = true;
     book.walk(sheet, range, &mut |c, cell| {
@@ -287,7 +296,7 @@ pub(super) fn spills_as_before<B: Cells>(book: &B, sheet: usize, anchor: CellRef
     same && expected.next().is_none()
 }
 
-impl<B: Cells> PassHost<'_, B> {
+impl<B: BookRead> BookPass<'_, B> {
     /// xljs: the cover of the columns of `range` from the top of the sheet to its last used row,
     /// when they hold constants alone, and the window of `range` in it (`None` inside: not kept).
     /// `None`: the columns hold formulas.
@@ -359,15 +368,15 @@ impl<B: Cells> PassHost<'_, B> {
         (self.suspend.is_none() && self.circular_reads == circular).then_some(data)
     }
 
-    /// xljs: the spilled values the book stores inside `range` (`Cells::walk_spilled`), for a
+    /// xljs: the spilled values the book stores inside `range` (`BookRead::walk_spilled`), for a
     /// range read: the tests count the values it looks at in `spill_visits`.
     fn stored_spill_in(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
         #[cfg(test)]
-        let before = crate::cells::spill_looks();
+        let before = crate::book::spill_looks();
         self.book.walk_spilled(sheet, range, f);
         #[cfg(test)]
         {
-            self.spill_visits += crate::cells::spill_looks() - before;
+            self.spill_visits += crate::book::spill_looks() - before;
         }
     }
 
@@ -675,8 +684,8 @@ fn fit_to_range(v: Value, range: RangeRef) -> Value {
     Array::new(h, w, data).map(Value::from).unwrap_or(Value::Error(CellError::Value))
 }
 
-impl<B: Cells> Host for PassHost<'_, B> {
-    fn book(&self) -> &dyn Cells {
+impl<B: BookRead> Pass for BookPass<'_, B> {
+    fn book(&self) -> &dyn BookRead {
         self.book
     }
     fn stack_top(&self) -> Option<usize> {
@@ -687,6 +696,9 @@ impl<B: Cells> Host for PassHost<'_, B> {
     }
     fn user_function(&mut self, call: &crate::UserCall) -> Option<Value> {
         self.user.call(call)
+    }
+    fn dbcs(&self) -> bool {
+        self.dbcs
     }
     fn spill_range(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef> {
         let k = (sheet, anchor);
@@ -718,9 +730,9 @@ impl<B: Cells> Host for PassHost<'_, B> {
         // A cell covered by a spill computed in this pass. Where several overlap, the first in
         // `spills`' iteration order counts, as it always has.
         let covering = match self.spill_index.covering(sheet, c) {
-            Cover::None => None,
-            Cover::One(a) => self.spills.get_key_value(&(sheet, a)),
-            Cover::Many => self.spills.iter().find(|(a, arr)| a.0 == sheet && spill_covers(a.1, arr, c)),
+            Covering::None => None,
+            Covering::One(a) => self.spills.get_key_value(&(sheet, a)),
+            Covering::Many => self.spills.iter().find(|(a, arr)| a.0 == sheet && spill_covers(a.1, arr, c)),
         };
         if let Some((anchor, arr)) = covering {
             let (dr, dc) = ((c.row - anchor.1.row) as usize, (c.col - anchor.1.col) as usize);
@@ -906,7 +918,7 @@ impl<B: Cells> Host for PassHost<'_, B> {
         let book = self.book;
         // When fewer calculations are in play than cells to inspect, check their coordinates
         // first. A formula near the bottom of a dense range would otherwise cost two walks.
-        // xljs: through `Cells`, which does not say how many cells a sheet stores.
+        // xljs: through `BookRead`, which does not say how many cells a sheet stores.
         let pass_cells = self.pending.len() + self.results.len();
         let checked_pass = (pass_cells as u64) < range.count();
         if checked_pass && self.pending.iter().chain(self.results.keys()).any(|&(s, c)| s == sheet && range.contains(c)) {
