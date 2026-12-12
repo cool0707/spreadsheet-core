@@ -673,8 +673,13 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
     {
         let i = at(&mut list, id, "Pict");
         let ctl = &mut list[i];
+        // Its name is its mirror's in the drawing, as Excel names it
+        // ("Object 1"); without a mirror (files of Excel 2007), its program.
         if ctl.name.is_empty() {
-            ctl.name = o.prog_id().to_string();
+            ctl.name = ws
+                .worksheet_drawing()
+                .mirror_name(id)
+                .unwrap_or_else(|| o.prog_id().to_string());
         }
         let pr = o.embedded_object_properties();
         if ctl.anchor.is_none() {

@@ -1850,6 +1850,24 @@ impl WorksheetDrawing {
             .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
     }
 
+    /// The name of the mirror of the control (or embedded object) whose
+    /// shape is `id`.
+    pub(crate) fn mirror_name(&self, id: u32) -> Option<String> {
+        self.alternate_content_collection()
+            .iter()
+            .flat_map(|k| k.anchors())
+            .map(DrawingAnchor::content)
+            .find(|c| mirrors_id(c, id))
+            .and_then(|c| c.shape.as_ref())
+            .map(|s| {
+                s.non_visual_shape_properties()
+                    .non_visual_drawing_properties()
+                    .name()
+                    .to_string()
+            })
+            .filter(|name| !name.is_empty())
+    }
+
     /// The number of the shape of the control whose mirror in the drawing
     /// is named `name` (1025 of `_x0000_s1025`).
     pub(crate) fn mirror_named(&self, name: &str) -> Option<u32> {

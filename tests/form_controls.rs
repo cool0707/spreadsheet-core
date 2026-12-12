@@ -462,3 +462,18 @@ fn the_formulas_of_the_properties_of_controls_are_rewritten() {
     assert!(props.contains("fmlaLink=\"$B$5\""), "{props}");
     assert!(!props.contains("fmlaLink=\"$B$3\""), "{props}");
 }
+
+/// An embedded object is named as Excel names it: by its mirror in the
+/// drawing ("Object 1"), not by its program.
+#[test]
+fn an_embedded_object_has_the_name_of_its_mirror() {
+    let book = umya_spreadsheet::reader::xlsx::read("./tests/test_files/aaa.xlsm").unwrap();
+    let names: Vec<String> = book
+        .sheet_collection()
+        .iter()
+        .flat_map(umya_spreadsheet::drawingml::controls::controls_of)
+        .filter(|c| c.kind == "Pict")
+        .map(|c| c.name)
+        .collect();
+    assert_eq!(names, ["Object 2", "Object 3", "Object 4", "Object 1"]);
+}

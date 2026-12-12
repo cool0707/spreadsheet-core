@@ -123,6 +123,7 @@
 - 「写し」（`mirror`）は、コントロールと埋め込みオブジェクトの、描画の中の代わりの図形だけを指す。英語の説明で写しを copy と書いていたところ（`NonVisualDrawingProperties` の 3 か所）を mirror に直した。オブジェクトの複製（`duplicate_object`・`CopyOf`）、シートの複製、作業用の複製は「複製」・copy と書く（README とこの文書の「写し」も見直した）。
 
 **M6 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
+- `controls_of` の埋め込みオブジェクト（`kind` が "Pict"）の `name` は、描画の写しの名前（Excel が付ける「Object 1」など）。写しがないとき（Excel 2007 のファイル）だけ progId。前は progId だった。
 - `OleObject::two_cell_anchor`・`two_cell_anchor_mut`・`set_two_cell_anchor`（と `get_*` の別名）はない。増えたもの: `NonVisualDrawingProperties::set_control_shape_id`、`AlternateContent::mirror_of`（公開にした）。
 - `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。
 - `WorksheetDrawing` の `*_collection()` は見方（`Vec<&T>`）で、`one_cell_anchor_collection()`・`two_cell_anchor_collection()` は絵のアンカーも含む。`*_collection_mut()` は `Vec<&mut T>`（足すのは `add_anchor`・`add_two_cell_anchor_collection` など）。`get_*` の別名、`forget_kept_shapes` はない。
