@@ -134,7 +134,7 @@ impl MapBook {
 /// The table of the story, as the model has it. The engine reads its range, its header and
 /// totals rows and its columns.
 fn sales(name: &str, range: RangeRef, columns: &[&str], filter: Vec<(u32, FilterCriterion)>) -> Table {
-    let column = |name: &&str| TableColumn { name: name.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None };
+    let column = |name: &&str| TableColumn { name: name.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None, query_field_id: None };
     Table {
         id: 1,
         name: name.to_string(),
@@ -148,6 +148,7 @@ fn sales(name: &str, range: RangeRef, columns: &[&str], filter: Vec<(u32, Filter
         first_col: false,
         last_col: false,
         filter_button: true,
+        query_table: None,
         filter,
         table_type: None,
         connection_id: None,
@@ -332,7 +333,7 @@ fn two_sheets() -> Workbook {
     let unlocked = wb.styles.derive(StyleId::DEFAULT, |s| s.protection.locked = false);
     let concealed = wb.styles.derive(StyleId::DEFAULT, |s| s.protection.hidden = true);
     if let Some(sh) = wb.sheet_mut(0) {
-        let filter = vec![(0, FilterCriterion::Values { values: vec!["a".into()], blanks: false })];
+        let filter = vec![(0, FilterCriterion::Values { values: vec!["a".into()], blanks: false, identities: vec![] })];
         sh.tables.push(sales("Sales", range("O1:R5"), SALES, filter));
         sh.merges.push(range("U1:V2"));
         sh.rows.entry(2).or_default().hidden = true;

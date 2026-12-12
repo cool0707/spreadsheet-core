@@ -12,7 +12,7 @@ and `Outline` traits below), and umya-spreadsheet does not depend on them: they 
 repository and its branches (`README.md`, 6).
 
 - Source: https://github.com/storytold/gridcraft, commit
-  `8bde636f272cb5ac1d9b945cecf17791febe605d` (2026-11-14, version 0.19.1).
+  `a13d6261ae6585032c7150415f3609950eda4cc7` (2026-12-11, version 0.20.0).
 - License: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`). The regional format
   data in `core/src/region.rs` follows Unicode CLDR (Unicode License v3, in `NOTICE`).
 

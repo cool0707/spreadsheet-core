@@ -159,7 +159,7 @@ fn filled_columns_calculate_as_their_own_trees_do() {
 #[test]
 fn arrays_tables_and_criteria_calculate_as_their_own_trees_do() {
     let mut wb = Workbook::new();
-    let column = |n: &str| TableColumn { name: n.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None };
+    let column = |n: &str| TableColumn { name: n.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None, query_field_id: None };
     wb.sheet_mut(0).unwrap().tables.push(Table {
         id: 1,
         name: "Sales".into(),
@@ -173,6 +173,7 @@ fn arrays_tables_and_criteria_calculate_as_their_own_trees_do() {
         first_col: false,
         last_col: false,
         filter_button: true,
+        query_table: None,
         filter: Vec::new(),
         table_type: None,
         connection_id: None,
