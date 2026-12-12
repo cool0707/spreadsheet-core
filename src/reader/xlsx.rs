@@ -183,7 +183,7 @@ fn read_sheet(
         )?;
     }
     if !cell_metadata.is_empty() {
-        for cell in worksheet.cells_crate_mut().collection_mut() {
+        for cell in worksheet.cell_collection_mut().iter_mut() {
             cell.resolve_cell_metadata(cell_metadata);
         }
     }

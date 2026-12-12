@@ -66,44 +66,6 @@ pub(crate) struct Stylesheet {
 }
 
 impl Stylesheet {
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn fonts_mut(&mut self) -> &mut Fonts {
-        &mut self.fonts
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use fonts_mut()")]
-    pub(crate) fn get_fonts_mut(&mut self) -> &mut Fonts {
-        self.fonts_mut()
-    }
-    
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn fills_mut(&mut self) -> &mut Fills {
-        &mut self.fills
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use fills_mut()")]
-    pub(crate) fn get_fills_mut(&mut self) -> &mut Fills {
-        self.fills_mut()
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn borders_mut(&mut self) -> &mut BordersCrate {
-        &mut self.borders
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use borders_mut()")]
-    pub(crate) fn get_borders_mut(&mut self) -> &mut BordersCrate {
-        self.borders_mut()
-    }
 
     #[inline]
     /// The font of the Normal style: its name and size.

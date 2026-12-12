@@ -271,9 +271,9 @@ fn write_columns_and_rows(
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
 ) {
-    let mut column_dimensions = worksheet.column_dimensions_crate().clone();
+    let mut column_dimensions = worksheet.columns().clone();
     column_dimensions
-        .calculation_auto_width(worksheet.cells_crate(), worksheet.merge_cells_crate());
+        .calculation_auto_width(worksheet.cell_collection(), worksheet.merge_cells_crate());
     column_dimensions.write_to(writer, stylesheet);
 
     write_sheet_data(
@@ -303,7 +303,7 @@ fn write_sheet_data(
     let has_sheet_data = worksheet.has_sheet_data();
     write_start_tag(writer, "sheetData", vec![], !has_sheet_data);
 
-    let cells = worksheet.cells_crate();
+    let cells = worksheet.cell_collection();
     let rows = worksheet.row_dimensions_to_hashmap();
     let formula_shared_list = build_formula_shared_list(cells);
     // The rows that have only a dimension, to write among those with cells.
@@ -356,7 +356,7 @@ fn write_sheet_data(
 /// How the cells that say they share a formula are written
 /// ([`crate::helper::formula::shared_groups`]).
 fn build_formula_shared_list(cells: &Cells) -> HashMap<(u32, u32), Option<String>> {
-    crate::helper::formula::shared_groups(cells.iter_cells_sorted_by_row_column().filter_map(|cell| {
+    crate::helper::formula::shared_groups(cells.iter_collection().filter_map(|cell| {
         let formula = cell.cell_value().formula_obj()?;
         Some((cell.coordinate().col_num(), cell.coordinate().row_num(), formula))
     }))

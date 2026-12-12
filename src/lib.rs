@@ -237,7 +237,6 @@ pub fn new_file() -> Workbook {
     wb.set_theme(drawing::Theme::default_value());
     wb.set_stylesheet_default_value();
     let worksheet = wb.new_sheet("Sheet1").unwrap();
-    worksheet.set_active_cell("A1");
     let mut sheet_view = SheetView::default();
     sheet_view.set_workbook_view_id(0);
     let mut sheet_views = SheetViews::default();

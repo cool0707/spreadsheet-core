@@ -13,7 +13,6 @@ use super::{
     XlsxError,
     driver::{
         get_attribute,
-        get_attribute_value,
         xml_read_loop,
     },
 };
@@ -116,22 +115,12 @@ fn read_from_reader<R: io::BufRead>(
                     .sheet_format_properties_mut()
                     .set_attributes(&mut reader, e);
             }
-            b"selection" => {
-                for a in e.attributes().with_checks(false) {
-                    match a {
-                        Ok(ref attr) if attr.key.0 == b"activeCell" => {
-                            worksheet.set_active_cell(get_attribute_value(attr)?);
-                        }
-                        Ok(_) | Err(_) => {}
-                    }
-                }
-            }
             b"row" => {
                 let mut obj = Row::default();
                 obj.set_attributes(
                     &mut reader,
                     e,
-                    worksheet.cells_crate_mut(),
+                    worksheet.cell_collection_mut(),
                     shared_string_table,
                     stylesheet,
                     &mut formula_shared_list,
@@ -148,7 +137,7 @@ fn read_from_reader<R: io::BufRead>(
             b"cols" => {
                 let mut obj = Columns::default();
                 obj.set_attributes(&mut reader, e, stylesheet);
-                worksheet.set_column_dimensions_crate(obj);
+                worksheet.set_columns(obj);
             }
             b"mergeCells" => {
                 worksheet
@@ -257,22 +246,12 @@ fn read_from_reader<R: io::BufRead>(
                     .sheet_format_properties_mut()
                     .set_attributes(&mut reader, e);
             }
-            b"selection" => {
-                for a in e.attributes().with_checks(false) {
-                    match a {
-                        Ok(ref attr) if attr.key.0 == b"activeCell" => {
-                            worksheet.set_active_cell(get_attribute_value(attr)?);
-                        }
-                        Ok(_) | Err(_) => {}
-                    }
-                }
-            }
             b"row" => {
                 let mut obj = Row::default();
                 obj.set_attributes(
                     &mut reader,
                     e,
-                    worksheet.cells_crate_mut(),
+                    worksheet.cell_collection_mut(),
                     shared_string_table,
                     stylesheet,
                     &mut formula_shared_list,

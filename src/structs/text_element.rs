@@ -84,13 +84,6 @@ impl TextElement {
     }
 
     #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use run_properties_crate()")]
-    pub(crate) fn get_run_properties_crate(&mut self) -> Option<&mut Font> {
-        self.run_properties_crate()
-    }
-
-    #[inline]
     pub fn set_run_properties(&mut self, value: Font) -> &mut Self {
         self.run_properties = Some(Box::new(value));
         self

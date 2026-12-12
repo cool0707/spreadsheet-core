@@ -88,7 +88,6 @@ pub struct Worksheet {
     rows:                              Rows,
     columns:                           Columns,
     worksheet_drawing:                 WorksheetDrawing,
-    sheet_state:                       Box<str>,
     page_setup:                        PageSetup,
     page_margins:                      PageMargins,
     header_footer:                     HeaderFooter,
@@ -99,7 +98,6 @@ pub struct Worksheet {
     auto_filter:                       Option<AutoFilter>,
     comments:                          Vec<Comment>,
     threaded_comments:                 Vec<ThreadedComment>,
-    active_cell:                       Box<str>,
     tab_color:                         Option<Color>,
     code_name:                         StringValue,
     ole_objects:                       OleObjects,
@@ -230,36 +228,10 @@ impl Worksheet {
         self.cells.iter_collection().collect()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cells()")]
-    pub fn get_cells(&self) -> Vec<&Cell> {
-        self.cells()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn cells_sorted(&self) -> Vec<&Cell> {
-        self.cells.iter_cells_sorted_by_row_column().collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cells_sorted()")]
-    pub fn get_cells_sorted(&self) -> Vec<&Cell> {
-        self.cells_sorted()
-    }
-
     /// Get Cell List in mutable.
     #[inline]
-    pub fn cells_mut(&mut self) -> Vec<&mut Cell> {
-        self.cells.collection_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cells_mut()")]
-    pub fn get_cells_mut(&mut self) -> Vec<&mut Cell> {
-        self.cells_mut()
+    pub fn cells_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
+        self.cells.iter_mut()
     }
 
     /// The cells as the sheet holds them, by row and then by column: to
@@ -272,16 +244,9 @@ impl Worksheet {
     }
 
     /// (This method is crate only.)
-    /// Get Cells.
-    #[inline]
-    pub(crate) fn cells_crate(&self) -> &Cells {
-        &self.cells
-    }
-
-    /// (This method is crate only.)
     /// Get Cells in mutable.
     #[inline]
-    pub(crate) fn cells_crate_mut(&mut self) -> &mut Cells {
+    pub(crate) fn cell_collection_mut(&mut self) -> &mut Cells {
         &mut self.cells
     }
 
@@ -385,58 +350,6 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         self.cell_mut(coordinate)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn collection_by_column(&self, column_num: u32) -> Vec<&Cell> {
-        self.cells.iter_cells_by_column(column_num).collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_column()")]
-    pub fn get_collection_by_column(&self, column_num: &u32) -> Vec<&Cell> {
-        self.collection_by_column(*column_num)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn collection_by_row(&self, row_num: u32) -> Vec<&Cell> {
-        self.cells.iter_cells_by_row(row_num).collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_row()")]
-    pub fn get_collection_by_row(&self, row_num: &u32) -> Vec<&Cell> {
-        self.collection_by_row(*row_num)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn collection_by_column_to_hashmap(&self, column_num: u32) -> HashMap<u32, &Cell> {
-        self.cells.collection_by_column_to_hashmap(column_num)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_column_to_hashmap()")]
-    pub fn get_collection_by_column_to_hashmap(&self, column_num: &u32) -> HashMap<u32, &Cell> {
-        self.collection_by_column_to_hashmap(*column_num)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn collection_by_row_to_hashmap(&self, row_num: u32) -> HashMap<u32, &Cell> {
-        self.cells.collection_by_row_to_hashmap(row_num)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_row_to_hashmap()")]
-    pub fn get_collection_by_row_to_hashmap(&self, row_num: &u32) -> HashMap<u32, &Cell> {
-        self.collection_by_row_to_hashmap(*row_num)
     }
 
     /// Set Cell
@@ -906,7 +819,7 @@ impl Worksheet {
     /// Get Hyperlink convert to vec.
     pub(crate) fn hyperlink_collection(&self) -> Vec<(String, &Hyperlink)> {
         let mut result: Vec<(String, &Hyperlink)> = Vec::new();
-        for cell in self.cells.collection_sorted() {
+        for cell in self.cells.iter_collection() {
             if let Some(hyperlink) = cell.hyperlink() {
                 let coordition =
                     coordinate_from_index(cell.coordinate().col_num(), cell.coordinate().row_num());
@@ -1069,9 +982,9 @@ impl Worksheet {
     /// Calculation Auto Width.
     #[inline]
     pub fn calculation_auto_width(&mut self) -> &mut Self {
-        let cells = self.cells_crate().clone();
+        let cells = self.cell_collection().clone();
         let merge_cells = self.merge_cells_crate().clone();
-        self.column_dimensions_crate_mut()
+        self.columns
             .calculation_auto_width(&cells, &merge_cells);
         self
     }
@@ -1112,7 +1025,7 @@ impl Worksheet {
     #[inline]
     #[must_use]
     pub fn column_dimension_by_number(&self, col: u32) -> Option<&Column> {
-        self.column_dimensions_crate().column(col)
+        self.columns.column(col)
     }
 
     #[inline]
@@ -1127,7 +1040,7 @@ impl Worksheet {
     /// * `col` - Column Number.
     #[inline]
     pub fn column_dimension_by_number_mut(&mut self, col: u32) -> &mut Column {
-        self.column_dimensions_crate_mut().column_mut(col)
+        self.columns.column_mut(col)
     }
 
     #[inline]
@@ -1137,23 +1050,14 @@ impl Worksheet {
     }
 
     /// (This method is crate only.)
-    /// Get Column Dimension.
+    /// Set Column Dimension.
     #[inline]
-    pub(crate) fn column_dimensions_crate(&self) -> &Columns {
+    pub(crate) fn columns(&self) -> &Columns {
         &self.columns
     }
 
-    /// (This method is crate only.)
-    /// Get Column Dimension in mutable.
     #[inline]
-    pub(crate) fn column_dimensions_crate_mut(&mut self) -> &mut Columns {
-        &mut self.columns
-    }
-
-    /// (This method is crate only.)
-    /// Set Column Dimension.
-    #[inline]
-    pub(crate) fn set_column_dimensions_crate(&mut self, value: Columns) -> &mut Self {
+    pub(crate) fn set_columns(&mut self, value: Columns) -> &mut Self {
         self.columns = value;
         self
     }
@@ -1260,20 +1164,6 @@ impl Worksheet {
         self
     }
 
-    /// (This method is crate only.)
-    /// Get Row Dimension in mutable.
-    #[inline]
-    pub(crate) fn row_dimensions_crate_mut(&mut self) -> &mut Rows {
-        &mut self.rows
-    }
-
-    /// (This method is crate only.)
-    /// Get Row Dimension.
-    #[inline]
-    pub(crate) fn row_dimensions_crate(&self) -> &Rows {
-        &self.rows
-    }
-
     // ************************
     // WorksheetDrawing
     // ************************
@@ -1377,28 +1267,6 @@ impl Worksheet {
     pub fn set_header_footer(&mut self, value: HeaderFooter) -> &mut Self {
         self.header_footer = value;
         self
-    }
-
-    /// Get Active Cell.
-    #[inline]
-    #[must_use]
-    pub fn active_cell(&self) -> &str {
-        &self.active_cell
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_cell()")]
-    pub fn get_active_cell(&self) -> &str {
-        self.active_cell()
-    }
-
-    /// Set Active Cell.
-    /// # Arguments
-    /// * `cell` - Cell ex) "A1"
-    #[inline]
-    pub fn set_active_cell<S: Into<String>>(&mut self, cell: S) {
-        self.active_cell = cell.into().into_boxed_str();
     }
 
     /// Get R Id.
@@ -1679,27 +1547,6 @@ impl Worksheet {
     }
 
     // Get Sheet State
-    #[inline]
-    #[must_use]
-    pub fn sheet_state(&self) -> &str {
-        &self.sheet_state
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_state()")]
-    pub fn get_sheet_state(&self) -> &str {
-        self.sheet_state()
-    }
-
-    /// Set Sheet State.
-    /// # Arguments
-    /// * `value` - Sheet State.
-    #[inline]
-    pub fn set_sheet_state(&mut self, value: String) -> &mut Self {
-        self.sheet_state = value.into_boxed_str();
-        self
-    }
 
     // Get Page Setup.
     #[inline]
@@ -2387,7 +2234,7 @@ impl Worksheet {
     pub(crate) fn rewrite_formulas_with(&mut self, f: &mut crate::helper::formula::Rewriter<'_>) {
         let title = self.title.to_string();
         let host = Some(title.as_str());
-        for cell in self.cells.collection_mut() {
+        for cell in self.cells.iter_mut() {
             if let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() {
                 f.cell(host, formula);
             }
@@ -2451,7 +2298,7 @@ impl Worksheet {
                 LineAxis::Rows => c.coordinate().row_num() + edit.count > max,
                 LineAxis::Columns => c.coordinate().col_num() + edit.count > max,
             };
-            let gone: Vec<(u32, u32)> = self.cells.collection_mut().into_iter().filter(|c| over(c)).map(|c| (c.coordinate().col_num(), c.coordinate().row_num())).collect();
+            let gone: Vec<(u32, u32)> = self.cells.iter_collection().filter(|c| over(c)).map(|c| (c.coordinate().col_num(), c.coordinate().row_num())).collect();
             for at in gone {
                 self.remove_cell(at);
             }
@@ -2920,12 +2767,12 @@ impl Worksheet {
         let end_no = end_col.unwrap_or(self.highest_column());
 
         if let Some(row_style) = self
-            .row_dimensions_crate()
+            .rows
             .row_dimension(source_row_no)
             .map(Row::style)
             .cloned()
         {
-            self.row_dimensions_crate_mut()
+            self.rows
                 .row_dimension_mut(target_row_no)
                 .set_style(row_style);
         }
@@ -2953,12 +2800,12 @@ impl Worksheet {
         let end_no = end_row.unwrap_or(self.highest_row());
 
         if let Some(col_style) = self
-            .column_dimensions_crate()
+            .columns
             .column(source_col_no)
             .map(Column::style)
             .cloned()
         {
-            self.column_dimensions_crate_mut()
+            self.columns
                 .column_mut(target_col_no)
                 .set_style(col_style);
         }
