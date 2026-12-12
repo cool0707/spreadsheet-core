@@ -218,14 +218,14 @@ impl<'a> Info<'a> {
         style_at(ws, c).and_then(|s| s.numbering_format()).map_or("General", |f| f.format_code())
     }
 
-    pub(crate) fn date_system(&self) -> DateSystem {
+    pub fn date_system(&self) -> DateSystem {
         if self.0.date1904() { DateSystem::D1904 } else { DateSystem::D1900 }
     }
 
     /// How the workbook is calculated, from its calculation properties (`calcPr`): when
     /// (automatically, or when asked), iterative calculation and its limits, and whether with
     /// the precision the cells show.
-    pub(crate) fn calc_settings(&self) -> CalcSettings {
+    pub fn calc_settings(&self) -> CalcSettings {
         let options = self.0.calculation_properties();
         let mode = match options.calc_mode() {
             CalculateModeValues::Auto => CalcMode::Automatic,
@@ -238,7 +238,7 @@ impl<'a> Info<'a> {
         calc
     }
 
-    pub(crate) fn column_width(&self, sheet: usize, col: u32) -> f64 {
+    pub fn column_width(&self, sheet: usize, col: u32) -> f64 {
         let Some(ws) = self.ws(sheet) else { return 8.43 };
         let standard = || {
             let w = ws.sheet_format_properties().default_column_width();
@@ -251,15 +251,15 @@ impl<'a> Info<'a> {
         }
     }
 
-    pub(crate) fn sheet_protected(&self, sheet: usize) -> bool {
+    pub fn sheet_protected(&self, sheet: usize) -> bool {
         self.ws(sheet).is_some_and(|ws| ws.sheet_protection().is_some_and(|p| p.sheet()))
     }
 
-    pub(crate) fn cell_locked(&self, sheet: usize, c: CellRef) -> bool {
+    pub fn cell_locked(&self, sheet: usize, c: CellRef) -> bool {
         self.ws(sheet).is_some_and(|ws| style_at(ws, c).and_then(|s| s.protection()).is_none_or(locked))
     }
 
-    pub(crate) fn formula_hidden(&self, sheet: usize, c: CellRef) -> bool {
+    pub fn formula_hidden(&self, sheet: usize, c: CellRef) -> bool {
         self.ws(sheet).is_some_and(|ws| style_at(ws, c).and_then(|s| s.protection()).cloned().is_some_and(|mut p| p.hidden()))
     }
 
@@ -267,7 +267,7 @@ impl<'a> Info<'a> {
     /// for the result of a formula, and none for a cell an array spills into, which holds
     /// nothing), and the characters they are shown in, as the string says (`phoneticPr`), or
     /// else as the sheet says for its cells.
-    pub(crate) fn phonetic(&self, sheet: usize, c: CellRef) -> Option<PhoneticInfo<'static>> {
+    pub fn phonetic(&self, sheet: usize, c: CellRef) -> Option<PhoneticInfo<'static>> {
         let ws = self.ws(sheet)?;
         let text = ws.cell_collection().get(coord(c)).map(|cell| cell.cell_value()).filter(|v| !v.is_formula());
         let spans: Vec<PhoneticSpan<'static>> = text
@@ -289,7 +289,7 @@ impl<'a> Info<'a> {
         Some(PhoneticInfo { spans, kind })
     }
 
-    pub(crate) fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize> {
+    pub fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize> {
         self.table_of(table)?.columns().iter().position(|c| c.name().eq_ignore_ascii_case(name))
     }
 }
