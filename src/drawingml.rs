@@ -21,6 +21,7 @@
 
 pub mod anchor;
 pub mod chart;
+pub mod chart_spec;
 pub mod color;
 pub mod controls;
 pub mod geometry;
