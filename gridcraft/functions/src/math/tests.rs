@@ -501,7 +501,6 @@ fn matrices() {
 fn random() {
     let mut ctx = TestCtx::default();
     let spec = crate::lookup("RAND").unwrap();
-    assert!(spec.volatile);
     for _ in 0..50 {
         let v = crate::call(spec, &[], &mut ctx);
         let x = v.as_f64().unwrap();

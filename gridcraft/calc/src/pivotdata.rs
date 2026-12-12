@@ -111,7 +111,7 @@ impl Evaluator<'_> {
         // xljs: the report is asked of the outline, which answers the cell of it that shows the
         // value; the value is the one the sheet shows, so the formula and the report cell always
         // agree.
-        let at = self.host.outline().pivot_data(area.sheet, area.range, &data_field, &pairs)?;
+        let at = self.host.book().pivot_data(area.sheet, area.range, &data_field, &pairs)?;
         Ok(self.host.book().value(area.sheet, at))
     }
 }

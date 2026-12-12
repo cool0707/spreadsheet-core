@@ -75,18 +75,18 @@ impl Pair {
     }
 
     fn calculate(&mut self, what: &str) {
-        self.calc.0.rebuild(&self.plain);
-        self.calc.0.recalc_all(&mut self.plain);
-        self.calc.1.rebuild(&self.shared);
-        self.calc.1.recalc_all(&mut self.shared);
+        self.calc.0.rebuild_in(&self.plain);
+        self.calc.0.recalc_all_in(&mut self.plain);
+        self.calc.1.rebuild_in(&self.shared);
+        self.calc.1.recalc_all_in(&mut self.shared);
         self.compare(what);
     }
 
     /// Writes a constant and calculates what depends on it.
     fn edit(&mut self, sheet: usize, c: &str, input: &str) {
         self.put(sheet, c, input);
-        self.calc.0.cells_changed(&mut self.plain, &[(sheet, a1(c))]);
-        self.calc.1.cells_changed(&mut self.shared, &[(sheet, a1(c))]);
+        self.calc.0.cells_changed_in(&mut self.plain, &[(sheet, a1(c))]);
+        self.calc.1.cells_changed_in(&mut self.shared, &[(sheet, a1(c))]);
         self.compare(&format!("after {c} = {input}"));
     }
 

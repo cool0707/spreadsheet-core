@@ -1059,8 +1059,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         ),
         f!("UNIQUE", 1, 3, Lookup, A, "UNIQUE(array, [by_col], [exactly_once])", "Returns the distinct rows or columns of an array.", unique),
         f!("SEQUENCE", 1, 4, MathTrig, A, "SEQUENCE(rows, [columns], [start], [step])", "Builds an array of evenly stepped numbers.", sequence),
-        f!(volatile;
-            "RANDARRAY",
+        f!("RANDARRAY",
             0,
             5,
             MathTrig,
@@ -1288,7 +1287,6 @@ mod tests {
         let x = ev("RANDARRAY", vec![]);
         assert!(x.as_f64().is_some_and(|x| (0.0..1.0).contains(&x)) || matches!(x, Value::Array(_)));
         is_err(ev("RANDARRAY", vec![n(1.0), n(1.0), n(5.0), n(1.0)]), CellError::Value);
-        assert!(crate::lookup("RANDARRAY").unwrap().volatile);
     }
 
     #[test]

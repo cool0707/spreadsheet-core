@@ -1,7 +1,6 @@
 use super::blocks::{Blocks, Covered, Known, MAX_COVER_CELLS, MIN_CELLS};
 use super::graph::{HashMap, HashSet, Key};
 use super::{Evaluator, Host, Workbook, stack_position};
-use crate::Outline;
 use crate::cells::Cells;
 use crate::spill_index::{Cover, SpillIndex};
 use gridcraft_core::{Array, CellError, CellRef, RangeRef, Value};
@@ -89,12 +88,8 @@ pub(super) struct PassHost<'a, B: Cells = Workbook> {
     out_of_stack: bool,
     /// Sum and count of blocks that hold only constants, for `range_sum`. Keyed by sheet, first
     /// cell and last column; each value maps a last row to the block's result (`None`: the block
-    /// has a formula, a Python cell, an error value or a spilled value, so every longer one has too).
+    /// has a formula, an error value or a spilled value, so every longer one has too).
     sums: HashMap<(usize, CellRef, u32), BlockSums>,
-    /// The kept results of the Python cells in the pass: a Python cell isn't evaluated, its
-    /// result is laid out (an array spills from the cell, as a formula's does). Each one is in
-    /// `pending` until it is laid out, so a formula that reads it first gets its new value.
-    python: HashMap<Key, Value>,
     /// xljs: the functions the host defines (`Calc::user_functions`).
     user: crate::UserFunctionsSlot,
     /// xljs: the shifts of the formulas whose tree in `exprs` is one shared by formulas of its
@@ -145,7 +140,6 @@ impl<'a, B: Cells> PassHost<'a, B> {
             stack_top: 0,
             out_of_stack: false,
             sums: HashMap::default(),
-            python: HashMap::default(),
             user: crate::UserFunctionsSlot::default(),
             shifts: HashMap::default(),
             blocks: Blocks::default(),
@@ -165,13 +159,6 @@ impl<'a, B: Cells> PassHost<'a, B> {
         self
     }
 
-    /// Adds the dirty Python cells of the pass and their kept results: like the formulas, they
-    /// are pending until laid out, so every read path calculates them before reading them.
-    pub(super) fn with_python(mut self, python: HashMap<Key, Value>) -> Self {
-        self.pending.extend(python.keys().copied());
-        self.python = python;
-        self
-    }
 }
 
 /// Most spill areas a range read meets before they are checked for overlapping one another by
@@ -231,11 +218,10 @@ fn spill_blocked<B: Cells>(host: &PassHost<'_, B>, (sheet, anchor): Key, a: &Arr
         !own.is_some_and(|o| o.contains(c)) && {
             let mut over = false;
             book.walk_spill_areas(sheet, &mut |o, r| {
-                // A formula or Python cell recalculated in this pass lays its array out again.
+                // A formula recalculated in this pass lays its array out again.
                 over = o != anchor
                     && r.contains(c)
                     && !host.exprs.contains_key(&(sheet, o))
-                    && !host.python.contains_key(&(sheet, o))
                     && standing.outranks_at(((sheet, o), Some(r)), ((sheet, anchor), own), c);
                 !over
             });
@@ -320,7 +306,7 @@ impl<B: Cells> PassHost<'_, B> {
         let mut out = vec![Value::Empty; h * w];
         let mut plain = true;
         self.book.walk(sheet, cover, &mut |c, cell| {
-            if cell.formula.is_some() || cell.python {
+            if cell.formula.is_some() {
                 plain = false;
                 return false;
             }
@@ -451,9 +437,6 @@ impl<B: Cells> PassHost<'_, B> {
                 self.taint = true;
             }
             return v;
-        }
-        if let Some(result) = self.python.get(&k).cloned() {
-            return self.python_result(k, result);
         }
         let Some(expr) = self.exprs.get(&k) else {
             return self.book.value(k.0, k.1);
@@ -601,40 +584,6 @@ impl<B: Cells> PassHost<'_, B> {
         v
     }
 
-    /// A Python cell's kept result as its value: an array spills from the cell unless it is
-    /// blocked, malformed or larger than [`gridcraft_model::python::MAX_RESULT_CELLS`] (only a
-    /// crafted file holds one), which shows `#SPILL!`.
-    fn python_result(&mut self, k: Key, result: Value) -> Value {
-        self.pending.remove(&k);
-        let v = match result {
-            Value::Array(a) => {
-                let sane = a.rows >= 1
-                    && a.cols >= 1
-                    && a.rows.checked_mul(a.cols).is_some_and(|n| n == a.data.len() && n <= gridcraft_model::python::MAX_RESULT_CELLS);
-                if sane {
-                    self.spill_index.insert(k, a.rows, a.cols);
-                    self.spills.insert(k, a.clone());
-                    // xljs: the kept blocks the array reaches are read again.
-                self.blocks.spilled(k.0, spill_area(k.1, &a));
-                    a.data.first().cloned().unwrap_or_default()
-                } else {
-                    Value::Error(CellError::Spill)
-                }
-            }
-            v => v,
-        };
-        let v = match self.spills.get(&k) {
-            Some(a) if spill_blocked(self, k, a) => {
-                self.spills.remove(&k);
-                self.spill_index.remove(k);
-                Value::Error(CellError::Spill)
-            }
-            _ => v,
-        };
-        self.results.insert(k, v.clone());
-        v
-    }
-
     /// A formula's previous value for iterative calculation: from the last iteration, else the
     /// value it shows. Blank, and the `#CIRC!` of a loop calculated with iteration off, are 0.
     fn previous(&self, k: Key) -> Value {
@@ -730,9 +679,6 @@ impl<B: Cells> Host for PassHost<'_, B> {
     fn book(&self) -> &dyn Cells {
         self.book
     }
-    fn outline(&self) -> &dyn Outline {
-        self.book
-    }
     fn stack_top(&self) -> Option<usize> {
         (self.depth > 1).then_some(self.stack_top)
     }
@@ -796,12 +742,12 @@ impl<B: Cells> Host for PassHost<'_, B> {
             return out;
         }
         let book = self.book;
-        // Sparse walk: only stored cells; formula and Python cells that are (or were) dirty go
+        // Sparse walk: only stored cells; formula cells that are (or were) dirty go
         // through `compute`, constants are copied straight from the store.
         let mut formulas: Vec<(usize, CellRef)> = Vec::new();
         book.walk(sheet, range, &mut |c, cell| {
             let i = (c.row - range.start.row) as usize * w + (c.col - range.start.col) as usize;
-            if cell.formula.is_some() || cell.python {
+            if cell.formula.is_some() {
                 formulas.push((i, c));
             } else if let Some(slot) = out.get_mut(i) {
                 *slot = cell.value.clone();
@@ -933,11 +879,11 @@ impl<B: Cells> Host for PassHost<'_, B> {
             return false;
         }
         let book = self.book;
-        // Formula and Python cells first, in row-major order like `range_values`: reading one
-        // calculates it (a Python cell lays out its result) and the pass remembers the value, so
+        // Formula cells first, in row-major order like `range_values`: reading one
+        // calculates it and the pass remembers the value, so
         // the walk below gets the same value again without this method holding any.
         book.walk(sheet, range, &mut |c, cell| {
-            if cell.formula.is_some() || cell.python {
+            if cell.formula.is_some() {
                 let _ = self.cell_value(sheet, c);
             }
             true
@@ -947,7 +893,7 @@ impl<B: Cells> Host for PassHost<'_, B> {
         if self.range_has_spill(sheet, range) {
             return false;
         }
-        book.walk(sheet, range, &mut |c, cell| if cell.formula.is_some() || cell.python { f(&self.cell_value(sheet, c)) } else { f(cell.value) });
+        book.walk(sheet, range, &mut |c, cell| if cell.formula.is_some() { f(&self.cell_value(sheet, c)) } else { f(cell.value) });
         true
     }
     fn range_nonempty_bounds(&mut self, sheet: usize, range: RangeRef) -> Option<Option<RangeRef>> {
@@ -969,9 +915,9 @@ impl<B: Cells> Host for PassHost<'_, B> {
         let mut bounds: Option<RangeRef> = None;
         let mut plain = true;
         book.walk(sheet, range, &mut |c, cell| {
-            // With no pending or computed results in the block, formula and Python readers
+            // With no pending or computed results in the block, formula readers
             // see the stored values as well. Otherwise leave their evaluation to range_values.
-            if !checked_pass && (cell.formula.is_some() || cell.python) {
+            if !checked_pass && (cell.formula.is_some()) {
                 plain = false;
                 return false;
             }
@@ -1017,7 +963,7 @@ impl<B: Cells> Host for PassHost<'_, B> {
         if plain {
             book.walk(sheet, rest, &mut |_, cell| {
                 match cell.value {
-                    _ if cell.formula.is_some() || cell.python => plain = false,
+                    _ if cell.formula.is_some() => plain = false,
                     Value::Error(_) => plain = false,
                     Value::Number(n) => {
                         sum += n;

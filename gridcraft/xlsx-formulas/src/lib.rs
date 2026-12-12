@@ -2,17 +2,14 @@
 //! and `_xlpm.` prefixes ([`fmla`]), the functions that take them ([`tables`]) and the reading of
 //! legacy formulas, which Excel evaluates with implicit intersection (`array_formula`).
 //!
-//! This file is xljs's: the three modules are GridCraft's as they are, and what xljs calls of
-//! their crate-private parts is exported here ([`apply_legacy`] for the formulas of a file,
-//! [`save_as`] and [`legacy_reading`] for the formulas scripts write and read).
+//! What a host calls of the modules is exported here ([`apply_legacy_in`] for the formulas of a
+//! file, [`save_as`] and [`legacy_reading`] for the formulas scripts write and read).
 #![forbid(unsafe_code)]
-// What the modules have for GridCraft's own reader (Google Sheets' dummy functions) has no caller here.
-#![allow(dead_code)]
 
 use gridcraft_core::CellRef;
 use gridcraft_formula::Expr;
 use gridcraft_calc::Outline;
-use gridcraft_model::{Formula, Workbook};
+use gridcraft_model::Formula;
 
 mod array_formula;
 pub mod fmla;
@@ -41,13 +38,8 @@ impl Default for FunctionInfo {
 /// Rewrites the legacy cell formulas at `cells` (sheet index, positions) to their dynamic-array
 /// reading, with `@` where Excel intersects: a formula saved without dynamic-array metadata shows
 /// one value, and the evaluator gives that value only with the `@` written out. Call it once the
-/// workbook's names and tables are in place.
-pub fn apply_legacy(wb: &mut Workbook, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
-    array_formula::apply_legacy(wb, cells, functions);
-}
-
-/// [`apply_legacy`] for a host whose own workbook holds the cells: the formulas are read and
-/// replaced through [`gridcraft_calc::Cells`]; the names and tables are asked of it too
+/// workbook's names and tables are in place. The formulas are read and replaced through
+/// [`gridcraft_calc::Cells`]; the names and tables are asked of it too
 /// ([`gridcraft_calc::Outline`]).
 pub fn apply_legacy_in<B: gridcraft_calc::Cells>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
     array_formula::apply_legacy_in(book, cells, functions);

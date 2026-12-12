@@ -63,16 +63,15 @@ impl<'h> Evaluator<'h> {
             "ISFORMULA" | "FORMULATEXT" => {
                 let Some(Ev::R(a)) = args.first().map(|a| self.eval(a)) else { return err(CellError::NA) };
                 let Some(a) = a.first() else { return err(CellError::NA) };
-                // xljs: the formula through `Host::book`.
-                let f = self.host.book().formula_text(a.sheet, a.range.start);
-                // xljs: the protection through `Host::outline`.
-                let wb = self.host.outline();
-                // A formula formatted Hidden on a protected sheet stays hidden from FORMULATEXT too.
-                let hidden = wb.sheet_protected(a.sheet) && wb.formula_hidden(a.sheet, a.range.start);
+                let wb = self.host.book();
                 if name == "ISFORMULA" {
-                    Ev::V(Value::Bool(f.is_some()))
+                    // The cell is asked whether it has a formula; its text is not read.
+                    let formula = crate::cells::with_cell(wb, a.sheet, a.range.start, |cell| cell.formula.is_some()).unwrap_or(false);
+                    Ev::V(Value::Bool(formula))
                 } else {
-                    match f {
+                    // A formula formatted Hidden on a protected sheet stays hidden from FORMULATEXT too.
+                    let hidden = wb.sheet_protected(a.sheet) && wb.formula_hidden(a.sheet, a.range.start);
+                    match wb.formula_text(a.sheet, a.range.start) {
                         Some(f) if !hidden => Ev::V(Value::text(format!("={f}"))),
                         _ => err(CellError::NA),
                     }
@@ -94,7 +93,7 @@ impl<'h> Evaluator<'h> {
                 }
                 let v = self.arg_val(args, 0).unwrap_or_default();
                 let f = self.arg_val(args, 1).unwrap_or_default();
-                let sys = self.host.outline().date_system();
+                let sys = self.host.book().date_system();
                 let one = |v: &Value, f: &Value| -> Value {
                     if let Value::Error(e) = v {
                         return Value::Error(*e);
@@ -145,7 +144,6 @@ impl<'h> Evaluator<'h> {
                 }
             }
             "NOW" | "TODAY" | "RAND" | "RANDBETWEEN" | "RANDARRAY" => {
-                self.host.note_volatile();
                 self.builtin(name, args)
             }
             _ => self.builtin(name, args),
@@ -285,7 +283,7 @@ impl<'h> Evaluator<'h> {
     fn sheet_call(&mut self, name: &str, args: &[Expr]) -> Ev {
         let is_sheet = name == "SHEET";
         if args.is_empty() {
-            let count = if is_sheet { self.sheet + 1 } else { self.host.outline().sheet_count() };
+            let count = if is_sheet { self.sheet + 1 } else { self.host.book().sheet_count() };
             return Ev::V(Value::number(count as f64));
         }
         match self.eval(&args[0]) {
@@ -296,7 +294,7 @@ impl<'h> Evaluator<'h> {
                 Ev::V(Value::number(sheets.len() as f64))
             }
             Ev::V(Value::Text(name)) if is_sheet => {
-                self.host.outline().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
+                self.host.book().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
             }
             _ => err(CellError::NA),
         }
@@ -500,7 +498,7 @@ impl<'h> Evaluator<'h> {
     /// that name.
     pub(super) fn function_by_name(&self, e: &Expr) -> Option<String> {
         let Expr::Name(n) = e else { return None };
-        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.host.outline().name(n, self.sheet).is_some() {
+        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.host.book().name(n, self.sheet).is_some() {
             return None;
         }
         let u = n.to_ascii_uppercase();

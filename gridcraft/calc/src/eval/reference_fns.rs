@@ -18,7 +18,6 @@ impl<'h> Evaluator<'h> {
     }
 
     pub(super) fn offset(&mut self, args: &[Expr]) -> Ev {
-        self.host.note_volatile();
         if args.len() < 3 || args.len() > 5 {
             return err(CellError::Value);
         }
@@ -57,7 +56,6 @@ impl<'h> Evaluator<'h> {
     }
 
     pub(super) fn indirect(&mut self, args: &[Expr]) -> Ev {
-        self.host.note_volatile();
         if args.is_empty() || args.len() > 2 {
             return err(CellError::Value);
         }
@@ -80,7 +78,7 @@ impl<'h> Evaluator<'h> {
             },
             ReferenceTextSyntax::CalcA1 { excel_fallback } => {
                 // xljs: the sheet's name from the outline.
-                let Some(sheet_name) = self.host.outline().sheet_name(self.sheet).map(Cow::into_owned) else { return err(CellError::Ref) };
+                let Some(sheet_name) = self.host.book().sheet_name(self.sheet).map(Cow::into_owned) else { return err(CellError::Ref) };
                 match calc_a1_to_excel(&text, &sheet_name) {
                     Some(Cow::Borrowed(a1_text)) => self.indirect_reference(a1_text, true),
                     Some(Cow::Owned(a1_text)) => match self.indirect_reference(&text, false) {
@@ -95,7 +93,7 @@ impl<'h> Evaluator<'h> {
 
     fn indirect_ref_syntax(&mut self, flag: Option<&Expr>) -> Result<ReferenceTextSyntax, CellError> {
         // xljs: the settings from the outline.
-        let workbook = self.host.outline();
+        let workbook = self.host.book();
         let date_system = workbook.date_system();
         let Some(syntax) = workbook.calc_settings().indirect_reference_syntax else {
             // Preserve GridCraft's existing Excel behavior for workbooks without the extension.
@@ -358,7 +356,7 @@ impl<'h> Evaluator<'h> {
             if let Value::Text(t) = self.host.cell_value(area.sheet, c) {
                 // As the kind of furigana shows them (full-width katakana when the text has none).
                 // xljs: the reading through `Host::outline`.
-                match self.host.outline().phonetic(&t) {
+                match self.host.book().phonetic(&t) {
                     Some(p) => out.push_str(&gridcraft_functions::phonetic_form(
                         &phonetic_text(&t, &p.runs),
                         p.props.as_ref().and_then(|props| props.kind.as_deref()),
@@ -384,7 +382,7 @@ impl<'h> Evaluator<'h> {
         let Some(a) = area else { return err(CellError::Ref) };
         let c = a.range.start;
         // xljs: each kind asks the outline its own question (they read the sheet and its styles).
-        let wb = self.host.outline();
+        let wb = self.host.book();
         match kind.as_str() {
             "address" => Ev::V(Value::text(format!("${}${}", gridcraft_core::col_to_letters(c.col), c.row + 1))),
             "row" => Ev::V(Value::number(c.row as f64 + 1.0)),
@@ -499,7 +497,7 @@ impl<'h> Evaluator<'h> {
                     for c in range.iter() {
                         let (hidden, nested) = {
                             // xljs: the rows through `Host::outline`.
-                            let wb = self.host.outline();
+                            let wb = self.host.book();
                             let hidden = if skip_hidden { wb.row_hidden(sheet, c.row) } else { skip_filtered && wb.row_filtered(sheet, c.row) };
                             // xljs: the formula through `Host::book`.
                             let nested = skip_nested

@@ -23,7 +23,7 @@ use gridcraft_core::CellRef;
 use gridcraft_formula::{BinOp, Expr, RefKind, SheetSel, StructItem, UnOp};
 // xljs: names, tables and sheets are asked of an `Outline` (they were read from a `&Workbook`).
 use gridcraft_calc::Outline;
-use gridcraft_model::{Formula, Workbook};
+use gridcraft_model::Formula;
 
 use crate::FunctionInfo;
 
@@ -141,12 +141,8 @@ fn remove_at(e: Expr) -> Expr {
 
 /// Rewrites the legacy cell formulas at `cells` (model sheet index, positions) to their
 /// dynamic-array reading, with `@` where Excel intersects. Runs once names and tables are loaded.
-pub(crate) fn apply_legacy(wb: &mut Workbook, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
-    apply_legacy_in(wb, cells, functions);
-}
-
-/// xljs: [`apply_legacy`] for any holder of the cells: the formulas are read and replaced through
-/// `gridcraft_calc::Cells`, names and tables are asked of it as an `Outline`.
+/// The formulas are read and replaced through `gridcraft_calc::Cells`, names and tables are asked
+/// of it as an `Outline`.
 pub(crate) fn apply_legacy_in<B: gridcraft_calc::Cells>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
     // Defined names do not change during the pass: each is analysed once for all the cells.
     let mut names = NameCache::default();

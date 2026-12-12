@@ -19,35 +19,14 @@ use gridcraft_core::{Array, CellError, DateSystem, Value};
 
 /// Builds a [`FnSpec`] whose implementation returns `Result<Value, CellError>`.
 ///
-/// `f!(NAME, min, max, Category, scalar_args, "SIG", "description", path::to::impl)`; prefix the
-/// arguments with `volatile;` for volatile functions.
+/// `f!(NAME, min, max, Category, scalar_args, "SIG", "description", path::to::impl)`.
 macro_rules! f {
-    (volatile; $name:literal, $min:expr, $max:expr, $cat:ident, $scal:expr, $sig:literal, $desc:literal, $imp:expr) => {
-        $crate::FnSpec {
-            name: $name,
-            min_args: $min,
-            max_args: $max,
-            category: $crate::Category::$cat,
-            volatile: true,
-            scalar_args: $scal,
-            value_args: &[],
-            signature: $sig,
-            description: $desc,
-            imp: {
-                fn w(a: &[$crate::Arg], c: &mut dyn $crate::Ctx) -> gridcraft_core::Value {
-                    $crate::util::finish(($imp)(a, c))
-                }
-                w
-            },
-        }
-    };
     ($name:literal, $min:expr, $max:expr, $cat:ident, $scal:expr, $sig:literal, $desc:literal, $imp:expr) => {
         $crate::FnSpec {
             name: $name,
             min_args: $min,
             max_args: $max,
             category: $crate::Category::$cat,
-            volatile: false,
             scalar_args: $scal,
             value_args: &[],
             signature: $sig,
@@ -199,7 +178,6 @@ pub struct FnSpec {
     /// `usize::MAX` for variadic functions (Excel allows 255 arguments).
     pub max_args: usize,
     pub category: Category,
-    pub volatile: bool,
     /// For automatic array lifting: true for each parameter position that expects a scalar. When
     /// an argument at a scalar position is an array, the function is applied element-wise
     /// (broadcast like Excel's dynamic arrays). The last entry repeats for variadic tails; an

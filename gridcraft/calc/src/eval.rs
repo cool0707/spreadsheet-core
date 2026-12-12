@@ -127,21 +127,14 @@ pub(crate) fn stack_position() -> usize {
 
 /// What the evaluator needs from its surroundings.
 pub trait Host {
-    // xljs: `workbook() -> &Workbook` was here; `book` (which defaulted to it) is what a host
-    // gives now, and `outline` is read where the workbook was.
     /// The cells the evaluator reads apart from their values (the formula of a cell, a spill
-    /// area, the used range), and with them what is not a cell ([`crate::Outline`]).
+    /// area, the used range), and with them what is not a cell ([`crate::Outline`], the
+    /// supertrait of [`crate::Cells`]).
     fn book(&self) -> &dyn crate::Cells;
-    /// What the evaluator reads of the workbook apart from its cells: that of `book`.
-    fn outline(&self) -> &dyn crate::Outline {
-        self.book()
-    }
     /// The current value of a cell (evaluating it first if it is dirty).
     fn cell_value(&mut self, sheet: usize, c: CellRef) -> Value;
     fn now_serial(&self) -> f64;
     fn random(&mut self) -> f64;
-    /// Called when a volatile or dynamic-reference function is used.
-    fn note_volatile(&mut self) {}
     /// The spill range of the dynamic array anchored at `anchor` (`None`: it doesn't spill).
     fn spill_range(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef> {
         // xljs: through `book`.
@@ -242,7 +235,7 @@ struct FnCtx<'a, 'h> {
 
 impl Ctx for FnCtx<'_, '_> {
     fn date_system(&self) -> gridcraft_core::DateSystem {
-        self.ev.host.outline().date_system()
+        self.ev.host.book().date_system()
     }
     fn now_serial(&self) -> f64 {
         self.ev.host.now_serial()
@@ -404,7 +397,7 @@ impl<'h> Evaluator<'h> {
                 let x = self.value(a);
                 let y = self.value(b);
                 self.depth -= 1;
-                let sys = self.host.outline().date_system();
+                let sys = self.host.book().date_system();
                 zip2(&x, &y, |l, r| binary_scalar_snapped(*op, l, r, sys))
             }
             _ => self.value(e),
@@ -412,7 +405,7 @@ impl<'h> Evaluator<'h> {
     }
 
     fn resolve_sheet(&self, s: &SheetSel) -> Result<Vec<usize>, CellError> {
-        let wb = self.host.outline();
+        let wb = self.host.book();
         match s {
             SheetSel::Current => Ok(vec![self.sheet]),
             SheetSel::Named(n) => wb.sheet_index(n).map(|i| vec![i]).ok_or(CellError::Ref),
@@ -504,7 +497,7 @@ impl<'h> Evaluator<'h> {
     /// Trims the bottom/right of an area to the sheet's used range (keeps the top-left so
     /// positions stay right).
     pub fn trim(&mut self, a: &Area) -> RangeRef {
-        if a.sheet >= self.host.outline().sheet_count() {
+        if a.sheet >= self.host.book().sheet_count() {
             return a.range;
         }
         let used = self.host.used_range(a.sheet);
@@ -603,7 +596,7 @@ impl<'h> Evaluator<'h> {
         if !workbook_name && let Some((_, v)) = self.env.iter().rev().find(|(k, _)| gridcraft_formula::same_name(k, n)) {
             return v.clone();
         }
-        let wb = self.host.outline();
+        let wb = self.host.book();
         // xljs: the name from the outline, which may build it for the call.
         let Some((bare, definition)) = crate::outline::name_reference(wb, self.sheet, n) else { return err(CellError::Name) };
         if let Some((text, scope)) = definition.map(|def| (def.formula.clone(), def.scope)) {
@@ -656,7 +649,7 @@ impl<'h> Evaluator<'h> {
 
     fn structured(&mut self, s: &StructRef) -> Ev {
         // xljs: the table itself from the outline, not its place in a sheet's list.
-        let wb = self.host.outline();
+        let wb = self.host.book();
         let found = if s.table.is_empty() { wb.table_at(self.sheet, self.at).map(|t| (self.sheet, t)) } else { wb.table(&s.table) };
         let Some((si, t)) = found else { return err(CellError::Ref) };
         let mut r0 = t.range.start.row;
@@ -757,7 +750,7 @@ impl<'h> Evaluator<'h> {
             };
         }
         let v = self.value(x);
-        let sys = self.host.outline().date_system();
+        let sys = self.host.book().date_system();
         Ev::V(map_unary(
             &v,
             &|n| match op {
@@ -868,7 +861,7 @@ impl<'h> Evaluator<'h> {
                 let mut acc = self.value(left);
                 while let Some((o, r)) = rest.pop() {
                     let y = self.value(r);
-                    acc = binary_values(o, &acc, &y, self.host.outline().date_system());
+                    acc = binary_values(o, &acc, &y, self.host.book().date_system());
                 }
                 Ev::V(acc)
             }

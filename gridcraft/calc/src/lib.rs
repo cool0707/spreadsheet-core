@@ -20,7 +20,7 @@ pub use cells::{CellView, Cells, FormulaData, with_cell};
 pub use outline::Outline;
 pub use eval::{Area, SPECIAL_FUNCTIONS, is_known_function};
 pub use precision::DisplayedPrecision;
-pub use recalc::{Bounded, Calc, Key, evaluate, evaluate_bounded, evaluate_expr, now_serial};
+pub use recalc::{Bounded, Calc, Key, evaluate_bounded_in, evaluate_expr_in, evaluate_in, now_serial};
 pub use user::{UserArg, UserCall, UserFunctions, UserFunctionsSlot};
 
 // xljs: formulas that read the same block many times.
