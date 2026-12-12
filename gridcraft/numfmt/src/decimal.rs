@@ -235,7 +235,11 @@ pub fn format_general_fit(n: f64, max_chars: usize) -> Option<String> {
     // Fixed notation for magnitudes from 1E-4 up to what fits. The 15 digits are computed once;
     // each width only re-rounds them, into strings that are reused.
     let (mut i, mut f, mut s) = (String::new(), String::new(), String::new());
-    if x >= -4 && int_len <= max_chars {
+    // xljs: below 1E-4, the decimals when they keep as many significant digits as the exponent
+    // form (`0.000015`, not `1.5E-05`; `3.33333E-05`, not `0.000033333`), as Excel 2021 shows
+    // them (xljs's tools/excel-verify).
+    let mut small = None;
+    if int_len <= max_chars {
         let avail = max_chars - int_len;
         // Zeros past the 400th decimal are trimmed below anyway, so a huge width needs no more.
         let mut decimals = (if avail >= 2 { avail - 1 } else { 0 }).min(MAX_DECIMALS);
@@ -253,7 +257,11 @@ pub fn format_general_fit(n: f64, max_chars: usize) -> Option<String> {
                 s.push_str(ft);
             }
             if s.chars().count() <= max_chars {
-                return Some(s);
+                if x >= -4 {
+                    return Some(s);
+                }
+                small = Some(s.clone());
+                break;
             }
             if decimals == 0 {
                 break;
@@ -278,10 +286,19 @@ pub fn format_general_fit(n: f64, max_chars: usize) -> Option<String> {
         }
         let _ = write!(s, "E{}{:02}", if e < 0 { '-' } else { '+' }, e.unsigned_abs());
         if s.chars().count() <= max_chars {
+            if let Some(d) = small.filter(|d| significant(d) >= significant(&s)) {
+                return Some(d);
+            }
             return Some(s);
         }
     }
-    None
+    small
+}
+
+/// xljs: the significant digits of a General text (`0.000015`: 2, `1.5E-05`: 2).
+fn significant(s: &str) -> usize {
+    let m = s.split('E').next().unwrap_or(s);
+    m.chars().filter(char::is_ascii_digit).skip_while(|&c| c == '0').count()
 }
 
 #[cfg(test)]

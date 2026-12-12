@@ -296,17 +296,20 @@ impl NumberFormat {
     /// With `full`, General is not narrowed to the cell width but written by [`general_full`].
     fn format_number(&self, n: f64, sys: DateSystem, full: bool) -> (Formatted, bool) {
         let general_text = |n: f64, width: usize| if full { Some(general_full(n)) } else { format_general_fit(n, width) };
+        // xljs: General shows 11 characters besides the minus sign (`-0.333333333`), as Excel
+        // 2021 does in a column wide enough (xljs's tools/excel-verify).
+        let width_of = |n: f64| if n < 0.0 { GENERAL_WIDTH + 1 } else { GENERAL_WIDTH };
         let general =
-            |n: f64| Formatted { text: general_text(n, GENERAL_WIDTH).unwrap_or_else(|| OVERFLOW.into()), color: None, fill: None, numeric: true };
+            |n: f64| Formatted { text: general_text(n, width_of(n)).unwrap_or_else(|| OVERFLOW.into()), color: None, fill: None, numeric: true };
         if self.is_general() {
             return (general(n), false);
         }
         let Some((sec, drop_sign)) = self.select(n) else { return (general(n), false) };
         let minus = n < 0.0 && !drop_sign;
         let out: Option<Out> = match sec.kind {
-            SecKind::Text => Some(render::render_text(sec, &general_text(n, GENERAL_WIDTH).unwrap_or_default())),
+            SecKind::Text => Some(render::render_text(sec, &general_text(n, width_of(n)).unwrap_or_default())),
             SecKind::General => {
-                let width = if minus { GENERAL_WIDTH - 1 } else { GENERAL_WIDTH };
+                let width = GENERAL_WIDTH;
                 // xljs: `[DBNum1]G/標準` writes the number in kanji, with units.
                 let text = match sec.kanji {
                     Some(k) => render::general_kanji(k, n.abs(), width),

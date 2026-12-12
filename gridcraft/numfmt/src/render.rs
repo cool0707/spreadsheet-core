@@ -638,14 +638,20 @@ fn approximate(x: f64, max_den: u64) -> (u64, u64) {
     }
     let (mut p0, mut q0, mut p1, mut q1) = (0u64, 1u64, 1u64, 0u64);
     let mut r = x;
+    // The partial quotient whose convergent passes `max_den`.
+    let mut next = 0u64;
     for _ in 0..64 {
         let a_f = r.floor();
         if a_f > 1e15 {
             break;
         }
         let a = a_f as u64;
-        let Some(q2) = a.checked_mul(q1).and_then(|v| v.checked_add(q0)) else { break };
+        let Some(q2) = a.checked_mul(q1).and_then(|v| v.checked_add(q0)) else {
+            next = a;
+            break;
+        };
         if q2 > max_den {
+            next = a;
             break;
         }
         let Some(p2) = a.checked_mul(p1).and_then(|v| v.checked_add(p0)) else { break };
@@ -659,8 +665,13 @@ fn approximate(x: f64, max_den: u64) -> (u64, u64) {
     if q1 == 0 {
         return (x.round() as u64, 1);
     }
-    // Semiconvergent bound.
+    // Semiconvergent bound. xljs: only when it takes more than half of the next partial quotient:
+    // Excel 2021 shows π as `3 14/99` with `# ??/??` (14 of 15), but 0.5625 as `4/7` with `?/?`,
+    // not the closer `5/9` (1 of 2) (xljs's tools/excel-verify).
     let k = (max_den - q0) / q1;
+    if k == 0 || 2 * k <= next {
+        return (p1, q1);
+    }
     let (pb, qb) = (p0.saturating_add(k.saturating_mul(p1)), q0.saturating_add(k.saturating_mul(q1)));
     let err_a = (p1 as f64 / q1 as f64 - x).abs();
     let err_b = if qb > 0 { (pb as f64 / qb as f64 - x).abs() } else { f64::INFINITY };
