@@ -510,10 +510,4 @@ impl Style {
         def.set_fill(Fill::default_value_2());
         def
     }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use default_value_2()")]
-    pub(crate) fn get_default_value_2() -> Self {
-        Self::default_value_2()
-    }
 }

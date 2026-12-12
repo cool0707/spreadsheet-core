@@ -5,10 +5,7 @@ use quick_xml::{
     events::Event,
 };
 
-use super::{
-    XlsxError,
-    driver::get_attribute,
-};
+use super::XlsxError;
 use crate::{
     helper::const_str::PKG_WORKBOOK,
     structs::{
@@ -88,11 +85,6 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                     let mut obj = CalculationProperties::default();
                     obj.set_attributes(&mut reader, e);
                     wb.set_calculation_properties(obj);
-                }
-                b"pivotCache" => {
-                    let cache_id = get_attribute(e, b"cacheId").unwrap();
-                    let r_id = get_attribute(e, b"r:id").unwrap();
-                    wb.add_pivot_caches((r_id, cache_id, String::new()));
                 }
                 b"workbook" => {
                     wb.kept_relationships_mut().set_namespaces(e);

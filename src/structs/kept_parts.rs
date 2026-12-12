@@ -683,10 +683,6 @@ impl KeptRelationships {
         self.xml.push((name.to_string(), tree));
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.list.is_empty() && self.xml.is_empty()
-    }
-
     /// Renames a sheet in the parts and the elements kept.
     pub(crate) fn rename_sheet(&mut self, rename: &SheetRename) {
         for (_, _, part) in &mut self.list {

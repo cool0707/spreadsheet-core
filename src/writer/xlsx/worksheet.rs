@@ -27,7 +27,6 @@ use crate::{
         DRAWINGS_NS,
         HYPERLINK_NS,
         MC_NS,
-        PIVOT_TABLE_NS,
         PKG_SHEET,
         PKG_SHEET_RELS,
         PRINTER_SETTINGS_NS,
@@ -66,7 +65,6 @@ pub(crate) struct SheetParts {
     /// embedded and its part.
     pub(crate) ole_objects:       Vec<Option<(&'static str, String)>>,
     pub(crate) tables:            Vec<String>,
-    pub(crate) pivot_tables:      Vec<String>,
 }
 
 /// Writes a worksheet to the XLSX file format.
@@ -143,9 +141,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         if let Some(target) = target {
             rels.add(rel_type, target);
         }
-    }
-    for target in &parts.pivot_tables {
-        rels.add(PIVOT_TABLE_NS, target);
     }
 
     let target = format!("{PKG_SHEET}{sheet_no}.xml");

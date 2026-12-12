@@ -394,11 +394,6 @@ impl Image {
         result
     }
 
-    #[deprecated(since = "3.0.0", note = "Use media_object()")]
-    pub(crate) fn get_media_object(&self) -> Vec<&MediaObject> {
-        self.media_object()
-    }
-
     #[inline]
     /// The anchor as it was read (of a group of shapes), while the model has
     /// not been changed.

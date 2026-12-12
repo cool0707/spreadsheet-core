@@ -42,17 +42,6 @@ impl OddFooter {
     }
 
     #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(self.value())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
-    }
-
-    #[inline]
     pub(crate) fn has_param(&self) -> bool {
         self.value.has_value()
     }

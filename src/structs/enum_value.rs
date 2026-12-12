@@ -18,20 +18,8 @@ impl<T: EnumTrait + FromStr> EnumValue<T> {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub(crate) fn get_value(&self) -> &T {
-        self.value()
-    }
-
-    #[inline]
     pub(crate) fn value_string(&self) -> &str {
         self.value().value_string()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_string()")]
-    pub(crate) fn get_value_string(&self) -> &str {
-        self.value_string()
     }
 
     #[inline]
@@ -65,11 +53,5 @@ impl<T: EnumTrait + FromStr> EnumValue<T> {
             return self.value_string();
         }
         "empty!!"
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_string()")]
-    pub(crate) fn get_hash_string(&self) -> &str {
-        self.hash_string()
     }
 }

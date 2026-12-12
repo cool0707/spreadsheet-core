@@ -635,17 +635,6 @@ impl Font {
         def
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use default_value()")]
-    pub(crate) fn get_default_value() -> Self {
-        let mut def = Self::default();
-        def.set_size(11.0);
-        def.set_name_with_scheme("Calibri", "minor");
-        def.color_mut().set_theme_index(1);
-        def.set_family(2);
-        def
-    }
-
     pub(crate) fn hash_code(&self) -> String {
         crate::helper::utils::md5_hash(format!(
             "{}{}{}{}{}{}{}{}{}{}{}",
@@ -661,11 +650,6 @@ impl Font {
             self.font_scheme.val.hash_string(),
             self.vertical_text_alignment.val.hash_string(),
         ))
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

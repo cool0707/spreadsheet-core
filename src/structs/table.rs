@@ -275,12 +275,6 @@ impl Table {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_shown_str()")]
-    pub(crate) fn get_totals_row_shown_str(&self) -> &str {
-        self.totals_row_shown_str()
-    }
-
-    #[inline]
     pub fn set_totals_row_shown(&mut self, value: bool) {
         self.totals_row_shown.set_value(value);
     }
@@ -311,12 +305,6 @@ impl Table {
     #[inline]
     pub(crate) fn totals_row_count_str(&self) -> String {
         self.totals_row_count.value_string()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_count_str()")]
-    pub(crate) fn get_totals_row_count_str(&self) -> String {
-        self.totals_row_count_str()
     }
 
     #[inline]
@@ -383,11 +371,6 @@ impl Table {
         let mut auto_filter = AutoFilter::default();
         auto_filter.set_range(range);
         self.auto_filter = auto_filter;
-    }
-
-    #[inline]
-    pub(crate) fn set_auto_filter_obj(&mut self, value: AutoFilter) {
-        self.auto_filter = value;
     }
 
     #[inline]
@@ -494,12 +477,6 @@ impl TableColumn {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_label_str()")]
-    pub(crate) fn get_totals_row_label_str(&self) -> &str {
-        self.totals_row_label_str()
-    }
-
-    #[inline]
     pub fn set_totals_row_label(&mut self, value: &str) {
         self.totals_row_label.set_value(value);
     }
@@ -531,12 +508,6 @@ impl TableColumn {
     #[inline]
     pub(crate) fn totals_row_function_str(&self) -> &str {
         self.totals_row_function.value_string()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_function_str()")]
-    pub(crate) fn get_totals_row_function_str(&self) -> &str {
-        self.totals_row_function_str()
     }
 
     #[inline]

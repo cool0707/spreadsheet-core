@@ -41,29 +41,8 @@ pub(crate) struct RawRelationships {
 
 impl RawRelationships {
     #[inline]
-    pub(crate) fn file_name(&self) -> String {
-        self.file_target()
-            .split('/')
-            .next_back()
-            .unwrap()
-            .to_string()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use file_name()")]
-    pub(crate) fn get_file_name(&self) -> String {
-        self.file_name()
-    }
-
-    #[inline]
     pub(crate) fn file_target(&self) -> &str {
         self.file_target.value_str()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use file_target()")]
-    pub(crate) fn get_file_target(&self) -> &str {
-        self.file_target()
     }
 
     #[inline]
@@ -78,20 +57,8 @@ impl RawRelationships {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use relationship_list()")]
-    pub(crate) fn get_relationship_list(&self) -> &[RawRelationship] {
-        self.relationship_list()
-    }
-
-    #[inline]
     pub(crate) fn relationship_list_mut(&mut self) -> &mut Vec<RawRelationship> {
         &mut self.relationship_list
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use relationship_list_mut()")]
-    pub(crate) fn get_relationship_list_mut(&mut self) -> &mut Vec<RawRelationship> {
-        self.relationship_list_mut()
     }
 
     pub(crate) fn relationship_by_rid(&self, r_id: &str) -> &RawRelationship {
@@ -103,18 +70,6 @@ impl RawRelationships {
         self.relationship_list()
             .iter()
             .find(|relationship| relationship.id() == r_id)
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use relationship_by_rid()")]
-    pub(crate) fn get_relationship_by_rid(&self, r_id: &str) -> &RawRelationship {
-        self.relationship_by_rid(r_id)
-    }
-
-    pub(crate) fn relationship_by_type(&self, rtype: &str) -> &RawRelationship {
-        self.relationship_list()
-            .iter()
-            .find(|relationship| relationship.get_type() == rtype)
-            .unwrap_or_else(|| panic!("Not found relationship with Type: {rtype}."))
     }
 
     #[inline]

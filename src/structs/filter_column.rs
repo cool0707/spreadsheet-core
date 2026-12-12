@@ -68,12 +68,6 @@ fn operator_name(symbol: &str) -> Option<&'static str> {
     })
 }
 
-/// The value of an attribute as written (`A&amp;B`): unescaped, since the
-/// writer escapes it again.
-fn unescaped(v: &str) -> String {
-    quick_xml::escape::unescape(v).map_or_else(|_| v.to_string(), std::borrow::Cow::into_owned)
-}
-
 fn is_true(v: Option<&str>) -> bool {
     matches!(v, Some("1" | "true"))
 }

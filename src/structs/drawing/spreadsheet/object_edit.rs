@@ -600,10 +600,6 @@ fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
     content_nv(&a.content)
 }
 
-fn one_nv(a: &OneCellAnchor) -> Option<&NonVisualDrawingProperties> {
-    content_nv(&a.content)
-}
-
 /// The `cNvPr` of an object kept as read (that of its non-visual
 /// properties, the first).
 fn tree_c_nv_pr(tree: &Tree) -> Option<Node> {
@@ -655,8 +651,6 @@ trait AnchorEdit {
     fn set_name(&mut self, name: &str);
     fn set_macro(&mut self, name: &str);
     fn set_locks_text(&mut self, on: bool);
-    /// Whether it is an anchor of two cells.
-    fn is_two_cell(&mut self) -> bool;
 }
 
 /// An anchor of the model.
@@ -802,10 +796,6 @@ impl AnchorEdit for Model<'_> {
         if let Some(Obj::Shape(s)) = self.obj() {
             s.set_locks_text((!on).then_some(false));
         }
-    }
-
-    fn is_two_cell(&mut self) -> bool {
-        matches!(self, Self::Two(_))
     }
 }
 

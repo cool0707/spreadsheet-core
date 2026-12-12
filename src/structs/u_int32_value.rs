@@ -9,20 +9,8 @@ impl UInt32Value {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub(crate) fn get_value(&self) -> u32 {
-        self.value()
-    }
-
-    #[inline]
     pub(crate) fn value_string(&self) -> String {
         self.value().to_string()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_string()")]
-    pub(crate) fn get_value_string(&self) -> String {
-        self.value_string()
     }
 
     #[inline]
@@ -59,11 +47,5 @@ impl UInt32Value {
             return self.value_string();
         }
         String::from("empty!!")
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_string()")]
-    pub(crate) fn get_hash_string(&self) -> String {
-        self.hash_string()
     }
 }

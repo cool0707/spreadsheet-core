@@ -193,13 +193,6 @@ impl Chart {
         }
     }
 
-    /// The anchor as it was read (with the changes made to it alike), and
-    /// whether the model is otherwise as it was then.
-    pub(crate) fn kept_anchor(&self) -> Option<(&KeptAnchor, bool)> {
-        let unchanged = self.kept_unchanged().is_some();
-        self.two_cell_anchor.kept().map(|k| (k, unchanged))
-    }
-
     /// The anchor as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
         self.two_cell_anchor.kept_unchanged()
@@ -211,15 +204,6 @@ impl Chart {
     pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
         self.two_cell_anchor
             .adjust_both(|_| {}, |k| k.rename_sheet(rename));
-    }
-
-    /// Rewrites the formulas of the chart as it was read (those of the
-    /// model are left as they are, as with a rename).
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        self.two_cell_anchor.adjust_both(
-            |_| {},
-            |k| k.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host, f }),
-        );
     }
 
     /// Rewrites the XML kept of the chart (the parts it refers to).
@@ -483,20 +467,8 @@ impl Chart {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use col()")]
-    pub(crate) fn get_col(&self) -> u32 {
-        self.col()
-    }
-
-    #[inline]
     pub(crate) fn row(&self) -> u32 {
         self.two_cell_anchor.from_marker().row()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row()")]
-    pub(crate) fn get_row(&self) -> u32 {
-        self.row()
     }
 
     #[inline]

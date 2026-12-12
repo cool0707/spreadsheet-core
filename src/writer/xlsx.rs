@@ -29,8 +29,6 @@ pub(crate) mod jsa_project_bin;
 pub(crate) mod media;
 pub(crate) mod metadata;
 pub(crate) mod person;
-pub(crate) mod pivot_cache;
-pub(crate) mod pivot_table;
 pub(crate) mod printer_settings;
 pub(crate) mod rels;
 pub(crate) mod shared_strings;
@@ -204,15 +202,6 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
         .into_iter()
         .map(|no| format!("../tables/table{no}.xml"))
         .collect();
-    let pivot_tables = pivot_table::write(worksheet, writer_manager)?
-        .into_iter()
-        .map(|no| format!("../pivotTables/pivotTable{no}.xml"))
-        .collect();
-    // The caches of the pivot tables (the workbook's relationships go to
-    // them; not when only the drawings are written).
-    if !writer_manager.drawings_only() {
-        pivot_cache::write(worksheet, writer_manager)?;
-    }
     Ok(worksheet::SheetParts {
         drawing,
         vml_drawing,
@@ -221,7 +210,6 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
         printer_settings,
         ole_objects,
         tables,
-        pivot_tables,
     })
 }
 

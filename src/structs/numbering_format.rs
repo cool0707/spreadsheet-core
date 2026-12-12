@@ -159,20 +159,8 @@ impl NumberingFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use is_build_in()")]
-    pub(crate) fn get_is_build_in(&self) -> bool {
-        self.is_build_in()
-    }
-
-    #[inline]
     pub(crate) fn hash_code(&self) -> String {
         crate::helper::utils::md5_hash(&*self.format_code)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

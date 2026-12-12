@@ -56,33 +56,9 @@ impl SharedStringItem {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub(crate) fn get_text(&self) -> Option<&Text> {
-        self.text()
-    }
-
-    #[inline]
-    pub(crate) fn text_mut(&mut self) -> Option<&mut Text> {
-        self.shared = std::sync::OnceLock::new();
-        self.text.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text_mut()")]
-    pub(crate) fn get_text_mut(&mut self) -> Option<&mut Text> {
-        self.text_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_text(&mut self, value: Text) -> &mut Self {
         self.shared = std::sync::OnceLock::new();
         self.text = Some(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn remove_text(&mut self) -> &mut Self {
-        self.text = None;
         self
     }
 
@@ -91,12 +67,6 @@ impl SharedStringItem {
         self.rich_text.as_ref()
     }
     
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use rich_text()")]
-    pub(crate) fn get_rich_text(&self) -> Option<&RichText> {
-        self.rich_text()
-    }
-
     #[inline]
     #[allow(dead_code)]
     pub(crate) fn rich_text_mut(&mut self) -> Option<&mut RichText> {
@@ -113,12 +83,6 @@ impl SharedStringItem {
     #[inline]
     pub(crate) fn set_rich_text(&mut self, value: RichText) -> &mut Self {
         self.rich_text = Some(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn remove_rich_text(&mut self) -> &mut Self {
-        self.rich_text = None;
         self
     }
 
@@ -157,11 +121,6 @@ impl SharedStringItem {
         );
         h.write(content.as_bytes());
         h.finish()
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use hash_u64()")]
-    pub(crate) fn get_hash_u64(&self) -> u64 {
-        self.hash_u64()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

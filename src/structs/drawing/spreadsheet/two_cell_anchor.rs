@@ -295,11 +295,6 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    pub(crate) fn is_chart(&self) -> bool {
-        self.content.graphic_frame.is_some()
-    }
-
-    #[inline]
     pub(crate) fn is_image(&self) -> bool {
         self.content.picture.is_some() || self.content.group_shape.is_some()
     }

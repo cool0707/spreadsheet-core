@@ -1,8 +1,6 @@
 #![allow(warnings)]
 #![allow(clippy::all)]
 
-extern crate chrono;
-extern crate umya_spreadsheet;
 use std::{
     env,
     ffi::c_void,
@@ -1505,26 +1503,6 @@ fn issue_147() {
     to_sheet.set_cell(tarcell);
 
     let path = std::path::Path::new("./tests/result_files/issue_147.xlsx");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
-fn html_to_richtext_test() {
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::read(path).unwrap();
-    let mut sheet = book.sheet_by_name_mut("Sheet1").unwrap();
-
-    let html = r##"<font color="red">test</font><br><font class="test" color="#48D1CC">TE<b>S</b>T<br/>TEST</font>"##;
-    let richtext = helper::html::html_to_richtext(html).unwrap();
-
-    sheet.cell_mut("G16").set_rich_text(richtext);
-    sheet
-        .cell_mut("G16")
-        .style_mut()
-        .alignment_mut()
-        .set_wrap_text(true);
-
-    let path = std::path::Path::new("./tests/result_files/bbb_html_to_richtext.xlsx");
     let _unused = writer::xlsx::write(&book, path);
 }
 

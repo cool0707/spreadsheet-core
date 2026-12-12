@@ -10,20 +10,8 @@ impl BooleanValue {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub(crate) fn get_value(&self) -> bool {
-        self.value()
-    }
-
-    #[inline]
     pub(crate) fn value_string(&self) -> &str {
         if self.value() { "1" } else { "0" }
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_string()")]
-    pub(crate) fn get_value_string(&self) -> &str {
-        self.value_string()
     }
 
     #[inline]
@@ -54,11 +42,5 @@ impl BooleanValue {
             return self.value_string();
         }
         "empty!!"
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_string()")]
-    pub(crate) fn get_hash_string(&self) -> &str {
-        self.hash_string()
     }
 }

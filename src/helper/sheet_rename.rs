@@ -298,14 +298,6 @@ pub(crate) fn quote_sheet_name(name: &str) -> String {
     }
 }
 
-fn contains_ignore_ascii_case(data: &[u8], needle: &[u8]) -> bool {
-    needle.is_empty()
-        || data.len() >= needle.len()
-            && data
-                .windows(needle.len())
-                .any(|w| w.eq_ignore_ascii_case(needle))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

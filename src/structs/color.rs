@@ -428,12 +428,6 @@ impl Color {
         ))
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use tint()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
-    }
-
     // When opened in software such as Excel, it is visually blank.
     #[inline]
     pub(crate) fn is_visually_empty(&self) -> bool {

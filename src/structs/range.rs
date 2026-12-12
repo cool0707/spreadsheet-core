@@ -198,12 +198,6 @@ impl Range {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_name()")]
-    pub(crate) fn get_coordinate_start(&self) -> String {
-        self.coordinate_start()
-    }
-
-    #[inline]
     pub(crate) fn coordinate_end(&self) -> String {
         let mut coordinate_str = String::new();
         if let Some(v) = &self.end_col {
@@ -213,12 +207,6 @@ impl Range {
             coordinate_str = format!("{}{}", coordinate_str, v.coordinate());
         }
         coordinate_str
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_end()")]
-    pub(crate) fn get_coordinate_end(&self) -> String {
-        self.coordinate_end()
     }
 }
 impl AdjustmentCoordinate for Range {

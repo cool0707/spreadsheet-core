@@ -467,18 +467,6 @@ impl AlternateContent {
         self.kept.forget();
     }
 
-    /// Changes the model, still written as read when it was before and
-    /// `f` changed nothing the model writes otherwise than read (the
-    /// relationships of what was kept).
-    pub(crate) fn change_kept(&mut self, f: impl FnOnce(&mut KeptAnchor)) {
-        let unchanged = self.kept_unchanged().is_some();
-        if let Some(k) = self.kept.kept_mut() {
-            f(k);
-        }
-        let hash = KeptShape::hash_of(self);
-        self.kept.rehash(unchanged, hash);
-    }
-
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,

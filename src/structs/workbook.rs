@@ -55,7 +55,6 @@ pub struct Workbook {
     /// The types the file read gives by extension (`Default`): (extension,
     /// type).
     backup_default_types:  Vec<(Box<str>, Box<str>)>,
-    pivot_caches:          Vec<(Box<str>, Box<str>, Box<str>)>,
     workbook_protection:   Option<Box<WorkbookProtection>>,
     defined_names:         Vec<DefinedName>,
     date1904:              bool,
@@ -222,12 +221,6 @@ impl Workbook {
         self.sheet_by_name(address.sheet_name())
             .unwrap()
             .cell_value_by_range(&address.range().range())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_by_address_crate()")]
-    pub(crate) fn get_cell_value_by_address_crate(&self, address: &Address) -> Vec<&CellValue> {
-        self.cell_value_by_address_crate(address)
     }
 
     /// Get Theme.
@@ -526,19 +519,6 @@ impl Workbook {
     }
 
     /// (This method is crate only.)
-    /// Get Stylesheet.
-    #[inline]
-    pub(crate) fn stylesheet_mut(&mut self) -> &mut Stylesheet {
-        &mut self.stylesheet
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use stylesheet()")]
-    pub(crate) fn get_stylesheet(&self) -> &Stylesheet {
-        self.stylesheet()
-    }
-
-    /// (This method is crate only.)
     /// Set Stylesheet.
     /// # Arguments
     /// * `value` - Stylesheet
@@ -561,12 +541,6 @@ impl Workbook {
     #[inline]
     pub(crate) fn shared_string_table(&self) -> Arc<RwLock<SharedStringTable>> {
         self.shared_string_table.clone()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shared_string_table()")]
-    pub(crate) fn get_shared_string_table(&self) -> Arc<RwLock<SharedStringTable>> {
-        self.shared_string_table()
     }
 
     /// (This method is crate only.)
@@ -882,14 +856,6 @@ impl Workbook {
         Workbook::check_sheet_name(self, title)?;
         self.work_sheet_collection.push(value);
         Ok(self.work_sheet_collection.last_mut().unwrap())
-    }
-
-    /// Remove and return all worksheets, leaving the collection empty.
-    /// Used by the streaming writer to take ownership of pre-built sheets while
-    /// keeping the workbook-level configuration.
-    #[inline]
-    pub(crate) fn take_all_sheets(&mut self) -> Vec<Worksheet> {
-        std::mem::take(&mut self.work_sheet_collection)
     }
 
     /// Remove Work Sheet.
@@ -1220,12 +1186,6 @@ impl Workbook {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use backup_context_types()")]
-    pub(crate) fn get_backup_context_types(&self) -> &[(Box<str>, Box<str>)] {
-        self.backup_context_types()
-    }
-
-    #[inline]
     pub(crate) fn backup_default_types(&self) -> &[(Box<str>, Box<str>)] {
         &self.backup_default_types
     }
@@ -1248,71 +1208,6 @@ impl Workbook {
             .into_iter()
             .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
             .collect();
-        self
-    }
-
-    #[must_use]
-    pub fn pivot_caches(&self) -> Vec<(String, String, String)> {
-        let mut result: Vec<(String, String, String)> = Vec::new();
-        for (val1, val2, val3) in &self.pivot_caches {
-            let val3_up = format!("xl/{val3}");
-
-            // Check if this cache is referenced by any worksheet's pivot cache definitions
-            // (for existing files)
-            let mut found_in_raw_data = false;
-            for worksheet in self.sheet_collection_no_check() {
-                for pivot_cache_definition in worksheet.pivot_cache_definition_collection() {
-                    if val3_up == pivot_cache_definition
-                        && !result.iter().any(|(_, _, r_val3)| r_val3 == &**val3)
-                    {
-                        result.push((val1.to_string(), val2.to_string(), val3.to_string()));
-                        found_in_raw_data = true;
-                        break;
-                    }
-                }
-                if found_in_raw_data {
-                    break;
-                }
-            }
-
-            // If not found in raw data, check if any worksheet has pivot tables (for newly
-            // created pivot tables)
-            if !found_in_raw_data {
-                for worksheet in self.sheet_collection_no_check() {
-                    if !worksheet.pivot_tables().is_empty()
-                        && !result.iter().any(|(_, _, r_val3)| r_val3 == &**val3)
-                    {
-                        result.push((val1.to_string(), val2.to_string(), val3.to_string()));
-                        break;
-                    }
-                }
-            }
-        }
-        result
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use pivot_caches()")]
-    pub(crate) fn get_pivot_caches(&self) -> Vec<(String, String, String)> {
-        self.pivot_caches()
-    }
-
-    #[inline]
-    pub fn add_pivot_caches(&mut self, value: (String, String, String)) -> &mut Self {
-        self.pivot_caches.push((
-            value.0.into_boxed_str(),
-            value.1.into_boxed_str(),
-            value.2.into_boxed_str(),
-        ));
-        self
-    }
-
-    #[inline]
-    pub fn update_pivot_caches(&mut self, key: &str, value: &str) -> &mut Self {
-        self.pivot_caches.iter_mut().for_each(|(val1, _, val3)| {
-            if &**val1 == key {
-                *val3 = value.to_owned().into_boxed_str();
-            }
-        });
         self
     }
 

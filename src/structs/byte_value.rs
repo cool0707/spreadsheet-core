@@ -9,20 +9,8 @@ impl ByteValue {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub(crate) fn get_value(&self) -> u8 {
-        self.value.unwrap_or(0)
-    }
-
-    #[inline]
     pub(crate) fn value_string(&self) -> String {
         self.value().to_string()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_string()")]
-    pub(crate) fn get_value_string(&self) -> String {
-        self.value_string()
     }
 
     #[inline]

@@ -200,12 +200,6 @@ impl Comment {
         self.id()
     }
 
-    #[inline]
-    pub(crate) fn set_id<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.id.set_value(value);
-        self
-    }
-
     /// `xr:uid`: for the note Excel writes in place of a threaded comment,
     /// the id of the thread.
     #[inline]

@@ -38,20 +38,6 @@ use crate::{
     writer::relationships::PartRelationships,
 };
 
-/// The `uri` of the `a:graphicData` of a chart, of a chart of the newer
-/// kinds (chartEx: waterfall, treemap, sunburst, histogram, box and whisker,
-/// funnel, map), of the frames of slicers (of a pivot table, of a table)
-/// and timelines, and of `SmartArt` diagrams, which the model has no part for
-/// either.
-const CHART_URIS: [&[u8]; 6] = [
-    b"http://schemas.openxmlformats.org/drawingml/2006/chart",
-    b"http://schemas.microsoft.com/office/drawing/2014/chartex",
-    b"http://schemas.microsoft.com/office/drawing/2010/slicer",
-    b"http://schemas.microsoft.com/office/drawing/2012/slicer",
-    b"http://schemas.microsoft.com/office/drawing/2012/timeslicer",
-    b"http://schemas.openxmlformats.org/drawingml/2006/diagram",
-];
-
 impl DrawingAnchor {
     /// Whether it holds a chart's frame the model reads (whose chart is
     /// written with the charts of the drawing: an anchor of a chart).
@@ -399,13 +385,6 @@ impl KeptShape {
 
     pub(crate) fn set(&mut self, kept: KeptAnchor, hash: u64) {
         self.0 = Some(Box::new((kept, Some(hash))));
-    }
-
-    /// The anchor as it was read, while the model (whose hash is `hash`) is
-    /// what it was then.
-    pub(crate) fn unchanged(&self, hash: u64) -> Option<&KeptAnchor> {
-        let kept = self.0.as_deref()?;
-        (kept.1 == Some(hash)).then_some(&kept.0)
     }
 
     /// [`Self::unchanged`] of the model `model`, whose hash is worked out
@@ -760,12 +739,6 @@ impl KeptAnchor {
         Ok(renamed)
     }
 
-    /// For each relationship, the name of the file of the picture the model
-    /// writes for it, when it is one.
-    pub(crate) fn model_images(&self) -> impl Iterator<Item = Option<&str>> {
-        self.relationships.iter().map(|r| r.model_image.as_deref())
-    }
-
     /// Writes the anchor as it was read (with the ids of its relationships
     /// as [`Self::add_relationships`] renamed them).
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -857,17 +830,6 @@ impl KeptAnchor {
     #[must_use]
     pub fn tree(&self) -> &Tree {
         &self.tree
-    }
-
-    /// The anchor as it was read, to change it as Excel does (its
-    /// attributes and texts: the nodes its relationships are in stay).
-    pub(crate) fn tree_mut(&mut self) -> &mut Tree {
-        &mut self.tree
-    }
-
-    #[cfg(test)]
-    pub(crate) fn part(&self, n: usize) -> Option<&KeptPart> {
-        self.relationships.get(n)?.part.as_ref()
     }
 }
 

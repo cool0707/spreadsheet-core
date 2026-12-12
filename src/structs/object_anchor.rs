@@ -113,30 +113,6 @@ impl ObjectAnchor {
         self
     }
 
-    #[inline]
-    pub(crate) fn adjustment_insert_row(&mut self, num_rows: usize) {
-        self.from_marker.adjustment_insert_row(num_rows);
-        self.to_marker.adjustment_insert_row(num_rows);
-    }
-
-    #[inline]
-    pub(crate) fn adjustment_insert_column(&mut self, num_cols: usize) {
-        self.from_marker.adjustment_insert_column(num_cols);
-        self.to_marker.adjustment_insert_column(num_cols);
-    }
-
-    #[inline]
-    pub(crate) fn adjustment_remove_row(&mut self, num_rows: usize) {
-        self.from_marker.adjustment_remove_row(num_rows);
-        self.to_marker.adjustment_remove_row(num_rows);
-    }
-
-    #[inline]
-    pub(crate) fn adjustment_remove_column(&mut self, num_cols: usize) {
-        self.from_marker.adjustment_remove_column(num_cols);
-        self.to_marker.adjustment_remove_column(num_cols);
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

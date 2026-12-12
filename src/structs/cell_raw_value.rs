@@ -69,23 +69,11 @@ impl CellRawValue {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub(crate) fn get_text(&self) -> Option<Text> {
-        self.text()
-    }
-
-    #[inline]
     pub(crate) fn number(&self) -> Option<f64> {
         match self {
             Self::Numeric(number) => Some(*number),
             _ => None,
         }
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use number()")]
-    pub(crate) fn get_number(&self) -> Option<f64> {
-        self.number()
     }
 
     #[inline]

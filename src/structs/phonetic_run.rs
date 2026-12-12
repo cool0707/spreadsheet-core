@@ -1,9 +1,7 @@
 // si
-use std::io::Cursor;
 
 use quick_xml::{
     Reader,
-    Writer,
     events::{
         BytesStart,
         Event,
@@ -26,9 +24,5 @@ impl PhoneticRun {
             },
             Event::Eof => panic!("Error: Could not find {} end element", "rPh")
         );
-    }
-
-    pub(crate) fn write_to(_writer: &mut Writer<Cursor<Vec<u8>>>) {
-        unimplemented!();
     }
 }

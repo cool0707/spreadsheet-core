@@ -65,45 +65,6 @@ pub(crate) struct Stylesheet {
 
 impl Stylesheet {
     #[inline]
-    pub(crate) fn numbering_formats(&self) -> &NumberingFormats {
-        &self.numbering_formats
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use numbering_formats()")]
-    pub(crate) fn get_numbering_formats(&self) -> &NumberingFormats {
-        self.numbering_formats()
-    }
-
-    #[inline]
-    pub(crate) fn numbering_formats_mut(&mut self) -> &mut NumberingFormats {
-        &mut self.numbering_formats
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use numbering_formats_mut()")]
-    pub(crate) fn get_numbering_formats_mut(&mut self) -> &mut NumberingFormats {
-        self.numbering_formats_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_numbering_formats(&mut self, value: NumberingFormats) -> &mut Self {
-        self.numbering_formats = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn fonts(&self) -> &Fonts {
-        &self.fonts
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fonts()")]
-    pub(crate) fn get_fonts(&self) -> &Fonts {
-        self.fonts()
-    }
-
-    #[inline]
     #[allow(dead_code)]
     pub(crate) fn fonts_mut(&mut self) -> &mut Fonts {
         &mut self.fonts
@@ -116,23 +77,6 @@ impl Stylesheet {
         self.fonts_mut()
     }
     
-    #[inline]
-    pub(crate) fn set_fonts(&mut self, value: Fonts) -> &mut Self {
-        self.fonts = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn fills(&self) -> &Fills {
-        &self.fills
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fills()")]
-    pub(crate) fn get_fills(&self) -> &Fills {
-        self.fills()
-    }
-
     #[inline]
     #[allow(dead_code)]
     pub(crate) fn fills_mut(&mut self) -> &mut Fills {
@@ -147,23 +91,6 @@ impl Stylesheet {
     }
 
     #[inline]
-    pub(crate) fn set_fills(&mut self, value: Fills) -> &mut Self {
-        self.fills = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn borders(&self) -> &BordersCrate {
-        &self.borders
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use borders()")]
-    pub(crate) fn get_borders(&self) -> &BordersCrate {
-        self.borders()
-    }
-
-    #[inline]
     #[allow(dead_code)]
     pub(crate) fn borders_mut(&mut self) -> &mut BordersCrate {
         &mut self.borders
@@ -174,96 +101,6 @@ impl Stylesheet {
     #[deprecated(since = "3.0.0", note = "Use borders_mut()")]
     pub(crate) fn get_borders_mut(&mut self) -> &mut BordersCrate {
         self.borders_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_borders(&mut self, value: BordersCrate) -> &mut Self {
-        self.borders = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn cell_style_formats(&self) -> &CellStyleFormats {
-        &self.cell_style_formats
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_style_formats()")]
-    pub(crate) fn get_cell_style_formats(&self) -> &CellStyleFormats {
-        self.cell_style_formats()
-    }
-
-    #[inline]
-    pub(crate) fn cell_style_formats_mut(&mut self) -> &mut CellStyleFormats {
-        &mut self.cell_style_formats
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_style_formats_mut()")]
-    pub(crate) fn get_cell_style_formats_mut(&mut self) -> &mut CellStyleFormats {
-        self.cell_style_formats_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_cell_style_formats(&mut self, value: CellStyleFormats) -> &mut Self {
-        self.cell_style_formats = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn cell_formats(&self) -> &CellFormats {
-        &self.cell_formats
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_formats()")]
-    pub(crate) fn get_cell_formats(&self) -> &CellFormats {
-        self.cell_formats()
-    }
-
-    #[inline]
-    pub(crate) fn cell_formats_mut(&mut self) -> &mut CellFormats {
-        &mut self.cell_formats
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_formats_mut()")]
-    pub(crate) fn get_cell_formats_mut(&mut self) -> &mut CellFormats {
-        self.cell_formats_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_cell_formats(&mut self, value: CellFormats) -> &mut Self {
-        self.cell_formats = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn cell_styles(&self) -> &CellStyles {
-        &self.cell_styles
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_styles()")]
-    pub(crate) fn get_cell_styles(&self) -> &CellStyles {
-        self.cell_styles()
-    }
-
-    #[inline]
-    pub(crate) fn cell_styles_mut(&mut self) -> &mut CellStyles {
-        &mut self.cell_styles
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_styles_mut()")]
-    pub(crate) fn get_cell_styles_mut(&mut self) -> &mut CellStyles {
-        self.cell_styles_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_cell_styles(&mut self, value: CellStyles) -> &mut Self {
-        self.cell_styles = value;
-        self
     }
 
     #[inline]
@@ -294,65 +131,13 @@ impl Stylesheet {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use differential_formats()")]
-    pub(crate) fn get_differential_formats(&self) -> &DifferentialFormats {
-        self.differential_formats()
-    }
-
-    #[inline]
     pub(crate) fn differential_formats_mut(&mut self) -> &mut DifferentialFormats {
         &mut self.differential_formats
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use differential_formats_mut()")]
-    pub(crate) fn get_differential_formats_mut(&mut self) -> &mut DifferentialFormats {
-        self.differential_formats_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_differential_formats(&mut self, value: DifferentialFormats) -> &mut Self {
-        self.differential_formats = value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn colors(&self) -> &Colors {
-        &self.colors
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use colors()")]
-    pub(crate) fn get_colors(&self) -> &Colors {
-        self.colors()
-    }
-
-    #[inline]
-    pub(crate) fn colors_mut(&mut self) -> &mut Colors {
-        &mut self.colors
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use colors_mut()")]
-    pub(crate) fn get_colors_mut(&mut self) -> &mut Colors {
-        self.colors_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_colors(&mut self, value: Colors) -> &mut Self {
-        self.colors = value;
-        self
-    }
-
-    #[inline]
     pub(crate) fn style(&self, id: usize) -> Style {
         self.maked_style_list.get(id).cloned().unwrap_or_default()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub(crate) fn get_style(&self, id: usize) -> Style {
-        self.style(id)
     }
 
     pub(crate) fn make_style(&mut self) -> &mut Self {
@@ -485,16 +270,6 @@ impl Stylesheet {
         if let Some(v) = cell_format.protection() {
             style.set_protection(v.clone());
         }
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use style_by_cell_format()")]
-    pub(crate) fn get_style_by_cell_format(
-        &self,
-        style: &mut Style,
-        def_cell_format: &CellFormat,
-        cell_format: &CellFormat,
-    ) {
-        self.style_by_cell_format(style, def_cell_format, cell_format);
     }
 
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {

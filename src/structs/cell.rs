@@ -487,12 +487,6 @@ impl Cell {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use data_type_crate()")]
-    pub(crate) fn get_data_type_crate(&self) -> &str {
-        self.data_type_crate()
-    }
-
-    #[inline]
     #[must_use]
     pub fn is_formula(&self) -> bool {
         self.cell_value.is_formula()
@@ -558,11 +552,6 @@ impl Cell {
         column_width
     }
 
-    #[deprecated(since = "3.0.0", note = "Use width_point()")]
-    pub(crate) fn get_width_point(&self, column_font_size: f64) -> f64 {
-        self.width_point(column_font_size)
-    }
-
     pub(crate) fn width_point_cell(&self) -> f64 {
         let value = self.formatted_value();
 
@@ -578,11 +567,6 @@ impl Cell {
             }
             acc
         })
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use width_point_cell()")]
-    pub(crate) fn get_width_point_cell(&self) -> f64 {
-        self.width_point_cell()
     }
 
     #[must_use]

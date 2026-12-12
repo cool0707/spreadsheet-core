@@ -48,8 +48,6 @@ declare_const_strings! {
     OLE_OBJECT_TYPE      => "application/vnd.openxmlformats-officedocument.oleObject",
     PACKAGE_NS           => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
     PASSWORD_NS          => "http://schemas.microsoft.com/office/2006/keyEncryptor/password",
-    PIVOT_CACHE_DEF_NS   => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition",
-    PIVOT_CACHE_REC_NS   => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords",
     PRINTER_SETTINGS_NS  => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings",
     PRNTR_SETTINGS_TYPE  => "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings",
     REL_NS               => "http://schemas.openxmlformats.org/package/2006/relationships",
@@ -66,7 +64,6 @@ declare_const_strings! {
     STYLES_NS            => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
     STYLES_TYPE          => "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml",
     TABLE_NS             => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
-    PIVOT_TABLE_NS       => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable",
     TABLE_TYPE           => "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml",
     PIVOT_TABLE_TYPE     => "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml",
     PIVOT_CACHE_DEF_TYPE => "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml",
@@ -109,10 +106,6 @@ declare_const_strings! {
     PKG_VBA_PROJECT      => "xl/vbaProject.bin",
     PKG_JSA_PROJECT      => "xl/jsaProject.bin",
     PKG_VML_DRAWING_RELS => "xl/drawings/_rels/vmlDrawing",
-    PKG_PIVOT_TABLE      => "xl/pivotTables",
-    PKG_PIVOT_TABLE_RELS => "xl/pivotTables/_rels/pivotTable",
-    PKG_PIVOT_CACHE      => "xl/pivotCache",
-    PKG_PIVOT_CACHE_RELS => "xl/pivotCache/_rels/pivotCache",
     PKG_WORKBOOK         => "xl/workbook.xml",
     // Additional workbook namespace declarations commonly present in Excel-generated files.
     // These are emitted alongside the standard xmlns and xmlns:r to avoid stripping metadata.

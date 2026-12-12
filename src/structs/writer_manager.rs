@@ -52,8 +52,6 @@ pub struct WriterManager<W: io::Seek + io::Write> {
     arv:                   zip::ZipWriter<W>,
     is_light:              bool,
     table_no:              i32,
-    pivot_table_no:        i32,
-    pivot_cache_hash_list: Vec<String>,
     /// Content types of parts written as they were read: part name -> type.
     content_types:         Vec<(String, String)>,
     /// Parts kept as read that more than one part refers to (a pivot cache:
@@ -72,8 +70,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             arv,
             is_light: false,
             table_no: 0,
-            pivot_table_no: 0,
-            pivot_cache_hash_list: Vec::new(),
             content_types: Vec::new(),
             shared_parts: std::collections::HashMap::new(),
             drawings_only: false,
@@ -128,25 +124,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     pub fn next_table_no(&mut self) -> i32 {
         self.table_no += 1;
         self.table_no
-    }
-
-    #[inline]
-    pub fn next_pivot_table_no(&mut self) -> i32 {
-        self.pivot_table_no += 1;
-        self.pivot_table_no
-    }
-
-    #[inline]
-    pub fn get_pivot_cache_no(&mut self, hash: &str) -> (bool, i32) {
-        if let Some(v) = self.pivot_cache_hash_list.iter().position(|x| x == hash) {
-            (true, i32::try_from(v + 1).unwrap())
-        } else {
-            self.pivot_cache_hash_list.push(hash.to_string());
-            (
-                false,
-                i32::try_from(self.pivot_cache_hash_list.len()).unwrap(),
-            )
-        }
     }
 
     #[inline]
@@ -362,41 +339,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
         let file_path = format!("{PKG_TABLES}/table{table_no}.xml");
         self.add_writer(&file_path, writer)?;
         Ok(table_no)
-    }
-
-    #[inline]
-    pub(crate) fn add_file_at_pivot_table(
-        &mut self,
-        writer: Writer<Cursor<Vec<u8>>>,
-        pivot_table_no: i32,
-    ) -> Result<i32, XlsxError> {
-        let file_path = format!("xl/pivotTables/pivotTable{pivot_table_no}.xml");
-        self.add_writer(&file_path, writer)?;
-        Ok(pivot_table_no)
-    }
-
-    #[inline]
-    pub(crate) fn add_file_at_pivot_cache(
-        &mut self,
-        writer: Writer<Cursor<Vec<u8>>>,
-        pivot_cache_no: i32,
-    ) -> Result<i32, XlsxError> {
-        let file_path = format!("xl/pivotCache/pivotCacheDefinition{pivot_cache_no}.xml");
-        self.add_writer(&file_path, writer)?;
-        Ok(pivot_cache_no)
-    }
-
-    #[inline]
-    pub(crate) fn add_file_at_pivot_cache_records(
-        &mut self,
-        data: &[u8],
-        pivot_cache_no: i32,
-    ) -> Result<(), XlsxError> {
-        let file_path = format!("xl/pivotCache/pivotCacheRecords{pivot_cache_no}.xml");
-        if !self.check_file_exist(&file_path) {
-            self.add_bin(&file_path, data)?;
-        }
-        Ok(())
     }
 
     /// The extension `extension` as a part written has it (extensions are

@@ -59,7 +59,6 @@ const CONTROL_SHAPETYPE: &str = "<v:shapetype id=\"_x0000_t201\" coordsize=\"216
                                  strokeok=\"f\" fillok=\"f\" o:connecttype=\"rect\"/><o:lock \
                                  v:ext=\"edit\" shapetype=\"t\"/></v:shapetype>";
 
-const CTRL_PROP_TYPE: &str = "application/vnd.ms-excel.controlproperties+xml";
 const ACTIVEX_TYPE: &str = "application/vnd.ms-office.activeX+xml";
 const ACTIVEX_BIN_TYPE: &str = "application/vnd.ms-office.activeX";
 const ACTIVEX_BINARY: &str =

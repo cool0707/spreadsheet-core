@@ -54,12 +54,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use number_format_id()")]
-    pub(crate) fn get_number_format_id(&self) -> u32 {
-        self.number_format_id()
-    }
-
-    #[inline]
     pub(crate) fn set_number_format_id(&mut self, value: u32) -> &mut Self {
         self.number_format_id.set_value(value);
         self
@@ -68,12 +62,6 @@ impl CellFormat {
     #[inline]
     pub(crate) fn font_id(&self) -> u32 {
         self.font_id.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use number_format_id()")]
-    pub(crate) fn get_font_id(&self) -> u32 {
-        self.font_id()
     }
 
     #[inline]
@@ -88,12 +76,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fill_id()")]
-    pub(crate) fn get_fill_id(&self) -> u32 {
-        self.fill_id()
-    }
-
-    #[inline]
     pub(crate) fn set_fill_id(&mut self, value: u32) -> &mut Self {
         self.fill_id.set_value(value);
         self
@@ -102,12 +84,6 @@ impl CellFormat {
     #[inline]
     pub(crate) fn border_id(&self) -> u32 {
         self.border_id.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use border_id()")]
-    pub(crate) fn get_border_id(&self) -> u32 {
-        self.border_id()
     }
 
     #[inline]
@@ -122,12 +98,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use format_id()")]
-    pub(crate) fn get_format_id(&self) -> u32 {
-        self.format_id()
-    }
-
-    #[inline]
     pub(crate) fn set_format_id(&mut self, value: u32) -> &mut Self {
         self.format_id.set_value(value);
         self
@@ -136,12 +106,6 @@ impl CellFormat {
     #[inline]
     pub(crate) fn apply_number_format(&self) -> bool {
         self.apply_number_format.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use apply_number_format()")]
-    pub(crate) fn get_apply_number_format(&self) -> bool {
-        self.apply_number_format()
     }
 
     #[inline]
@@ -161,12 +125,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use apply_fill()")]
-    pub(crate) fn get_apply_fill(&self) -> bool {
-        self.apply_fill()
-    }
-
-    #[inline]
     pub(crate) fn set_apply_fill(&mut self, value: bool) -> &mut Self {
         self.apply_fill.set_value(value);
         self
@@ -180,12 +138,6 @@ impl CellFormat {
     #[inline]
     pub(crate) fn apply_border(&self) -> bool {
         self.apply_border.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use apply_border()")]
-    pub(crate) fn get_apply_border(&self) -> bool {
-        self.apply_border()
     }
 
     #[inline]
@@ -205,12 +157,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use apply_font()")]
-    pub(crate) fn get_apply_font(&self) -> bool {
-        self.apply_font()
-    }
-
-    #[inline]
     pub(crate) fn set_apply_font(&mut self, value: bool) -> &mut Self {
         self.apply_font.set_value(value);
         self
@@ -227,12 +173,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use apply_alignment()")]
-    pub(crate) fn get_apply_alignment(&self) -> bool {
-        self.apply_alignment()
-    }
-
-    #[inline]
     pub(crate) fn set_apply_alignment(&mut self, value: bool) -> &mut Self {
         self.apply_alignment.set_value(value);
         self
@@ -246,12 +186,6 @@ impl CellFormat {
     #[inline]
     pub(crate) fn apply_protection(&self) -> bool {
         self.apply_protection.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use apply_protection()")]
-    pub(crate) fn get_apply_protection(&self) -> bool {
-        self.apply_protection()
     }
 
     #[inline]
@@ -296,23 +230,6 @@ impl CellFormat {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alignment()")]
-    pub(crate) fn get_alignment(&self) -> Option<&Alignment> {
-        self.alignment()
-    }
-
-    #[inline]
-    pub(crate) fn alignment_mut(&mut self) -> Option<&mut Alignment> {
-        self.alignment.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alignment_mut()")]
-    pub(crate) fn get_alignment_mut(&mut self) -> Option<&mut Alignment> {
-        self.alignment_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_alignment(&mut self, value: Alignment) -> &mut Self {
         self.alignment = Some(value);
         self
@@ -321,23 +238,6 @@ impl CellFormat {
     #[inline]
     pub(crate) fn protection(&self) -> Option<&Protection> {
         self.protection.as_ref()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use protection()")]
-    pub(crate) fn get_protection(&self) -> Option<&Protection> {
-        self.protection()
-    }
-
-    #[inline]
-    pub(crate) fn protection_mut(&mut self) -> Option<&mut Protection> {
-        self.protection.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use protection_mut()")]
-    pub(crate) fn get_protection_mut(&mut self) -> Option<&mut Protection> {
-        self.protection_mut()
     }
 
     #[inline]

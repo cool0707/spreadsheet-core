@@ -178,12 +178,6 @@ impl AnchorContent {
             v.images(out);
         }
     }
-
-    /// Whether it holds a picture or a group (what the drawing lists as an
-    /// image).
-    pub(crate) fn is_image(&self) -> bool {
-        self.picture.is_some() || self.group_shape.is_some()
-    }
 }
 
 /// Whether a frame read holds a chart of the kind the model reads.

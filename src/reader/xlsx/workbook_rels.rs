@@ -18,16 +18,13 @@ use super::{
 };
 use crate::{
     helper::const_str::{
-        PIVOT_CACHE_DEF_NS,
         PKG_WORKBOOK_RELS,
         REL_NS,
     },
-    structs::Workbook,
 };
 
 pub(crate) fn read<R: io::Read + io::Seek>(
     arv: &mut zip::read::ZipArchive<R>,
-    wb: &mut Workbook,
 ) -> Result<Vec<(String, String, String)>, XlsxError> {
     let r = io::BufReader::new(super::driver::zip_by_name(arv, PKG_WORKBOOK_RELS)?);
     let mut reader = NsReader::from_reader(r);
@@ -50,9 +47,6 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                     .strip_prefix("/xl/")
                     .map(ToOwned::to_owned)
                     .unwrap_or(target_value);
-                if type_value == PIVOT_CACHE_DEF_NS {
-                    wb.update_pivot_caches(id_value.as_str(), target_value.as_str());
-                }
                 result.push((id_value, type_value, target_value));
             }
         },
@@ -84,7 +78,7 @@ mod tests {
             .unwrap();
         zip.write_all(xml.as_bytes()).unwrap();
         let mut archive = ZipArchive::new(zip.finish().unwrap()).unwrap();
-        read(&mut archive, &mut Workbook::default()).unwrap()
+        read(&mut archive).unwrap()
     }
 
     #[rstest]

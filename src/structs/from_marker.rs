@@ -104,34 +104,6 @@ impl FromMarker {
         self
     }
 
-    #[inline]
-    pub(crate) fn adjustment_insert_row(&mut self, num_rows: usize) {
-        self.row += num_rows;
-    }
-
-    #[inline]
-    pub(crate) fn adjustment_insert_column(&mut self, num_cols: usize) {
-        self.col += num_cols;
-    }
-
-    #[inline]
-    pub(crate) fn adjustment_remove_row(&mut self, num_rows: usize) {
-        self.row = if self.row > num_rows {
-            self.row - num_rows
-        } else {
-            1
-        };
-    }
-
-    #[inline]
-    pub(crate) fn adjustment_remove_column(&mut self, num_cols: usize) {
-        self.col = if self.col > num_cols {
-            self.col - num_cols
-        } else {
-            1
-        };
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

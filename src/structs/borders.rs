@@ -493,12 +493,6 @@ impl Borders {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use default_value()")]
-    pub(crate) fn get_default_value() -> Self {
-        Self::default()
-    }
-
-    #[inline]
     pub(crate) fn hash_code(&self) -> String {
         crate::helper::utils::md5_hash(format!(
             "{}{}{}{}{}{}{}{}{}",
@@ -512,12 +506,6 @@ impl Borders {
             self.diagonal_down.value_string(),
             self.diagonal_up.value_string()
         ))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
     }
 
     #[inline]

@@ -22,7 +22,6 @@ use crate::{
         MC_IGNORABLE_WB,
         MC_NS,
         PERSION_NS,
-        PIVOT_CACHE_DEF_NS,
         PKG_WORKBOOK,
         PKG_WORKBOOK_RELS,
         REL_OFC_NS,
@@ -206,22 +205,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // oleSize, customWorkbookViews (kept as read)
     write_kept(wb, &mut writer, "oleSize");
     write_kept(wb, &mut writer, "customWorkbookViews");
-
-    // pivotCaches
-    let pivot_cache_definition_collection = wb.pivot_caches();
-    if !pivot_cache_definition_collection.is_empty() {
-        write_start_tag(&mut writer, "pivotCaches", vec![], false);
-        for (_, val2, target) in pivot_cache_definition_collection {
-            let r_id = rels.add(PIVOT_CACHE_DEF_NS, &target);
-            write_start_tag(
-                &mut writer,
-                "pivotCache",
-                vec![("cacheId", &val2).into(), ("r:id", &r_id).into()],
-                true,
-            );
-        }
-        write_end_tag(&mut writer, "pivotCaches");
-    }
 
     // pivotCaches (kept as read, with the pivot tables)
     write_kept(wb, &mut writer, "pivotCaches");

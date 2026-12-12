@@ -95,12 +95,6 @@ impl Address {
         self.address_crate(true)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use address_ptn2()")]
-    pub(crate) fn get_address_ptn2(&self) -> String {
-        self.address_ptn2()
-    }
-
     pub(crate) fn address_crate(&self, is_ptn2: bool) -> String {
         let range = self.range.range();
         if self.sheet_name.is_empty() {
@@ -136,11 +130,6 @@ impl Address {
             }
         }
         format!("{with_space_char}{sheet_name}{with_space_char}!{range}")
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use address_crate()")]
-    pub(crate) fn get_address_crate(&self, is_ptn2: bool) -> String {
-        self.address_crate(is_ptn2)
     }
 }
 impl AdjustmentCoordinateWithSheet for Address {

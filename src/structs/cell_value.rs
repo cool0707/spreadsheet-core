@@ -70,12 +70,6 @@ impl CellValue {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use data_type_crate()")]
-    pub(crate) fn get_data_type_crate(&self) -> &str {
-        self.data_type_crate()
-    }
-
-    #[inline]
     #[must_use]
     pub fn value(&self) -> Cow<'static, str> {
         self.raw_value.to_string().into()
@@ -122,20 +116,8 @@ impl CellValue {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub(crate) fn get_text(&self) -> Option<Text> {
-        self.text()
-    }
-
-    #[inline]
     pub(crate) fn rich_text(&self) -> Option<RichText> {
         self.raw_value.rich_text()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use rich_text()")]
-    pub(crate) fn get_rich_text(&self) -> Option<RichText> {
-        self.rich_text()
     }
 
     /// Set the raw value after trying to convert `value` into one of the

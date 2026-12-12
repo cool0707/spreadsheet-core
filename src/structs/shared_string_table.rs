@@ -40,12 +40,6 @@ impl SharedStringTable {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shared_string_item()")]
-    pub(crate) fn get_shared_string_item(&self) -> &[SharedStringItem] {
-        self.shared_string_item()
-    }
-
-    #[inline]
     #[allow(dead_code)]
     pub(crate) fn shared_string_item_mut(&mut self) -> &mut Vec<SharedStringItem> {
         &mut self.shared_string_item

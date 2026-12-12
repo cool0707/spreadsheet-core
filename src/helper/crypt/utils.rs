@@ -87,41 +87,6 @@ macro_rules! generate_random_bytes {
     };
 }
 
-/// Concatenates multiple byte slices into a single `Vec<u8>`.
-///
-/// This function takes a slice of byte slices and computes the total length
-/// of the resulting vector. It preallocates the vector with the total length
-/// and extends it with each input buffer.
-///
-/// # Parameters
-///
-/// - `buffers`: A slice of byte slices to be concatenated.
-///
-/// # Returns
-///
-/// A `Vec<u8>` containing all the concatenated byte slices.
-///
-/// # Example
-///
-/// ```rust,ignore
-/// // Unable to run because function is private
-/// let buffer1 = b"Hello, ";
-/// let buffer2 = b"world!";
-/// let result = buffer_concat(&[buffer1, buffer2]);
-/// assert_eq!(result, b"Hello, world!");
-/// ```
-pub(crate) fn buffer_concat(buffers: &[&[u8]]) -> Vec<u8> {
-    // Calculate the total length of the resulting vector.
-    let total_length = buffers.iter().map(|buffer| buffer.len()).sum();
-    // Preallocate the vector with the total length.
-    let mut result: Vec<u8> = Vec::with_capacity(total_length);
-    // Extend the vector with each buffer.
-    for buffer in buffers {
-        result.extend_from_slice(buffer);
-    }
-    result
-}
-
 /// Computes the SHA-512 hash of concatenated byte slices.
 ///
 /// This function takes a slice of byte slices, concatenates them, and computes

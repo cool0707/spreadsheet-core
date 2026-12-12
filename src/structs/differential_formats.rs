@@ -29,49 +29,15 @@ pub(crate) struct DifferentialFormats {
 
 impl DifferentialFormats {
     #[inline]
-    pub(crate) fn differential_format(&self) -> &[DifferentialFormat] {
-        &self.differential_format
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use differential_format()")]
-    pub(crate) fn get_differential_format(&self) -> &[DifferentialFormat] {
-        self.differential_format()
-    }
-
-    #[inline]
-    pub(crate) fn differential_format_mut(&mut self) -> &mut Vec<DifferentialFormat> {
-        &mut self.differential_format
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use differential_format_mut()")]
-    pub(crate) fn get_differential_format_mut(&mut self) -> &mut Vec<DifferentialFormat> {
-        self.differential_format_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_differential_format(&mut self, value: DifferentialFormat) -> &mut Self {
         self.differential_format.push(value);
         self
-    }
-
-    #[inline]
-    pub(crate) fn style(&self, id: usize) -> Style {
-        self.find_style(id)
-            .unwrap_or_else(|| panic!("Not found differential format with ID: {id}."))
     }
 
     pub(crate) fn find_style(&self, id: usize) -> Option<Style> {
         self.differential_format
             .get(id)
             .map(|differential_format| differential_format.clone().style())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub(crate) fn get_style(&self, id: usize) -> Style {
-        self.style(id)
     }
 
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {

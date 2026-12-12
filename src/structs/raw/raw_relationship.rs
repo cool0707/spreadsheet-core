@@ -37,12 +37,6 @@ impl RawRelationship {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use id()")]
-    pub(crate) fn get_id(&self) -> &str {
-        self.id()
-    }
-
-    #[inline]
     pub(crate) fn set_id<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.id.set_value(value);
         self
@@ -51,12 +45,6 @@ impl RawRelationship {
     #[inline]
     pub(crate) fn target(&self) -> &str {
         self.target.value_str()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use target()")]
-    pub(crate) fn get_target(&self) -> &str {
-        self.target()
     }
 
     #[inline]
@@ -82,20 +70,8 @@ impl RawRelationship {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use raw_file()")]
-    pub(crate) fn get_raw_file(&self) -> &RawFile {
-        self.raw_file()
-    }
-
-    #[inline]
     pub(crate) fn raw_file_mut(&mut self) -> &mut RawFile {
         &mut self.raw_file
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use raw_file_mut()")]
-    pub(crate) fn get_raw_file_mut(&mut self) -> &mut RawFile {
-        self.raw_file_mut()
     }
 
     #[inline]
@@ -107,12 +83,6 @@ impl RawRelationship {
     #[inline]
     pub(crate) fn target_mode(&self) -> &str {
         self.target_mode.value_str()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use target_mode()")]
-    pub(crate) fn get_target_mode(&self) -> &str {
-        self.target_mode()
     }
 
     #[inline]

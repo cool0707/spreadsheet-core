@@ -40,9 +40,6 @@ mod doc_props_core;
 mod doc_props_custom;
 pub(crate) mod drawing;
 mod jsa_project_bin;
-mod pivot_cache;
-mod pivot_table;
-mod rels;
 mod shared_strings;
 mod styles;
 pub(crate) mod table;
@@ -81,7 +78,7 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
     vba_project_bin::read(&mut arv, &mut book)?;
     jsa_project_bin::read(&mut arv, &mut book)?;
     content_types::read(&mut arv, &mut book)?;
-    let workbook_rel = workbook_rels::read(&mut arv, &mut book)?;
+    let workbook_rel = workbook_rels::read(&mut arv)?;
 
     book.set_theme(Theme::default_value());
     for (_, type_value, rel_target) in &workbook_rel {
