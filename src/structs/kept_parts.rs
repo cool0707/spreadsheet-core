@@ -589,6 +589,31 @@ impl KeptPart {
             .and_then(|r| r.part.as_deref())
     }
 
+    /// The type and the target of its relationship `id`.
+    pub(crate) fn relationship(&self, id: &str) -> Option<(String, String)> {
+        self.relationships
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| (r.rel_type.clone(), r.target.clone()))
+    }
+
+    /// Makes its relationship `id` one to the address `target` outside the
+    /// package, of the type `rel_type` (added when it has none).
+    pub(crate) fn set_external_relationship(&mut self, id: &str, rel_type: &str, target: &str) {
+        let r = KeptRelationship {
+            id:       id.to_string(),
+            rel_type: rel_type.to_string(),
+            target:   target.to_string(),
+            external: true,
+            part:     None,
+            shared:   None,
+        };
+        match self.relationships.iter_mut().find(|r| r.id == id) {
+            Some(old) => *old = r,
+            None => self.relationships.push(r),
+        }
+    }
+
     /// The part it refers to by the relationship `id`.
     pub(crate) fn related_by_id(&self, id: &str) -> Option<&KeptPart> {
         self.relationships

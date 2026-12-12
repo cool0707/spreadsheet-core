@@ -131,6 +131,7 @@ pub_mod_use![
     pub gradient_stop,
     pub header_footer,
     pub header_footer_picture,
+    pub external_link,
     pub horizontal_alignment_values,
     pub hyperlink,
     pub icon_set,
