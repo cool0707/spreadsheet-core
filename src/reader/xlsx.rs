@@ -32,7 +32,6 @@ use crate::{
     },
 };
 
-pub(crate) mod chart;
 pub(crate) mod comment;
 mod doc_props_app;
 mod doc_props_core;

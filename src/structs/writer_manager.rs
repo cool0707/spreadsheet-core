@@ -8,11 +8,9 @@ use zip::result::ZipResult;
 
 use crate::{
     helper::const_str::{
-        CHART_TYPE,
         COMMENTS_TYPE,
         THREADED_COMMENTS_TYPE,
         DRAWING_TYPE,
-        PKG_CHARTS,
         PKG_DRAWINGS,
         PKG_TABLES,
         TABLE_TYPE,
@@ -228,21 +226,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             let file_path = format!("xl/threadedComments/threadedComment{index}.xml");
             if !self.check_file_exist(&file_path) {
                 self.add_part(&file_path, THREADED_COMMENTS_TYPE, writer)?;
-                return Ok(index);
-            }
-        }
-    }
-
-    pub(crate) fn add_file_at_chart(
-        &mut self,
-        writer: Writer<Cursor<Vec<u8>>>,
-    ) -> Result<i32, XlsxError> {
-        let mut index = 0;
-        loop {
-            index += 1;
-            let file_path = format!("{PKG_CHARTS}/chart{index}.xml");
-            if !self.check_file_exist(&file_path) {
-                self.add_part(&file_path, CHART_TYPE, writer)?;
                 return Ok(index);
             }
         }

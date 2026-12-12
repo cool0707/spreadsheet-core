@@ -24,7 +24,6 @@ use super::{
     ConnectionShape,
     DrawingAnchor,
     EditAsValues,
-    GraphicFrame,
     GroupItem,
     GroupShape,
     MarkerType,
@@ -427,7 +426,6 @@ enum Kind {
     Connector,
     Group,
     Picture,
-    Frame,
 }
 
 /// An object of the model.
@@ -436,7 +434,6 @@ enum Obj<'a> {
     Connector(&'a mut ConnectionShape),
     Group(&'a mut GroupShape),
     Picture(&'a mut Picture),
-    Frame(&'a mut GraphicFrame),
 }
 
 impl Obj<'_> {
@@ -446,7 +443,6 @@ impl Obj<'_> {
             Self::Connector(_) => Kind::Connector,
             Self::Group(_) => Kind::Group,
             Self::Picture(_) => Kind::Picture,
-            Self::Frame(_) => Kind::Frame,
         }
     }
 
@@ -464,9 +460,6 @@ impl Obj<'_> {
             Self::Picture(v) => v
                 .non_visual_picture_properties_mut()
                 .non_visual_drawing_properties_mut(),
-            Self::Frame(v) => v
-                .non_visual_graphic_frame_properties_mut()
-                .non_visual_drawing_properties_mut(),
         }
     }
 
@@ -476,7 +469,7 @@ impl Obj<'_> {
             Self::Shape(v) => Some(v.shape_properties_mut()),
             Self::Connector(v) => Some(v.shape_properties_mut()),
             Self::Picture(v) => Some(v.shape_properties_mut()),
-            Self::Group(_) | Self::Frame(_) => None,
+            Self::Group(_) => None,
         }
     }
 
@@ -484,7 +477,6 @@ impl Obj<'_> {
     fn xfrm(&mut self) -> Option<&mut Transform2D> {
         match self {
             Self::Group(v) => v.group_shape_properties_mut().transform2d_mut(),
-            Self::Frame(_) => None,
             _ => self.sp_pr()?.transform2d_mut(),
         }
     }
@@ -508,9 +500,6 @@ impl Obj<'_> {
             Self::Picture(v) => {
                 v.set_macro(name);
             }
-            Self::Frame(v) => {
-                v.set_macro(name);
-            }
             Self::Group(_) => {}
         }
     }
@@ -530,7 +519,7 @@ fn content_obj(c: &mut super::AnchorContent) -> Option<Obj<'_>> {
     if let Some(v) = c.picture.as_deref_mut() {
         return Some(Obj::Picture(v));
     }
-    c.graphic_frame.as_deref_mut().map(Obj::Frame)
+    None
 }
 
 /// The object of an anchor of two cells.
@@ -586,10 +575,7 @@ fn content_nv(c: &super::AnchorContent) -> Option<&NonVisualDrawingProperties> {
                 .non_visual_drawing_properties(),
         );
     }
-    c.graphic_frame.as_ref().map(|v| {
-        v.non_visual_graphic_frame_properties()
-            .non_visual_drawing_properties()
-    })
+    None
 }
 
 fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
@@ -805,9 +791,8 @@ fn place(a: &mut Model<'_>, sizes: &Sizes, place: &ObjectPlace) {
     let now = turn_box(a.bx(sizes), rot);
     let new = box_of(sizes, place, (now.2 - now.0, now.3 - now.1));
     a.set_bx(sizes, turn_box(new, rot));
-    if a.kind() != Some(Kind::Frame) {
-        a.set_xfrm(new);
-    }
+    // (A chart's frame keeps its own transform: Excel does not write it.)
+    a.set_xfrm(new);
 }
 
 /// Its properties, as the anchor has them: オブジェクトの位置関係 (an anchor of
@@ -854,6 +839,21 @@ fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(),
         }
         style(&mut obj, edit)?;
         text_box(&mut obj, edit)?;
+    } else if add::frames_chart(a.content()) {
+        // A chart's frame: placed, named and ordered only.
+        if edit.text.is_some() {
+            return Err(EditError::NoText);
+        }
+        if edit.styled() {
+            return Err(if edit.adjust.is_some() {
+                EditError::NotShape
+            } else {
+                EditError::Chart
+            });
+        }
+        if edit.text_boxed() {
+            return Err(EditError::NoTextBox);
+        }
     } else if edit.text.is_some() || edit.styled() || edit.text_boxed() {
         return Err(EditError::NoFormat);
     }
@@ -884,9 +884,6 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
     let turn = edit.rotation.is_some() || edit.flip_h.is_some() || edit.flip_v.is_some();
     if edit.adjust.is_some() && !matches!(kind, Kind::Shape | Kind::Connector) {
         return Err(EditError::NotShape);
-    }
-    if kind == Kind::Frame {
-        return Err(EditError::Chart);
     }
     if kind == Kind::Group && (edit.effects() || edit.fill.is_some() || line) {
         return Err(EditError::Group);
@@ -1646,7 +1643,6 @@ fn edit_member(
 /// An object of the drawing (an anchor of it), by its collection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Slot {
-    Chart(usize),
     Image(usize),
     Two(usize),
     One(usize),
@@ -1658,7 +1654,6 @@ impl WorksheetDrawing {
     /// The place of an object among the others.
     fn place_of(&self, slot: Slot) -> Place {
         match slot {
-            Slot::Chart(i) => self.chart_collection()[i].two_cell_anchor().place,
             Slot::Image(i) => {
                 let image = &self.image_collection()[i];
                 image
@@ -1676,7 +1671,6 @@ impl WorksheetDrawing {
 
     fn set_place(&mut self, slot: Slot, place: Place) {
         match slot {
-            Slot::Chart(i) => self.chart_collection_mut()[i].two_cell_anchor_mut().place = place,
             Slot::Image(i) => {
                 let image = &mut self.image_collection_mut()[i];
                 if let Some(a) = image.two_cell_anchor_mut() {
@@ -1696,7 +1690,6 @@ impl WorksheetDrawing {
     /// top): by their places, those without one after them.
     pub(crate) fn slots(&self) -> Vec<Slot> {
         let mut list: Vec<Slot> = Vec::new();
-        list.extend((0..self.chart_collection().len()).map(Slot::Chart));
         list.extend((0..self.image_collection().len()).map(Slot::Image));
         list.extend((0..self.two_cell_anchor_collection().len()).map(Slot::Two));
         list.extend((0..self.one_cell_anchor_collection().len()).map(Slot::One));
@@ -1710,9 +1703,6 @@ impl WorksheetDrawing {
     /// The id and name of an object (its `cNvPr`'s).
     fn id_name(&self, slot: Slot) -> Option<(u32, String)> {
         match slot {
-            Slot::Chart(i) => {
-                content_id_name(&self.chart_collection()[i].two_cell_anchor().content)
-            }
             Slot::Image(i) => {
                 let image = &self.image_collection()[i];
                 image
@@ -1742,9 +1732,6 @@ impl WorksheetDrawing {
 
     fn remove_slot(&mut self, slot: Slot) {
         match slot {
-            Slot::Chart(i) => {
-                self.chart_collection_mut().remove(i);
-            }
             Slot::Image(i) => {
                 self.image_collection_mut().remove(i);
             }
@@ -1810,24 +1797,6 @@ impl WorksheetDrawing {
             return Ok(());
         }
         match slot {
-            Slot::Chart(i) => {
-                if edit.text.is_some() {
-                    return Err(EditError::NoText);
-                }
-                if edit.text_boxed() || edit.lock_text.is_some() {
-                    return Err(EditError::NoTextBox);
-                }
-                if edit.adjust.is_some() {
-                    return Err(EditError::NotShape);
-                }
-                if edit.styled() {
-                    return Err(EditError::Chart);
-                }
-                // (Its part still written as read: the frame from the model.)
-                let mut chart = self.chart_collection()[i].clone();
-                edit_model(&mut Model::Two(chart.two_cell_anchor_mut()), sizes, edit)?;
-                self.chart_collection_mut()[i] = chart;
-            }
             Slot::Image(i) => {
                 let mut image = self.image_collection()[i].clone();
                 if let Some(a) = image.two_cell_anchor_mut() {
@@ -2033,7 +2002,6 @@ impl WorksheetDrawing {
                     .and_then(TwoCellAnchor::group_shape)
                     .or_else(|| image.one_cell_anchor().and_then(OneCellAnchor::group_shape))
             }
-            Slot::Chart(_) => None,
         }
     }
 
@@ -2053,7 +2021,6 @@ impl WorksheetDrawing {
                     image.one_cell_anchor_mut()?.group_shape_mut()
                 }
             }
-            Slot::Chart(_) => None,
         }
     }
 }
@@ -2602,10 +2569,6 @@ impl WorksheetDrawing {
                 )
             };
             let (from, text) = match slot {
-                Slot::Chart(i) => (
-                    two(self.chart_collection()[i].two_cell_anchor()).0,
-                    String::new(),
-                ),
                 Slot::Image(i) => {
                     let image = &self.image_collection()[i];
                     image

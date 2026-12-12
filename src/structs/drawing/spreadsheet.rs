@@ -43,17 +43,9 @@ pub use self::two_cell_anchor::*;
 mod worksheet_drawing;
 pub use self::worksheet_drawing::*;
 
-mod graphic_frame;
-pub use self::graphic_frame::*;
 
-mod non_visual_graphic_frame_properties;
-pub use self::non_visual_graphic_frame_properties::*;
 
-mod non_visual_graphic_frame_drawing_properties;
-pub use self::non_visual_graphic_frame_drawing_properties::*;
 
-mod transform;
-pub use self::transform::*;
 
 mod edit_as_values;
 pub use self::edit_as_values::*;

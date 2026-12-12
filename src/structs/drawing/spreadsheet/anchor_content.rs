@@ -7,16 +7,12 @@ use std::io::Cursor;
 use quick_xml::{
     Reader,
     Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    events::BytesStart,
 };
 
 use super::{
     ClientData,
     ConnectionShape,
-    GraphicFrame,
     GroupShape,
     Picture,
     Shape,
@@ -36,7 +32,6 @@ pub(crate) struct AnchorContent {
     pub(crate) group_shape:      Option<Box<GroupShape>>,
     /// A chart's frame (of an anchor of two cells: those of the others are
     /// in `other`).
-    pub(crate) graphic_frame:    Option<Box<GraphicFrame>>,
     pub(crate) shape:            Option<Box<Shape>>,
     pub(crate) connection_shape: Option<Box<ConnectionShape>>,
     pub(crate) picture:          Option<Box<Picture>>,
@@ -48,8 +43,6 @@ pub(crate) struct AnchorContent {
     pub(crate) client_data:      ClientData,
 }
 
-/// The kind of graphic data of a chart the model reads.
-const CHART_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
 impl AnchorContent {
     /// Whether its object is the mirror of a control (or of an embedded
@@ -72,7 +65,6 @@ impl AnchorContent {
         e: &BytesStart,
         empty: bool,
         rels: Option<&Relationships<'_>>,
-        charts: bool,
     ) -> bool {
         let local = e.local_name().into_inner().to_vec();
         let prefix = e.name().prefix().map(|p| p.into_inner().to_vec());
@@ -109,12 +101,6 @@ impl AnchorContent {
                 let Some(tree) = crate::tree::read_kept(reader, e, empty) else {
                     return true;
                 };
-                if charts && local == b"graphicFrame" && is_chart(&tree) {
-                    if let Some(frame) = model_frame(&tree, rels) {
-                        self.graphic_frame = Some(Box::new(frame));
-                        return true;
-                    }
-                }
                 self.other = Some(Box::new(tree));
             }
         }
@@ -129,9 +115,6 @@ impl AnchorContent {
         ole_id: usize,
     ) {
         if let Some(v) = &self.group_shape {
-            v.write_to(writer, rels);
-        }
-        if let Some(v) = &self.graphic_frame {
             v.write_to(writer, rels);
         }
         if let Some(v) = &self.shape {
@@ -178,34 +161,4 @@ impl AnchorContent {
             v.images(out);
         }
     }
-}
-
-/// Whether a frame read holds a chart of the kind the model reads.
-fn is_chart(tree: &Tree) -> bool {
-    tree.descendants(tree.root()).any(|n| {
-        tree.local_name(n) == Some("graphicData") && tree.attribute(n, "uri") == Some(CHART_URI)
-    })
-}
-
-/// A chart's frame read into the model from its tree (`None` when the
-/// model cannot read it).
-fn model_frame(tree: &Tree, rels: Option<&Relationships<'_>>) -> Option<GraphicFrame> {
-    rels?;
-    let xml = tree.to_xml();
-    let mut reader = Reader::from_reader(xml.as_bytes());
-    reader.config_mut().trim_text(true);
-    let start = loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) => break e.into_owned(),
-            Ok(Event::Eof) | Err(_) => return None,
-            _ => {}
-        }
-    };
-    let _scope = crate::tree::NamespaceScope::enter(&start);
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut frame = GraphicFrame::default();
-        frame.set_attributes(&mut reader, &start, rels);
-        frame
-    }))
-    .ok()
 }

@@ -15,7 +15,6 @@ use super::{
     ClientData,
     ConnectionShape,
     EditAsValues,
-    GraphicFrame,
     GroupShape,
     MarkerType,
     Picture,
@@ -158,36 +157,6 @@ impl TwoCellAnchor {
 
     #[inline]
     #[must_use]
-    pub fn graphic_frame(&self) -> Option<&GraphicFrame> {
-        self.content.graphic_frame.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use graphic_frame()")]
-    pub fn get_graphic_frame(&self) -> Option<&GraphicFrame> {
-        self.graphic_frame()
-    }
-
-    #[inline]
-    pub fn graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
-        self.content.graphic_frame.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use graphic_frame_mut()")]
-    pub fn get_graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
-        self.graphic_frame_mut()
-    }
-
-    #[inline]
-    pub fn set_graphic_frame(&mut self, value: GraphicFrame) -> &mut Self {
-        self.content.graphic_frame = Some(Box::new(value));
-        self
-    }
-
-    #[inline]
-    #[must_use]
     pub fn shape(&self) -> Option<&Shape> {
         self.content.shape.as_deref()
     }
@@ -274,20 +243,6 @@ impl TwoCellAnchor {
     pub fn set_picture(&mut self, value: Picture) -> &mut Self {
         self.content.picture = Some(Box::new(value));
         self
-    }
-
-    #[inline]
-    pub(crate) fn is_support(&self) -> bool {
-        match self.content.graphic_frame.as_ref() {
-            Some(v) => v
-                .graphic()
-                .graphic_data()
-                .chart_space()
-                .chart()
-                .plot_area()
-                .is_support(),
-            None => true,
-        }
     }
 
     #[inline]
@@ -381,24 +336,12 @@ impl TwoCellAnchor {
         e: &BytesStart,
         drawing_relationships: Option<&Relationships<'_>>,
     ) {
-        self.read_with(reader, e, drawing_relationships, true);
-    }
-
-    /// Reads the anchor; `charts`: a chart's frame read into the model
-    /// (else kept as read).
-    pub(crate) fn read_with<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-        drawing_relationships: Option<&Relationships<'_>>,
-        charts: bool,
-    ) {
         set_string_from_xml!(self, e, edit_as, "editAs");
 
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
-                self.content.read_child(reader, e, true, drawing_relationships, charts);
+                self.content.read_child(reader, e, true, drawing_relationships);
             },
             Event::Start(ref e) => {
                 match e.name().into_inner() {
@@ -409,7 +352,7 @@ impl TwoCellAnchor {
                     self.to_marker.set_attributes(reader, e);
                 }
                 _ => {
-                    self.content.read_child(reader, e, false, drawing_relationships, charts);
+                    self.content.read_child(reader, e, false, drawing_relationships);
                 }
                 }
             },

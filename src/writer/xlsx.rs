@@ -17,7 +17,6 @@ use crate::{
     },
 };
 
-pub(crate) mod chart;
 pub(crate) mod comment;
 pub(crate) mod content_types;
 pub(crate) mod doc_props_app;
@@ -78,7 +77,6 @@ fn write_package<W: io::Write + io::Seek>(
             continue;
         }
         write_sheet(
-            wb,
             index + 1,
             worksheet,
             SheetWriting {
@@ -134,7 +132,6 @@ pub(crate) struct SheetWriting<'a> {
 /// objects, pictures, printer settings, tables and pivot tables), then the
 /// sheet and its relationships.
 pub(crate) fn write_sheet<W: io::Write + io::Seek>(
-    wb: &Workbook,
     worksheet_no: usize,
     worksheet: &Worksheet,
     writing: SheetWriting<'_>,
@@ -142,7 +139,7 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
     cell_metadata: &mut crate::structs::CellMetadata,
     writer_manager: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    let parts = write_sheet_objects(wb, worksheet, writer_manager)?;
+    let parts = write_sheet_objects(worksheet, writer_manager)?;
     worksheet::write(
         worksheet_no.try_into().unwrap(),
         worksheet,
@@ -157,22 +154,12 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
 /// Writes the parts of the objects of the sheet `worksheet`; returns their
 /// names relative to the sheet.
 fn write_sheet_objects<W: io::Write + io::Seek>(
-    wb: &Workbook,
     worksheet: &Worksheet,
     writer_manager: &mut WriterManager<W>,
 ) -> Result<worksheet::SheetParts, XlsxError> {
     let some = |no: String, path: &dyn Fn(&str) -> String| (!no.is_empty()).then(|| path(&no));
 
-    // The charts, and the drawing that refers to them.
-    let charts = worksheet
-        .worksheet_drawing()
-        .charts_to_write()
-        .map(|chart| {
-            chart::write(chart.chart_space(), wb, writer_manager)
-                .map(|no| format!("../charts/chart{no}.xml"))
-        })
-        .collect::<Result<Vec<_>, XlsxError>>()?;
-    let drawing = some(drawing::write(worksheet, charts, writer_manager)?, &|no| {
+    let drawing = some(drawing::write(worksheet, writer_manager)?, &|no| {
         format!("../drawings/drawing{no}.xml")
     });
     let vml_drawing = some(vml_drawing::write(worksheet, writer_manager)?, &|no| {

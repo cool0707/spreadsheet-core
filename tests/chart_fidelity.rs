@@ -1,8 +1,8 @@
 //! Charts read from a file are written back as they were read: the chart
 //! parts (`xl/charts/chart1.xml`) byte for byte, with the parts they refer
 //! to (`style1.xml`, `colors1.xml`), whether the model of this crate knows
-//! the chart or not. A chart changed through the model is written from the
-//! model.
+//! a chart of them could be made here or not. A chart changed through its
+//! spec is written from the spec.
 //!
 //! - `aaa.xlsx`: charts made by Excel (`xdr:twoCellAnchor`) on Sheet1 and
 //!   Sheet2, referring to `Sheet1!$G$7:$G$10` and others.
@@ -21,10 +21,20 @@ use std::{
 use umya_spreadsheet::{
     Workbook,
     reader,
-    structs::{
-        Chart,
-        ChartType,
-        drawing::spreadsheet::MarkerType,
+    drawingml::{
+        chart_spec::{
+            ChartKind,
+            ChartSeries,
+            ChartSpec,
+        },
+        sizes::{
+            DefaultFont,
+            Sizes,
+        },
+    },
+    structs::drawing::spreadsheet::{
+        ObjectName,
+        ObjectPlace,
     },
     writer,
 };
@@ -178,8 +188,8 @@ fn charts_the_model_does_not_read_are_kept() {
     let name = "charts_one_cell_anchor.xlsx";
     let book = read(&file(name));
     let sheet = book.sheet_by_name("売上").unwrap();
-    assert!(sheet.worksheet_drawing().chart_collection().is_empty());
     // (Their anchors are read by the model, which keeps each chart as read.)
+    assert_eq!(sheet.worksheet_drawing().chart_frames().len(), 9);
     assert_eq!(
         sheet.worksheet_drawing().one_cell_anchor_collection().len(),
         9
@@ -214,18 +224,35 @@ fn charts_the_model_does_not_read_are_kept() {
     );
 }
 
+/// A line chart of the one series `vals`.
+fn line(vals: &str) -> ChartSpec {
+    let series = ChartSeries {
+        name:  None,
+        cats:  None,
+        vals:  vals.to_string(),
+        sizes: None,
+    };
+    ChartSpec::new(ChartKind::Line, vec![series])
+}
+
 #[test]
-fn a_chart_changed_through_the_model_is_written_from_it() {
+fn a_chart_changed_through_its_spec_is_written_from_it() {
     let mut book = read(&file("issue_190.xlsx"));
     let mut changed = 0;
-    for sheet in book.sheet_collection_mut() {
-        if let Some(chart) = sheet.chart_collection_mut().first_mut() {
-            chart
-                .chart_space_mut()
-                .chart_mut()
-                .set_legend_present(false);
-            changed += 1;
-        }
+    for at in 0..book.sheet_count() {
+        let frames = book.sheet(at).unwrap().worksheet_drawing().chart_frames();
+        let Some(&(id, _)) = frames.first() else {
+            continue;
+        };
+        let mut spec = book
+            .sheet(at)
+            .unwrap()
+            .chart_spec(id)
+            .unwrap_or_else(|| line("$A$1:$A$3"));
+        spec.legend = None;
+        book.set_chart(at, id, &spec, "ja-JP").unwrap();
+        assert_eq!(book.sheet(at).unwrap().chart_spec(id), Some(spec));
+        changed += 1;
     }
     assert_eq!(changed, 2);
     let after = parts(&write(&book));
@@ -236,7 +263,7 @@ fn a_chart_changed_through_the_model_is_written_from_it() {
         .collect();
     assert_eq!(charts.len(), 2);
     for chart in &charts {
-        assert!(!chart.contains("<c:legend>"), "{chart}");
+        assert!(!chart.contains("<c:legend>"));
     }
     assert_linked(&after);
 }
@@ -244,13 +271,21 @@ fn a_chart_changed_through_the_model_is_written_from_it() {
 #[test]
 fn a_new_chart_beside_kept_ones() {
     let mut book = read(&file("charts_one_cell_anchor.xlsx"));
-    let mut from = MarkerType::default();
-    from.set_coordinate("K2");
-    let mut to = MarkerType::default();
-    to.set_coordinate("P12");
-    let mut chart = Chart::default();
-    chart.new_chart(&ChartType::LineChart, from, to, vec!["売上!$B$2:$B$4"]);
-    book.sheet_by_name_mut("売上").unwrap().add_chart(chart);
+    let at = book
+        .sheet_collection()
+        .iter()
+        .position(|s| s.name() == "売上")
+        .unwrap();
+    let sizes = Sizes::of(book.sheet(at).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let place = ObjectPlace::Cells {
+        from_col: 11,
+        from_row: 2,
+        to_col:   16,
+        to_row:   12,
+    };
+    let name = ObjectName::Numbered("グラフ".to_string());
+    book.add_chart(at, &sizes, &line("売上!$B$2:$B$4"), Some(place), name, "ja-JP")
+        .unwrap();
 
     let before = parts(&file("charts_one_cell_anchor.xlsx"));
     let after = parts(&write(&book));

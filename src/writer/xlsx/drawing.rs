@@ -21,12 +21,10 @@ use crate::{
     writer::relationships::PartRelationships,
 };
 
-/// Writes the drawing of the sheet and its relationships, its charts
-/// written to `charts` (their targets, in the order the drawing writes
-/// them); returns its number ("" without one).
+/// Writes the drawing of the sheet and its relationships; returns its
+/// number ("" without one).
 pub(crate) fn write<W: io::Seek + io::Write>(
     worksheet: &Worksheet,
-    charts: Vec<String>,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<String, XlsxError> {
     if !worksheet.has_drawing_object() {
@@ -44,7 +42,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         .unwrap();
     write_new_line(&mut writer);
 
-    let mut rels = PartRelationships::with_charts(charts);
+    let mut rels = PartRelationships::new();
     let drawing = worksheet.worksheet_drawing();
     let renamed = drawing.add_kept_relationships(&mut rels, writer_mng)?;
     drawing.write_to(&mut writer, worksheet.ole_objects(), &mut rels, &renamed);
@@ -59,8 +57,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
 /// The drawing of the sheet as it is written (None without one), with no
 /// part written: the relationships of what the model writes have the ids
-/// given here (those of its charts go to no part), those of what is kept as
-/// read the ids read.
+/// given here, those of what is kept as read the ids read.
 pub(crate) fn xml(worksheet: &Worksheet) -> Option<Vec<u8>> {
     if !worksheet.has_drawing_object() {
         return None;

@@ -7,7 +7,6 @@ use super::{
     AbsoluteAnchor,
     AlternateContent,
     ConnectionShape,
-    GraphicFrame,
     KeptAnchor,
     OneCellAnchor,
     Picture,
@@ -21,7 +20,6 @@ use crate::{
         SHEET_DRAWING_NS,
     },
     structs::{
-        Chart,
         Image,
         OleObjects,
         WriterManager,
@@ -38,9 +36,6 @@ use crate::{
 
 /// A thing the drawing writes.
 pub(crate) enum ToWrite<'a> {
-    /// A chart from the model; with the anchor read when its part is
-    /// written as it was read (the model's chart not changed since).
-    Chart(&'a Chart, Option<&'a KeptAnchor>),
     /// An anchor as it was read.
     Kept(&'a KeptAnchor),
     /// Anchors from the model, with the anchor read when it was changed
@@ -57,8 +52,7 @@ impl<'a> ToWrite<'a> {
     pub(crate) fn kept(&self) -> Option<&'a KeptAnchor> {
         match *self {
             Self::Kept(kept) => Some(kept),
-            Self::Chart(_, kept)
-            | Self::Image(_, kept)
+            Self::Image(_, kept)
             | Self::Two(_, kept)
             | Self::One(_, kept)
             | Self::Absolute(_, kept)
@@ -70,7 +64,6 @@ impl<'a> ToWrite<'a> {
 #[derive(Clone, Default, Debug)]
 pub struct WorksheetDrawing {
     image_collection:             Vec<Image>,
-    chart_collection:             Vec<Chart>,
     one_cell_anchor_collection:   Vec<OneCellAnchor>,
     two_cell_anchor_collection:   Vec<TwoCellAnchor>,
     /// The objects placed at a point of the sheet.
@@ -171,90 +164,6 @@ impl WorksheetDrawing {
 
     #[inline]
     #[must_use]
-    pub fn chart_collection(&self) -> &[Chart] {
-        &self.chart_collection
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use chart_collection()")]
-    pub fn get_chart_collection(&self) -> &[Chart] {
-        self.chart_collection()
-    }
-
-    #[inline]
-    pub fn chart_collection_mut(&mut self) -> &mut Vec<Chart> {
-        &mut self.chart_collection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use chart_collection_mut()")]
-    pub fn get_chart_collection_mut(&mut self) -> &mut Vec<Chart> {
-        self.chart_collection_mut()
-    }
-
-    #[inline]
-    pub fn add_chart_collection(&mut self, value: Chart) -> &mut Self {
-        self.chart_collection.push(value);
-        self
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn chart(&self, col: u32, row: u32) -> Option<&Chart> {
-        self.chart_collection
-            .iter()
-            .find(|&chart| chart.col() == col - 1 && chart.row() == row - 1)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use chart()")]
-    pub fn get_chart(&self, col: &u32, row: &u32) -> Option<&Chart> {
-        self.chart(*col, *row)
-    }
-
-    #[inline]
-    pub fn chart_mut(&mut self, col: u32, row: u32) -> Option<&mut Chart> {
-        self.chart_collection
-            .iter_mut()
-            .find(|chart| chart.col() == col - 1 && chart.row() == row - 1)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use chart_mut()")]
-    pub fn get_chart_mut(&mut self, col: &u32, row: &u32) -> Option<&mut Chart> {
-        self.chart_mut(*col, *row)
-    }
-
-    #[must_use]
-    pub fn charts(&self, col: u32, row: u32) -> Vec<&Chart> {
-        self.chart_collection
-            .iter()
-            .filter(|chart| chart.col() == col - 1 && chart.row() == row - 1)
-            .collect()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use charts()")]
-    pub fn get_charts(&self, col: &u32, row: &u32) -> Vec<&Chart> {
-        self.charts(*col, *row)
-    }
-
-    pub fn charts_mut(&mut self, col: u32, row: u32) -> Vec<&mut Chart> {
-        self.chart_collection
-            .iter_mut()
-            .filter(|chart| chart.col() == col - 1 && chart.row() == row - 1)
-            .collect()
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use charts_mut()")]
-    pub fn get_charts_mut(&mut self, col: &u32, row: &u32) -> Vec<&mut Chart> {
-        self.charts_mut(*col, *row)
-    }
-
-    #[inline]
-    #[must_use]
     pub fn one_cell_anchor_collection(&self) -> &[OneCellAnchor] {
         &self.one_cell_anchor_collection
     }
@@ -316,8 +225,7 @@ impl WorksheetDrawing {
     #[inline]
     #[must_use]
     pub fn has_drawing_object(&self) -> bool {
-        !self.chart_collection.is_empty()
-            || !self.image_collection.is_empty()
+        !self.image_collection.is_empty()
             || !self.one_cell_anchor_collection.is_empty()
             || !self.two_cell_anchor_collection.is_empty()
             || !self.absolute_anchor_collection.is_empty()
@@ -420,13 +328,10 @@ impl WorksheetDrawing {
         out
     }
 
-    /// Rewrites the parts kept of the anchors and the charts.
+    /// Rewrites the parts kept of the anchors.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for anchor in self.all_kept_mut() {
             anchor.rewrite_xml(rw);
-        }
-        for chart in &mut self.chart_collection {
-            chart.rewrite_kept(rw);
         }
     }
 
@@ -459,19 +364,9 @@ impl WorksheetDrawing {
 
     /// What the drawing writes, in the order it writes them: the order of
     /// the drawing read (the order drawn in, the last on top), then what was
-    /// added since (charts, images, shapes of two cells, of one cell).
+    /// added since (images, shapes of two cells, of one cell).
     pub(crate) fn to_write(&self) -> Vec<ToWrite<'_>> {
         let mut list: Vec<(Place, ToWrite<'_>)> = Vec::new();
-        for chart in &self.chart_collection {
-            let place = chart.two_cell_anchor().place;
-            list.push((
-                place,
-                match chart.kept_unchanged() {
-                    Some(kept) => ToWrite::Kept(kept),
-                    None => ToWrite::Chart(chart, chart.kept_part()),
-                },
-            ));
-        }
         for image in &self.image_collection {
             let place = image
                 .two_cell_anchor()
@@ -525,41 +420,6 @@ impl WorksheetDrawing {
         // (Stable: those of no place in the order above.)
         list.sort_by_key(|(place, _)| place.0.unwrap_or(u32::MAX));
         list.into_iter().map(|(_, w)| w).collect()
-    }
-
-    /// The charts written from the model (those not read from a file, and
-    /// those changed since), in the order `write_to` writes them.
-    pub(crate) fn charts_to_write(&self) -> impl Iterator<Item = &Chart> {
-        self.to_write().into_iter().filter_map(|w| match w {
-            ToWrite::Chart(chart, None) => Some(chart),
-            _ => None,
-        })
-    }
-
-    #[must_use]
-    pub fn graphic_frame_collection(&self) -> Vec<&GraphicFrame> {
-        self.two_cell_anchor_collection
-            .iter()
-            .filter_map(|two_cell_anchor| two_cell_anchor.graphic_frame())
-            .collect()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use graphic_frame_collection()")]
-    pub fn get_graphic_frame_collection(&self) -> Vec<&GraphicFrame> {
-        self.graphic_frame_collection()
-    }
-
-    pub fn graphic_frame_collection_mut(&mut self) -> Vec<&mut GraphicFrame> {
-        self.two_cell_anchor_collection
-            .iter_mut()
-            .filter_map(|two_cell_anchor| two_cell_anchor.graphic_frame_mut())
-            .collect()
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use graphic_frame_collection_mut()")]
-    pub fn get_graphic_frame_collection_mut(&mut self) -> Vec<&mut GraphicFrame> {
-        self.graphic_frame_collection_mut()
     }
 
     #[must_use]
@@ -647,11 +507,6 @@ impl WorksheetDrawing {
     pub fn two_cell_anchor_all_list(&mut self) -> Vec<&mut TwoCellAnchor> {
         self.two_cell_anchor_collection
             .iter_mut()
-            .chain(
-                self.chart_collection
-                    .iter_mut()
-                    .map(Chart::two_cell_anchor_mut),
-            )
             .chain(
                 self.image_collection
                     .iter_mut()
@@ -755,22 +610,7 @@ impl WorksheetDrawing {
             // the anchor read by their ids read.
             let _ids =
                 crate::tree::RelationshipIds::enter(renamed.get(n).cloned().unwrap_or_default());
-            // A chart whose part is written as it was read: the frame
-            // refers to it.
-            let kept_chart = match &item {
-                ToWrite::Chart(_, kept) => *kept,
-                ToWrite::Two(anchor, kept) if anchor.graphic_frame().is_some() => *kept,
-                _ => None,
-            };
-            let kept_chart = kept_chart.and_then(KeptAnchor::chart_id).map(|read| {
-                renamed
-                    .get(n)
-                    .and_then(|r| r.iter().find(|(r, _)| &**r == read))
-                    .map_or_else(|| read.to_string(), |(_, id)| id.clone())
-            });
-            rels.use_kept_chart(kept_chart);
             match item {
-                ToWrite::Chart(chart, _) => chart.two_cell_anchor().write_to(writer, rels, 0),
                 ToWrite::Kept(anchor) => anchor.write_to(writer),
                 ToWrite::Image(image, _) => image.write_to(writer, rels),
                 ToWrite::Two(anchor, _) => anchor.write_to(writer, rels, 0),
@@ -778,7 +618,6 @@ impl WorksheetDrawing {
                 ToWrite::Absolute(anchor, _) => anchor.write_to(writer, rels),
                 ToWrite::Alternate(alternate, _) => alternate.write_to(writer, rels),
             }
-            rels.use_kept_chart(None);
         }
 
         // The mirrors of the embedded objects made with the model (those
@@ -807,10 +646,6 @@ impl WorksheetDrawing {
         self.two_cell_anchor_collection.retain(|k| !k.removed_by(edit));
         for anchor in &mut self.two_cell_anchor_collection {
             anchor.shift_lines(edit);
-        }
-        self.chart_collection.retain(|k| !k.removed_by(edit));
-        for chart in &mut self.chart_collection {
-            chart.shift_lines(edit);
         }
         self.image_collection.retain(|k| !k.removed_by(edit));
         for image in &mut self.image_collection {

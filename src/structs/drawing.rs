@@ -1,6 +1,5 @@
 //! structs of drawing.
 
-pub mod charts;
 pub mod spreadsheet;
 
 mod transform2d;
@@ -76,17 +75,9 @@ pub use self::body_properties::*;
 mod list_style;
 pub use self::list_style::*;
 
-mod offset;
-pub use self::offset::*;
 
-mod extents;
-pub use self::extents::*;
 
-mod graphic;
-pub use self::graphic::*;
 
-mod graphic_data;
-pub use self::graphic_data::*;
 
 mod paragraph_properties;
 pub use self::paragraph_properties::*;
@@ -94,14 +85,8 @@ pub use self::paragraph_properties::*;
 mod no_fill;
 pub use self::no_fill::*;
 
-mod pattern_fill;
-pub use self::pattern_fill::*;
 
-mod foreground_color;
-pub use self::foreground_color::*;
 
-mod background_color;
-pub use self::background_color::*;
 
 mod gradient_fill;
 pub use self::gradient_fill::*;

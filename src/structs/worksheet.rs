@@ -30,7 +30,6 @@ use crate::{
         Cell,
         CellValue,
         Cells,
-        Chart,
         Color,
         Column,
         ColumnBreaks,
@@ -2064,114 +2063,6 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         self.images_mut(coordinate)
-    }
-
-    /// Outputs all Charts contained in the worksheet.
-    /// # Return value
-    /// * `&Vec<Chart>` - Chart Object List.
-    #[inline]
-    #[must_use]
-    pub fn chart_collection(&self) -> &[Chart] {
-        self.worksheet_drawing().chart_collection()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use chart_collection()")]
-    pub fn get_chart_collection(&self) -> &[Chart] {
-        self.chart_collection()
-    }
-
-    /// Outputs all Charts contained in the worksheet.
-    /// # Return value
-    /// * `&mut Vec<Chart>` - Chart Object List.
-    #[inline]
-    pub fn chart_collection_mut(&mut self) -> &mut Vec<Chart> {
-        self.worksheet_drawing_mut().chart_collection_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use chart_collection_mut()")]
-    pub fn get_chart_collection_mut(&mut self) -> &mut Vec<Chart> {
-        self.chart_collection_mut()
-    }
-
-    #[inline]
-    pub fn add_chart(&mut self, value: Chart) -> &mut Self {
-        self.worksheet_drawing_mut().add_chart_collection(value);
-        self
-    }
-
-    #[inline]
-    pub fn chart<T>(&self, coordinate: T) -> Option<&Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        let CellCoordinates { col, row } = coordinate.into();
-        self.worksheet_drawing().chart(col, row)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use chart()")]
-    pub fn get_chart<T>(&self, coordinate: T) -> Option<&Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.chart(coordinate)
-    }
-
-    #[inline]
-    pub fn chart_mut<T>(&mut self, coordinate: T) -> Option<&mut Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        let CellCoordinates { col, row } = coordinate.into();
-        self.worksheet_drawing_mut().chart_mut(col, row)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use chart_mut()")]
-    pub fn get_chart_mut<T>(&mut self, coordinate: T) -> Option<&mut Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.chart_mut(coordinate)
-    }
-
-    #[inline]
-    pub fn charts<T>(&self, coordinate: T) -> Vec<&Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        let CellCoordinates { col, row } = coordinate.into();
-        self.worksheet_drawing().charts(col, row)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use charts()")]
-    pub fn get_charts<T>(&self, coordinate: T) -> Vec<&Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.charts(coordinate)
-    }
-
-    #[inline]
-    pub fn charts_mut<T>(&mut self, coordinate: T) -> Vec<&mut Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        let CellCoordinates { col, row } = coordinate.into();
-        self.worksheet_drawing_mut().charts_mut(col, row)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use charts_mut()")]
-    pub fn get_charts_mut<T>(&mut self, coordinate: T) -> Vec<&mut Chart>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.charts_mut(coordinate)
     }
 
     /// Outputs all media contained in the worksheet.

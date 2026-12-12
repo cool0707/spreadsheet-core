@@ -134,20 +134,6 @@ impl DrawingAnchor {
         })
     }
 
-    /// Reads the anchor `e`, its chart's frame kept as read (not read into
-    /// the model).
-    pub(crate) fn read_without_charts<R: std::io::BufRead>(
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-        rels: Option<&Relationships<'_>>,
-    ) -> Option<Self> {
-        if e.local_name().into_inner() == b"twoCellAnchor" {
-            let mut anchor = TwoCellAnchor::default();
-            anchor.read_with(reader, e, rels, false);
-            return Some(Self::Two(anchor));
-        }
-        Self::read(reader, e, rels)
-    }
 
     pub(crate) fn write_to(
         &self,
@@ -246,10 +232,7 @@ impl AlternateAnchors {
             match reader.read_event_into(&mut buf) {
                 Ok(Event::Start(c)) => {
                     let c = c.into_owned();
-                    // (A chart's frame is kept as read, with the part of
-                    // the chart: the model writes the charts it reads
-                    // with those of the drawing.)
-                    match DrawingAnchor::read_without_charts(reader, &c, rels) {
+                    match DrawingAnchor::read(reader, &c, rels) {
                         Some(anchor) => out.anchors.push(anchor),
                         // (Not an anchor: left out.)
                         None => {

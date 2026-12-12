@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M4 を実施した。RAS は同じ名前のブランチで M0〜M4 に合わせた。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 を実施した。RAS は同じ名前のブランチで M0〜M5 に合わせた。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -38,6 +38,7 @@
 | M2 | 1〜5・7 は済み | 6 の `helper/prefixes.rs`（M6 へ。下の「M2 の 6 を M6 に残す理由」）。往復テストの `SETTLES_LATER` の例外もそのとき外す。 |
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
+| M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -72,6 +73,19 @@
 - `Worksheet::active_cell`・`set_active_cell`（選択は `sheet_views` の `Selection`）、`sheet_state`・`set_sheet_state`（書き出されていなかった。`state`・`set_state` を使う）はない。
 - `cells_sorted()` は `cells()`、`collection_by_row` などは `cell_collection()` の `iter_cells_by_row`・`iter_cells_by_column`・`iter_block`。
 - `has_sheet_data()` は、行の寸法かセルがあれば真。
+
+**M5 で決めたこと**:
+- **API の名前**: `drawingml::chart_spec` の `ChartSpec`・`ChartKind`・`ChartSeries`・`ChartTitle`・`SeriesName`・`Categories`・`ChartPoint`・`SourceCell`・`series_of_source`、`Workbook::add_chart`・`set_chart`・`chart_xml`・`chart_points`、`Worksheet::chart_spec(id)`（`chart(id)` は消す前の型付きの関数と名前が重なったので `chart_spec`）。言語は引数（`"ja-JP"`）。
+- **種類は 39**: RAS の 25 に、3-D の縦棒・横棒（集合・積み上げ・100%）・折れ線・円・面（積み上げ・100%）、バブル、補助円付き円・補助縦棒付き円を足した。旧い `new_chart` の出力は不正確（バブルに系列がない、3-D 円の系列に `c:smooth` など）だったので基準にせず、スキーマの子要素の順序で書いた。
+- **足した設定**: 縦軸・横軸のタイトル（`category_title`・`value_title`）、系列の名前を文字列で（`SeriesName::Text`）、データ点の名前（`Categories::Texts`）、バブルの大きさ（`ChartSeries::sizes`）。
+- **キャッシュの値**: `Workbook::chart_points` がモデルのセルから埋める。まだ保存していない計算結果を持つホスト（RAS）は、`ChartSpec::xml` に値を答える関数を、`series_of_source` にセルの種類を答える関数を渡す。
+- **枠の型も消した**: 4 の一覧に加えて、グラフの枠の型付きのモデル（`GraphicFrame`・`Graphic`・`GraphicData`・`NonVisualGraphicFrameProperties`・`NonVisualGraphicFrameDrawingProperties`・`spreadsheet::Transform`）と、それだけが使っていた型（`drawing::Offset`・`Extents`・`PatternFill`・`ForegroundColor`・`BackgroundColor`、`office2010::drawing`、`SByteValue`・`UInt16Value`、`ChartType`）も消した。グラフの枠は、読んだものも作ったものも `AnchorContent::other` の木で、グラフの部品はアンカーの `KeptAnchor` が持つ。読むときに「型付きで読めるか」を試して読み直す分岐（`is_support`・`charts` の引数）はない。
+- **読み戻しのタイトル**: 複数の段落は改行でつなぐ（RAS は続けてつないでいた）。
+
+**M5 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
+- `structs::Chart`・`ChartType`・`drawing::charts::*`、`Worksheet::add_chart(Chart)`・`chart_collection*`・`chart`・`charts`、`WorksheetDrawing::chart_collection*`・`graphic_frame_collection*`、`TwoCellAnchor::graphic_frame*`・`is_support` はない。グラフは `chart_frames()`・`chart_xml(id)`・`chart_spec(id)` で読み、`Workbook::add_chart`・`set_chart`（か `add_object`・`set_chart_xml`）で作る・変える。
+- 読んだグラフの枠は、どれも `AnchorContent::other`（前は、型付きで読めるグラフだけ `graphic_frame` で、描画とは別の `chart_collection` にあった）。重なり順・位置・名前の変更は `edit_object`。
+- グラフの複製（`duplicate_object`）は前と同じく `AddError::NotCopied`。
 
 M4 の計測（リリースビルド、`cargo run --release --example write_cells`。6 万行 × 10 列 = 60 万セル、文字列 1,000 種・数値・数式・2 列に書式）: 書く時間 728〜749 ms → 623〜672 ms。読む時間は 532〜600 ms で変わらない。
 
@@ -222,7 +236,7 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 4. **消す**: `structs/drawing/charts/`（147 ファイル）と `structs/chart.rs`（約 2 万行）、`reader/xlsx/chart.rs`・`writer/xlsx/chart.rs`、`chart_collection`、`is_support`、`kept_space` のハッシュ、`Slot::Chart`、README の `new_chart` の例。
    - 読んだグラフも作ったグラフも「枠の `TwoCellAnchor`（か `AlternateContent`）+ 部品の木」になる。
 
-**完了の条件**: グラフのあるファイルの往復テストが通る。新しい API で作った各種類のグラフを Excel が修復なしで開く（手で確かめ、結果のファイルをテスト用に置く）。
+**完了の条件**: グラフのあるファイルの往復テストが通る。新しい API で作った各種類のグラフを Excel が修復なしで開く（手で確かめ、結果のファイルをテスト用に置く。**未実施**: 「状態」の M5 の行）。
 
 ## M6 描画とコントロール
 

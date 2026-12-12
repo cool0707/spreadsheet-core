@@ -16,7 +16,6 @@ use quick_xml::{
 
 use crate::{
     structs::{
-        Chart,
         Relationships,
         WriterManager,
         XlsxError,
@@ -36,14 +35,6 @@ use crate::{
     },
     writer::relationships::PartRelationships,
 };
-
-impl DrawingAnchor {
-    /// Whether it holds a chart's frame the model reads (whose chart is
-    /// written with the charts of the drawing: an anchor of a chart).
-    fn holds_chart(&self) -> bool {
-        matches!(self, Self::Two(a) if a.content.graphic_frame.is_some())
-    }
-}
 
 /// Where an anchor was in the drawing read: the number of the child of the
 /// root it was (from 0). The drawing writes its anchors in this order (the
@@ -224,40 +215,9 @@ impl Read<'_> {
             drawing.add_alternate_content(alternate);
             return;
         }
-        let Some(mut anchor) = read_anchor(&mut reader, &start, self.rels, true) else {
+        let Some(mut anchor) = read_anchor(&mut reader, &start, self.rels) else {
             return;
         };
-        if anchor.holds_chart() {
-            let DrawingAnchor::Two(two) = &anchor else {
-                return;
-            };
-            if two.is_support() {
-                // A chart of a kind the model knows: written as it was read
-                // while it is not changed.
-                let DrawingAnchor::Two(mut two) = anchor else {
-                    return;
-                };
-                two.place = place;
-                let mut chart = Chart::default();
-                chart.set_two_cell_anchor(two);
-                if let Some(kept) = self.kept(raw, &[]) {
-                    chart.set_kept(kept);
-                }
-                drawing.add_chart_collection(chart);
-                return;
-            }
-            // One whose plot area the model does not write: the model reads
-            // the anchor, and keeps the frame as read.
-            let mut reader = Reader::from_reader(raw);
-            reader.config_mut().trim_text(true);
-            let Ok(Event::Start(start)) = reader.read_event().map(Event::into_owned) else {
-                return;
-            };
-            let Some(other) = read_anchor(&mut reader, &start, self.rels, false) else {
-                return;
-            };
-            anchor = other;
-        }
         if anchor.content().mirrors_control() {
             // The mirror of a control (or of an embedded object) another
             // program wrote without its `mc:AlternateContent`: wrapped as
@@ -312,25 +272,19 @@ fn model_anchor(xml: &[u8], rels: Option<&Relationships<'_>>) -> Option<DrawingA
             Ok(_) => {}
         }
     };
-    read_anchor(&mut reader, &start, rels, true)
+    read_anchor(&mut reader, &start, rels)
 }
 
-/// Reads the anchor `start` (just read by `reader`) into the model; `charts`:
-/// a chart's frame read into the model (else kept as read). `None` for one
-/// the model does not read.
+/// Reads the anchor `start` (just read by `reader`) into the model. `None`
+/// for one the model does not read.
 fn read_anchor<R: io::BufRead>(
     reader: &mut Reader<R>,
     start: &quick_xml::events::BytesStart<'_>,
     rels: Option<&Relationships<'_>>,
-    charts: bool,
 ) -> Option<DrawingAnchor> {
     let _scope = crate::tree::NamespaceScope::enter(start);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if charts {
-            DrawingAnchor::read(reader, start, rels)
-        } else {
-            DrawingAnchor::read_without_charts(reader, start, rels)
-        }
+        DrawingAnchor::read(reader, start, rels)
     }))
     .ok()
     .flatten()
@@ -565,14 +519,6 @@ impl KeptAnchor {
             .and_then(|r| r.part.as_ref())
     }
 
-    /// The id (as read) of the relationship of the chart it holds.
-    pub(crate) fn chart_id(&self) -> Option<&str> {
-        self.relationships
-            .iter()
-            .find(|r| r.rel_type.ends_with("/chart") && r.part.is_some())
-            .map(|r| r.id.as_str())
-    }
-
     pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
         self.relationships
             .iter_mut()
@@ -613,7 +559,7 @@ impl KeptAnchor {
                 Ok(_) => {}
             }
         };
-        let anchor = read_anchor(&mut reader, &start, None, false)?;
+        let anchor = read_anchor(&mut reader, &start, None)?;
         Some(self.attach_to(anchor, place))
     }
 

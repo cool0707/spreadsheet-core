@@ -169,7 +169,7 @@ impl AbsoluteAnchor {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
-                self.content.read_child(reader, e, false, drawing_relationships, false);
+                self.content.read_child(reader, e, false, drawing_relationships);
             },
             Event::Empty(ref e) => {
                 match e.name().into_inner() {
@@ -181,7 +181,7 @@ impl AbsoluteAnchor {
                         self.extent.set_attributes(reader, e);
                     }
                     _ => {
-                        self.content.read_child(reader, e, true, drawing_relationships, false);
+                        self.content.read_child(reader, e, true, drawing_relationships);
                     }
                 }
             },

@@ -314,12 +314,6 @@ fn the_objects_of_a_drawing_are_written_in_the_order_read() {
                 for sheet in book.sheet_collection_mut() {
                     let drawing = sheet.worksheet_drawing_mut();
                     drawing.forget_kept_shapes();
-                    // The charts changed: written from the model too.
-                    for chart in drawing.chart_collection_mut() {
-                        let from = chart.two_cell_anchor_mut().from_marker_mut();
-                        let off = from.row_off();
-                        from.set_row_off(off + 1);
-                    }
                 }
             }
             let mut out = Vec::new();

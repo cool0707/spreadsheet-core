@@ -283,7 +283,7 @@ impl OneCellAnchor {
                         self.from_marker.set_attributes(reader, e);
                     }
                     _ => {
-                        self.content.read_child(reader, e, false, drawing_relationships, false);
+                        self.content.read_child(reader, e, false, drawing_relationships);
                     }
                 }
             },
@@ -291,7 +291,7 @@ impl OneCellAnchor {
                 if matches!(e.name().into_inner(), b"xdr:ext" | b"ext") {
                     self.extent.set_attributes(reader, e);
                 } else {
-                    self.content.read_child(reader, e, true, drawing_relationships, false);
+                    self.content.read_child(reader, e, true, drawing_relationships);
                 }
             },
             Event::End(ref e) => {

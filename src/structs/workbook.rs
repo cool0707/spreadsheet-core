@@ -7,7 +7,6 @@ use crate::{
         coordinate::column_index_from_string,
     },
     structs::{
-        Address,
         CalculationProperties,
         CellMetadata,
         RichData,
@@ -97,19 +96,6 @@ impl Workbook {
     #[deprecated(since = "3.0.0", note = "Use cell_value_by_address()")]
     pub fn get_cell_value_by_address(&self, address: &str) -> Vec<&CellValue> {
         self.cell_value_by_address(address)
-    }
-
-    /// (This method is crate only.)
-    /// Gets the cell value by specifying an Address Object.
-    /// # Arguments
-    /// * `address` - Address Object
-    /// # Return value
-    /// *`Vec<&CellValue>` - `CellValue` List.
-    #[inline]
-    pub(crate) fn cell_value_by_address_crate(&self, address: &Address) -> Vec<&CellValue> {
-        self.sheet_by_name(address.sheet_name())
-            .unwrap()
-            .cell_value_by_range(&address.range().range())
     }
 
     /// Get Theme.
