@@ -1,7 +1,3 @@
-use std::sync::{
-    Arc,
-    RwLock,
-};
 
 use crate::{
     StringValue,
@@ -18,7 +14,6 @@ use crate::{
         CellValue,
         DefinedName,
         Properties,
-        SharedStringTable,
         Stylesheet,
         WorkbookProtection,
         WorkbookView,
@@ -45,7 +40,6 @@ pub struct Workbook {
     code_name:             StringValue,
     theme:                 Theme,
     stylesheet:            Stylesheet,
-    shared_string_table:   Arc<RwLock<SharedStringTable>>,
     workbook_view:         WorkbookView,
     backup_context_types:  Vec<(Box<str>, Box<str>)>,
     /// The types the file read gives by extension (`Default`): (extension,
@@ -528,23 +522,6 @@ impl Workbook {
     #[inline]
     pub(crate) fn set_stylesheet_default_value(&mut self) -> &mut Self {
         self.stylesheet.set_defalut_value();
-        self
-    }
-
-    /// (This method is crate only.)
-    /// Get Shared String Table.
-    #[inline]
-    pub(crate) fn shared_string_table(&self) -> Arc<RwLock<SharedStringTable>> {
-        self.shared_string_table.clone()
-    }
-
-    /// (This method is crate only.)
-    /// Set Shared String Table.
-    /// # Arguments
-    /// * `value` - Shared String Table
-    #[inline]
-    pub(crate) fn set_shared_string_table(&mut self, value: SharedStringTable) -> &mut Self {
-        self.shared_string_table = Arc::new(RwLock::new(value));
         self
     }
 

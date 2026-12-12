@@ -2,7 +2,6 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     io::Cursor,
-    sync::RwLock,
 };
 
 use quick_xml::{
@@ -782,7 +781,7 @@ impl Cell {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        shared_string_table: &RwLock<SharedStringTable>,
+        shared_string_table: &mut SharedStringTable,
         stylesheet: &mut Stylesheet,
         formula_shared_list: &HashMap<u32, (String, Option<String>)>,
         cell_metadata: &mut CellMetadata,
@@ -867,10 +866,7 @@ impl Cell {
             // todo use typed value
             match self.data_type_crate() {
                 "s" => {
-                    let val_index = shared_string_table
-                        .write()
-                        .unwrap()
-                        .set_cell(self.cell_value());
+                    let val_index = shared_string_table.set_cell(self.cell_value());
                     write_text_node(writer, val_index.to_string());
                 }
                 "str" => {

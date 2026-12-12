@@ -134,11 +134,9 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
             }
         }
     }
-    shared_strings::read(&mut arv, &mut book)?;
+    let shared_strings = &shared_strings::read(&mut arv)?;
     styles::read(&mut arv, &mut book)?;
 
-    let shared_strings = book.shared_string_table();
-    let shared_strings = &*shared_strings.read().unwrap();
     let stylesheet = book.stylesheet().clone();
     let cell_metadata = book.cell_metadata().clone();
     for sheet in book.sheet_collection_mut() {

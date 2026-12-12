@@ -61,7 +61,7 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
         theme::write(wb.theme(), &mut writer_manager)?;
         person::write(wb, &mut writer_manager)?;
 
-        let shared_string_table = wb.shared_string_table();
+        let mut shared_string_table = crate::structs::SharedStringTable::default();
         let mut stylesheet = wb.stylesheet().clone();
         // The cell metadata the written cells refer to.
         let mut cell_metadata = wb.cell_metadata().for_writing(false);
@@ -71,8 +71,8 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
                 wb,
                 index + 1,
                 worksheet,
-                &SheetWriting {
-                    shared_string_table: &shared_string_table,
+                SheetWriting {
+                    shared_string_table: &mut shared_string_table,
                     has_macros:          wb.has_macros(),
                 },
                 &mut stylesheet,
@@ -100,7 +100,7 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
             None => false,
         };
         let parts = workbook::WorkbookParts {
-            shared_strings: shared_string_table.read().unwrap().has_value(),
+            shared_strings: shared_string_table.has_value(),
             cell_metadata: has_cell_metadata,
             rich_data: has_rich_data,
             calc_chain,
@@ -115,7 +115,7 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
 
 /// What the sheets of a workbook are written with.
 pub(crate) struct SheetWriting<'a> {
-    pub(crate) shared_string_table: &'a std::sync::RwLock<crate::structs::SharedStringTable>,
+    pub(crate) shared_string_table: &'a mut crate::structs::SharedStringTable,
     pub(crate) has_macros:          bool,
 }
 
@@ -127,7 +127,7 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
     wb: &Workbook,
     worksheet_no: usize,
     worksheet: &Worksheet,
-    writing: &SheetWriting<'_>,
+    writing: SheetWriting<'_>,
     stylesheet: &mut crate::structs::Stylesheet,
     cell_metadata: &mut crate::structs::CellMetadata,
     writer_manager: &mut WriterManager<W>,
@@ -218,7 +218,7 @@ pub fn write_drawing_parts(wb: &Workbook, sheets: &[usize]) -> Result<Vec<u8>, X
     writer_manager.set_is_light(true);
     writer_manager.set_drawings_only(true);
     theme::write(wb.theme(), &mut writer_manager)?;
-    let shared_string_table = wb.shared_string_table();
+    let mut shared_string_table = crate::structs::SharedStringTable::default();
     let mut stylesheet = wb.stylesheet().clone();
     let mut cell_metadata = wb.cell_metadata().for_writing(true);
     for (index, worksheet) in wb.sheet_collection().iter().enumerate() {
@@ -229,8 +229,8 @@ pub fn write_drawing_parts(wb: &Workbook, sheets: &[usize]) -> Result<Vec<u8>, X
             wb,
             index + 1,
             worksheet,
-            &SheetWriting {
-                shared_string_table: &shared_string_table,
+            SheetWriting {
+                shared_string_table: &mut shared_string_table,
                 has_macros:          wb.has_macros(),
             },
             &mut stylesheet,

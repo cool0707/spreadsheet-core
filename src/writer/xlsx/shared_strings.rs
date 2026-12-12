@@ -1,7 +1,4 @@
-use std::{
-    io,
-    sync::RwLock,
-};
+use std::io;
 
 use quick_xml::{
     Writer,
@@ -24,15 +21,10 @@ use crate::{
 };
 
 pub(crate) fn write<W: io::Seek + io::Write>(
-    shared_string_table: &RwLock<SharedStringTable>,
+    shared_string_table: &SharedStringTable,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    if shared_string_table
-        .read()
-        .unwrap()
-        .shared_string_item()
-        .is_empty()
-    {
+    if shared_string_table.shared_string_item().is_empty() {
         return Ok(());
     }
 
@@ -47,7 +39,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         .unwrap();
     write_new_line(&mut writer);
 
-    shared_string_table.write().unwrap().write_to(&mut writer);
+    shared_string_table.write_to(&mut writer);
 
     writer_mng.add_writer(PKG_SHARED_STRINGS, writer)
 }

@@ -1,7 +1,6 @@
 use std::{
     collections::HashMap,
     io,
-    sync::RwLock,
 };
 
 use quick_xml::{
@@ -84,7 +83,7 @@ pub(crate) struct SheetParts {
 pub(crate) fn write<W: io::Seek + io::Write>(
     sheet_no: i32,
     worksheet: &Worksheet,
-    writing: &super::SheetWriting<'_>,
+    writing: super::SheetWriting<'_>,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
     parts: &SheetParts,
@@ -267,7 +266,7 @@ fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet)
 fn write_columns_and_rows(
     writer: &mut InternalWriter,
     worksheet: &Worksheet,
-    shared_string_table: &RwLock<SharedStringTable>,
+    shared_string_table: &mut SharedStringTable,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
 ) {
@@ -296,7 +295,7 @@ fn write_columns_and_rows(
 fn write_sheet_data(
     writer: &mut InternalWriter,
     worksheet: &Worksheet,
-    shared_string_table: &RwLock<SharedStringTable>,
+    shared_string_table: &mut SharedStringTable,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
 ) {
@@ -467,7 +466,7 @@ fn write_rows_and_cells(
     writer: &mut InternalWriter,
     row_dimensions: &[&Row],
     cells: &[&Cell],
-    shared_string_table: &RwLock<SharedStringTable>,
+    shared_string_table: &mut SharedStringTable,
     stylesheet: &mut Stylesheet,
     formula_shared_list: &HashMap<u32, (String, Option<String>)>,
     cell_metadata: &mut CellMetadata,
@@ -510,7 +509,7 @@ fn write_row_with_cells(
     writer: &mut InternalWriter,
     row: &Row,
     cells_in_row: &[&Cell],
-    shared_string_table: &RwLock<SharedStringTable>,
+    shared_string_table: &mut SharedStringTable,
     stylesheet: &mut Stylesheet,
     formula_shared_list: &HashMap<u32, (String, Option<String>)>,
     cell_metadata: &mut CellMetadata,
@@ -673,8 +672,8 @@ mod tests {
         ws
     }
 
-    fn setup_shared_string_table() -> RwLock<SharedStringTable> {
-        RwLock::new(SharedStringTable::default())
+    fn setup_shared_string_table() -> SharedStringTable {
+        SharedStringTable::default()
     }
 
     fn setup_stylesheet() -> Stylesheet {
@@ -726,7 +725,7 @@ mod tests {
         row.set_row_num(1);
         let mut cell = Cell::default();
         cell.set_coordinate("C1");
-        let shared_string_table = setup_shared_string_table();
+        let mut shared_string_table = setup_shared_string_table();
         let mut stylesheet = setup_stylesheet();
         let formula_shared_list = HashMap::new();
 
@@ -734,7 +733,7 @@ mod tests {
             &mut writer,
             &[&row],
             &[&cell],
-            &shared_string_table,
+            &mut shared_string_table,
             &mut stylesheet,
             &formula_shared_list,
             &mut CellMetadata::default(),
@@ -751,7 +750,7 @@ mod tests {
         row.set_row_num(1);
         let mut cell = Cell::default();
         cell.set_coordinate("A1");
-        let shared_string_table = setup_shared_string_table();
+        let mut shared_string_table = setup_shared_string_table();
         let mut stylesheet = setup_stylesheet();
         let formula_shared_list = HashMap::new();
 
@@ -759,7 +758,7 @@ mod tests {
             &mut writer,
             &row,
             &[&cell],
-            &shared_string_table,
+            &mut shared_string_table,
             &mut stylesheet,
             &formula_shared_list,
             &mut CellMetadata::default(),
@@ -858,14 +857,14 @@ mod tests {
         let arv = zip::ZipWriter::new(cursor);
         let mut writer_manager = WriterManager::new(arv);
         let worksheet = setup_test_worksheet();
-        let shared_string_table = setup_shared_string_table();
+        let mut shared_string_table = setup_shared_string_table();
         let mut stylesheet = setup_stylesheet();
 
         let result = write(
             1,
             &worksheet,
-            &crate::writer::xlsx::SheetWriting {
-                shared_string_table: &shared_string_table,
+            crate::writer::xlsx::SheetWriting {
+                shared_string_table: &mut shared_string_table,
                 has_macros:          false,
             },
             &mut stylesheet,
