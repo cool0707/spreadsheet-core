@@ -129,21 +129,14 @@ impl CellMetadata {
         u32::try_from(i + 1).unwrap()
     }
 
-    /// The table to write a workbook with. `keep_indices`: some sheets are
-    /// written as they were read, with the `cm` of the file, so every block
-    /// stays where it was; otherwise only the blocks the written cells ask
-    /// for are in it. The value metadata always stays as it was (cells keep
-    /// their `vm`); it is written when cells refer to it, which the sheets
-    /// written as they were read may do.
-    pub(crate) fn for_writing(&self, keep_indices: bool) -> Self {
+    /// The table to write a workbook with: only the blocks the written
+    /// cells ask for are in it. The value metadata stays as it was (cells
+    /// keep their `vm`); it is written when cells refer to it.
+    pub(crate) fn for_writing(&self) -> Self {
         Self {
-            blocks:       if keep_indices {
-                self.blocks.clone()
-            } else {
-                Vec::new()
-            },
+            blocks:       Vec::new(),
             value_blocks: self.value_blocks.clone(),
-            values_used:  keep_indices,
+            values_used:  false,
         }
     }
 
@@ -514,7 +507,7 @@ mod tests {
         assert_eq!(table.rich_value(4), None);
 
         // Not written until a cell refers to it.
-        let mut writing = table.for_writing(false);
+        let mut writing = table.for_writing();
         assert!(writing.is_unused());
         assert!(!writing.use_value(2));
         assert!(writing.is_unused());
@@ -544,18 +537,6 @@ mod tests {
     }
 
     #[test]
-    fn writes_what_it_reads() {
-        let table = CellMetadata::read(FILE.as_bytes());
-        // As for a workbook with sheets written as they were read: every
-        // block stays, and the value metadata is written.
-        let xml = written(&table.for_writing(true));
-        assert_eq!(CellMetadata::read(xml.as_bytes()), table);
-        assert!(xml.contains(r#"<cellMetadata count="3">"#));
-        // The block that was something else says "not a dynamic array".
-        assert!(xml.contains(r#"<xda:dynamicArrayProperties fDynamic="0" fCollapsed="0"/>"#));
-    }
-
-    #[test]
     fn adds_blocks_as_cells_ask_for_them() {
         let mut table = CellMetadata::default();
         assert!(table.is_empty());
@@ -566,12 +547,9 @@ mod tests {
         assert!(xml.contains(r#"<futureMetadata name="XLDAPR" count="2">"#));
         assert!(xml.contains(r#"<bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk>"#));
 
-        // Sheets written as they were read keep their indices.
+        // What is written starts without the blocks read.
         let read = CellMetadata::read(FILE.as_bytes());
-        let mut kept = read.for_writing(true);
-        assert_eq!(kept.dynamic_array_index(false), 1);
-        assert_eq!(kept.dynamic_array_index(true), 3);
-        let mut fresh = read.for_writing(false);
+        let mut fresh = read.for_writing();
         assert_eq!(fresh.dynamic_array_index(true), 1);
     }
 }
