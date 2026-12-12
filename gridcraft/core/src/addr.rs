@@ -299,8 +299,12 @@ fn is_r1c1_token(name: &str) -> bool {
 /// `.`, holds anything but letters (any script), digits, `_` and `.`, reads as an A1 cell within
 /// the sheet or as an R1C1 reference, or is a boolean.
 pub fn sheet_needs_quotes(name: &str) -> bool {
-    // A sheet of another workbook, as files write it (`[1]Sheet1`): the sheet's own name decides.
-    let name = external_sheet(name).unwrap_or(name);
+    // A sheet of another workbook, as files write it (`[1]Sheet1`): the sheet's own name decides,
+    // and after the `[1]` a name that reads as a reference (`C`, `R1C1`, `A1`) or a boolean is
+    // not quoted (`[1]C!A1`).
+    if let Some(own) = external_sheet(name) {
+        return own.starts_with(|c: char| c.is_ascii_digit()) || own.chars().any(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+    }
     let Some(first) = name.chars().next() else {
         return true;
     };
