@@ -158,6 +158,18 @@ impl NumberingFormat {
         self.is_build_in
     }
 
+    /// Whether this is one of Excel's built-in formats, which the file
+    /// names by its id alone (and Excel shows in its own language: id 14
+    /// is `yyyy/m/d` in Japanese Excel). False for a format the file
+    /// defines in its `numFmts`, even under a built-in id (`8` of a
+    /// workbook made in the United States: `"$"#,##0.00_);[Red]\("$"#,##0.00\)`),
+    /// and for a format code set that is not a built-in one.
+    #[inline]
+    #[must_use]
+    pub fn is_built_in(&self) -> bool {
+        self.is_build_in
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         _reader: &mut Reader<R>,
