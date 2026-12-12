@@ -35,6 +35,7 @@ use crate::{
         drawing::spreadsheet::{
             DrawingAnchor,
             GroupItem,
+            AnchorParts,
             DrawingItem,
             KeptAnchor,
         },
@@ -595,7 +596,7 @@ impl WorksheetDrawing {
     /// chart read or put with [`Self::add_object`].
     #[must_use]
     pub fn chart_xml(&self, id: u32) -> Option<String> {
-        let kept = self.items()[self.index_of(id)?].kept()?;
+        let kept = self.items()[self.index_of(id)?].parts()?;
         Some(kept.chart_part()?.text())
     }
 
@@ -608,8 +609,8 @@ impl WorksheetDrawing {
     pub fn set_chart_xml(&mut self, id: u32, xml: Vec<u8>) -> Result<(), EditError> {
         let at = self.index_of(id).ok_or(EditError::NotFound)?;
         self.items_mut()[at]
-            .kept_mut()
-            .and_then(KeptAnchor::chart_part_mut)
+            .parts_mut()
+            .and_then(AnchorParts::chart_part_mut)
             .ok_or(EditError::NotFound)?
             .set_data(xml);
         Ok(())
@@ -617,7 +618,7 @@ impl WorksheetDrawing {
 
     /// The names of the parts the anchors as read refer to.
     pub(crate) fn each_kept_path(&self, f: &mut dyn FnMut(&str)) {
-        for kept in self.items().iter().filter_map(DrawingItem::kept_written) {
+        for kept in self.items().iter().filter_map(DrawingItem::parts) {
             kept.each_part_path(f);
         }
     }
@@ -788,11 +789,10 @@ impl WorksheetDrawing {
                     }],
                 );
                 let kept = KeptAnchor::made(anchor_tree(&xml)?);
-                let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(Some(&rels)) else {
+                let Ok(DrawingAnchor::Two(anchor)) = kept.into_model_shape(Some(&rels)) else {
                     return Err(AddError::Xml);
                 };
                 // (Written by the model, with the relationship of its picture.)
-                anchor.forget_kept();
                 self.add_two_cell_anchor_collection(anchor);
             }
             NewObject::Chart { xml: part } => {

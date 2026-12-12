@@ -3,14 +3,10 @@
 //! a chart, kept as it was read with the parts the chart is made of. See
 //! `structs::kept_parts`.
 
-use std::io::{
-    self,
-    Cursor,
-};
+use std::io;
 
 use quick_xml::{
     Reader,
-    Writer,
     events::Event,
 };
 
@@ -181,12 +177,7 @@ impl Read<'_> {
                 anchor.content().images(&mut images);
             }
             match self.kept(raw, &images) {
-                Some(kept) => {
-                    if !kept.written_alike(|w| alternate.write_to(w, &mut PartRelationships::new()))
-                    {
-                        alternate.set_kept(kept);
-                    }
-                }
+                Some(kept) => alternate.set_parts(kept.into_parts()),
                 // (What it keeps as read would refer to a part the file does
                 // not have.)
                 None if alternate.anchors().any(|a| a.content().other.is_some()) => return,
@@ -266,75 +257,135 @@ fn read_anchor<R: io::BufRead>(
     .flatten()
 }
 
-/// An anchor of a shape as it was read, and what the model of the anchor
-/// was like then. While the model stays so, the anchor is written as it was
-/// read (the model leaves out some of a shape: named colors, the settings of
-/// the levels of the paragraphs, what Excel 2010 hides for compatibility...).
-/// Prints nothing in `Debug`, for the model's `Debug` to tell whether it
-/// was changed.
-#[derive(Clone, Default)]
-pub(crate) struct KeptShape(Option<Box<(KeptAnchor, Option<u64>)>>);
-
-impl std::fmt::Debug for KeptShape {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
+/// What a model is like (its `Debug`), for telling whether it was changed.
+pub(crate) fn model_hash<T: std::fmt::Debug>(model: &T) -> u64 {
+    use std::{
+        fmt::Write,
+        hash::Hasher,
+    };
+    struct HashWriter(std::collections::hash_map::DefaultHasher);
+    impl Write for HashWriter {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
     }
+    let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
+    let _ = write!(writer, "{model:?}");
+    writer.0.finish()
 }
 
-impl KeptShape {
-    /// What a model is like (`Debug` of it, which leaves this out).
-    pub(crate) fn hash_of<T: std::fmt::Debug>(model: &T) -> u64 {
-        use std::{
-            fmt::Write,
-            hash::Hasher,
-        };
-        struct HashWriter(std::collections::hash_map::DefaultHasher);
-        impl Write for HashWriter {
-            fn write_str(&mut self, s: &str) -> std::fmt::Result {
-                self.0.write(s.as_bytes());
-                Ok(())
+/// The parts an anchor refers to (a chart, the data of a diagram, a picture
+/// the model does not read...): the relationships of the drawing read that
+/// what the anchor holds names by their ids. The anchor itself is the
+/// model's and is written from it; these are written with it, and the ids
+/// are renamed in what the model keeps as read when they are taken.
+#[derive(Clone, Debug, Default)]
+pub struct AnchorParts {
+    relationships: Vec<KeptAnchorRelationship>,
+}
+
+impl AnchorParts {
+    /// Whether it refers to a part the model does not write.
+    fn any(&self) -> bool {
+        self.relationships.iter().any(|r| r.model_image.is_none())
+    }
+
+    /// The names of the parts it refers to, as read.
+    pub(crate) fn each_part_path(&self, f: &mut dyn FnMut(&str)) {
+        for r in &self.relationships {
+            if let Some(part) = &r.part {
+                part.each_path(f);
             }
         }
-        let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
-        let _ = write!(writer, "{model:?}");
-        writer.0.finish()
     }
 
-    pub(crate) fn set(&mut self, kept: KeptAnchor, hash: u64) {
-        self.0 = Some(Box::new((kept, Some(hash))));
+    /// The part of the chart it holds (of the relationship of a chart's
+    /// type; not of the newer kinds).
+    pub(crate) fn chart_part(&self) -> Option<&KeptPart> {
+        self.relationships
+            .iter()
+            .find(|r| r.rel_type.ends_with("/chart"))
+            .and_then(|r| r.part.as_ref())
     }
 
-    /// [`Self::unchanged`] of the model `model`, whose hash is worked out
-    /// only when an anchor was read.
-    pub(crate) fn unchanged_of<T: std::fmt::Debug>(&self, model: &T) -> Option<&KeptAnchor> {
-        let kept = self.0.as_deref()?;
-        kept.1?;
-        (kept.1 == Some(Self::hash_of(model))).then_some(&kept.0)
+    pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
+        self.relationships
+            .iter_mut()
+            .find(|r| r.rel_type.ends_with("/chart"))
+            .and_then(|r| r.part.as_mut())
     }
 
-    /// The anchor as it was read, whether the model was changed or not.
-    pub(crate) fn anchor(&self) -> Option<&KeptAnchor> {
-        self.0.as_deref().map(|k| &k.0)
-    }
-
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
-        self.0.as_deref_mut().map(|k| &mut k.0)
-    }
-
-    /// After the model and what was kept were changed alike: still written
-    /// as kept when it was before.
-    pub(crate) fn rehash(&mut self, was_unchanged: bool, hash: u64) {
-        if let (true, Some(k)) = (was_unchanged, self.0.as_deref_mut()) {
-            k.1 = Some(hash);
+    /// Adds its relationships to those of the drawing being written (`rels`;
+    /// with the ids read when they are free), writing the parts it refers
+    /// to; returns the ids read written with others: (as read, as written),
+    /// for writing the anchor ([`crate::tree::RelationshipIds`]).
+    pub(crate) fn add_relationships<W: io::Seek + io::Write>(
+        &self,
+        rels: &mut PartRelationships,
+        writer_mng: &mut WriterManager<W>,
+    ) -> Result<Vec<(Box<str>, String)>, XlsxError> {
+        // (The ids it read are its own.)
+        rels.begin_reads();
+        // The ids first, as the data of a diagram names one.
+        let ids: Vec<String> = self
+            .relationships
+            .iter()
+            .map(|r| match &r.model_image {
+                // A picture the model writes: the relationship it has.
+                Some(name) => {
+                    let mut media = crate::structs::MediaObject::default();
+                    media.set_image_name(name);
+                    media.rid(rels)
+                }
+                None => rels.reserve(&r.id),
+            })
+            .collect();
+        let written = |read: &str| {
+            self.relationships
+                .iter()
+                .zip(&ids)
+                .find(|(r, _)| r.id == read)
+                .map(|(_, id)| id.as_str())
+        };
+        let mut renamed = Vec::new();
+        for (r, id) in self.relationships.iter().zip(&ids) {
+            if *id != r.id {
+                renamed.push((r.id.as_str().into(), id.clone()));
+            }
+            if r.model_image.is_some() {
+                continue;
+            }
+            let target = match &r.part {
+                Some(part) => {
+                    // The data of a diagram names the relationship to its
+                    // drawing as it is written.
+                    let relid = part
+                        .attribute_value("relId")
+                        .filter(|_| r.rel_type.ends_with("/diagramData"));
+                    let path = match relid.and_then(|read| Some((written(&read)?, read))) {
+                        Some((new, read)) if new != read => {
+                            let mut part = part.clone();
+                            part.replace_attribute_value("relId", &read, new);
+                            part.write(writer_mng)?
+                        }
+                        _ => part.write(writer_mng)?,
+                    };
+                    format!("/{path}")
+                }
+                None => r.target.clone(),
+            };
+            rels.set(id, &r.rel_type, &target, r.external);
         }
+        Ok(renamed)
     }
 
-    /// Written from the model from now on, whatever it is like (what it
-    /// holds that the model does not read still refers to the relationships
-    /// of the anchor as read).
-    pub(crate) fn forget(&mut self) {
-        if let Some(k) = self.0.as_deref_mut() {
-            k.1 = None;
+    /// Rewrites the parts the anchor refers to.
+    pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
+        for r in &mut self.relationships {
+            if let Some(part) = &mut r.part {
+                part.rewrite_xml(rw);
+            }
         }
     }
 }
@@ -474,30 +525,8 @@ impl KeptAnchor {
         }
     }
 
-    /// The names of the parts it refers to, as read.
-    pub(crate) fn each_part_path(&self, f: &mut dyn FnMut(&str)) {
-        for r in &self.relationships {
-            if let Some(part) = &r.part {
-                part.each_path(f);
-            }
-        }
-    }
 
-    /// The part of the chart it holds (of the relationship of a chart's
-    /// type; not of the newer kinds).
-    pub(crate) fn chart_part(&self) -> Option<&KeptPart> {
-        self.relationships
-            .iter()
-            .find(|r| r.rel_type.ends_with("/chart"))
-            .and_then(|r| r.part.as_ref())
-    }
 
-    pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
-        self.relationships
-            .iter_mut()
-            .find(|r| r.rel_type.ends_with("/chart"))
-            .and_then(|r| r.part.as_mut())
-    }
 
     /// The anchor of a shape as the model of this crate has it (keeping
     /// this anchor for writing while the model is not changed). `Err` for
@@ -533,222 +562,24 @@ impl KeptAnchor {
         Some(self.attach_to(anchor))
     }
 
-    /// The model's anchor `anchor` of this one, with this one
-    /// kept for writing while the model is not changed, when the model
-    /// would not write it as it was read.
-    fn attach_to(self, anchor: DrawingAnchor) -> DrawingAnchor {
-        match anchor {
-            DrawingAnchor::Two(mut anchor) => {
-                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new(), 0)) {
-                    anchor.set_kept(self);
-                }
-                DrawingAnchor::Two(anchor)
-            }
-            DrawingAnchor::One(mut anchor) => {
-                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
-                    anchor.set_kept(self);
-                }
-                DrawingAnchor::One(anchor)
-            }
-            DrawingAnchor::Absolute(mut anchor) => {
-                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
-                    anchor.set_kept(self);
-                }
-                DrawingAnchor::Absolute(anchor)
-            }
-        }
+
+
+    /// The model's anchor `anchor` of this one, with the parts this one
+    /// refers to.
+    fn attach_to(self, mut anchor: DrawingAnchor) -> DrawingAnchor {
+        anchor.set_parts(self.into_parts());
+        anchor
     }
 
-    /// Whether the model (written by `model`) writes the anchor as it was
-    /// read: the same elements, attributes (but the ids of relationships)
-    /// and text, and the anchor refers to no part but the pictures the
-    /// model writes.
-    fn written_alike(&self, model: impl FnOnce(&mut Writer<Cursor<Vec<u8>>>)) -> bool {
-        if self.relationships.iter().any(|r| r.model_image.is_none()) {
-            return false;
-        }
-        let mut writer = Writer::new(Cursor::new(Vec::new()));
-        model(&mut writer);
-        let Ok(mut written) = Tree::parse(writer.get_ref().get_ref()) else {
-            return false;
+    /// The parts it refers to (`None`: only pictures of the model).
+    fn into_parts(self) -> Option<Box<AnchorParts>> {
+        let parts = AnchorParts {
+            relationships: self.relationships,
         };
-        written.set_context(self.tree.context().clone());
-        outline(&self.tree) == outline(&written)
-    }
-
-    /// Adds its relationships to those of the drawing being written (`rels`;
-    /// with the ids read when they are free), writing the parts it refers
-    /// to; returns the ids read written with others: (as read, as written),
-    /// for writing the anchor ([`crate::tree::RelationshipIds`]).
-    pub(crate) fn add_relationships<W: io::Seek + io::Write>(
-        &self,
-        rels: &mut PartRelationships,
-        writer_mng: &mut WriterManager<W>,
-    ) -> Result<Vec<(Box<str>, String)>, XlsxError> {
-        // (The ids it read are its own.)
-        rels.begin_reads();
-        // The ids first, as the data of a diagram names one.
-        let ids: Vec<String> = self
-            .relationships
-            .iter()
-            .map(|r| match &r.model_image {
-                // A picture the model writes: the relationship it has.
-                Some(name) => {
-                    let mut media = crate::structs::MediaObject::default();
-                    media.set_image_name(name);
-                    media.rid(rels)
-                }
-                None => rels.reserve(&r.id),
-            })
-            .collect();
-        let written = |read: &str| {
-            self.relationships
-                .iter()
-                .zip(&ids)
-                .find(|(r, _)| r.id == read)
-                .map(|(_, id)| id.as_str())
-        };
-        let mut renamed = Vec::new();
-        for (r, id) in self.relationships.iter().zip(&ids) {
-            if *id != r.id {
-                renamed.push((r.id.as_str().into(), id.clone()));
-            }
-            if r.model_image.is_some() {
-                continue;
-            }
-            let target = match &r.part {
-                Some(part) => {
-                    // The data of a diagram names the relationship to its
-                    // drawing as it is written.
-                    let relid = part
-                        .attribute_value("relId")
-                        .filter(|_| r.rel_type.ends_with("/diagramData"));
-                    let path = match relid.and_then(|read| Some((written(&read)?, read))) {
-                        Some((new, read)) if new != read => {
-                            let mut part = part.clone();
-                            part.replace_attribute_value("relId", &read, new);
-                            part.write(writer_mng)?
-                        }
-                        _ => part.write(writer_mng)?,
-                    };
-                    format!("/{path}")
-                }
-                None => r.target.clone(),
-            };
-            rels.set(id, &r.rel_type, &target, r.external);
-        }
-        Ok(renamed)
-    }
-
-    /// Writes the anchor as it was read (with the ids of its relationships
-    /// as [`Self::add_relationships`] renamed them).
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        crate::tree::write_tree(&self.tree, writer);
-    }
-
-    /// The cells of the anchor (of each, when an `mc:AlternateContent` holds
-    /// one in its `mc:Choice` and one in its `mc:Fallback`): the elements
-    /// `col` and `row` of `xdr:from` and `xdr:to`.
-    fn marker_nodes(&self) -> Vec<Marker> {
-        let mut list = Vec::new();
-        for node in self.tree.descendants(self.tree.root()) {
-            if !matches!(self.tree.local_name(node), Some("from" | "to")) {
-                continue;
-            }
-            let part = |name: &str| {
-                self.tree
-                    .child_elements(node)
-                    .find(|&c| self.tree.local_name(c) == Some(name))
-            };
-            let number =
-                |n: Option<Node>| n.and_then(|n| self.tree.text(n).trim().parse::<u32>().ok());
-            let (col, row) = (part("col"), part("row"));
-            list.push(Marker {
-                col: col.zip(number(col)),
-                row: row.zip(number(row)),
-            });
-        }
-        list
-    }
-
-    /// Moves the anchor for rows and columns inserted or removed in its
-    /// sheet (the cells of `xdr:from` and `xdr:to`), as the model of it
-    /// moves (see [`KeptShape`]).
-    pub(crate) fn move_position(&mut self, edit: &crate::helper::rewrite::LineEdit) {
-        for marker in self.marker_nodes() {
-            let lines = [
-                marker.col.map(|(node, num)| (node, num, edit.marker_col(num))),
-                marker.row.map(|(node, num)| (node, num, edit.marker_row(num))),
-            ];
-            for (node, num, new) in lines.into_iter().flatten() {
-                if new != num {
-                    self.tree.set_text(node, new.to_string());
-                }
-            }
-        }
-    }
-
-    /// Rewrites the parts the anchor refers to.
-    pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
-        for r in &mut self.relationships {
-            if let Some(part) = &mut r.part {
-                part.rewrite_xml(rw);
-            }
-        }
-    }
-
-    /// The anchor as it was read (declaring the namespaces it uses; the
-    /// ids of its relationships as they were in the file).
-    #[must_use]
-    pub fn xml(&self) -> String {
-        self.tree.to_xml()
-    }
-
-    /// The anchor as it was read, to read more of it.
-    #[must_use]
-    pub fn tree(&self) -> &Tree {
-        &self.tree
+        parts.any().then(|| Box::new(parts))
     }
 }
 
-/// A corner of an anchor (`xdr:from`, or `xdr:to`): the elements of its
-/// column and row, with their numbers (0-based).
-struct Marker {
-    col: Option<(Node, u32)>,
-    row: Option<(Node, u32)>,
-}
-
-/// The elements of a tree (by depth, namespace and local name), their
-/// attributes (but namespace declarations and the ids of relationships) and the
-/// text that is not white space, in order.
-fn outline(tree: &Tree) -> Vec<String> {
-    let mut out = Vec::new();
-    for node in tree.descendants(tree.root()) {
-        if let Some(local) = tree.local_name(node) {
-            let mut attrs: Vec<String> = tree
-                .attributes(node)
-                .filter(|(k, _)| {
-                    let q = tree.qname(*k);
-                    !q.starts_with("xmlns")
-                        && !matches!(q, "r:id" | "r:embed" | "r:link" | "r:pict")
-                })
-                .map(|(k, v)| format!("{}={v}", tree.qname(k)))
-                .collect();
-            attrs.sort();
-            let depth = std::iter::successors(tree.parent(node), |&p| tree.parent(p)).count();
-            out.push(format!(
-                "{depth} {{{}}}{local} {}",
-                tree.node_namespace(node).unwrap_or_default(),
-                attrs.join(" ")
-            ));
-        } else if let Some(text) = tree.content(node) {
-            if !text.trim().is_empty() {
-                out.push(format!("'{text}'"));
-            }
-        }
-    }
-    out
-}
 
 #[cfg(test)]
 mod tests {
@@ -821,7 +652,7 @@ mod tests {
             .two_cell_anchor_collection()
             .iter()
             .find(|a| {
-                a.kept_unchanged().is_some_and(|k| {
+                a.parts().is_some_and(|k| {
                     k.relationships
                         .iter()
                         .any(|r| r.rel_type.ends_with("/diagramData"))

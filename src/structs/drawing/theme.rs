@@ -73,14 +73,14 @@ impl Theme {
         let Ok(tree) = crate::tree::Tree::parse(data) else {
             return;
         };
-        let hash = crate::structs::drawing::spreadsheet::KeptShape::hash_of(self);
+        let hash = crate::structs::drawing::spreadsheet::model_hash(self);
         self.kept = KeptTheme(Some(Box::new((tree, hash))));
     }
 
     /// The part as it was read, while the model has not been changed.
     pub(crate) fn kept_unchanged(&self) -> Option<&crate::tree::Tree> {
         let kept = self.kept.0.as_deref()?;
-        (kept.1 == crate::structs::drawing::spreadsheet::KeptShape::hash_of(self))
+        (kept.1 == crate::structs::drawing::spreadsheet::model_hash(self))
             .then_some(&kept.0)
     }
 

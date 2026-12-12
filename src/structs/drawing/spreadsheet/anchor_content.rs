@@ -38,7 +38,7 @@ pub(crate) struct AnchorContent {
     /// An object the model does not read, as read: a frame of another kind
     /// than a chart (a `SmartArt` diagram...), a part of ink
     /// (`xdr14:contentPart`). What refers to a relationship in it refers to
-    /// those of the anchor read (`KeptShape`).
+    /// those the anchor keeps (`AnchorParts`).
     pub(crate) other:            Option<Box<Tree>>,
     pub(crate) client_data:      ClientData,
 }

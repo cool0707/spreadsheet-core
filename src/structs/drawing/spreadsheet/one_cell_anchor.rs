@@ -32,11 +32,24 @@ pub struct OneCellAnchor {
     from_marker:        MarkerType,
     extent:             Extent,
     pub(crate) content: super::AnchorContent,
-    /// The anchor as it was read, written while the model is not changed.
-    kept:               super::KeptShape,
+    /// The parts what it holds refers to.
+    parts:              Option<Box<super::AnchorParts>>,
 }
 
 impl OneCellAnchor {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&super::AnchorParts> {
+        self.parts.as_deref()
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut super::AnchorParts> {
+        self.parts.as_deref_mut()
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<super::AnchorParts>>) {
+        self.parts = parts;
+    }
+
     #[inline]
     #[must_use]
     pub fn from_marker(&self) -> &MarkerType {
@@ -199,13 +212,6 @@ impl OneCellAnchor {
         &mut self.content.client_data
     }
 
-    /// Keeps the anchor as it was read, for writing while the model is not
-    /// changed.
-    pub(crate) fn set_kept(&mut self, kept: super::KeptAnchor) {
-        let hash = super::KeptShape::hash_of(self);
-        self.kept.set(kept, hash);
-    }
-
     /// The anchor of two cells from `from` to `to` with what this one holds
     /// (and, for the relationships of what is kept as read, the anchor read).
     pub(crate) fn into_two_cell(self, from: MarkerType, to: MarkerType) -> super::TwoCellAnchor {
@@ -213,52 +219,8 @@ impl OneCellAnchor {
         two.set_from_marker(from);
         two.set_to_marker(to);
         two.content = self.content;
-        two.take_kept_of(&self.kept);
+        two.set_parts(self.parts);
         two
-    }
-
-    /// Writes the anchor from the model only.
-    pub(crate) fn forget_kept(&mut self) {
-        self.kept.forget();
-    }
-
-    /// The anchor as it was read, when the model was changed since: what
-    /// it held that the model does not read refers to its relationships.
-    pub(crate) fn kept_changed(&self) -> Option<&super::KeptAnchor> {
-        self.kept_unchanged()
-            .is_none()
-            .then(|| self.kept.anchor())
-            .flatten()
-    }
-
-    /// The anchor as it was read (whether the model was changed or not).
-    pub(crate) fn kept(&self) -> Option<&super::KeptAnchor> {
-        self.kept.anchor()
-    }
-
-    /// The anchor as it was read (whether the model was changed or not).
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
-        self.kept.kept_mut()
-    }
-
-    /// The anchor as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
-        self.kept.unchanged_of(self)
-    }
-
-    /// Moves the markers of the model, and of the anchor kept alike.
-    fn move_both(
-        &mut self,
-        edit: &crate::helper::rewrite::LineEdit,
-        model: impl FnOnce(&mut Self),
-    ) {
-        let unchanged = self.kept_unchanged().is_some();
-        model(self);
-        if let Some(k) = self.kept.kept_mut() {
-            k.move_position(edit);
-        }
-        let hash = super::KeptShape::hash_of(self);
-        self.kept.rehash(unchanged, hash);
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -317,7 +279,7 @@ impl OneCellAnchor {
 impl OneCellAnchor {
     /// Moves it with the rows or columns inserted or removed.
     pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
-        self.move_both(edit, |this| this.from_marker.shift_lines(edit));
+        self.from_marker.shift_lines(edit);
     }
 
     /// Whether it goes with the rows or columns removed.

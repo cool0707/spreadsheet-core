@@ -18,8 +18,7 @@ use quick_xml::{
 
 use super::{
     AbsoluteAnchor,
-    KeptAnchor,
-    KeptShape,
+    AnchorParts,
     MarkerType,
     OneCellAnchor,
     TwoCellAnchor,
@@ -51,6 +50,31 @@ pub enum DrawingAnchor {
 }
 
 impl DrawingAnchor {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&AnchorParts> {
+        match self {
+            Self::Two(a) => a.parts(),
+            Self::One(a) => a.parts(),
+            Self::Absolute(a) => a.parts(),
+        }
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut AnchorParts> {
+        match self {
+            Self::Two(a) => a.parts_mut(),
+            Self::One(a) => a.parts_mut(),
+            Self::Absolute(a) => a.parts_mut(),
+        }
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<AnchorParts>>) {
+        match self {
+            Self::Two(a) => a.set_parts(parts),
+            Self::One(a) => a.set_parts(parts),
+            Self::Absolute(a) => a.set_parts(parts),
+        }
+    }
+
     /// What it holds.
     pub(crate) fn content(&self) -> &super::AnchorContent {
         match self {
@@ -144,48 +168,6 @@ impl DrawingAnchor {
             Self::Two(a) => a.write_to(writer, rels, 0),
             Self::One(a) => a.write_to(writer, rels),
             Self::Absolute(a) => a.write_to(writer, rels),
-        }
-    }
-
-    pub(crate) fn kept(&self) -> Option<&KeptAnchor> {
-        match self {
-            Self::Two(a) => a.kept(),
-            Self::One(a) => a.kept(),
-            Self::Absolute(a) => a.kept(),
-        }
-    }
-
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
-        match self {
-            Self::Two(a) => a.kept_mut(),
-            Self::One(a) => a.kept_mut(),
-            Self::Absolute(a) => a.kept_mut(),
-        }
-    }
-
-    /// The anchor as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
-        match self {
-            Self::Two(a) => a.kept_unchanged(),
-            Self::One(a) => a.kept_unchanged(),
-            Self::Absolute(a) => a.kept_unchanged(),
-        }
-    }
-
-    /// The anchor as it was read, when the model was changed since.
-    pub(crate) fn kept_changed(&self) -> Option<&KeptAnchor> {
-        match self {
-            Self::Two(a) => a.kept_changed(),
-            Self::One(a) => a.kept_changed(),
-            Self::Absolute(a) => a.kept_changed(),
-        }
-    }
-
-    pub(crate) fn forget_kept(&mut self) {
-        match self {
-            Self::Two(a) => a.forget_kept(),
-            Self::One(a) => a.forget_kept(),
-            Self::Absolute(a) => a.forget_kept(),
         }
     }
 
@@ -504,11 +486,24 @@ pub struct AlternateContent {
     choices:          Vec<AlternateAnchors>,
     /// Its `mc:Fallback` (`None`: it has none).
     fallback:         Option<AlternateAnchors>,
-    /// It as it was read, written while the model is not changed.
-    kept:             KeptShape,
+    /// The parts what its anchors hold refer to.
+    parts:            Option<Box<AnchorParts>>,
 }
 
 impl AlternateContent {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&AnchorParts> {
+        self.parts.as_deref()
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut AnchorParts> {
+        self.parts.as_deref_mut()
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<AnchorParts>>) {
+        self.parts = parts;
+    }
+
     /// The mirror of a control (or of an embedded object) as Excel 2010
     /// and later write it: `anchor` in an `mc:Choice` that requires `a14`,
     /// and an empty `mc:Fallback`.
@@ -615,41 +610,6 @@ impl AlternateContent {
         }))
         .ok()?;
         out.first().is_some().then_some(out)
-    }
-
-    /// Keeps it as it was read, for writing while the model is not
-    /// changed.
-    pub(crate) fn set_kept(&mut self, kept: KeptAnchor) {
-        let hash = KeptShape::hash_of(self);
-        self.kept.set(kept, hash);
-    }
-
-    pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
-        self.kept.unchanged_of(self)
-    }
-
-    /// It as it was read, when the model was changed since: what its
-    /// anchors hold that the model does not read refers to its
-    /// relationships.
-    pub(crate) fn kept_changed(&self) -> Option<&KeptAnchor> {
-        self.kept_unchanged()
-            .is_none()
-            .then(|| self.kept.anchor())
-            .flatten()
-    }
-
-    /// It as it was read (whether the model was changed or not).
-    pub(crate) fn kept(&self) -> Option<&KeptAnchor> {
-        self.kept.anchor()
-    }
-
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
-        self.kept.kept_mut()
-    }
-
-    /// Writes it from the model only.
-    pub(crate) fn forget_kept(&mut self) {
-        self.kept.forget();
     }
 
     pub(crate) fn write_to(

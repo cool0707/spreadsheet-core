@@ -39,10 +39,24 @@ pub struct AbsoluteAnchor {
     y:                  i64,
     extent:             Extent,
     pub(crate) content: super::AnchorContent,
-    kept:               super::KeptShape,
+    /// The parts what it holds refers to.
+    parts:              Option<Box<super::AnchorParts>>,
 }
 
 impl AbsoluteAnchor {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&super::AnchorParts> {
+        self.parts.as_deref()
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut super::AnchorParts> {
+        self.parts.as_deref_mut()
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<super::AnchorParts>>) {
+        self.parts = parts;
+    }
+
     /// Where it is, in EMU from the top left of the sheet: (x, y).
     #[must_use]
     pub fn position(&self) -> (i64, i64) {
@@ -110,40 +124,6 @@ impl AbsoluteAnchor {
         &mut self.content.client_data
     }
 
-    pub(crate) fn set_kept(&mut self, kept: super::KeptAnchor) {
-        let hash = super::KeptShape::hash_of(self);
-        self.kept.set(kept, hash);
-    }
-
-    /// Writes the anchor from the model only.
-    pub(crate) fn forget_kept(&mut self) {
-        self.kept.forget();
-    }
-
-    /// The anchor as it was read, when the model was changed since: what
-    /// it held that the model does not read refers to its relationships.
-    pub(crate) fn kept_changed(&self) -> Option<&super::KeptAnchor> {
-        self.kept_unchanged()
-            .is_none()
-            .then(|| self.kept.anchor())
-            .flatten()
-    }
-
-    /// The anchor as it was read (whether the model was changed or not).
-    pub(crate) fn kept(&self) -> Option<&super::KeptAnchor> {
-        self.kept.anchor()
-    }
-
-    /// The anchor as it was read (whether the model was changed or not).
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
-        self.kept.kept_mut()
-    }
-
-    /// The anchor as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
-        self.kept.unchanged_of(self)
-    }
-
     /// The same object over the cells `from` to `to`.
     pub(crate) fn into_two_cell(
         self,
@@ -154,7 +134,7 @@ impl AbsoluteAnchor {
         two.set_from_marker(from);
         two.set_to_marker(to);
         two.content = self.content;
-        two.take_kept_of(&self.kept);
+        two.set_parts(self.parts);
         two
     }
 

@@ -107,12 +107,9 @@ struct Gaps {
 
 impl Gaps {
     fn of(&mut self, name: &str, file: &[u8]) {
-        let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file)) else {
+        let Ok(book) = reader::xlsx::read_reader(Cursor::new(file)) else {
             return;
         };
-        for sheet in book.sheet_collection_mut() {
-            sheet.worksheet_drawing_mut().forget_kept_shapes();
-        }
         let mut out = Vec::new();
         writer::xlsx::write_writer(&book, &mut out).unwrap();
         let (before, after) = (parts(file), parts(&out));
@@ -306,16 +303,10 @@ fn the_objects_of_a_drawing_are_written_in_the_order_read() {
         if before.iter().all(|d| d.len() < 2) {
             continue;
         }
-        for model in [false, true] {
-            let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file)) else {
+        {
+            let Ok(book) = reader::xlsx::read_reader(Cursor::new(file)) else {
                 continue;
             };
-            if model {
-                for sheet in book.sheet_collection_mut() {
-                    let drawing = sheet.worksheet_drawing_mut();
-                    drawing.forget_kept_shapes();
-                }
-            }
             let mut out = Vec::new();
             writer::xlsx::write_writer(&book, &mut out).unwrap();
             charts_refer_to_charts(&out, name);
@@ -330,7 +321,7 @@ fn the_objects_of_a_drawing_are_written_in_the_order_read() {
             // (The drawings may be numbered otherwise.)
             was.sort();
             now.sort();
-            assert_eq!(was, now, "{name} (from the model: {model})");
+            assert_eq!(was, now, "{name}");
         }
         checked += 1;
     }

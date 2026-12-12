@@ -8,7 +8,7 @@ use super::{
     AlternateContent,
     ConnectionShape,
     DrawingAnchor,
-    KeptAnchor,
+    AnchorParts,
     OneCellAnchor,
     Picture,
     Shape,
@@ -42,6 +42,21 @@ pub enum DrawingItem {
 }
 
 impl DrawingItem {
+    /// The parts what it holds refers to.
+    pub(crate) fn parts(&self) -> Option<&AnchorParts> {
+        match self {
+            Self::Anchor(a) => a.parts(),
+            Self::Alternate(a) => a.parts(),
+        }
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut AnchorParts> {
+        match self {
+            Self::Anchor(a) => a.parts_mut(),
+            Self::Alternate(a) => a.parts_mut(),
+        }
+    }
+
     /// The anchor it is (not an `mc:AlternateContent`).
     #[inline]
     #[must_use]
@@ -88,48 +103,7 @@ impl DrawingItem {
         }
     }
 
-    pub(crate) fn kept(&self) -> Option<&KeptAnchor> {
-        match self {
-            Self::Anchor(a) => a.kept(),
-            Self::Alternate(a) => a.kept(),
-        }
-    }
-
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
-        match self {
-            Self::Anchor(a) => a.kept_mut(),
-            Self::Alternate(a) => a.kept_mut(),
-        }
-    }
-
-    /// The anchor as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
-        match self {
-            Self::Anchor(a) => a.kept_unchanged(),
-            Self::Alternate(a) => a.kept_unchanged(),
-        }
-    }
-
-    /// The anchor read whose relationships are written with it.
-    pub(crate) fn kept_written(&self) -> Option<&KeptAnchor> {
-        match self {
-            Self::Anchor(a) => a.kept_unchanged().or_else(|| a.kept_changed()),
-            Self::Alternate(a) => a.kept_unchanged().or_else(|| a.kept_changed()),
-        }
-    }
-
-    fn forget_kept(&mut self) {
-        match self {
-            Self::Anchor(a) => a.forget_kept(),
-            Self::Alternate(a) => a.forget_kept(),
-        }
-    }
-
     fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, rels: &mut PartRelationships) {
-        if let Some(kept) = self.kept_unchanged() {
-            kept.write_to(writer);
-            return;
-        }
         match self {
             Self::Anchor(a) => a.write_to(writer, rels),
             Self::Alternate(a) => a.write_to(writer, rels),
@@ -343,18 +317,8 @@ impl WorksheetDrawing {
 
     /// Rewrites the parts kept of the anchors.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
-        for anchor in self.items.iter_mut().filter_map(DrawingItem::kept_mut) {
+        for anchor in self.items.iter_mut().filter_map(DrawingItem::parts_mut) {
             anchor.rewrite_xml(rw);
-        }
-    }
-
-    /// Lets go of the anchors of shapes and pictures kept as read, so that
-    /// they are written from the model: for testing what the model leaves
-    /// out.
-    #[doc(hidden)]
-    pub fn forget_kept_shapes(&mut self) {
-        for item in &mut self.items {
-            item.forget_kept();
         }
     }
 
@@ -411,21 +375,21 @@ impl WorksheetDrawing {
     /// of the drawing (`rels`), before any other: with the ids read when
     /// they are free. Returns, for each anchor `write_to` writes, the ids
     /// read written with others.
-    pub(crate) fn add_kept_relationships<W: std::io::Seek + std::io::Write>(
+    pub(crate) fn add_part_relationships<W: std::io::Seek + std::io::Write>(
         &self,
         rels: &mut PartRelationships,
         writer_mng: &mut WriterManager<W>,
     ) -> Result<Vec<crate::writer::relationships::Renamed>, XlsxError> {
         self.items
             .iter()
-            .map(|item| match item.kept_written() {
-                Some(kept) => kept.add_relationships(rels, writer_mng),
+            .map(|item| match item.parts() {
+                Some(parts) => parts.add_relationships(rels, writer_mng),
                 None => Ok(Vec::new()),
             })
             .collect()
     }
 
-    /// Writes the drawing; `renamed`: what [`Self::add_kept_relationships`]
+    /// Writes the drawing; `renamed`: what [`Self::add_part_relationships`]
     /// returned.
     pub(crate) fn write_to(
         &self,

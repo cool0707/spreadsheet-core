@@ -44,7 +44,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     let mut rels = PartRelationships::new();
     let drawing = worksheet.worksheet_drawing();
-    let renamed = drawing.add_kept_relationships(&mut rels, writer_mng)?;
+    let renamed = drawing.add_part_relationships(&mut rels, writer_mng)?;
     drawing.write_to(&mut writer, worksheet.ole_objects(), &mut rels, &renamed);
 
     let file_no = writer_mng.add_file_at_drawing(writer)?;

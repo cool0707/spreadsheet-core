@@ -489,7 +489,7 @@ impl Shape {
     fn content_hash(&self) -> u64 {
         let mut shape = self.clone();
         shape.client_data.clear_position();
-        crate::structs::drawing::spreadsheet::KeptShape::hash_of(&shape)
+        crate::structs::drawing::spreadsheet::model_hash(&shape)
     }
 
     /// Keeps the shape as it was read (`xml`, `<v:shape ...>...</v:shape>`,
