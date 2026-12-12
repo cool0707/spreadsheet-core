@@ -19,7 +19,6 @@ byteorder = "1.5"
 cbc = "0.2"
 cfb = "0.16"
 encoding_rs = "0.8.35"
-fancy-regex = "0.18"
 # The formulas of the workbook are read, rewritten and formatted by the engine the hosts
 # calculate with (gridcraft/README.md).
 gridcraft-core = { path = "gridcraft/core" }
@@ -27,7 +26,6 @@ gridcraft-formula = { path = "gridcraft/formula" }
 gridcraft-numfmt = { path = "gridcraft/numfmt" }
 hmac = "0.13"
 imagesize = "0.14"
-jiff = { version = "0.2", default-features = false }
 md-5 = "0.11"
 phf = { version = "0.14", features = ["macros"] }
 quick-xml = { version = "0.41", features = ["serialize"] }

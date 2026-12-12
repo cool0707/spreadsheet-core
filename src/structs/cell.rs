@@ -17,7 +17,6 @@ use crate::{
     helper::{
         coordinate::CellCoordinates,
         formula::SharedMaster,
-        number_format::to_formatted_string,
     },
     reader::driver::get_attribute_value,
     structs::{
@@ -537,23 +536,23 @@ impl Cell {
         })
     }
 
+    /// The value as the cell shows it: a number through the number format
+    /// of the cell (with the 1900 date system), anything else as it is.
     #[must_use]
     pub fn formatted_value(&self) -> String {
-        let value = self.value();
-
-        if matches!(
-            self.raw_value(),
-            CellRawValue::String(_) | CellRawValue::RichText(_)
-        ) {
-            return value.into_owned();
-        }
-
-        // convert value
-        let result = match self.style().number_format() {
-            Some(number_format) => to_formatted_string(&value, number_format.format_code()),
-            None => to_formatted_string(&value, NumberingFormat::FORMAT_GENERAL),
+        let CellRawValue::Numeric(number) = self.raw_value() else {
+            return self.value().into_owned();
         };
-        result
+        let code = self
+            .style()
+            .number_format()
+            .map_or(NumberingFormat::FORMAT_GENERAL, NumberingFormat::format_code);
+        gridcraft_numfmt::format_value(
+            &gridcraft_core::Value::Number(*number),
+            &gridcraft_numfmt::NumberFormat::parse_cached(code),
+            gridcraft_core::date::DateSystem::D1900,
+        )
+        .text
     }
 
     #[must_use]

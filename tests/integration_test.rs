@@ -275,13 +275,14 @@ fn read_and_wite_method(book: &mut Workbook) {
     let b5_value = book.sheet(0).unwrap().value("B5");
     assert_eq!(" ", b5_value);
 
-    assert_eq!("1.0000", book.sheet(0).unwrap().formatted_value((2, 20)));
+    // (Shown as Excel shows them: the space of `_)` and `_ ` is kept.)
+    assert_eq!("1.0000 ", book.sheet(0).unwrap().formatted_value((2, 20)));
     assert_eq!("$3,333.0000", book.sheet(0).unwrap().formatted_value("B21"));
-    assert_eq!("$ 333.00", book.sheet(0).unwrap().formatted_value("B22"));
+    assert_eq!(" $333.00 ", book.sheet(0).unwrap().formatted_value("B22"));
     assert_eq!("2020年3月", book.sheet(0).unwrap().formatted_value("B23"));
-    assert_eq!("2:33 pm", book.sheet(0).unwrap().formatted_value("B24"));
+    assert_eq!("2:33 PM", book.sheet(0).unwrap().formatted_value("B24"));
     assert_eq!("5.00%", book.sheet(0).unwrap().formatted_value("B25"));
-    assert_eq!("1/2", book.sheet(0).unwrap().formatted_value("B26"));
+    assert_eq!("  1/2 ", book.sheet(0).unwrap().formatted_value("B26"));
 
     assert_eq!(
         "12/15/2020 14:01",
@@ -291,17 +292,17 @@ fn read_and_wite_method(book: &mut Workbook) {
     assert_eq!("444", book.sheet(0).unwrap().formatted_value("B28"));
     assert_eq!("14-Dec-20", book.sheet(0).unwrap().formatted_value("B29"));
     assert_eq!(
-        "2020年10月1日",
+        "令和2年10月1日",
         book.sheet(0).unwrap().formatted_value("B30")
     );
     assert_eq!("1.2345", book.sheet(0).unwrap().formatted_value("B31"));
-    assert_eq!("1.2", book.sheet(0).unwrap().formatted_value("B32"));
+    assert_eq!("1.2 ", book.sheet(0).unwrap().formatted_value("B32"));
     assert_eq!(
-        "12,345,675,544.00",
+        "12,345,675,544.00 ",
         book.sheet(0).unwrap().formatted_value("B33")
     );
-    assert_eq!("1.235", book.sheet(0).unwrap().formatted_value("B34"));
-    assert_eq!("1", book.sheet(0).unwrap().formatted_value("B35"));
+    assert_eq!("1.235 ", book.sheet(0).unwrap().formatted_value("B34"));
+    assert_eq!("1 ", book.sheet(0).unwrap().formatted_value("B35"));
     assert_eq!("", book.sheet(0).unwrap().formatted_value("B36"));
     assert_eq!(
         "123456789012345678",
@@ -1388,7 +1389,8 @@ fn issue_162() {
 
 #[test]
 fn issue_172() {
-    let value = helper::date::convert_date(2024, 2, 3, 10, 59, 00);
+    let value = gridcraft_core::date::serial_from_ymd(Default::default(), 2024, 2, 3).unwrap()
+        + gridcraft_core::date::time_fraction(10.0, 59.0, 0.0);
     let mut numbering_format = NumberingFormat::default();
     numbering_format.set_format_code("dd-mmm-yy");
 

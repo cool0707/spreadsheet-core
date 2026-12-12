@@ -187,23 +187,5 @@ macro_rules! assert_sha256 {
     }};
 }
 
-/// A macro that compiles a regular expression and caches it.
-///
-/// # Usage
-/// ```rust,ignore
-/// // Unable to run because function is private
-/// let re = compile_regex!(r"^\d+$");
-///
-/// assert!(re.is_match("123").unwrap());
-/// assert!(!re.is_match("abc").unwrap());
-/// ```
-macro_rules! compile_regex {
-    ($re:literal $(,)?) => {{
-        static RE: std::sync::OnceLock<fancy_regex::Regex> = std::sync::OnceLock::new();
-        RE.get_or_init(|| fancy_regex::Regex::new($re).unwrap())
-    }};
-}
-
 #[cfg(test)]
 pub(crate) use assert_sha256;
-pub(crate) use compile_regex;

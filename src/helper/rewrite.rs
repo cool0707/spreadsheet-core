@@ -3,7 +3,7 @@
 //! the parts kept as they were read.
 
 use crate::helper::coordinate::{
-    column_index_from_string,
+    index_from_coordinate,
     string_from_column_index,
 };
 
@@ -488,19 +488,10 @@ impl LineEdit {
 
 /// `B3` → (Some(2), Some(3)), `B` → (Some(2), None), `3` → (None, Some(3)).
 fn parse_point(s: &str) -> Option<(Option<u32>, Option<u32>)> {
-    let s = s.replace('$', "");
-    let letters = s.chars().take_while(char::is_ascii_alphabetic).count();
-    let (l, d) = s.split_at(letters);
-    if (l.is_empty() && d.is_empty()) || !d.chars().all(|c| c.is_ascii_digit()) || letters > 3 {
-        return None;
+    match index_from_coordinate(s) {
+        (None, None, ..) | (_, Some(0), ..) => None,
+        (col, row, ..) => Some((col, row)),
     }
-    let col = (!l.is_empty()).then(|| column_index_from_string(l));
-    let row = if d.is_empty() {
-        None
-    } else {
-        Some(d.parse::<u32>().ok().filter(|r| *r >= 1)?)
-    };
-    Some((col, row))
 }
 
 /// The areas of the sheet edited rewritten in XML.
