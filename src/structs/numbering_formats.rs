@@ -46,8 +46,8 @@ impl NumberingFormats {
     pub(crate) fn build_in_formats(&mut self) {
         for (index, code) in super::numbering_format::FILL_BUILT_IN_FORMAT_CODES.entries() {
             let mut obj = NumberingFormat::default();
-            obj.set_number_format_id_crate(*index)
-                .set_format_code_crate(code.to_owned());
+            obj.set_number_format_id_as_read(*index)
+                .set_format_code_as_read(code.to_owned());
             self.set_numbering_format(obj);
         }
     }
@@ -59,11 +59,9 @@ impl NumberingFormats {
                     return v.number_format_id();
                 }
 
-                let hash_code = v.hash_code();
-
                 let mut id = 175;
                 for (index, numbering_format) in &self.numbering_format {
-                    if numbering_format.hash_code() == hash_code {
+                    if numbering_format.format_code() == v.format_code() {
                         return *index;
                     }
                     if &id < index {
@@ -72,7 +70,7 @@ impl NumberingFormats {
                 }
                 id += 1;
                 let mut num = v.clone();
-                num.set_number_format_id_crate(id);
+                num.set_number_format_id_as_read(id);
                 self.set_numbering_format(num);
                 id
             }

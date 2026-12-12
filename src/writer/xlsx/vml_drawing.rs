@@ -17,8 +17,10 @@ use crate::{
         VML_NS,
     },
     structs::{
+        OleObject,
         Worksheet,
         WriterManager,
+        vml::Shape,
     },
     writer::relationships::PartRelationships,
 };
@@ -42,6 +44,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 /// no part written: its relationships have the ids given here.
 pub(crate) fn xml(worksheet: &Worksheet) -> Option<Vec<u8>> {
     build(worksheet).map(|(writer, _)| writer.into_inner().into_inner())
+}
+
+/// As [`xml`], with its relationships (to the pictures of the model).
+pub(crate) fn xml_with_relationships(
+    worksheet: &Worksheet,
+) -> Option<(Vec<u8>, PartRelationships)> {
+    build(worksheet).map(|(writer, rels)| (writer.into_inner().into_inner(), rels))
 }
 
 /// The VML drawing of the sheet and its relationships (None without one).
@@ -74,55 +83,17 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
         false,
     );
 
-    // The numbers of the shapes: the embedded objects from 1025, the
-    // controls as read, the frames of the notes as read (Excel names them by
-    // it: `Comment 4097`), else the next free from 1025.
+    let ShapeIds {
+        comments: comment_ids,
+        blocks,
+        ..
+    } = shape_ids(worksheet);
     let controls = worksheet.vml_controls();
-    let oles = if worksheet.has_ole_objects() {
-        worksheet.ole_objects().ole_object().len()
-    } else {
-        0
-    };
-    let mut taken: Vec<usize> = (1025..1025 + oles)
-        .chain(controls.iter().map(|c| c.shape_id() as usize))
-        .collect();
     let comments = if worksheet.has_comments() {
         worksheet.comments()
     } else {
         &[]
     };
-    let mut comment_ids: Vec<Option<usize>> = comments
-        .iter()
-        .map(|c| {
-            let n = c.shape().read_number()? as usize;
-            (n > 1024 && !taken.contains(&n)).then(|| {
-                taken.push(n);
-                n
-            })
-        })
-        .collect();
-    let mut next = 1025;
-    for id in &mut comment_ids {
-        if id.is_none() {
-            while taken.contains(&next) {
-                next += 1;
-            }
-            taken.push(next);
-            *id = Some(next);
-        }
-    }
-
-    // o:idmap: the blocks of 1024 numbers the shapes have.
-    let mut blocks: Vec<u32> = taken
-        .iter()
-        .map(|&n| u32::try_from(n / 1024).unwrap_or(1))
-        .filter(|&b| b > 0)
-        .collect();
-    if blocks.is_empty() {
-        blocks.push(1);
-    }
-    blocks.sort_unstable();
-    blocks.dedup();
     let data = blocks
         .iter()
         .map(u32::to_string)
@@ -136,8 +107,6 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
     );
 
     write_end_tag(&mut writer, "o:shapelayout");
-
-    let mut id = 1000 + 25;
 
     // ole_object
     if worksheet.has_ole_objects() {
@@ -248,10 +217,9 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
 
         write_end_tag(&mut writer, "v:shapetype");
 
-        for ole_object in worksheet.ole_objects().ole_object() {
+        for (id, shape) in ole_shapes(worksheet) {
             // v:shape
-            ole_object.shape().write_to(&mut writer, id, &mut rels);
-            id += 1;
+            shape.write_to(&mut writer, id, &mut rels);
         }
     }
 
@@ -291,30 +259,24 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
 
         write_end_tag(&mut writer, "v:shapetype");
 
-        // The other types of shapes the frames written as read are of.
+        // The other types of shapes the frames are of.
         let mut written = vec!["_x0000_t202".to_string()];
         for comment in worksheet.comments() {
-            let Some(id) = comment
-                .shape()
-                .kept_type()
-                .and_then(|t| t.strip_prefix('#'))
-            else {
+            let Some(id) = comment.shape().get_type().strip_prefix('#') else {
                 continue;
             };
             if written.iter().any(|w| w == id) {
                 continue;
             }
-            if let Some(tree) = worksheet.kept_relationships().shapetype(id) {
+            if let Some(tree) = worksheet.kept_content().shapetype(id) {
                 crate::tree::write_tree(tree, &mut writer);
                 written.push(id.to_string());
             }
         }
 
-        for (comment, id) in comments.iter().zip(&comment_ids) {
+        for (comment, &id) in comments.iter().zip(&comment_ids) {
             // v:shape
-            comment
-                .shape()
-                .write_to(&mut writer, id.unwrap_or_default(), &mut rels);
+            comment.shape().write_to(&mut writer, id, &mut rels);
         }
     }
 
@@ -333,7 +295,7 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
         if written.contains(&id) {
             continue;
         }
-        if let Some(tree) = worksheet.kept_relationships().shapetype(id) {
+        if let Some(tree) = worksheet.kept_content().shapetype(id) {
             crate::tree::write_tree(tree, &mut writer);
         }
         written.push(id);
@@ -345,4 +307,137 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
     write_end_tag(&mut writer, "xml");
 
     Some((writer, rels))
+}
+
+/// The numbers of the shapes of the embedded objects of a sheet, in the
+/// order of the objects, as they are written: as read when that is free
+/// (not a control's, not that of an object before), else the next free
+/// from 1025.
+pub(crate) fn ole_shape_ids(worksheet: &Worksheet) -> Vec<usize> {
+    let objects = if worksheet.has_ole_objects() {
+        worksheet.ole_objects().ole_object()
+    } else {
+        &[]
+    };
+    let mut taken: Vec<usize> = worksheet
+        .vml_controls()
+        .iter()
+        .map(|c| c.shape_id() as usize)
+        .collect();
+    let read: Vec<Option<usize>> = objects
+        .iter()
+        .map(|o| {
+            let n = o.shape_id_read() as usize;
+            (n > 1024 && !taken.contains(&n)).then(|| {
+                taken.push(n);
+                n
+            })
+        })
+        .collect();
+    let mut next = 1025;
+    read.into_iter()
+        .map(|id| {
+            id.unwrap_or_else(|| {
+                while taken.contains(&next) {
+                    next += 1;
+                }
+                taken.push(next);
+                next
+            })
+        })
+        .collect()
+}
+
+/// The shapes of the embedded objects of a sheet with their numbers, as
+/// they are written ([`ole_shape_ids`]).
+fn ole_shapes(worksheet: &Worksheet) -> impl Iterator<Item = (usize, &Shape)> {
+    let objects = if worksheet.has_ole_objects() {
+        worksheet.ole_objects().ole_object()
+    } else {
+        &[]
+    };
+    ole_shape_ids(worksheet)
+        .into_iter()
+        .zip(objects.iter().map(OleObject::shape))
+}
+
+/// The shape of each embedded object of the sheet as it is written in the
+/// VML drawing (a `v:shape`; the ids of its pictures are not those of a
+/// file).
+pub(crate) fn ole_shapes_xml(worksheet: &Worksheet) -> Vec<Vec<u8>> {
+    let _declared =
+        crate::tree::WrittenScope::enter(&[("v", VML_NS), ("o", OFFICE_NS), ("x", EXCEL_NS)]);
+    ole_shapes(worksheet)
+        .map(|(id, shape)| {
+            let mut writer = Writer::new(io::Cursor::new(Vec::new()));
+            shape.write_to(&mut writer, id, &mut PartRelationships::new());
+            writer.into_inner().into_inner()
+        })
+        .collect()
+}
+
+/// The numbers of the shapes of the VML drawing of a sheet (1025 of
+/// `_x0000_s1025`), as they are written: the one place they are given.
+pub(crate) struct ShapeIds {
+    /// All of them: the embedded objects', the controls', the frames' of
+    /// the notes.
+    pub(crate) taken:    Vec<usize>,
+    /// Those of the frames of the notes, in the order of the notes.
+    pub(crate) comments: Vec<usize>,
+    /// The blocks of 1024 numbers they are in (`o:idmap`), in order.
+    pub(crate) blocks:   Vec<u32>,
+}
+
+/// The controls as read, the embedded objects ([`ole_shape_ids`]) and the
+/// frames of the notes as read when free (Excel names a note's by it:
+/// `Comment 4097`), else the next free from 1025.
+pub(crate) fn shape_ids(worksheet: &Worksheet) -> ShapeIds {
+    let controls = worksheet.vml_controls();
+    let mut taken: Vec<usize> = ole_shape_ids(worksheet)
+        .into_iter()
+        .chain(controls.iter().map(|c| c.shape_id() as usize))
+        .collect();
+    let comments = if worksheet.has_comments() {
+        worksheet.comments()
+    } else {
+        &[]
+    };
+    let read: Vec<Option<usize>> = comments
+        .iter()
+        .map(|c| {
+            let n = c.shape().shape_id_read()? as usize;
+            (n > 1024 && !taken.contains(&n)).then(|| {
+                taken.push(n);
+                n
+            })
+        })
+        .collect();
+    let mut next = 1025;
+    let comments = read
+        .into_iter()
+        .map(|id| {
+            id.unwrap_or_else(|| {
+                while taken.contains(&next) {
+                    next += 1;
+                }
+                taken.push(next);
+                next
+            })
+        })
+        .collect();
+    let mut blocks: Vec<u32> = taken
+        .iter()
+        .map(|&n| u32::try_from(n / 1024).unwrap_or(1))
+        .filter(|&b| b > 0)
+        .collect();
+    if blocks.is_empty() {
+        blocks.push(1);
+    }
+    blocks.sort_unstable();
+    blocks.dedup();
+    ShapeIds {
+        taken,
+        comments,
+        blocks,
+    }
 }

@@ -18,10 +18,9 @@ use quick_xml::{
 
 use super::{
     AbsoluteAnchor,
-    KeptAnchor,
-    KeptShape,
+    AnchorParts,
+    MarkerType,
     OneCellAnchor,
-    Place,
     TwoCellAnchor,
 };
 use crate::{
@@ -30,10 +29,6 @@ use crate::{
         MC_NS,
     },
     structs::Relationships,
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
-    },
     writer::{
         driver::{
             write_end_tag,
@@ -55,6 +50,31 @@ pub enum DrawingAnchor {
 }
 
 impl DrawingAnchor {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&AnchorParts> {
+        match self {
+            Self::Two(a) => a.parts(),
+            Self::One(a) => a.parts(),
+            Self::Absolute(a) => a.parts(),
+        }
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut AnchorParts> {
+        match self {
+            Self::Two(a) => a.parts_mut(),
+            Self::One(a) => a.parts_mut(),
+            Self::Absolute(a) => a.parts_mut(),
+        }
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<AnchorParts>>) {
+        match self {
+            Self::Two(a) => a.set_parts(parts),
+            Self::One(a) => a.set_parts(parts),
+            Self::Absolute(a) => a.set_parts(parts),
+        }
+    }
+
     /// What it holds.
     pub(crate) fn content(&self) -> &super::AnchorContent {
         match self {
@@ -138,40 +158,203 @@ impl DrawingAnchor {
         })
     }
 
-    /// Reads the anchor `e`, its chart's frame kept as read (not read into
-    /// the model).
-    pub(crate) fn read_without_charts<R: std::io::BufRead>(
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-        rels: Option<&Relationships<'_>>,
-    ) -> Option<Self> {
-        if e.local_name().into_inner() == b"twoCellAnchor" {
-            let mut anchor = TwoCellAnchor::default();
-            anchor.read_with(reader, e, rels, false);
-            return Some(Self::Two(anchor));
-        }
-        Self::read(reader, e, rels)
-    }
-
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         rels: &mut PartRelationships,
     ) {
         match self {
-            Self::Two(a) => a.write_to(writer, rels, 0),
+            Self::Two(a) => a.write_to(writer, rels),
             Self::One(a) => a.write_to(writer, rels),
             Self::Absolute(a) => a.write_to(writer, rels),
         }
     }
 
-    /// Where it was in the drawing read.
-    pub(crate) fn set_place(&mut self, place: Place) {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         match self {
-            Self::Two(a) => a.place = place,
-            Self::One(a) => a.place = place,
-            Self::Absolute(a) => a.place = place,
+            Self::Two(a) => a.shift_lines(edit),
+            Self::One(a) => a.shift_lines(edit),
+            Self::Absolute(_) => {}
         }
+    }
+
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        match self {
+            Self::Two(a) => a.removed_by(edit),
+            Self::One(a) => a.removed_by(edit),
+            Self::Absolute(_) => false,
+        }
+    }
+
+    /// The cell of its top left corner (`None` for one at a point of the
+    /// sheet).
+    #[must_use]
+    pub fn from_marker(&self) -> Option<&MarkerType> {
+        match self {
+            Self::Two(a) => Some(a.from_marker()),
+            Self::One(a) => Some(a.from_marker()),
+            Self::Absolute(_) => None,
+        }
+    }
+
+    /// The cell of its bottom right corner (of one over two cells).
+    #[must_use]
+    pub fn to_marker(&self) -> Option<&MarkerType> {
+        match self {
+            Self::Two(a) => Some(a.to_marker()),
+            _ => None,
+        }
+    }
+}
+
+/// Pictures: an anchor that holds a picture, or a group (which the model
+/// keeps with the pictures).
+impl DrawingAnchor {
+    /// Whether it holds a picture or a group.
+    #[must_use]
+    pub fn is_image(&self) -> bool {
+        let c = self.content();
+        c.picture.is_some() || c.group_shape.is_some()
+    }
+
+    /// A picture of the file `path` with its top left corner at `marker`,
+    /// of its own size.
+    ///
+    /// # Panics
+    ///
+    /// When the file cannot be read as a picture.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation)]
+    pub fn new_image(path: &str, marker: MarkerType) -> Self {
+        let path = std::path::Path::new(path);
+        let size = imagesize::size(path).unwrap();
+        let image_name = path.file_name().unwrap().to_str().unwrap();
+        let buf = std::fs::read(path).unwrap();
+        Self::new_image_with_dimensions(
+            size.height as u32,
+            size.width as u32,
+            image_name,
+            buf,
+            marker,
+        )
+    }
+
+    /// A picture of the data `bytes` (named `image_name`), `width` ×
+    /// `height` pixels, with its top left corner at `marker`.
+    #[must_use]
+    pub fn new_image_with_dimensions<B: Into<Vec<u8>>>(
+        height: u32,
+        width: u32,
+        image_name: &str,
+        bytes: B,
+        marker: MarkerType,
+    ) -> Self {
+        let mut picture = super::Picture::default();
+        picture
+            .blip_fill_mut()
+            .blip_mut()
+            .set_cstate("print")
+            .image_mut()
+            .set_image_name(image_name)
+            .set_image_data(bytes.into());
+        picture
+            .non_visual_picture_properties_mut()
+            .non_visual_drawing_properties_mut()
+            .set_name(image_name);
+        picture
+            .non_visual_picture_properties_mut()
+            .non_visual_picture_drawing_properties_mut()
+            .set_prefer_relative_resize(false);
+        let mut stretch = crate::structs::drawing::Stretch::default();
+        stretch.set_fill_rectangle(crate::structs::drawing::FillRectangle::default());
+        picture.blip_fill_mut().set_stretch(stretch);
+        picture
+            .shape_properties_mut()
+            .geometry_mut()
+            .set_geometry(crate::structs::drawing::PresetGeometry::GEOMETRY_RECT);
+
+        let mut anchor = OneCellAnchor::default();
+        anchor.set_from_marker(marker);
+        anchor.extent_mut().set_cy(i64::from(height) * 9525);
+        anchor.extent_mut().set_cx(i64::from(width) * 9525);
+        anchor.set_picture(picture);
+        Self::One(anchor)
+    }
+
+    /// Makes it the picture of the file `path`, at the same cell.
+    ///
+    /// # Panics
+    ///
+    /// When the file cannot be read as a picture.
+    pub fn change_image(&mut self, path: &str) {
+        let marker = self.from_marker().cloned().unwrap_or_default();
+        *self = Self::new_image(path, marker);
+    }
+
+    /// Writes the data of its picture to the file `path`.
+    ///
+    /// # Panics
+    ///
+    /// When the file cannot be written.
+    pub fn download_image(&self, path: &str) {
+        std::fs::write(path, self.image_data()).unwrap();
+    }
+
+    /// The pictures it holds: its picture's, its shape's fill's, those of
+    /// its group.
+    pub(crate) fn media_object(&self) -> Vec<&crate::structs::MediaObject> {
+        let mut out = Vec::new();
+        self.content().images(&mut out);
+        out
+    }
+
+    #[must_use]
+    pub fn has_image(&self) -> bool {
+        !self.media_object().is_empty()
+    }
+
+    /// The name of the part of its (first) picture; "" without one.
+    #[must_use]
+    pub fn image_name(&self) -> &str {
+        self.media_object().first().map_or("", |v| v.image_name())
+    }
+
+    /// The data of its (first) picture.
+    #[must_use]
+    pub fn image_data(&self) -> &[u8] {
+        self.media_object().first().map_or(&[], |v| v.image_data())
+    }
+
+    #[must_use]
+    pub fn image_data_base64(&self) -> String {
+        use base64::{
+            Engine as _,
+            engine::general_purpose::STANDARD,
+        };
+        STANDARD.encode(self.image_data())
+    }
+
+    /// The cell of its top left corner (`B3`; "" for one at a point of the
+    /// sheet).
+    #[must_use]
+    pub fn coordinate(&self) -> String {
+        self.from_marker()
+            .map(MarkerType::coordinate)
+            .unwrap_or_default()
+    }
+
+    /// The column of its top left corner (from 0).
+    #[must_use]
+    pub fn col(&self) -> u32 {
+        self.from_marker().map_or(0, MarkerType::col)
+    }
+
+    /// The row of its top left corner (from 0).
+    #[must_use]
+    pub fn row(&self) -> u32 {
+        self.from_marker().map_or(0, MarkerType::row)
     }
 }
 
@@ -250,10 +433,7 @@ impl AlternateAnchors {
             match reader.read_event_into(&mut buf) {
                 Ok(Event::Start(c)) => {
                     let c = c.into_owned();
-                    // (A chart's frame is kept as read, with the part of
-                    // the chart: the model writes the charts it reads
-                    // with those of the drawing.)
-                    match DrawingAnchor::read_without_charts(reader, &c, rels) {
+                    match DrawingAnchor::read(reader, &c, rels) {
                         Some(anchor) => out.anchors.push(anchor),
                         // (Not an anchor: left out.)
                         None => {
@@ -310,20 +490,32 @@ impl AlternateAnchors {
 #[derive(Clone, Debug, Default)]
 pub struct AlternateContent {
     /// Its `mc:Choice` elements (Excel writes one).
-    choices:          Vec<AlternateAnchors>,
+    choices:  Vec<AlternateAnchors>,
     /// Its `mc:Fallback` (`None`: it has none).
-    fallback:         Option<AlternateAnchors>,
-    /// It as it was read, written while the model is not changed.
-    kept:             KeptShape,
-    /// Where it was in the drawing read.
-    pub(crate) place: Place,
+    fallback: Option<AlternateAnchors>,
+    /// The parts what its anchors hold refer to.
+    parts:    Option<Box<AnchorParts>>,
 }
 
 impl AlternateContent {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&AnchorParts> {
+        self.parts.as_deref()
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut AnchorParts> {
+        self.parts.as_deref_mut()
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<AnchorParts>>) {
+        self.parts = parts;
+    }
+
     /// The mirror of a control (or of an embedded object) as Excel 2010
     /// and later write it: `anchor` in an `mc:Choice` that requires `a14`,
     /// and an empty `mc:Fallback`.
-    pub(crate) fn mirror_of(anchor: DrawingAnchor) -> Self {
+    #[must_use]
+    pub fn mirror_of(anchor: DrawingAnchor) -> Self {
         Self::new(
             AlternateAnchors::new(&[("a14", DRAWING_MAIN_NS)], vec![anchor]),
             Some(AlternateAnchors::default()),
@@ -381,10 +573,6 @@ impl AlternateContent {
         self.anchors().next()
     }
 
-    pub(crate) fn first_mut(&mut self) -> Option<&mut DrawingAnchor> {
-        self.anchors_mut().next()
-    }
-
     /// Reads an `mc:AlternateContent` of a drawing from its XML (`xml`, as
     /// it is in the file). `None` when it is not one, or holds no anchor.
     pub(crate) fn read(xml: &[u8], rels: Option<&Relationships<'_>>) -> Option<Self> {
@@ -432,41 +620,6 @@ impl AlternateContent {
         out.first().is_some().then_some(out)
     }
 
-    /// Keeps it as it was read, for writing while the model is not
-    /// changed.
-    pub(crate) fn set_kept(&mut self, kept: KeptAnchor) {
-        let hash = KeptShape::hash_of(self);
-        self.kept.set(kept, hash);
-    }
-
-    pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
-        self.kept.unchanged_of(self)
-    }
-
-    /// It as it was read, when the model was changed since: what its
-    /// anchors hold that the model does not read refers to its
-    /// relationships.
-    pub(crate) fn kept_changed(&self) -> Option<&KeptAnchor> {
-        self.kept_unchanged()
-            .is_none()
-            .then(|| self.kept.anchor())
-            .flatten()
-    }
-
-    /// It as it was read (whether the model was changed or not).
-    pub(crate) fn kept(&self) -> Option<&KeptAnchor> {
-        self.kept.anchor()
-    }
-
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
-        self.kept.kept_mut()
-    }
-
-    /// Writes it from the model only.
-    pub(crate) fn forget_kept(&mut self) {
-        self.kept.forget();
-    }
-
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
@@ -491,54 +644,13 @@ impl AlternateContent {
     }
 }
 
-impl AdjustmentCoordinate for AlternateContent {
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
+impl AlternateContent {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         for anchor in self.anchors_mut() {
             match anchor {
-                DrawingAnchor::Two(a) => a.adjustment_insert_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
-                DrawingAnchor::One(a) => a.adjustment_insert_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
-                DrawingAnchor::Absolute(_) => {}
-            }
-        }
-    }
-
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for anchor in self.anchors_mut() {
-            match anchor {
-                DrawingAnchor::Two(a) => a.adjustment_remove_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
-                DrawingAnchor::One(a) => a.adjustment_remove_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                ),
+                DrawingAnchor::Two(a) => a.shift_lines(edit),
+                DrawingAnchor::One(a) => a.shift_lines(edit),
                 DrawingAnchor::Absolute(_) => {}
             }
         }
@@ -546,65 +658,11 @@ impl AdjustmentCoordinate for AlternateContent {
 
     /// Whether it goes with the rows or columns removed: when the anchor
     /// that stands for it does.
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
         match self.first() {
-            Some(DrawingAnchor::Two(a)) => {
-                a.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
-            }
-            Some(DrawingAnchor::One(a)) => {
-                a.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
-            }
+            Some(DrawingAnchor::Two(a)) => a.removed_by(edit),
+            Some(DrawingAnchor::One(a)) => a.removed_by(edit),
             _ => false,
-        }
-    }
-}
-
-impl AdjustmentCoordinateWithSheet for AlternateContent {
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for anchor in self.anchors_mut() {
-            if let DrawingAnchor::Two(a) = anchor {
-                a.adjustment_insert_coordinate_with_sheet(
-                    sheet_name,
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            }
-        }
-    }
-
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for anchor in self.anchors_mut() {
-            if let DrawingAnchor::Two(a) = anchor {
-                a.adjustment_remove_coordinate_with_sheet(
-                    sheet_name,
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            }
         }
     }
 }

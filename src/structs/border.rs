@@ -27,7 +27,7 @@ use crate::{
     },
 };
 
-#[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Default, Debug, Clone, PartialEq, PartialOrd, Hash)]
 pub struct Border {
     color: Option<Box<Color>>,
     style: EnumValue<BorderStyleValues>,
@@ -104,16 +104,6 @@ impl Border {
     #[inline]
     pub fn set_border_style<S: Into<String>>(&mut self, value: S) {
         self.style.set_value_string(value);
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}",
-            self.style.value_string(),
-            self.color
-                .as_ref()
-                .map_or(String::new(), |color| color.hash_code())
-        ))
     }
 
     // When opened in software such as Excel, it is visually blank.

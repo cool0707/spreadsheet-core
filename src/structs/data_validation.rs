@@ -52,20 +52,12 @@ pub struct DataValidation {
     formula2:               Box<Formula2>,
 }
 impl DataValidation {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        if let Some(new) = rename.formula(self.formula1()) {
-            self.set_formula1(new);
-        }
-        if let Some(new) = rename.formula(self.formula2()) {
-            self.set_formula2(new);
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        if let Some(new) = f(host, self.formula1()) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
+        if let Some(new) = f.text(host, self.formula1()) {
             self.set_formula1(new);
         }
-        if let Some(new) = f(host, self.formula2()) {
+        if let Some(new) = f.text(host, self.formula2()) {
             self.set_formula2(new);
         }
     }

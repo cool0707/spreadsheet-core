@@ -19,7 +19,6 @@ use crate::{
         get_attribute,
         xml_read_loop,
     },
-    traits::AdjustmentCoordinate,
     helper::const_str::EXCEL_MAIN_NS,
     writer::driver::{
         write_end_tag,
@@ -170,13 +169,8 @@ impl ConditionalFormatting {
     }
 }
 impl ConditionalFormatting {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for rule in &mut self.conditional_collection {
-            rule.rename_sheet(rename);
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
         for rule in &mut self.conditional_collection {
             rule.rewrite_formulas(host, f);
         }
@@ -221,55 +215,5 @@ impl ConditionalFormatting {
             },
             Event::Eof => return out
         );
-    }
-}
-
-impl AdjustmentCoordinate for ConditionalFormatting {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.sequence_of_references.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.sequence_of_references.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.sequence_of_references.is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        )
     }
 }

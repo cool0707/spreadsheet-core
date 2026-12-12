@@ -13,6 +13,9 @@ use quick_xml::{
 use super::{
     super::StringValue,
     Color2Type,
+    RgbColorModelHex,
+    SystemColor,
+    SystemColorValues,
 };
 use crate::{
     reader::driver::{
@@ -44,6 +47,62 @@ pub struct ColorScheme {
 }
 
 impl ColorScheme {
+    /// The scheme's colors by name, in the order of a cell color's theme
+    /// index ([`ColorScheme::color_map`]).
+    pub const NAMES: [&'static str; 12] = [
+        "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5",
+        "accent6", "hlink", "folHlink",
+    ];
+    /// The colors of Office's default theme (RRGGBB), in the order of
+    /// [`ColorScheme::NAMES`].
+    pub const OFFICE: [&'static str; 12] = [
+        "FFFFFF", "000000", "E7E6E6", "44546A", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5",
+        "70AD47", "0563C1", "954F72",
+    ];
+
+    /// The color named `name` (dk1, accent1, ...) in Office's default theme,
+    /// as RRGGBB.
+    #[must_use]
+    pub fn office_color(name: &str) -> Option<&'static str> {
+        let at = Self::NAMES.iter().position(|n| *n == name)?;
+        Some(Self::OFFICE[at])
+    }
+
+    /// The color scheme of Office's default theme: dk1 and lt1 are the
+    /// system's window text and window, the others are RGB.
+    pub(crate) fn office() -> ColorScheme {
+        let system = |val: SystemColorValues, name: &str| {
+            let mut color = SystemColor::default();
+            color.set_val(val);
+            color.set_last_color(Self::office_color(name).unwrap_or_default());
+            let mut slot = Color2Type::default();
+            slot.set_system_color(color);
+            slot
+        };
+        let rgb = |name: &str| {
+            let mut color = RgbColorModelHex::default();
+            color.set_val(Self::office_color(name).unwrap_or_default());
+            let mut slot = Color2Type::default();
+            slot.set_rgb_color_model_hex(color);
+            slot
+        };
+        let mut scheme = ColorScheme::default();
+        scheme.set_name("Office");
+        scheme.dk1 = system(SystemColorValues::WindowText, "dk1");
+        scheme.lt1 = system(SystemColorValues::Window, "lt1");
+        scheme.dk2 = rgb("dk2");
+        scheme.lt2 = rgb("lt2");
+        scheme.accent1 = rgb("accent1");
+        scheme.accent2 = rgb("accent2");
+        scheme.accent3 = rgb("accent3");
+        scheme.accent4 = rgb("accent4");
+        scheme.accent5 = rgb("accent5");
+        scheme.accent6 = rgb("accent6");
+        scheme.hlink = rgb("hlink");
+        scheme.fol_hlink = rgb("folHlink");
+        scheme
+    }
+
     #[inline]
     #[must_use]
     pub fn name(&self) -> &str {
@@ -553,5 +612,33 @@ impl ColorScheme {
         self.fol_hlink.write_to_fol_hlink(writer);
 
         write_end_tag(writer, "a:clrScheme");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ColorScheme;
+    use crate::structs::drawing::Theme;
+
+    #[test]
+    fn office_colors() {
+        // The default theme's colors are the table's, in the order of the
+        // theme index.
+        let theme = Theme::default_value();
+        let scheme = theme.theme_elements().color_scheme();
+        assert_eq!(scheme.name(), "Office");
+        assert_eq!(scheme.color_map(), ColorScheme::OFFICE);
+        assert_eq!(
+            scheme.color_map(),
+            [
+                "FFFFFF", "000000", "E7E6E6", "44546A", "4472C4", "ED7D31", "A5A5A5", "FFC000",
+                "5B9BD5", "70AD47", "0563C1", "954F72",
+            ]
+        );
+        assert_eq!(ColorScheme::office_color("dk1"), Some("000000"));
+        assert_eq!(ColorScheme::office_color("lt2"), Some("E7E6E6"));
+        assert_eq!(ColorScheme::office_color("accent6"), Some("70AD47"));
+        assert_eq!(ColorScheme::office_color("folHlink"), Some("954F72"));
+        assert_eq!(ColorScheme::office_color("tx1"), None);
     }
 }

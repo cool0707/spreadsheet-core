@@ -15,10 +15,7 @@ use umya_spreadsheet::{
     CellFormula,
     Workbook,
     reader,
-    structs::{
-        Image,
-        drawing::spreadsheet::MarkerType,
-    },
+    structs::drawing::spreadsheet::MarkerType,
     writer,
 };
 
@@ -211,8 +208,16 @@ fn pictures_in_cells_come_back_from_a_save() {
 #[test]
 fn pictures_move_with_their_cells() {
     let mut book = read(&file());
-    book.insert_new_row("商品", 3, 2);
-    book.insert_new_column("商品", "A", 1);
+    book.edit_lines(
+        "商品",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(3, 2),
+    )
+    .unwrap();
+    book.edit_lines(
+        "商品",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(1, 1),
+    )
+    .unwrap();
     assert_eq!(vm(&book, 0, "C2"), 1);
     assert_eq!(vm(&book, 0, "C5"), 2);
     assert_eq!(vm(&book, 0, "B3"), 0);
@@ -371,8 +376,13 @@ fn a_picture_of_a_sheet_with_the_same_name_does_not_replace_one_in_a_cell() {
     let other = bytes(&original, "xl/media/image3.png").unwrap();
     let mut marker = MarkerType::default();
     marker.set_coordinate("F2");
-    let mut image = Image::default();
-    image.new_image_with_dimensions(60, 30, "image1.png", other.clone(), marker);
+    let image = umya_spreadsheet::drawing::spreadsheet::DrawingAnchor::new_image_with_dimensions(
+        60,
+        30,
+        "image1.png",
+        other.clone(),
+        marker,
+    );
     book.sheet_mut(0).unwrap().add_image(image);
 
     let saved = write(&book);

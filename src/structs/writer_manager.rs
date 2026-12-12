@@ -8,15 +8,10 @@ use zip::result::ZipResult;
 
 use crate::{
     helper::const_str::{
-        CHART_TYPE,
         COMMENTS_TYPE,
         THREADED_COMMENTS_TYPE,
         DRAWING_TYPE,
-        OLE_OBJECT_TYPE,
-        PKG_CHARTS,
         PKG_DRAWINGS,
-        PKG_EMBEDDINGS,
-        PKG_PRNTR_SETTINGS,
         PKG_TABLES,
         TABLE_TYPE,
     },
@@ -33,12 +28,6 @@ pub struct WriterManager<W: io::Seek + io::Write> {
     table_no:              i32,
     /// Content types of parts written as they were read: part name -> type.
     content_types:         Vec<(String, String)>,
-    /// Parts kept as read that more than one part refers to (a pivot cache:
-    /// the workbook and its pivot tables): name read -> name written.
-    shared_parts:          std::collections::HashMap<String, String>,
-    /// Only what the drawings of the sheets need is written: the sheets
-    /// without their rows and cells (`write_drawing_parts`).
-    drawings_only:         bool,
     sheets_written:        bool,
 }
 
@@ -51,31 +40,13 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             is_light: false,
             table_no: 0,
             content_types: Vec::new(),
-            shared_parts: std::collections::HashMap::new(),
-            drawings_only: false,
             sheets_written: false,
         }
-    }
-
-    /// The name a shared part read as `path` was written under, if it was.
-    #[inline]
-    pub(crate) fn shared_part(&self, path: &str) -> Option<&str> {
-        self.shared_parts.get(path).map(String::as_str)
-    }
-
-    #[inline]
-    pub(crate) fn set_shared_part(&mut self, path: &str, written: &str) {
-        self.shared_parts.insert(path.to_string(), written.to_string());
     }
 
     #[inline]
     pub fn finish(self) -> ZipResult<W> {
         self.arv.finish()
-    }
-
-    #[inline]
-    pub(crate) fn set_drawings_only(&mut self, value: bool) {
-        self.drawings_only = value;
     }
 
     #[inline]
@@ -87,10 +58,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     /// in `xl/media/` that are free stay free.
     pub(crate) fn set_sheets_written(&mut self) {
         self.sheets_written = true;
-    }
-
-    pub(crate) fn drawings_only(&self) -> bool {
-        self.drawings_only
     }
 
     #[inline]
@@ -246,85 +213,6 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             let file_path = format!("xl/threadedComments/threadedComment{index}.xml");
             if !self.check_file_exist(&file_path) {
                 self.add_part(&file_path, THREADED_COMMENTS_TYPE, writer)?;
-                return Ok(index);
-            }
-        }
-    }
-
-    pub(crate) fn add_file_at_chart(
-        &mut self,
-        writer: Writer<Cursor<Vec<u8>>>,
-    ) -> Result<i32, XlsxError> {
-        let mut index = 0;
-        loop {
-            index += 1;
-            let file_path = format!("{PKG_CHARTS}/chart{index}.xml");
-            if !self.check_file_exist(&file_path) {
-                self.add_part(&file_path, CHART_TYPE, writer)?;
-                return Ok(index);
-            }
-        }
-    }
-
-    pub(crate) fn add_file_at_ole_object(&mut self, writer: &[u8]) -> Result<i32, XlsxError> {
-        let mut index = 0;
-        loop {
-            index += 1;
-            let file_path = format!("{PKG_EMBEDDINGS}/oleObject{index}.bin");
-            if !self.check_file_exist(&file_path) {
-                self.add_bin_part(&file_path, OLE_OBJECT_TYPE, writer)?;
-                return Ok(index);
-            }
-        }
-    }
-
-    pub(crate) fn add_file_at_excel(&mut self, writer: &[u8]) -> Result<i32, XlsxError> {
-        let mut index = 0;
-        loop {
-            index += 1;
-            let file_path = format!("{PKG_EMBEDDINGS}/Microsoft_Excel_Worksheet{index}.xlsx");
-            if !self.check_file_exist(&file_path) {
-                self.add_bin(&file_path, writer)?;
-                return Ok(index);
-            }
-        }
-    }
-
-    /// Writes an embedded package other than a workbook (`.docx`, `.pptx`,
-    /// `.xlsm`...) under the next free name Excel would give it; returns the
-    /// name (`Microsoft_Word_Document1.docx`).
-    pub(crate) fn add_file_at_package(&mut self, data: &[u8], extension: &str) -> Result<String, XlsxError> {
-        let ext = extension.to_ascii_lowercase();
-        let (stem, content_type) = match ext.as_str() {
-            "docx" => ("Microsoft_Word_Document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-            "docm" => ("Microsoft_Word_Macro-Enabled_Document", "application/vnd.ms-word.document.macroEnabled.12"),
-            "pptx" => ("Microsoft_PowerPoint_Presentation", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-            "pptm" => ("Microsoft_PowerPoint_Macro-Enabled_Presentation", "application/vnd.ms-powerpoint.presentation.macroEnabled.12"),
-            "sldx" => ("Microsoft_PowerPoint_Slide", "application/vnd.openxmlformats-officedocument.presentationml.slide"),
-            "xlsm" => ("Microsoft_Excel_Macro-Enabled_Worksheet", "application/vnd.ms-excel.sheet.macroEnabled.12"),
-            "xlsb" => ("Microsoft_Excel_Binary_Worksheet", "application/vnd.ms-excel.sheet.binary.macroEnabled.main"),
-            _ => ("Package", "application/vnd.openxmlformats-officedocument.package"),
-        };
-        let mut index = 0;
-        loop {
-            index += 1;
-            let name = format!("{stem}{index}.{ext}");
-            let file_path = format!("{PKG_EMBEDDINGS}/{name}");
-            if !self.check_file_exist(&file_path) {
-                self.add_bin(&file_path, data)?;
-                self.add_content_type(&file_path, content_type);
-                return Ok(name);
-            }
-        }
-    }
-
-    pub(crate) fn add_file_at_printer_settings(&mut self, writer: &[u8]) -> Result<i32, XlsxError> {
-        let mut index = 0;
-        loop {
-            index += 1;
-            let file_path = format!("{PKG_PRNTR_SETTINGS}/printerSettings{index}.bin");
-            if !self.check_file_exist(&file_path) {
-                self.add_bin(&file_path, writer)?;
                 return Ok(index);
             }
         }

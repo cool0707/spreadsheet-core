@@ -2,13 +2,7 @@ use super::{
     ColumnReference,
     RowReference,
 };
-use crate::{
-    helper::coordinate::index_from_coordinate,
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentValue,
-    },
-};
+use crate::helper::coordinate::index_from_coordinate;
 
 #[derive(Clone, Default, Debug)]
 pub struct Range {
@@ -207,77 +201,5 @@ impl Range {
             coordinate_str = format!("{}{}", coordinate_str, v.coordinate());
         }
         coordinate_str
-    }
-}
-impl AdjustmentCoordinate for Range {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.start_col {
-            v.adjustment_insert_value(root_col_num, offset_col_num);
-        }
-        if let Some(v) = &mut self.start_row {
-            v.adjustment_insert_value(root_row_num, offset_row_num);
-        }
-        if let Some(v) = &mut self.end_col {
-            v.adjustment_insert_value(root_col_num, offset_col_num);
-        }
-        if let Some(v) = &mut self.end_row {
-            v.adjustment_insert_value(root_row_num, offset_row_num);
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.start_col {
-            v.adjustment_remove_value(root_col_num, offset_col_num);
-        }
-        if let Some(v) = &mut self.start_row {
-            v.adjustment_remove_value(root_row_num, offset_row_num);
-        }
-        if let Some(v) = &mut self.end_col {
-            v.adjustment_remove_value(root_col_num, offset_col_num);
-        }
-        if let Some(v) = &mut self.end_row {
-            v.adjustment_remove_value(root_row_num, offset_row_num);
-        }
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        let start_col_result = match &self.start_col {
-            Some(v) => v.is_remove_value(root_col_num, offset_col_num),
-            None => false,
-        };
-        let start_row_result = match &self.start_row {
-            Some(v) => v.is_remove_value(root_row_num, offset_row_num),
-            None => false,
-        };
-        let end_col_result = match &self.end_col {
-            Some(v) => v.is_remove_value(root_col_num, offset_col_num),
-            None => false,
-        };
-        let end_row_result = match &self.end_row {
-            Some(v) => v.is_remove_value(root_row_num, offset_row_num),
-            None => false,
-        };
-        start_col_result && start_row_result && end_col_result && end_row_result
     }
 }

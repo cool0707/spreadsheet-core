@@ -9,7 +9,7 @@
 //! read is kept like this instead.
 //!
 //! The same for the parts the model has nothing for, which the workbook and
-//! its sheets refer to (`KeptRelationships`): external links, slicers and
+//! its sheets refer to (`KeptContent`): external links, slicers and
 //! timelines with their caches, the properties of form controls, custom XML.
 
 use std::{
@@ -32,14 +32,6 @@ use crate::{
         const_str::{
             CONTENT_TYPES,
             PKG_MEDIA,
-        },
-        sheet_rename::SheetRename,
-        formula::{
-            FormulaToken,
-            FormulaTokenSubTypes,
-            FormulaTokenTypes,
-            parse_to_tokens,
-            render,
         },
     },
     reader::driver::{
@@ -113,18 +105,6 @@ impl<R: Read + io::Seek> Package for Archive<R> {
     }
 }
 
-/// Parts held in memory.
-struct Held(HashMap<String, Vec<u8>>);
-
-impl Package for Held {
-    fn read(&self, path: &str) -> Result<Vec<u8>, zip::result::ZipError> {
-        self.0
-            .get(path)
-            .cloned()
-            .ok_or(zip::result::ZipError::FileNotFound)
-    }
-}
-
 /// The package being read: the one place its parts are read from, with
 /// their content types. A part is read when the reader of what refers to it
 /// asks for it, and nothing of the package stays once the workbook is read.
@@ -136,6 +116,8 @@ pub(crate) struct PartStore<'a> {
     defaults:  HashMap<String, String>,
     /// The same as they were read, in their order: (extension, type).
     extension_types: Vec<(String, String)>,
+    /// The pivot caches the workbook refers to (their names).
+    workbook_caches: std::sync::OnceLock<Vec<String>>,
 }
 
 impl<'a> PartStore<'a> {
@@ -146,35 +128,12 @@ impl<'a> PartStore<'a> {
             overrides: HashMap::new(),
             defaults:  HashMap::new(),
             extension_types: Vec::new(),
+            workbook_caches: std::sync::OnceLock::new(),
         };
         if let Some(data) = store.bytes(CONTENT_TYPES) {
             store.read_content_types(&data);
         }
         Ok(store)
-    }
-
-    /// A package of the parts given (name, content): what an object made
-    /// here is read from, as one of a file is.
-    pub(crate) fn of_parts(parts: Vec<(String, Vec<u8>)>) -> PartStore<'static> {
-        PartStore {
-            package:   Box::new(Held(parts.into_iter().collect())),
-            overrides: HashMap::new(),
-            defaults:  HashMap::new(),
-            extension_types: Vec::new(),
-        }
-    }
-
-    /// The relationships given, as those of the part at `path`.
-    pub(crate) fn relationships_made(
-        &self,
-        path: &str,
-        list: Vec<ReadRelationship>,
-    ) -> Relationships<'_> {
-        Relationships {
-            store: self,
-            dir: directory(path).to_string(),
-            list,
-        }
     }
 
     /// The part at `path`, to read from: an error when it is not there or
@@ -285,12 +244,28 @@ impl<'a> PartStore<'a> {
         let Some(rels) = self.bytes(&rels_path(path)) else { return Vec::new() };
         read_relationships(&rels)
             .into_iter()
-            .filter(|r| !r.external && KeptRelationships::is_kept_type(&r.rel_type))
+            .filter(|r| !r.external && KeptContent::is_kept_type(&r.rel_type))
             .map(|r| {
                 let target = join_paths(directory(path), &r.target);
                 (r.id, r.rel_type, target)
             })
             .collect()
+    }
+
+    /// Whether `path` is a pivot cache the workbook refers to.
+    fn is_workbook_cache(&self, path: &str) -> bool {
+        self.workbook_caches
+            .get_or_init(|| {
+                let rels = self.relationships(crate::helper::const_str::PKG_WORKBOOK);
+                rels.list
+                    .iter()
+                    .filter(|r| !r.external && r.rel_type.ends_with("/pivotCacheDefinition"))
+                    .map(|r| rels.path(r))
+                    .filter(|p| self.bytes(p).is_some())
+                    .collect()
+            })
+            .iter()
+            .any(|p| p == path)
     }
 
     /// The part and the parts it refers to, when it is in the store.
@@ -303,7 +278,11 @@ impl<'a> PartStore<'a> {
         let mut relationships = Vec::new();
         if let Some(rels) = self.bytes(&rels_path(path)) {
             for rel in read_relationships(&rels) {
-                let part = if rel.external || depth >= MAX_DEPTH {
+                let target = (!rel.external).then(|| join_paths(directory(path), &rel.target));
+                // A pivot cache is the workbook's: a pivot table refers to
+                // the one the workbook keeps, and has none of its own.
+                let shared = target.filter(|t| self.is_workbook_cache(t));
+                let part = if rel.external || depth >= MAX_DEPTH || shared.is_some() {
                     None
                 } else {
                     self.part_at(&join_paths(directory(path), &rel.target), depth + 1)
@@ -314,6 +293,7 @@ impl<'a> PartStore<'a> {
                     target:   rel.target,
                     external: rel.external,
                     part:     part.map(Box::new),
+                    shared,
                 });
             }
         }
@@ -408,6 +388,10 @@ struct KeptRelationship {
     external: bool,
     /// The part it refers to, when that was in the file.
     part:     Option<Box<KeptPart>>,
+    /// The name (as read) of the part it refers to when that is not its own
+    /// but the workbook's (a pivot cache, of a pivot table): the workbook
+    /// keeps it, rewrites it and writes it, under that name.
+    shared:   Option<String>,
 }
 
 impl KeptPart {
@@ -428,17 +412,7 @@ impl KeptPart {
         &self,
         writer_mng: &mut WriterManager<W>,
     ) -> Result<String, XlsxError> {
-        // A pivot cache is the workbook's and its pivot tables': written once.
-        let shared = self.path.starts_with("xl/pivotCache/");
-        if shared {
-            if let Some(written) = writer_mng.shared_part(&self.path) {
-                return Ok(written.to_string());
-            }
-        }
         let path = free_name(writer_mng, &self.path);
-        if shared {
-            writer_mng.set_shared_part(&self.path, &path);
-        }
         writer_mng.add_bin(&path, &self.content.bytes())?;
         writer_mng.add_content_type(&path, &self.content_type);
         if self.relationships.is_empty() {
@@ -457,7 +431,11 @@ impl KeptPart {
                         format!("/{written}")
                     }
                 }
-                None => relationship.target.clone(),
+                None => match &relationship.shared {
+                    // (The workbook writes it under the name read.)
+                    Some(shared) if path != self.path => format!("/{shared}"),
+                    _ => relationship.target.clone(),
+                },
             });
         }
 
@@ -468,42 +446,6 @@ impl KeptPart {
         }
         rels.write(&rels_path(&path), writer_mng)?;
         Ok(path)
-    }
-
-    /// Moves the references to the cells of the sheet `sheet_name` (in the
-    /// formulas of the series, `c:f` and `cx:f`) for rows and columns
-    /// inserted (`remove` false) or removed there.
-    pub(crate) fn adjust_references(&mut self, sheet_name: &str, shift: &Shift) {
-        match &mut self.content {
-            Content::Xml { tree, .. } => {
-                adjust_formulas_tree(tree, sheet_name, shift);
-            }
-            Content::Bytes(_) => {}
-        }
-        for relationship in &mut self.relationships {
-            if let Some(part) = &mut relationship.part {
-                part.adjust_references(sheet_name, shift);
-            }
-        }
-    }
-
-    /// Renames a sheet in the formulas of the part and the parts it refers
-    /// to (but external links: their sheets are another workbook's).
-    pub(crate) fn rename_sheet(&mut self, rename: &SheetRename) {
-        if self.path.starts_with("xl/externalLinks/") {
-            return;
-        }
-        match &mut self.content {
-            Content::Xml { tree, .. } => {
-                rename.tree(tree);
-            }
-            Content::Bytes(_) => {}
-        }
-        for relationship in &mut self.relationships {
-            if let Some(part) = &mut relationship.part {
-                part.rename_sheet(rename);
-            }
-        }
     }
 
     /// Rewrites the XML of the part and the parts it refers to (but
@@ -545,13 +487,65 @@ impl KeptPart {
             target:   target.to_string(),
             external: false,
             part:     Some(Box::new(part)),
+            shared:   None,
         });
         self
+    }
+
+    /// The part as a reader of the model takes it: its name as read, its
+    /// content and what it refers to (but the parts the workbook holds for
+    /// it: the cache of a pivot table).
+    pub(crate) fn as_related(&self) -> crate::drawingml::model::RelatedPart<'_> {
+        use crate::drawingml::model::{
+            Relationship,
+            RelatedPart,
+            Target,
+        };
+        RelatedPart {
+            name: self.path.clone(),
+            data: self.content.bytes(),
+            relationships: self
+                .relationships
+                .iter()
+                .filter_map(|r| {
+                    let target = match &r.part {
+                        Some(part) => Target::Part(part.as_related()),
+                        None if r.external => Target::External(r.target.clone()),
+                        None => return None,
+                    };
+                    Some((
+                        r.id.clone(),
+                        Relationship {
+                            rel_type: r.rel_type.clone(),
+                            target,
+                        },
+                    ))
+                })
+                .collect(),
+        }
     }
 
     /// The content as it will be written.
     pub(crate) fn data(&self) -> std::borrow::Cow<'_, [u8]> {
         self.content.bytes()
+    }
+
+    /// A part of the bytes `data` (never read as XML, whatever its name).
+    pub(crate) fn binary(path: &str, content_type: &str, data: Vec<u8>) -> Self {
+        Self {
+            path: path.to_string(),
+            content: Content::Bytes(data),
+            content_type: content_type.to_string(),
+            relationships: Vec::new(),
+        }
+    }
+
+    /// The bytes, when it is kept as bytes.
+    pub(crate) fn bytes_mut(&mut self) -> Option<&mut Vec<u8>> {
+        match &mut self.content {
+            Content::Bytes(data) => Some(data),
+            Content::Xml { .. } => None,
+        }
     }
 
     /// The content, when it is kept as bytes (not as a tree).
@@ -646,7 +640,7 @@ impl KeptPart {
 /// written with the ids read replaced by those written
 /// ([`crate::tree::RelationshipIds`]).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct KeptRelationships {
+pub(crate) struct KeptContent {
     /// (id read, type, the part).
     list: Vec<(String, String, KeptPart)>,
     /// (name of the element, the element as read).
@@ -656,7 +650,7 @@ pub(crate) struct KeptRelationships {
     namespaces: Vec<(String, String)>,
 }
 
-impl KeptRelationships {
+impl KeptContent {
     /// The names of the parts kept, as read.
     pub(crate) fn each_path(&self, f: &mut dyn FnMut(&str)) {
         for (_, _, part) in &self.list {
@@ -682,6 +676,13 @@ impl KeptRelationships {
         if let Some(part) = store.part(path) {
             self.list.push((id.to_string(), rel_type.to_string(), part));
         }
+    }
+
+    /// The parts kept: (id read, type, the part).
+    pub(crate) fn parts(&self) -> impl Iterator<Item = (&str, &str, &KeptPart)> {
+        self.list
+            .iter()
+            .map(|(id, rel_type, part)| (id.as_str(), rel_type.as_str(), part))
     }
 
     /// Takes the relationship `id` away (with its part).
@@ -730,26 +731,16 @@ impl KeptRelationships {
         self.xml.push((name.to_string(), tree));
     }
 
-    /// Renames a sheet in the parts and the elements kept.
-    pub(crate) fn rename_sheet(&mut self, rename: &SheetRename) {
-        for (_, _, part) in &mut self.list {
-            part.rename_sheet(rename);
-        }
-        for (_, tree) in &mut self.xml {
-            rename.tree(tree);
-        }
-    }
-
     /// Rewrites the parts and the elements kept.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for (_, _, part) in &mut self.list {
             part.rewrite_xml(rw);
         }
-        self.rewrite_elements(rw);
+        self.rewrite_kept_elements(rw);
     }
 
     /// Rewrites the elements kept (not the parts).
-    pub(crate) fn rewrite_elements(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
+    pub(crate) fn rewrite_kept_elements(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for (_, tree) in &mut self.xml {
             if crate::helper::rewrite::rewrite_tree(tree, rw) {
                 crate::helper::rewrite::remove_emptied_tree(tree);
@@ -894,244 +885,6 @@ pub(crate) fn root_namespaces(e: &quick_xml::events::BytesStart<'_>) -> Vec<(Str
         .collect()
 }
 
-/// Rows and columns inserted or removed: from `root_col` / `root_row`
-/// (1-based), `col` / `row` of them.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Shift {
-    pub(crate) root_col: u32,
-    pub(crate) col:      u32,
-    pub(crate) root_row: u32,
-    pub(crate) row:      u32,
-    pub(crate) remove:   bool,
-}
-
-impl Shift {
-    /// A column or row number (1-based) after the shift; `None` when it was
-    /// removed. `end` is whether it is the end of a range, which, when
-    /// removed, becomes the one before the removed ones (and the start the
-    /// one after them).
-    fn number(&self, num: u32, root: u32, offset: u32, end: bool) -> Option<u32> {
-        if offset == 0 || root == 0 || num < root {
-            return Some(num);
-        }
-        if !self.remove {
-            return Some(num.saturating_add(offset));
-        }
-        if num >= root + offset {
-            return Some(num - offset);
-        }
-        // Inside the removed ones.
-        if end {
-            if root > 1 { Some(root - 1) } else { None }
-        } else {
-            Some(root)
-        }
-    }
-
-    pub(crate) fn col(&self, num: u32, end: bool) -> Option<u32> {
-        self.number(num, self.root_col, self.col, end)
-    }
-
-    pub(crate) fn row(&self, num: u32, end: bool) -> Option<u32> {
-        self.number(num, self.root_row, self.row, end)
-    }
-
-    /// For a position (0-based) of a drawing: removed ones go to the first
-    /// one after them.
-    pub(crate) fn marker(&self, num: u32, root: u32, offset: u32) -> u32 {
-        self.number(num + 1, root, offset, false).unwrap_or(1) - 1
-    }
-}
-
-/// The tree of a part with the references in its formulas (`c:f`, `cx:f`)
-/// moved as [`adjust_formula`]; whether it changed.
-fn adjust_formulas_tree(tree: &mut crate::tree::Tree, sheet_name: &str, shift: &Shift) -> bool {
-    let formulas: Vec<_> = tree
-        .descendants(tree.root())
-        .filter(|&n| tree.local_name(n) == Some("f") && tree.child_elements(n).next().is_none())
-        .collect();
-    let mut changed = false;
-    for node in formulas {
-        if let Some(new) = adjust_formula(&tree.text(node), sheet_name, shift) {
-            tree.set_text(node, new);
-            changed = true;
-        }
-    }
-    changed
-}
-
-/// A formula (as in `c:f`: `Sheet1!$B$2:$B$5`, `(Sheet1!$A$1,Sheet1!$C$1)`)
-/// with its references to the cells of the sheet moved, or `None` when
-/// nothing changed. Unlike the formulas of the cells, absolute references
-/// move too (as they do in Excel).
-pub(crate) fn adjust_formula(formula: &str, sheet_name: &str, shift: &Shift) -> Option<String> {
-    let mut tokens: Vec<FormulaToken> = parse_to_tokens(format!("={formula}"));
-    let mut changed = false;
-    for token in &mut tokens {
-        if token.get_token_type() != &FormulaTokenTypes::Operand
-            || token.get_token_sub_type() != &FormulaTokenSubTypes::Range
-        {
-            continue;
-        }
-        let value = token.get_value().to_string();
-        let Some((sheet, range)) = value.rsplit_once('!') else {
-            continue;
-        };
-        if unquote_sheet(sheet) != sheet_name {
-            continue;
-        }
-        let new_range = adjust_range(range, shift);
-        if new_range != range {
-            changed = true;
-            token.set_value(format!("{sheet}!{new_range}"));
-        }
-    }
-    changed.then(|| render(&tokens))
-}
-
-fn unquote_sheet(sheet: &str) -> String {
-    match sheet.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
-        Some(inner) => inner.replace("''", "'"),
-        None => sheet.to_string(),
-    }
-}
-
-/// `$B$2:$B$5`, `A1`, `$A:$A`, `3:3` after the shift; `#REF!` when what it
-/// refers to was removed.
-fn adjust_range(range: &str, shift: &Shift) -> String {
-    let parts: Vec<&str> = range.split(':').collect();
-    if parts.len() > 2 {
-        return range.to_string();
-    }
-    let single = parts.len() == 1;
-    let mut out = Vec::with_capacity(parts.len());
-    let mut numbers = Vec::new();
-    for (i, part) in parts.iter().enumerate() {
-        let Some(cell) = CellRef::parse(part) else {
-            return range.to_string();
-        };
-        let end = i == 1;
-        let col = match cell.col {
-            Some(c) => match shift.col(c, end) {
-                Some(c) => Some(c),
-                None => return "#REF!".to_string(),
-            },
-            None => None,
-        };
-        let row = match cell.row {
-            Some(r) => match shift.row(r, end) {
-                Some(r) => Some(r),
-                None => return "#REF!".to_string(),
-            },
-            None => None,
-        };
-        // A single cell that was removed.
-        if single && shift.remove {
-            let gone = |num: Option<u32>, root: u32, offset: u32| {
-                num.is_some_and(|n| offset != 0 && root != 0 && n >= root && n < root + offset)
-            };
-            if gone(cell.col, shift.root_col, shift.col)
-                || gone(cell.row, shift.root_row, shift.row)
-            {
-                return "#REF!".to_string();
-            }
-        }
-        numbers.push((col, row));
-        out.push(CellRef { col, row, ..cell }.to_string());
-    }
-    // A range all of whose rows (or columns) were removed.
-    if numbers.len() == 2 {
-        let (start, end) = (numbers[0], numbers[1]);
-        let reversed =
-            |a: Option<u32>, b: Option<u32>| matches!((a, b), (Some(a), Some(b)) if a > b);
-        if reversed(start.0, end.0) || reversed(start.1, end.1) {
-            return "#REF!".to_string();
-        }
-    }
-    out.join(":")
-}
-
-#[derive(Clone, Copy, Debug)]
-struct CellRef {
-    col_lock: bool,
-    col:      Option<u32>,
-    row_lock: bool,
-    row:      Option<u32>,
-}
-
-impl CellRef {
-    fn parse(text: &str) -> Option<CellRef> {
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        let col_lock = bytes.get(i) == Some(&b'$');
-        if col_lock {
-            i += 1;
-        }
-        let start = i;
-        while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
-            i += 1;
-        }
-        let letters = &text[start..i];
-        let mut row_lock = false;
-        if bytes.get(i) == Some(&b'$') {
-            row_lock = true;
-            i += 1;
-        }
-        let digits = &text[i..];
-        if letters.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        if letters.is_empty() && digits.is_empty() {
-            return None;
-        }
-        let col = if letters.is_empty() {
-            None
-        } else {
-            Some(crate::helper::coordinate::column_index_from_string(
-                letters.to_ascii_uppercase(),
-            ))
-        };
-        let row = if digits.is_empty() {
-            None
-        } else {
-            Some(digits.parse().ok()?)
-        };
-        if letters.is_empty() && col_lock {
-            // `$3` alone: the `$` is the row's.
-            return Some(CellRef {
-                col_lock: false,
-                col,
-                row_lock: true,
-                row,
-            });
-        }
-        Some(CellRef {
-            col_lock,
-            col,
-            row_lock,
-            row,
-        })
-    }
-}
-
-impl std::fmt::Display for CellRef {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some(col) = self.col {
-            if self.col_lock {
-                f.write_str("$")?;
-            }
-            f.write_str(&crate::helper::coordinate::string_from_column_index(col))?;
-        }
-        if let Some(row) = self.row {
-            if self.row_lock {
-                f.write_str("$")?;
-            }
-            write!(f, "{row}")?;
-        }
-        Ok(())
-    }
-}
-
 /// The name to write a part under: its own when it is free, or the next
 /// free one like it (`chart3.xml` -> `chart4.xml`). While the sheets are
 /// written, pictures get names of their own (`xl/media/chartImage1.png`), as
@@ -1251,6 +1004,14 @@ impl Relationships<'_> {
         Some(Related { path, data })
     }
 
+    /// The part the relationship `id` goes to, to keep as its bytes, with
+    /// the type the package gives it.
+    pub(crate) fn binary(&self, id: &str) -> Option<KeptPart> {
+        let related = self.related(id)?;
+        let content_type = self.store.content_type(&related.path);
+        Some(KeptPart::binary(&related.path, &content_type, related.data))
+    }
+
     /// The package they were read from.
     pub(crate) fn store(&self) -> &PartStore<'_> {
         self.store
@@ -1302,82 +1063,6 @@ pub(crate) fn read_relationships(data: &[u8]) -> Vec<ReadRelationship> {
 mod tests {
     use super::*;
 
-    fn insert_rows(root: u32, n: u32) -> Shift {
-        Shift {
-            root_col: 0,
-            col:      0,
-            root_row: root,
-            row:      n,
-            remove:   false,
-        }
-    }
-
-    fn remove_rows(root: u32, n: u32) -> Shift {
-        Shift {
-            remove: true,
-            ..insert_rows(root, n)
-        }
-    }
-
-    #[test]
-    fn formulas_of_series_move_with_rows() {
-        let s = insert_rows(3, 2);
-        assert_eq!(
-            adjust_formula("Sheet1!$B$2:$B$5", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$B$2:$B$7")
-        );
-        assert_eq!(
-            adjust_formula("'売上 表'!$A$4", "売上 表", &s).as_deref(),
-            Some("'売上 表'!$A$6")
-        );
-        assert_eq!(adjust_formula("Other!$B$2:$B$5", "Sheet1", &s), None);
-        assert_eq!(adjust_formula("Sheet1!$B$1", "Sheet1", &s), None);
-        assert_eq!(
-            adjust_formula("(Sheet1!$A$3,Sheet1!$C$1)", "Sheet1", &s).as_deref(),
-            Some("(Sheet1!$A$5,Sheet1!$C$1)")
-        );
-    }
-
-    #[test]
-    fn formulas_of_series_shrink_with_removed_rows() {
-        let s = remove_rows(3, 2);
-        assert_eq!(
-            adjust_formula("Sheet1!$B$2:$B$10", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$B$2:$B$8")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$B$3:$B$4", "Sheet1", &s).as_deref(),
-            Some("Sheet1!#REF!")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$A$3", "Sheet1", &s).as_deref(),
-            Some("Sheet1!#REF!")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$B$3:$B$9", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$B$3:$B$7")
-        );
-    }
-
-    #[test]
-    fn whole_columns_move_with_columns() {
-        let s = Shift {
-            root_col: 2,
-            col:      1,
-            root_row: 0,
-            row:      0,
-            remove:   false,
-        };
-        assert_eq!(
-            adjust_formula("Sheet1!$B:$B", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$C:$C")
-        );
-        assert_eq!(
-            adjust_formula("Sheet1!$A$1:$D$1", "Sheet1", &s).as_deref(),
-            Some("Sheet1!$A$1:$E$1")
-        );
-    }
-
     #[test]
     fn only_the_text_of_the_formulas_changes() {
         let xml = concat!(
@@ -1390,7 +1075,10 @@ mod tests {
         );
         let adjust = |sheet: &str| {
             let mut part = KeptPart::new("xl/charts/chart1.xml", "", xml.as_bytes().to_vec());
-            part.adjust_references(sheet, &insert_rows(2, 1));
+            let edit = crate::helper::rewrite::LineEdit::insert_rows(2, 1);
+            let mut moved = crate::helper::formula::lines_edited(sheet, &edit);
+            let mut f = crate::helper::formula::Rewriter::new(&mut moved);
+            part.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host: None, f: &mut f });
             String::from_utf8(part.data().into_owned()).unwrap()
         };
         assert_eq!(adjust("A&B"), xml.replace("$B$2:$B$4", "$B$3:$B$5"));

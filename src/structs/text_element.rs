@@ -79,15 +79,8 @@ impl TextElement {
 
     #[inline]
     #[allow(dead_code)]
-    pub(crate) fn run_properties_crate(&mut self) -> Option<&mut Font> {
+    pub(crate) fn run_properties_font_mut(&mut self) -> Option<&mut Font> {
         self.run_properties.as_deref_mut()
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use run_properties_crate()")]
-    pub(crate) fn get_run_properties_crate(&mut self) -> Option<&mut Font> {
-        self.run_properties_crate()
     }
 
     #[inline]
@@ -123,21 +116,6 @@ impl TextElement {
     #[inline]
     pub fn set_font(&mut self, value: Font) -> &mut Self {
         self.set_run_properties(value)
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}",
-            self.text.value(),
-            match &self.run_properties {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-        ))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

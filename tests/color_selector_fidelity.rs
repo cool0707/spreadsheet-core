@@ -158,7 +158,7 @@ fn fixture(colors: &[Color], gradient: bool) -> umya::Workbook {
             .set_priority(i32::try_from(i + 1).unwrap())
             .set_style(style);
         let mut formula = Formula::default();
-        formula.set_string_value("TRUE()");
+        formula.set_text("TRUE()");
         rule.set_formula(formula);
         let mut group = ConditionalFormatting::default();
         group.sequence_of_references_mut().set_sqref("A1:Z1");

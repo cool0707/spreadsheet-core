@@ -295,7 +295,7 @@ impl GroupShape {
 
         for item in &self.items {
             match item {
-                GroupItem::Shape(v) => v.write_to(writer, rels, 0),
+                GroupItem::Shape(v) => v.write_to(writer, rels),
                 GroupItem::Picture(v) => v.write_to(writer, rels),
                 GroupItem::Connector(v) => v.write_to(writer, rels),
                 GroupItem::Group(v) => v.write_to(writer, rels),

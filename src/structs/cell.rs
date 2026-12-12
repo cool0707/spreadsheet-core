@@ -16,13 +16,7 @@ use quick_xml::{
 use crate::{
     helper::{
         coordinate::CellCoordinates,
-        formula::{
-            FormulaToken,
-            adjustment_formula_coordinate,
-            parse_to_tokens,
-            render,
-        },
-        number_format::to_formatted_string,
+        formula::SharedMaster,
     },
     reader::driver::get_attribute_value,
     structs::{
@@ -38,13 +32,10 @@ use crate::{
         RichText,
         SharedStringItem,
         SharedStringTable,
+        SharedStrings,
         Style,
         Stylesheet,
         UInt32Value,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWith2Sheet,
     },
     writer::driver::{
         write_end_tag,
@@ -163,16 +154,11 @@ impl Cell {
 
         let formula = self.cell_value.formula();
         if !formula.is_empty() {
-            let org_col_num = self.coordinate.col_num();
-            let org_row_num = self.coordinate.row_num();
-            let offset_col_num: i32 = i32::try_from(col).unwrap()
-                - i32::try_from(org_col_num).unwrap();
-            let offset_row_num: i32 = i32::try_from(row).unwrap()
-                - i32::try_from(org_row_num).unwrap();
-            let mut tokens = parse_to_tokens(format!("={formula}"));
-            adjustment_formula_coordinate(&mut tokens, offset_col_num, offset_row_num);
-            let result_formula = render(tokens.as_ref());
-            self.cell_value.set_formula(result_formula);
+            let dc = i64::from(col) - i64::from(self.coordinate.col_num());
+            let dr = i64::from(row) - i64::from(self.coordinate.row_num());
+            if let Some(moved) = crate::helper::formula::moved(formula, dr, dc) {
+                self.cell_value.set_formula(moved);
+            }
         }
         self.coordinate.set_col_num(col);
         self.coordinate.set_row_num(row);
@@ -328,8 +314,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn set_value_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.cell_value.set_value_crate(value);
+    pub(crate) fn set_result<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.cell_value.set_result(value);
         self
     }
 
@@ -340,8 +326,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn set_value_string_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.cell_value.set_value_string_crate(value);
+    pub(crate) fn set_result_string<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.cell_value.set_result_string(value);
         self
     }
 
@@ -352,8 +338,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn set_value_bool_crate(&mut self, value: bool) -> &mut Self {
-        self.cell_value.set_value_bool_crate(value);
+    pub(crate) fn set_result_bool(&mut self, value: bool) -> &mut Self {
+        self.cell_value.set_result_bool(value);
         self
     }
 
@@ -464,8 +450,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn data_type_crate(&self) -> &str {
-        self.cell_value.data_type_crate()
+    pub(crate) fn type_code(&self) -> &str {
+        self.cell_value.type_code()
     }
 
     #[inline]
@@ -551,23 +537,23 @@ impl Cell {
         })
     }
 
+    /// The value as the cell shows it: a number through the number format
+    /// of the cell (with the 1900 date system), anything else as it is.
     #[must_use]
     pub fn formatted_value(&self) -> String {
-        let value = self.value();
-
-        if matches!(
-            self.raw_value(),
-            CellRawValue::String(_) | CellRawValue::RichText(_)
-        ) {
-            return value.into_owned();
-        }
-
-        // convert value
-        let result = match self.style().number_format() {
-            Some(number_format) => to_formatted_string(&value, number_format.format_code()),
-            None => to_formatted_string(&value, NumberingFormat::FORMAT_GENERAL),
+        let CellRawValue::Numeric(number) = self.raw_value() else {
+            return self.value().into_owned();
         };
-        result
+        let code = self
+            .style()
+            .number_format()
+            .map_or(NumberingFormat::FORMAT_GENERAL, NumberingFormat::format_code);
+        gridcraft_numfmt::format_value(
+            &gridcraft_core::Value::Number(*number),
+            &gridcraft_numfmt::NumberFormat::parse_cached(code),
+            gridcraft_core::date::DateSystem::D1900,
+        )
+        .text
     }
 
     #[must_use]
@@ -601,16 +587,6 @@ impl Cell {
         }
     }
 
-    #[inline]
-    pub(crate) fn set_obj(&mut self, cell: Self) -> &mut Self {
-        self.cell_value = cell.cell_value;
-        self.style = cell.style;
-        self.hyperlink = cell.hyperlink;
-        self.value_meta_index = cell.value_meta_index;
-        self.show_phonetic = cell.show_phonetic;
-        self
-    }
-
     #[allow(clippy::many_single_char_names, reason = "the names of the attributes")]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
@@ -619,7 +595,7 @@ impl Cell {
         shared_string_table: &SharedStringTable,
         stylesheet: &Stylesheet,
         empty_flag: bool,
-        formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
+        formula_shared_list: &mut HashMap<u32, SharedMaster>,
     ) {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
@@ -691,11 +667,11 @@ impl Cell {
                         let mut item = SharedStringItem::default();
                         item.read_until(reader, b"is");
                         if let Some(v) = item.rich_text() {
-                            self.cell_value.set_rich_text_crate(v.clone());
+                            self.cell_value.set_result_rich_text(v.clone());
                         } else if let Some(v) = item.text() {
-                            self.set_value_string_crate(v.value());
+                            self.set_result_string(v.value());
                         } else {
-                            self.set_value_string_crate("");
+                            self.set_result_string("");
                         }
                     }
                     b"t" => {
@@ -708,7 +684,7 @@ impl Cell {
                         }
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap()));
-                        self.set_value_string_crate(text);
+                        self.set_result_string(text);
                         reader.config_mut().trim_text(true);
 
                     }
@@ -717,7 +693,7 @@ impl Cell {
                         let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap()));
                         match type_value.as_str() {
                             "str" => {
-                                self.set_value_string_crate(text);
+                                self.set_result_string(text);
                             }
                             "s" => {
                                 if let Ok(index) = text.parse::<usize>() {
@@ -730,13 +706,13 @@ impl Cell {
                             }
                             "b" => {
                                 let prm = text == "1";
-                                self.set_value_bool_crate(prm);
+                                self.set_result_bool(prm);
                             }
                             "e" => {
                                 self.set_error(text);
                             }
                             "" | "n" => {
-                                self.set_value_crate(text);
+                                self.set_result(text);
                             }
                             _ => {}
                         }
@@ -754,16 +730,16 @@ impl Cell {
                     // an empty-string formula result must keep `t="str"` on write.
                     b"v" => match type_value.as_str() {
                         "str" => {
-                            self.set_value_string_crate(String::new());
+                            self.set_result_string(String::new());
                         }
                         "b" => {
-                            self.set_value_bool_crate(false);
+                            self.set_result_bool(false);
                         }
                         "e" => {
                             self.set_error(String::new());
                         }
                         "" | "n" => {
-                            self.set_value_crate(String::new());
+                            self.set_result(String::new());
                         }
                         _ => {}
                     },
@@ -781,9 +757,9 @@ impl Cell {
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
-        shared_string_table: &mut SharedStringTable,
+        shared_string_table: &mut SharedStrings,
         stylesheet: &mut Stylesheet,
-        formula_shared_list: &HashMap<u32, (String, Option<String>)>,
+        formula_shared_list: &HashMap<(u32, u32), Option<String>>,
         cell_metadata: &mut CellMetadata,
         keep_empty: bool,
     ) {
@@ -797,12 +773,12 @@ impl Cell {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let coordinate = self.coordinate.to_string();
         attributes.push(("r", &coordinate).into());
-        if self.data_type_crate() == "s"
-            || self.data_type_crate() == "b"
-            || self.data_type_crate() == "str"
-            || self.data_type_crate() == "e"
+        if self.type_code() == "s"
+            || self.type_code() == "b"
+            || self.type_code() == "str"
+            || self.type_code() == "e"
         {
-            attributes.push(("t", self.data_type_crate()).into());
+            attributes.push(("t", self.type_code()).into());
         }
         let xf_index_str: String;
         let xf_index = stylesheet.set_style(self.style());
@@ -826,7 +802,7 @@ impl Cell {
         // still holds the error that stands for it.
         let value_meta_index_str: String;
         if self.value_meta_index.has_value()
-            && self.data_type_crate() == "e"
+            && self.type_code() == "e"
             && cell_metadata.use_value(self.value_meta_index.value())
         {
             value_meta_index_str = self.value_meta_index.value().to_string();
@@ -845,7 +821,13 @@ impl Cell {
         write_start_tag(writer, "c", attributes, false);
         // f
         if let Some(v) = &self.cell_value.formula {
-            v.write_to(writer, &coordinate, formula_shared_list);
+            let at = (self.coordinate.col_num(), self.coordinate.row_num());
+            let shared = match formula_shared_list.get(&at) {
+                Some(Some(reference)) => crate::structs::cell_formula::SharedWrite::Master(reference),
+                Some(None) => crate::structs::cell_formula::SharedWrite::Member,
+                None => crate::structs::cell_formula::SharedWrite::No,
+            };
+            v.write_to(writer, &coordinate, shared);
         }
 
         // v
@@ -854,7 +836,7 @@ impl Cell {
         } else {
             // (A text result that starts or ends with white space keeps it.)
             let value = self.value();
-            let preserve = self.data_type_crate() == "str"
+            let preserve = self.type_code() == "str"
                 && (value.starts_with(char::is_whitespace) || value.ends_with(char::is_whitespace));
             let attributes: crate::structs::AttrCollection = if preserve {
                 vec![("xml:space", "preserve").into()]
@@ -864,7 +846,7 @@ impl Cell {
             write_start_tag(writer, "v", attributes, false);
 
             // todo use typed value
-            match self.data_type_crate() {
+            match self.type_code() {
                 "s" => {
                     let val_index = shared_string_table.set_cell(self.cell_value());
                     write_text_node(writer, val_index.to_string());
@@ -888,96 +870,14 @@ impl Cell {
         write_end_tag(writer, "c");
     }
 }
-impl AdjustmentCoordinate for Cell {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_insert_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
+impl Cell {
+    /// Moves the cell with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.coordinate.shift_lines(edit);
         // The range an array formula fills moves with its cell.
         if let Some(formula) = self.cell_value.formula.as_deref_mut() {
-            formula.adjustment_insert_reference(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            formula.shift_lines(edit);
         }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.coordinate.adjustment_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-        // The range an array formula fills moves with its cell.
-        if let Some(formula) = self.cell_value.formula.as_deref_mut() {
-            formula.adjustment_remove_reference(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-}
-impl AdjustmentCoordinateWith2Sheet for Cell {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.cell_value.adjustment_insert_coordinate_with_2sheet(
-            self_sheet_name,
-            sheet_name,
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.cell_value.adjustment_remove_coordinate_with_2sheet(
-            self_sheet_name,
-            sheet_name,
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        );
     }
 }
 
@@ -1073,8 +973,8 @@ mod tests {
 
         assert_eq!(cell.formula(), "IF(TRUE,\"\",\"x\")");
         assert_eq!(cell.value(), "");
-        // The writer emits `t` from `data_type_crate`; it must stay "str" so the
+        // The writer emits `t` from `type_code`; it must stay "str" so the
         // empty-string result is not silently downgraded to a blank/untyped cell.
-        assert_eq!(cell.data_type_crate(), "str");
+        assert_eq!(cell.type_code(), "str");
     }
 }

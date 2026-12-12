@@ -9,29 +9,18 @@
 //! The places are in pixels of the sheet as its columns and rows are sized
 //! ([`Sizes`]), the anchors written in EMU (9525 a pixel).
 
-use std::{
-    fmt,
-    io::Cursor,
-};
-
-use quick_xml::{
-    Reader,
-    Writer,
-    events::Event,
-};
+use std::fmt;
 
 use super::{
     ConnectionShape,
     DrawingAnchor,
+    DrawingItem,
     EditAsValues,
-    GraphicFrame,
     GroupItem,
     GroupShape,
     MarkerType,
     NonVisualDrawingProperties,
-    OneCellAnchor,
     Picture,
-    Place,
     Shape,
     ShapeProperties,
     TextBody,
@@ -43,16 +32,24 @@ use crate::{
     structs::drawing::{
         BodyProperties,
         EffectList,
+        Glow,
         NoFill,
+        OuterShadow,
         Outline,
         Paragraph,
         ParagraphProperties,
+        PercentageType,
+        PresetColor,
+        Reflection,
         RgbColorModelHex,
         Run,
         RunProperties,
+        SchemeColor,
+        SchemeColorValues,
         ShapeGuide,
         SolidFill,
         TextAlignmentTypeValues,
+        TextFontType,
         TextWrappingValues,
         Transform2D,
     },
@@ -427,7 +424,6 @@ enum Kind {
     Connector,
     Group,
     Picture,
-    Frame,
 }
 
 /// An object of the model.
@@ -436,7 +432,6 @@ enum Obj<'a> {
     Connector(&'a mut ConnectionShape),
     Group(&'a mut GroupShape),
     Picture(&'a mut Picture),
-    Frame(&'a mut GraphicFrame),
 }
 
 impl Obj<'_> {
@@ -446,7 +441,6 @@ impl Obj<'_> {
             Self::Connector(_) => Kind::Connector,
             Self::Group(_) => Kind::Group,
             Self::Picture(_) => Kind::Picture,
-            Self::Frame(_) => Kind::Frame,
         }
     }
 
@@ -464,9 +458,6 @@ impl Obj<'_> {
             Self::Picture(v) => v
                 .non_visual_picture_properties_mut()
                 .non_visual_drawing_properties_mut(),
-            Self::Frame(v) => v
-                .non_visual_graphic_frame_properties_mut()
-                .non_visual_drawing_properties_mut(),
         }
     }
 
@@ -476,7 +467,7 @@ impl Obj<'_> {
             Self::Shape(v) => Some(v.shape_properties_mut()),
             Self::Connector(v) => Some(v.shape_properties_mut()),
             Self::Picture(v) => Some(v.shape_properties_mut()),
-            Self::Group(_) | Self::Frame(_) => None,
+            Self::Group(_) => None,
         }
     }
 
@@ -484,7 +475,6 @@ impl Obj<'_> {
     fn xfrm(&mut self) -> Option<&mut Transform2D> {
         match self {
             Self::Group(v) => v.group_shape_properties_mut().transform2d_mut(),
-            Self::Frame(_) => None,
             _ => self.sp_pr()?.transform2d_mut(),
         }
     }
@@ -508,9 +498,6 @@ impl Obj<'_> {
             Self::Picture(v) => {
                 v.set_macro(name);
             }
-            Self::Frame(v) => {
-                v.set_macro(name);
-            }
             Self::Group(_) => {}
         }
     }
@@ -530,17 +517,7 @@ fn content_obj(c: &mut super::AnchorContent) -> Option<Obj<'_>> {
     if let Some(v) = c.picture.as_deref_mut() {
         return Some(Obj::Picture(v));
     }
-    c.graphic_frame.as_deref_mut().map(Obj::Frame)
-}
-
-/// The object of an anchor of two cells.
-fn two_obj(a: &mut TwoCellAnchor) -> Option<Obj<'_>> {
-    content_obj(&mut a.content)
-}
-
-/// The object of an anchor of one cell.
-fn one_obj(a: &mut OneCellAnchor) -> Option<Obj<'_>> {
-    content_obj(&mut a.content)
+    None
 }
 
 /// The object of an item of a group (`None`: one not read).
@@ -552,11 +529,6 @@ fn item_obj(item: &mut GroupItem) -> Option<Obj<'_>> {
         GroupItem::Picture(v) => Some(Obj::Picture(v)),
         GroupItem::Other(_) => None,
     }
-}
-
-/// The id and name of a `cNvPr`.
-fn id_name(nv: &NonVisualDrawingProperties) -> (u32, &str) {
-    (nv.id(), nv.name())
 }
 
 /// The `cNvPr` of the object of an anchor (`None`: one the model does not
@@ -586,14 +558,7 @@ fn content_nv(c: &super::AnchorContent) -> Option<&NonVisualDrawingProperties> {
                 .non_visual_drawing_properties(),
         );
     }
-    c.graphic_frame.as_ref().map(|v| {
-        v.non_visual_graphic_frame_properties()
-            .non_visual_drawing_properties()
-    })
-}
-
-fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
-    content_nv(&a.content)
+    None
 }
 
 /// The `cNvPr` of an object kept as read (that of its non-visual
@@ -627,35 +592,21 @@ fn content_id_name(c: &super::AnchorContent) -> Option<(u32, String)> {
 
 // Anchors.
 
-/// An anchor of the model.
-enum Model<'a> {
-    Two(&'a mut TwoCellAnchor),
-    One(&'a mut OneCellAnchor),
-    Absolute(&'a mut super::AbsoluteAnchor),
-}
-
-impl Model<'_> {
-    fn content(&mut self) -> &mut super::AnchorContent {
-        match self {
-            Self::Two(a) => &mut a.content,
-            Self::One(a) => &mut a.content,
-            Self::Absolute(a) => &mut a.content,
-        }
-    }
-
+/// The anchors changed.
+impl DrawingAnchor {
     fn obj(&mut self) -> Option<Obj<'_>> {
-        content_obj(self.content())
+        content_obj(self.content_mut())
     }
 
     /// The `cNvPr` of an object the model does not read.
     fn other_c_nv_pr(&mut self) -> Option<(&mut Tree, Node)> {
-        let tree = self.content().other.as_deref_mut()?;
+        let tree = self.content_mut().other.as_deref_mut()?;
         let pr = tree_c_nv_pr(tree)?;
         Some((tree, pr))
     }
 }
 
-impl Model<'_> {
+impl DrawingAnchor {
     /// What its object is.
     fn kind(&mut self) -> Option<Kind> {
         self.obj().map(|o| o.kind())
@@ -738,7 +689,7 @@ impl Model<'_> {
 
     /// オブジェクトを印刷する, ロック.
     fn set_client(&mut self, print: Option<bool>, locked: Option<bool>) {
-        let data = &mut self.content().client_data;
+        let data = &mut self.content_mut().client_data;
         if let Some(on) = print {
             data.set_prints_with_sheet(on);
         }
@@ -800,19 +751,18 @@ fn child(tree: &Tree, node: Node, local: &str) -> Option<Node> {
 /// Moved and sized (the anchor of a shape turned sideways is its box
 /// turned, as Excel has it); its transform says the same in EMU (a chart's
 /// frame keeps its own).
-fn place(a: &mut Model<'_>, sizes: &Sizes, place: &ObjectPlace) {
+fn place(a: &mut DrawingAnchor, sizes: &Sizes, place: &ObjectPlace) {
     let rot = a.rot();
     let now = turn_box(a.bx(sizes), rot);
     let new = box_of(sizes, place, (now.2 - now.0, now.3 - now.1));
     a.set_bx(sizes, turn_box(new, rot));
-    if a.kind() != Some(Kind::Frame) {
-        a.set_xfrm(new);
-    }
+    // (A chart's frame keeps its own transform: Excel does not write it.)
+    a.set_xfrm(new);
 }
 
 /// Its properties, as the anchor has them: オブジェクトの位置関係 (an anchor of
 /// two cells'), 印刷, ロック, テキストのロック, its macro, 表示.
-fn properties(a: &mut Model<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
+fn properties(a: &mut DrawingAnchor, edit: &ObjectEdit) -> Result<(), EditError> {
     let kind = a.kind();
     if edit.lock_text.is_some() && kind != Some(Kind::Shape) {
         return Err(EditError::NoTextBox);
@@ -840,7 +790,7 @@ fn properties(a: &mut Model<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
 
 /// An anchor of the model changed, but for its kind (made one of two cells
 /// for `placement`), its order and its deletion.
-fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), EditError> {
+fn edit_model(a: &mut DrawingAnchor, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), EditError> {
     if let Some(p) = &edit.place {
         place(a, sizes, p);
     }
@@ -854,6 +804,21 @@ fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(),
         }
         style(&mut obj, edit)?;
         text_box(&mut obj, edit)?;
+    } else if add::frames_chart(a.content()) {
+        // A chart's frame: placed, named and ordered only.
+        if edit.text.is_some() {
+            return Err(EditError::NoText);
+        }
+        if edit.styled() {
+            return Err(if edit.adjust.is_some() {
+                EditError::NotShape
+            } else {
+                EditError::Chart
+            });
+        }
+        if edit.text_boxed() {
+            return Err(EditError::NoTextBox);
+        }
     } else if edit.text.is_some() || edit.styled() || edit.text_boxed() {
         return Err(EditError::NoFormat);
     }
@@ -884,9 +849,6 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
     let turn = edit.rotation.is_some() || edit.flip_h.is_some() || edit.flip_v.is_some();
     if edit.adjust.is_some() && !matches!(kind, Kind::Shape | Kind::Connector) {
         return Err(EditError::NotShape);
-    }
-    if kind == Kind::Frame {
-        return Err(EditError::Chart);
     }
     if kind == Kind::Group && (edit.effects() || edit.fill.is_some() || line) {
         return Err(EditError::Group);
@@ -978,7 +940,7 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
         }
     }
     if edit.effects() {
-        effects(pr, edit)?;
+        effects(pr, edit);
     }
     Ok(())
 }
@@ -992,194 +954,153 @@ fn solid(color: &str) -> SolidFill {
     fill
 }
 
-/// The effects of an effect list in the schema's order.
-const EFFECTS: [&str; 8] = [
-    "blur",
-    "fillOverlay",
-    "glow",
-    "innerShdw",
-    "outerShdw",
-    "prstShdw",
-    "reflection",
-    "softEdge",
-];
-
 /// 影, 光彩, 反射 set or taken away in the effect list (made when there is
-/// none), the other effects kept: on the list as written, read again.
-fn effects(pr: &mut ShapeProperties, edit: &ObjectEdit) -> Result<(), EditError> {
-    let xml = match pr.effect_list() {
-        Some(list) => {
-            let mut writer = Writer::new(Cursor::new(Vec::new()));
-            list.write_to(&mut writer);
-            String::from_utf8(writer.into_inner().into_inner()).unwrap_or_default()
-        }
-        None => "<a:effectLst/>".to_string(),
+/// none), the other effects kept.
+fn effects(pr: &mut ShapeProperties, edit: &ObjectEdit) {
+    if pr.effect_list().is_none() {
+        pr.set_effect_list(EffectList::default());
+    }
+    let Some(list) = pr.effect_list_mut() else {
+        return;
     };
-    let mut tree = Tree::parse(xml.as_bytes()).map_err(|_| EditError::NoFormat)?;
-    let list = tree.document_element().ok_or(EditError::NoFormat)?;
-    for (kind, effect) in [
-        ("glow", &edit.glow),
-        ("outerShdw", &edit.shadow),
-        ("reflection", &edit.reflection),
-    ] {
-        let Some(effect) = effect else { continue };
-        let old = child(&tree, list, kind);
-        match (effect, old) {
-            (None, Some(old)) => tree.remove(old),
-            (None, None) => {}
-            (Some(e), old) => {
-                let node = if let Some(n) = old {
-                    n
-                } else {
-                    let preset =
-                        Tree::parse(preset(kind).as_bytes()).map_err(|_| EditError::NoFormat)?;
-                    let top = preset.document_element().ok_or(EditError::NoFormat)?;
-                    let n = tree.import(&preset, top).ok_or(EditError::NoFormat)?;
-                    tree.append(list, n);
-                    n
-                };
-                set_effect(&mut tree, node, kind, e);
+    match &edit.glow {
+        Some(Some(e)) => {
+            if list.glow().is_none() {
+                list.set_glow(first_glow());
+            }
+            if let Some(glow) = list.glow_mut() {
+                set_glow(glow, e);
             }
         }
+        Some(None) => list.remove_glow(),
+        None => {}
     }
-    // (In the order of the schema.)
-    let mut kids: Vec<Node> = tree.child_elements(list).collect();
-    kids.sort_by_key(|&k| {
-        let local = tree.local_name(k).unwrap_or("");
-        EFFECTS
-            .iter()
-            .position(|e| *e == local)
-            .unwrap_or(EFFECTS.len())
-    });
-    for k in kids {
-        tree.detach(k);
-        tree.append(list, k);
-    }
-    let xml = tree.to_xml();
-    let mut reader = Reader::from_str(&xml);
-    reader.config_mut().trim_text(true);
-    let mut read = EffectList::default();
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(ref e)) => {
-                read.set_attributes(&mut reader, e, false);
-                break;
+    match &edit.shadow {
+        Some(Some(e)) => {
+            if list.outer_shadow().is_none() {
+                list.set_outer_shadow(first_shadow());
             }
-            Ok(Event::Empty(ref e)) => {
-                read.set_attributes(&mut reader, e, true);
-                break;
+            if let Some(shadow) = list.outer_shadow_mut() {
+                set_shadow(shadow, e);
             }
-            Ok(Event::Eof) | Err(_) => return Err(EditError::NoFormat),
-            _ => {}
         }
+        Some(None) => list.remove_outer_shadow(),
+        None => {}
     }
-    pr.set_effect_list(read);
-    Ok(())
-}
-
-/// Excel's first preset of an effect (影: 外側 オフセット: 右下; 光彩: 5 pt,
-/// アクセント 1; 反射: 弱 接触).
-fn preset(kind: &str) -> &'static str {
-    match kind {
-        "outerShdw" => {
-            r#"<a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl" rotWithShape="0"><a:prstClr val="black"><a:alpha val="40000"/></a:prstClr></a:outerShdw>"#
+    match &edit.reflection {
+        Some(Some(e)) => {
+            if list.reflection().is_none() {
+                list.set_reflection(first_reflection());
+            }
+            if let Some(reflection) = list.reflection_mut() {
+                set_reflection(reflection, e);
+            }
         }
-        "glow" => {
-            r#"<a:glow rad="63500"><a:schemeClr val="accent1"><a:satMod val="175000"/><a:alpha val="40000"/></a:schemeClr></a:glow>"#
-        }
-        _ => {
-            r#"<a:reflection blurRad="6350" stA="52000" endA="300" endPos="35000" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/>"#
-        }
+        Some(None) => list.remove_reflection(),
+        None => {}
     }
 }
 
-/// The values given of an effect set.
+/// Excel's first preset of 影 (外側 オフセット: 右下).
+fn first_shadow() -> OuterShadow {
+    let mut black = PresetColor::default();
+    black.set_val("black");
+    black.set_alpha_last(Some("40000"));
+    let mut shadow = OuterShadow::default();
+    shadow
+        .set_blur_radius("50800")
+        .set_distance("38100")
+        .set_direction("2700000")
+        .set_alignment("tl")
+        .set_rotate_with_shape("0")
+        .set_preset_color(black);
+    shadow
+}
+
+/// Excel's first preset of 光彩 (5 pt, アクセント 1).
+fn first_glow() -> Glow {
+    let mut saturation = PercentageType::default();
+    saturation.set_val(175_000);
+    let mut accent = SchemeColor::default();
+    accent.set_val(SchemeColorValues::Accent1);
+    accent.set_saturation_modulation(saturation);
+    accent.set_alpha_last(Some(40_000));
+    let mut glow = Glow::default();
+    glow.set_radius(63_500).set_scheme_color(accent);
+    glow
+}
+
+/// Excel's first preset of 反射 (弱 接触).
+fn first_reflection() -> Reflection {
+    let mut reflection = Reflection::default();
+    reflection
+        .set_blur_radius("6350")
+        .set_start_opacity("52000")
+        .set_end_opacity("300")
+        .set_end_position("35000")
+        .set_direction("5400000")
+        .set_vertical_ratio("-100000")
+        .set_alignment("bl")
+        .set_rotate_with_shape("0");
+    reflection
+}
+
+/// The alpha (`a:alpha/@val`) of a transparency (%): none when opaque.
 #[allow(clippy::cast_possible_truncation)]
-fn set_effect(tree: &mut Tree, node: Node, kind: &str, e: &Effect) {
-    let pt = |v: f64| emu_pt(v).to_string();
+fn alpha_of(transparency: f64) -> Option<String> {
+    let v = ((100.0 - transparency) * 1000.0).round() as i64;
+    (v < 100_000).then(|| v.to_string())
+}
+
+/// The values given of a shadow set.
+fn set_shadow(shadow: &mut OuterShadow, e: &Effect) {
     if let Some(b) = e.blur {
-        tree.set_attribute(node, "blurRad", pt(b));
+        shadow.set_blur_radius(emu_pt(b).to_string());
     }
     if let Some(d) = e.distance {
-        tree.set_attribute(node, "dist", pt(d));
+        shadow.set_distance(emu_pt(d).to_string());
     }
     if let Some(deg) = e.angle {
-        tree.set_attribute(node, "dir", angle(deg).to_string());
+        shadow.set_direction(angle(deg).to_string());
     }
-    match kind {
-        "glow" => {
-            if let Some(s) = e.size {
-                tree.set_attribute(node, "rad", pt(s));
-            }
-        }
-        "reflection" => {
-            if let Some(t) = e.transparency {
-                let st = ((100.0 - t) * 1000.0).round() as i64;
-                tree.set_attribute(node, "stA", st.to_string());
-            }
-            if let Some(s) = e.size {
-                let end = (s * 1000.0).round() as i64;
-                tree.set_attribute(node, "endPos", end.to_string());
-            }
-        }
-        _ => {}
+    if e.color.is_some() || e.transparency.is_some() {
+        shadow
+            .color_mut()
+            .recolor(e.color.as_deref(), e.transparency.map(alpha_of));
     }
-    if kind == "reflection" || (e.color.is_none() && e.transparency.is_none()) {
-        return;
+}
+
+/// The values given of a glow set (it has no blur, angle or distance).
+fn set_glow(glow: &mut Glow, e: &Effect) {
+    if let Some(s) = e.size {
+        glow.set_radius(emu_pt(s));
     }
-    // The color: the one given, else the one it has with its changes (but
-    // its alpha); then the alpha of the transparency given, else of what it
-    // had.
-    let old = tree.child_elements(node).next();
-    let old_alpha = old.and_then(|c| child(tree, c, "alpha"));
-    let alpha = match e.transparency {
-        Some(t) => {
-            let v = ((100.0 - t) * 1000.0).round() as i64;
-            (v < 100_000).then(|| {
-                let a = tree.new_element("a:alpha");
-                tree.set_attribute(a, "val", v.to_string());
-                a
-            })
-        }
-        None => old_alpha,
-    };
-    let color = match (&e.color, old) {
-        (Some(c), old) => {
-            let new = tree.new_element("a:srgbClr");
-            tree.set_attribute(new, "val", c.as_str());
-            tree.prepend(node, new);
-            if let Some(old) = old {
-                // (The alpha kept goes to the new color.)
-                if let Some(a) = old_alpha.filter(|a| Some(*a) == alpha) {
-                    tree.detach(a);
-                }
-                tree.remove(old);
-            }
-            new
-        }
-        (None, Some(old)) => {
-            let alphas: Vec<Node> = tree
-                .child_elements(old)
-                .filter(|&a| tree.local_name(a) == Some("alpha"))
-                .collect();
-            for a in alphas {
-                if Some(a) == alpha {
-                    tree.detach(a);
-                } else {
-                    tree.remove(a);
-                }
-            }
-            old
-        }
-        (None, None) => {
-            let new = tree.new_element("a:prstClr");
-            tree.set_attribute(new, "val", "black");
-            tree.prepend(node, new);
-            new
-        }
-    };
-    if let Some(a) = alpha {
-        tree.append(color, a);
+    if e.color.is_some() || e.transparency.is_some() {
+        glow.color_mut()
+            .recolor(e.color.as_deref(), e.transparency.map(alpha_of));
+    }
+}
+
+/// The values given of a reflection set (it has no color: its
+/// transparency is that of its start, its size how far it reaches).
+#[allow(clippy::cast_possible_truncation)]
+fn set_reflection(reflection: &mut Reflection, e: &Effect) {
+    if let Some(b) = e.blur {
+        reflection.set_blur_radius(emu_pt(b).to_string());
+    }
+    if let Some(d) = e.distance {
+        reflection.set_distance(emu_pt(d).to_string());
+    }
+    if let Some(deg) = e.angle {
+        reflection.set_direction(angle(deg).to_string());
+    }
+    if let Some(t) = e.transparency {
+        let start = ((100.0 - t) * 1000.0).round() as i64;
+        reflection.set_start_opacity(start.to_string());
+    }
+    if let Some(s) = e.size {
+        let end = (s * 1000.0).round() as i64;
+        reflection.set_end_position(end.to_string());
     }
 }
 
@@ -1503,7 +1424,7 @@ fn round(r: Rect) -> Rect {
 /// them, as Excel does), given a text, a format, a name… (deleted by the
 /// caller).
 fn edit_member(
-    anchor: &mut Model<'_>,
+    anchor: &mut DrawingAnchor,
     path: &[usize],
     sizes: &Sizes,
     edit: &ObjectEdit,
@@ -1643,132 +1564,57 @@ fn edit_member(
 
 // The drawing.
 
-/// An object of the drawing (an anchor of it), by its collection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Slot {
-    Chart(usize),
-    Image(usize),
-    Two(usize),
-    One(usize),
-    Absolute(usize),
-    Alternate(usize),
+impl DrawingItem {
+    /// The id and name of its object (its `cNvPr`'s).
+    fn id_name(&self) -> Option<(u32, String)> {
+        self.first().and_then(|a| content_id_name(a.content()))
+    }
+
+    /// Whether it is a form or `ActiveX` control (its mirror).
+    fn is_control(&self) -> bool {
+        match self {
+            Self::Alternate(alternate) => {
+                alternate.anchors().any(|a| a.content().mirrors_control())
+            }
+            Self::Anchor(_) => false,
+        }
+    }
+
+    /// The group it is.
+    fn group(&self) -> Option<&GroupShape> {
+        self.first().and_then(DrawingAnchor::group_shape)
+    }
+
+    /// Its anchors: itself, or those of an `mc:AlternateContent` (of the
+    /// choice and of the fallback).
+    fn each_anchor_mut(
+        &mut self,
+        f: &mut dyn FnMut(&mut DrawingAnchor) -> Result<(), EditError>,
+    ) -> Result<(), EditError> {
+        match self {
+            Self::Anchor(a) => f(a),
+            Self::Alternate(alternate) => alternate.anchors_mut().try_for_each(f),
+        }
+    }
 }
 
 impl WorksheetDrawing {
-    /// The place of an object among the others.
-    fn place_of(&self, slot: Slot) -> Place {
-        match slot {
-            Slot::Chart(i) => self.chart_collection()[i].two_cell_anchor().place,
-            Slot::Image(i) => {
-                let image = &self.image_collection()[i];
-                image
-                    .two_cell_anchor()
-                    .map(|a| a.place)
-                    .or_else(|| image.one_cell_anchor().map(|a| a.place))
-                    .unwrap_or_default()
-            }
-            Slot::Two(i) => self.two_cell_anchor_collection()[i].place,
-            Slot::One(i) => self.one_cell_anchor_collection()[i].place,
-            Slot::Absolute(i) => self.absolute_anchor_collection()[i].place,
-            Slot::Alternate(i) => self.alternate_content_collection()[i].place,
-        }
+    /// Where the `i`-th `mc:AlternateContent` is among the children of the
+    /// drawing.
+    fn alternate_index(&self, i: usize) -> Option<usize> {
+        self.items()
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.alternate().is_some())
+            .nth(i)
+            .map(|(at, _)| at)
     }
 
-    fn set_place(&mut self, slot: Slot, place: Place) {
-        match slot {
-            Slot::Chart(i) => self.chart_collection_mut()[i].two_cell_anchor_mut().place = place,
-            Slot::Image(i) => {
-                let image = &mut self.image_collection_mut()[i];
-                if let Some(a) = image.two_cell_anchor_mut() {
-                    a.place = place;
-                } else if let Some(a) = image.one_cell_anchor_mut() {
-                    a.place = place;
-                }
-            }
-            Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].place = place,
-            Slot::One(i) => self.one_cell_anchor_collection_mut()[i].place = place,
-            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].place = place,
-            Slot::Alternate(i) => self.alternate_content_collection_mut()[i].place = place,
-        }
-    }
-
-    /// The objects of the drawing in the order they are drawn (the last on
-    /// top): by their places, those without one after them.
-    pub(crate) fn slots(&self) -> Vec<Slot> {
-        let mut list: Vec<Slot> = Vec::new();
-        list.extend((0..self.chart_collection().len()).map(Slot::Chart));
-        list.extend((0..self.image_collection().len()).map(Slot::Image));
-        list.extend((0..self.two_cell_anchor_collection().len()).map(Slot::Two));
-        list.extend((0..self.one_cell_anchor_collection().len()).map(Slot::One));
-        list.extend((0..self.absolute_anchor_collection().len()).map(Slot::Absolute));
-        list.extend((0..self.alternate_content_collection().len()).map(Slot::Alternate));
-        // (Stable: those of no place in the order above.)
-        list.sort_by_key(|&s| self.place_of(s).0.unwrap_or(u32::MAX));
-        list
-    }
-
-    /// The id and name of an object (its `cNvPr`'s).
-    fn id_name(&self, slot: Slot) -> Option<(u32, String)> {
-        match slot {
-            Slot::Chart(i) => {
-                content_id_name(&self.chart_collection()[i].two_cell_anchor().content)
-            }
-            Slot::Image(i) => {
-                let image = &self.image_collection()[i];
-                image
-                    .two_cell_anchor()
-                    .map(|a| &a.content)
-                    .or_else(|| image.one_cell_anchor().map(|a| &a.content))
-                    .and_then(content_id_name)
-            }
-            Slot::Two(i) => content_id_name(&self.two_cell_anchor_collection()[i].content),
-            Slot::One(i) => content_id_name(&self.one_cell_anchor_collection()[i].content),
-            Slot::Absolute(i) => content_id_name(&self.absolute_anchor_collection()[i].content),
-            Slot::Alternate(i) => self.alternate_content_collection()[i]
-                .first()
-                .and_then(|a| content_id_name(a.content())),
-        }
-    }
-
-    /// Whether an object is a form or `ActiveX` control.
-    fn is_control(&self, slot: Slot) -> bool {
-        match slot {
-            Slot::Alternate(i) => self.alternate_content_collection()[i]
-                .anchors()
-                .any(|a| a.content().mirrors_control()),
-            _ => false,
-        }
-    }
-
-    fn remove_slot(&mut self, slot: Slot) {
-        match slot {
-            Slot::Chart(i) => {
-                self.chart_collection_mut().remove(i);
-            }
-            Slot::Image(i) => {
-                self.image_collection_mut().remove(i);
-            }
-            Slot::Two(i) => {
-                self.two_cell_anchor_collection_mut().remove(i);
-            }
-            Slot::One(i) => {
-                self.one_cell_anchor_collection_mut().remove(i);
-            }
-            Slot::Absolute(i) => {
-                self.absolute_anchor_collection_mut().remove(i);
-            }
-            Slot::Alternate(i) => {
-                self.alternate_content_collection_mut().remove(i);
-            }
-        }
-    }
-
-    /// Every object given its place in the order they are drawn, for an
-    /// object to be put elsewhere among them.
-    fn number_places(&mut self) {
-        for (n, slot) in self.slots().into_iter().enumerate() {
-            self.set_place(slot, Place(u32::try_from(n).ok()));
-        }
+    /// Where the object `id` is among the children of the drawing.
+    pub(crate) fn index_of(&self, id: u32) -> Option<usize> {
+        self.items()
+            .iter()
+            .position(|item| item.id_name().is_some_and(|n| n.0 == id))
     }
 
     /// The object `which` changed as Excel changes it (see [`ObjectEdit`]):
@@ -1788,122 +1634,48 @@ impl WorksheetDrawing {
         which: Which<'_>,
         edit: &ObjectEdit,
     ) -> Result<(), EditError> {
-        let slots = self.slots();
-        let is_it = |slot: Slot| {
-            self.id_name(slot).is_some_and(|(id, name)| match which {
+        let is_it = |item: &DrawingItem| {
+            item.id_name().is_some_and(|(id, name)| match which {
                 Which::Id(n) => id == n,
                 Which::Name(n) => name == n,
             })
         };
-        let Some(at) = slots.iter().position(|&s| is_it(s)) else {
+        let Some(at) = self.items().iter().position(is_it) else {
             return match which {
                 Which::Id(id) => self.edit_group_member(sizes, id, edit),
                 Which::Name(_) => Err(EditError::NotFound),
             };
         };
-        let slot = slots[at];
-        if self.is_control(slot) {
+        if self.items()[at].is_control() {
             return Err(EditError::Control);
         }
         if edit.delete {
-            self.remove_slot(slot);
+            self.items_mut().remove(at);
             return Ok(());
         }
-        match slot {
-            Slot::Chart(i) => {
-                if edit.text.is_some() {
-                    return Err(EditError::NoText);
-                }
-                if edit.text_boxed() || edit.lock_text.is_some() {
-                    return Err(EditError::NoTextBox);
-                }
-                if edit.adjust.is_some() {
-                    return Err(EditError::NotShape);
-                }
-                if edit.styled() {
-                    return Err(EditError::Chart);
-                }
-                // (Its part still written as read: the frame from the model.)
-                let mut chart = self.chart_collection()[i].clone();
-                edit_model(&mut Model::Two(chart.two_cell_anchor_mut()), sizes, edit)?;
-                self.chart_collection_mut()[i] = chart;
+        // (Changed in a copy: nothing is changed when it cannot be.)
+        let mut item = self.items()[at].clone();
+        item.each_anchor_mut(&mut |anchor| {
+            edit_model(anchor, sizes, edit)?;
+            if let Some(p) = &edit.placement {
+                // An object whose オブジェクトの位置関係 is set is saved with
+                // an anchor of two cells, as Excel saves it (one at a point
+                // of the sheet: over the cells it is over).
+                make_two_cell(anchor, sizes);
+                anchor.set_edit_as(p);
             }
-            Slot::Image(i) => {
-                let mut image = self.image_collection()[i].clone();
-                if let Some(a) = image.two_cell_anchor_mut() {
-                    edit_model(&mut Model::Two(a), sizes, edit)?;
-                } else if let Some(a) = image.one_cell_anchor_mut() {
-                    edit_model(&mut Model::One(a), sizes, edit)?;
-                    if edit.placement.is_some() {
-                        let one = image.take_one_cell_anchor().unwrap_or_default();
-                        let mut two = to_two_cell(one, sizes);
-                        if let Some(p) = &edit.placement {
-                            Model::Two(&mut two).set_edit_as(p);
-                        }
-                        image.set_two_cell_anchor(two);
-                    }
-                }
-                self.image_collection_mut()[i] = image;
-            }
-            Slot::Two(i) => {
-                let mut a = self.two_cell_anchor_collection()[i].clone();
-                edit_model(&mut Model::Two(&mut a), sizes, edit)?;
-                self.two_cell_anchor_collection_mut()[i] = a;
-            }
-            Slot::One(i) => {
-                let mut a = self.one_cell_anchor_collection()[i].clone();
-                edit_model(&mut Model::One(&mut a), sizes, edit)?;
-                if edit.placement.is_some() {
-                    // An object whose オブジェクトの位置関係 is set is saved
-                    // with an anchor of two cells, as Excel saves it.
-                    let mut two = to_two_cell(a, sizes);
-                    if let Some(p) = &edit.placement {
-                        Model::Two(&mut two).set_edit_as(p);
-                    }
-                    self.one_cell_anchor_collection_mut().remove(i);
-                    self.two_cell_anchor_collection_mut().push(two);
-                } else {
-                    self.one_cell_anchor_collection_mut()[i] = a;
-                }
-            }
-            Slot::Absolute(i) => {
-                let mut a = self.absolute_anchor_collection()[i].clone();
-                edit_model(&mut Model::Absolute(&mut a), sizes, edit)?;
-                if edit.placement.is_some() {
-                    // Placed with the cells: over the cells it is over, as
-                    // an anchor of one cell.
-                    let b = Model::Absolute(&mut a).bx(sizes);
-                    let mut two = two_cell_at(sizes, b, |from, to| a.into_two_cell(from, to));
-                    if let Some(p) = &edit.placement {
-                        Model::Two(&mut two).set_edit_as(p);
-                    }
-                    self.absolute_anchor_collection_mut().remove(i);
-                    self.two_cell_anchor_collection_mut().push(two);
-                } else {
-                    self.absolute_anchor_collection_mut()[i] = a;
-                }
-            }
-            Slot::Alternate(i) => {
-                // (Each of its anchors: of the choice and of the fallback.)
-                let mut alternate = self.alternate_content_collection()[i].clone();
-                for anchor in alternate.anchors_mut() {
-                    edit_model(&mut anchor_model(anchor), sizes, edit)?;
-                    if let Some(p) = &edit.placement {
-                        make_two_cell(anchor, sizes);
-                        anchor_model(anchor).set_edit_as(p);
-                    }
-                }
-                self.alternate_content_collection_mut()[i] = alternate;
-            }
-        }
+            Ok(())
+        })?;
+        self.items_mut()[at] = item;
         if let Some(order) = edit.order {
-            self.reorder(slots.len(), at, order);
+            self.reorder(at, order);
         }
         Ok(())
     }
 
-    /// The object at `at` (of `n`) put elsewhere among the others.
-    fn reorder(&mut self, n: usize, at: usize, order: Order) {
+    /// The object at `at` put elsewhere among the others.
+    fn reorder(&mut self, at: usize, order: Order) {
+        let n = self.items().len();
         let to = match order {
             Order::Front => n - 1,
             Order::Forward => (at + 1).min(n - 1),
@@ -1913,13 +1685,8 @@ impl WorksheetDrawing {
         if to == at {
             return;
         }
-        self.number_places();
-        let mut slots = self.slots();
-        let slot = slots.remove(at);
-        slots.insert(to, slot);
-        for (k, s) in slots.into_iter().enumerate() {
-            self.set_place(s, Place(u32::try_from(k).ok()));
-        }
+        let item = self.items_mut().remove(at);
+        self.items_mut().insert(to, item);
     }
 
     /// The object `id` of a group changed (see [`Self::edit_object`]).
@@ -1929,16 +1696,12 @@ impl WorksheetDrawing {
         id: u32,
         edit: &ObjectEdit,
     ) -> Result<(), EditError> {
-        let mut found = None;
-        for slot in self.slots() {
-            let group = self.slot_group(slot);
-            let mut path = Vec::new();
-            if group.is_some_and(|g| member_path(g, id, &mut path)) {
-                found = Some((slot, path));
-                break;
-            }
-        }
-        let Some((slot, path)) = found else {
+        let holds = |g: &GroupShape| member_path(g, id, &mut Vec::new());
+        let Some(at) = self
+            .items()
+            .iter()
+            .position(|item| item.group().is_some_and(holds))
+        else {
             return Err(EditError::NotFound);
         };
         if edit.placement.is_some()
@@ -1948,121 +1711,35 @@ impl WorksheetDrawing {
         {
             return Err(EditError::InGroup);
         }
-        if let Slot::Alternate(i) = slot {
-            // (In each of its anchors that has it.)
-            let mut alternate = self.alternate_content_collection()[i].clone();
-            let mut emptied = false;
-            for anchor in alternate.anchors_mut() {
-                let mut path = Vec::new();
-                let held = anchor
-                    .content()
-                    .group_shape
-                    .as_deref()
-                    .is_some_and(|g| member_path(g, id, &mut path));
-                if !held {
-                    continue;
-                }
-                if edit.delete {
-                    let Some(top) = anchor.content_mut().group_shape.as_deref_mut() else {
-                        continue;
-                    };
+        // (In each of its anchors that has it; changed in a copy.)
+        let mut item = self.items()[at].clone();
+        let mut emptied = false;
+        item.each_anchor_mut(&mut |anchor| {
+            let mut path = Vec::new();
+            if !anchor
+                .group_shape()
+                .is_some_and(|g| member_path(g, id, &mut path))
+            {
+                return Ok(());
+            }
+            if edit.delete {
+                // (The groups it was the last object of go with it, the top
+                // one with its anchor.)
+                if let Some(top) = anchor.group_shape_mut() {
                     emptied |= remove_member(top, &path);
-                } else {
-                    edit_member(&mut anchor_model(anchor), &path, sizes, edit)?;
                 }
-            }
-            if emptied {
-                self.remove_slot(slot);
+                Ok(())
             } else {
-                self.alternate_content_collection_mut()[i] = alternate;
+                edit_member(anchor, &path, sizes, edit)
             }
-            return Ok(());
-        }
-        if edit.delete {
-            // (The groups it was the last object of go with it, the top one
-            // with its anchor.)
-            let top = self.slot_group_mut(slot).ok_or(EditError::NotFound)?;
-            if remove_member(top, &path) {
-                self.remove_slot(slot);
-            }
-            return Ok(());
-        }
-        match slot {
-            Slot::Two(i) => {
-                let mut a = self.two_cell_anchor_collection()[i].clone();
-                edit_member(&mut Model::Two(&mut a), &path, sizes, edit)?;
-                self.two_cell_anchor_collection_mut()[i] = a;
-            }
-            Slot::One(i) => {
-                let mut a = self.one_cell_anchor_collection()[i].clone();
-                edit_member(&mut Model::One(&mut a), &path, sizes, edit)?;
-                self.one_cell_anchor_collection_mut()[i] = a;
-            }
-            Slot::Absolute(i) => {
-                let mut a = self.absolute_anchor_collection()[i].clone();
-                edit_member(&mut Model::Absolute(&mut a), &path, sizes, edit)?;
-                self.absolute_anchor_collection_mut()[i] = a;
-            }
-            Slot::Image(i) => {
-                let mut image = self.image_collection()[i].clone();
-                if let Some(a) = image.two_cell_anchor_mut() {
-                    edit_member(&mut Model::Two(a), &path, sizes, edit)?;
-                } else if let Some(a) = image.one_cell_anchor_mut() {
-                    edit_member(&mut Model::One(a), &path, sizes, edit)?;
-                }
-                self.image_collection_mut()[i] = image;
-            }
-            _ => return Err(EditError::NotFound),
+        })?;
+        if emptied {
+            self.items_mut().remove(at);
+        } else {
+            self.items_mut()[at] = item;
         }
         Ok(())
     }
-
-    /// The group an object is (the model keeps groups with pictures).
-    fn slot_group(&self, slot: Slot) -> Option<&GroupShape> {
-        match slot {
-            Slot::Two(i) => self.two_cell_anchor_collection()[i].group_shape(),
-            Slot::One(i) => self.one_cell_anchor_collection()[i].group_shape(),
-            Slot::Absolute(i) => self.absolute_anchor_collection()[i].group_shape(),
-            Slot::Alternate(i) => self.alternate_content_collection()[i]
-                .first()
-                .and_then(|a| a.content().group_shape.as_deref()),
-            Slot::Image(i) => {
-                let image = &self.image_collection()[i];
-                image
-                    .two_cell_anchor()
-                    .and_then(TwoCellAnchor::group_shape)
-                    .or_else(|| image.one_cell_anchor().and_then(OneCellAnchor::group_shape))
-            }
-            Slot::Chart(_) => None,
-        }
-    }
-
-    fn slot_group_mut(&mut self, slot: Slot) -> Option<&mut GroupShape> {
-        match slot {
-            Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].group_shape_mut(),
-            Slot::One(i) => self.one_cell_anchor_collection_mut()[i].group_shape_mut(),
-            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].group_shape_mut(),
-            Slot::Alternate(i) => self.alternate_content_collection_mut()[i]
-                .first_mut()
-                .and_then(|a| a.content_mut().group_shape.as_deref_mut()),
-            Slot::Image(i) => {
-                let image = &mut self.image_collection_mut()[i];
-                if image.two_cell_anchor().is_some() {
-                    image.two_cell_anchor_mut()?.group_shape_mut()
-                } else {
-                    image.one_cell_anchor_mut()?.group_shape_mut()
-                }
-            }
-            Slot::Chart(_) => None,
-        }
-    }
-}
-
-/// An anchor of one cell made one of two cells over the same box.
-fn to_two_cell(one: OneCellAnchor, sizes: &Sizes) -> TwoCellAnchor {
-    let mut one = one;
-    let b = Model::One(&mut one).bx(sizes);
-    two_cell_at(sizes, b, |from, to| one.into_two_cell(from, to))
 }
 
 /// An anchor of two cells over the box `b` (on the sheet), made by `make`
@@ -2079,23 +1756,17 @@ fn two_cell_at(
     make(from, to)
 }
 
-/// The model of an anchor, to change it.
-fn anchor_model(a: &mut DrawingAnchor) -> Model<'_> {
-    match a {
-        DrawingAnchor::Two(a) => Model::Two(a),
-        DrawingAnchor::One(a) => Model::One(a),
-        DrawingAnchor::Absolute(a) => Model::Absolute(a),
-    }
-}
-
 /// An anchor of one cell or at a point of the sheet made one of two cells
 /// over the same box.
 fn make_two_cell(a: &mut DrawingAnchor, sizes: &Sizes) {
+    let b = a.bx(sizes);
     let two = match a {
         DrawingAnchor::Two(_) => return,
-        DrawingAnchor::One(one) => to_two_cell(std::mem::take(one), sizes),
+        DrawingAnchor::One(one) => {
+            let one = std::mem::take(one);
+            two_cell_at(sizes, b, |from, to| one.into_two_cell(from, to))
+        }
         DrawingAnchor::Absolute(abs) => {
-            let b = Model::Absolute(abs).bx(sizes);
             let abs = std::mem::take(abs);
             two_cell_at(sizes, b, |from, to| abs.into_two_cell(from, to))
         }
@@ -2181,12 +1852,30 @@ impl WorksheetDrawing {
             .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
     }
 
+    /// The name of the mirror of the control (or embedded object) whose
+    /// shape is `id`.
+    pub(crate) fn mirror_name(&self, id: u32) -> Option<String> {
+        self.alternate_content_collection()
+            .iter()
+            .flat_map(|k| k.anchors())
+            .map(DrawingAnchor::content)
+            .find(|c| mirrors_id(c, id))
+            .and_then(|c| c.shape.as_ref())
+            .map(|s| {
+                s.non_visual_shape_properties()
+                    .non_visual_drawing_properties()
+                    .name()
+                    .to_string()
+            })
+            .filter(|name| !name.is_empty())
+    }
+
     /// The number of the shape of the control whose mirror in the drawing
     /// is named `name` (1025 of `_x0000_s1025`).
     pub(crate) fn mirror_named(&self, name: &str) -> Option<u32> {
         self.alternate_content_collection()
             .iter()
-            .flat_map(super::AlternateContent::anchors)
+            .flat_map(|k| k.anchors())
             .map(DrawingAnchor::content)
             .find_map(|c| {
                 let nv = c
@@ -2201,26 +1890,32 @@ impl WorksheetDrawing {
     /// The names of the objects of the drawing (and of those in groups).
     pub(crate) fn object_names(&self) -> Vec<String> {
         let mut out = Vec::new();
-        for slot in self.slots() {
-            match self.slot_group(slot) {
+        for item in self.items() {
+            match item.group() {
                 Some(g) => group_names(g, &mut out),
-                None => out.extend(self.id_name(slot).map(|n| n.1)),
+                None => out.extend(item.id_name().map(|n| n.1)),
             }
         }
         out
     }
 
     /// Each anchor of the mirror `m` of the control `id` changed with `f`.
-    fn each_mirror_anchor(&mut self, m: Option<usize>, id: u32, f: &mut dyn FnMut(&mut Model<'_>)) {
+    fn each_mirror_anchor(
+        &mut self,
+        m: Option<usize>,
+        id: u32,
+        f: &mut dyn FnMut(&mut DrawingAnchor),
+    ) {
         match m {
             None => {}
             Some(i) => {
-                let Some(alternate) = self.alternate_content_collection_mut().get_mut(i) else {
+                let Some(alternate) = self.alternate_content_collection_mut().into_iter().nth(i)
+                else {
                     return;
                 };
                 for anchor in alternate.anchors_mut() {
                     if mirrors_id(anchor.content(), id) {
-                        f(&mut anchor_model(anchor));
+                        f(anchor);
                     }
                 }
             }
@@ -2300,8 +1995,8 @@ impl WorksheetDrawing {
         match m {
             None => {}
             Some(i) => {
-                if i < self.alternate_content_collection().len() {
-                    self.alternate_content_collection_mut().remove(i);
+                if let Some(at) = self.alternate_index(i) {
+                    self.items_mut().remove(at);
                 }
             }
         }
@@ -2310,13 +2005,8 @@ impl WorksheetDrawing {
     /// The mirror `m` put elsewhere among the objects drawn over one
     /// another.
     pub(crate) fn reorder_mirror(&mut self, m: Option<usize>, order: Order) {
-        let slot = match m {
-            None => return,
-            Some(i) => Slot::Alternate(i),
-        };
-        let slots = self.slots();
-        if let Some(at) = slots.iter().position(|&s| s == slot) {
-            self.reorder(slots.len(), at, order);
+        if let Some(at) = m.and_then(|i| self.alternate_index(i)) {
+            self.reorder(at, order);
         }
     }
 }
@@ -2332,217 +2022,107 @@ pub(crate) struct MirrorFormat<'a> {
     pub(crate) inset_auto: Option<bool>,
 }
 
-/// An element's attributes set (`None`: taken away).
-fn set_attrs(tree: &mut Tree, node: Node, attrs: &[(&str, Option<String>)]) {
-    for (k, v) in attrs {
-        match v {
-            Some(v) => tree.set_attribute(node, k, v),
-            None => {
-                tree.remove_attribute(node, k);
-            }
-        }
-    }
-}
-
-/// A text body of the model formatted as `f` says: on the body written,
-/// read again.
-fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
-    use crate::helper::const_str::{
-        DRAWINGML_MAIN_NS,
-        SHEET_DRAWING_NS,
-    };
-    let names = [("xdr", SHEET_DRAWING_NS), ("a", DRAWINGML_MAIN_NS)];
-    let mut writer = Writer::new(Cursor::new(Vec::new()));
-    {
-        let _declared = crate::tree::WrittenScope::enter(&names);
-        body.write_to(&mut writer);
-    }
-    let Ok(mut tree) = Tree::parse(writer.get_ref().get_ref()) else {
-        return;
-    };
-    let Some(top) = tree.document_element() else {
-        return;
-    };
-    format_tree_text(&mut tree, top, f);
-    let xml = tree.to_xml();
-    let mut reader = Reader::from_str(&xml);
-    reader.config_mut().trim_text(true);
-    let _scope = crate::tree::NamespaceScope::enter_with(&crate::tree::Context::new(names));
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(ref e)) => {
-                let mut read = TextBody::default();
-                read.set_attributes(&mut reader, e);
-                *body = read;
-                return;
-            }
-            Ok(Event::Eof) | Err(_) => return,
-            _ => {}
-        }
-    }
-}
-
-/// A text body (`body`, `xdr:txBody` as written) formatted as `f` says.
+/// A text body formatted as `f` says: its body's vertical anchor and
+/// insets, its paragraphs' alignment, its runs' (and the ends of its
+/// paragraphs') font.
 #[allow(clippy::cast_possible_truncation)]
-fn format_tree_text(tree: &mut Tree, body: Node, f: &MirrorFormat<'_>) {
-    const FILLS: &[&str] = &[
-        "noFill",
-        "solidFill",
-        "gradFill",
-        "blipFill",
-        "pattFill",
-        "grpFill",
-    ];
-    let paragraphs: Vec<Node> = tree
-        .child_elements(body)
-        .filter(|&c| tree.local_name(c) == Some("p"))
-        .collect();
-    let a = paragraphs
-        .first()
-        .and_then(|&p| tree.node_qname(p))
-        .and_then(|q| q.split_once(':'))
-        .map_or("a:".to_string(), |(p, _)| format!("{p}:"));
-    if let Some(bp) = child(tree, body, "bodyPr") {
-        let mut attrs: Vec<(&str, Option<String>)> = Vec::new();
-        if let Some(v) = f.valign {
-            let anchor = match v {
-                "top" => "t",
-                "bottom" => "b",
-                "justify" => "just",
-                "distributed" => "dist",
-                _ => "ctr",
-            };
-            attrs.push(("anchor", Some(anchor.to_string())));
-        }
-        if f.inset.is_some() || f.inset_auto.is_some() {
-            let auto = f.inset_auto.unwrap_or(false) && f.inset.is_none();
-            let four = f.inset.unwrap_or([None; 4]);
-            for (i, k) in ["lIns", "tIns", "rIns", "bIns"].into_iter().enumerate() {
-                let v = if auto {
-                    Some(27432)
-                } else {
-                    four[i].map(|pt| (pt * 12700.0).round() as i64)
-                };
-                if let Some(v) = v {
-                    attrs.push((k, Some(v.to_string())));
-                }
+fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
+    let pr = body.body_properties_mut();
+    if let Some(v) = f.valign {
+        pr.set_anchor(match v {
+            "top" => "t",
+            "bottom" => "b",
+            "justify" => "just",
+            "distributed" => "dist",
+            _ => "ctr",
+        });
+    }
+    if f.inset.is_some() || f.inset_auto.is_some() {
+        let auto = f.inset_auto.unwrap_or(false) && f.inset.is_none();
+        let four = f.inset.unwrap_or([None; 4]);
+        let inset = |i: usize| {
+            if auto {
+                Some(27432)
+            } else {
+                four[i].map(|pt| (pt * 12700.0).round() as i32)
             }
+        };
+        if let Some(v) = inset(0) {
+            pr.set_left_inset(v);
         }
-        set_attrs(tree, bp, &attrs);
+        if let Some(v) = inset(1) {
+            pr.set_top_inset(v);
+        }
+        if let Some(v) = inset(2) {
+            pr.set_right_inset(v);
+        }
+        if let Some(v) = inset(3) {
+            pr.set_bottom_inset(v);
+        }
     }
     let Some(st) = f.style else {
         return;
     };
-    let algn = st.align.as_deref().map(|v| {
-        match v {
-            "center" => "ctr",
-            "right" => "r",
-            "justify" => "just",
-            "distributed" => "dist",
-            _ => "l",
-        }
-        .to_string()
+    let algn = st.align.as_deref().map(|v| match v {
+        "center" => TextAlignmentTypeValues::Center,
+        "right" => TextAlignmentTypeValues::Right,
+        "justify" => TextAlignmentTypeValues::Justified,
+        "distributed" => TextAlignmentTypeValues::Distributed,
+        _ => TextAlignmentTypeValues::Left,
     });
-    let flag = |on: Option<bool>| on.map(|b| if b { "1" } else { "0" }.to_string());
-    let rattrs: Vec<(&str, Option<String>)> = [
-        (
-            "sz",
-            st.size.map(|p| ((p * 100.0).round() as i64).to_string()),
-        ),
-        ("b", flag(st.bold)),
-        ("i", flag(st.italic)),
-        (
-            "u",
-            st.underline
-                .map(|u| if u { "sng" } else { "none" }.to_string()),
-        ),
-        (
-            "strike",
-            st.strike
-                .map(|u| if u { "sngStrike" } else { "noStrike" }.to_string()),
-        ),
-    ]
-    .into_iter()
-    .filter(|v| v.1.is_some())
-    .collect();
     let fill = st
         .color
         .as_ref()
         .map(|c| c.clone().unwrap_or_else(|| "000000".to_string()));
-    let face = st.face.clone();
-    let fonted = !rattrs.is_empty() || fill.is_some() || face.is_some();
-    let run_props = |tree: &mut Tree, rpr: Node| {
-        set_attrs(tree, rpr, &rattrs);
-        let kids: Vec<Node> = tree.child_elements(rpr).collect();
-        for c in kids {
-            let l = tree.local_name(c).unwrap_or_default();
-            if (fill.is_some() && FILLS.contains(&l))
-                || (face.is_some() && matches!(l, "latin" | "ea" | "cs"))
-            {
-                tree.remove(c);
-            }
+    let fonted = st.size.is_some()
+        || st.bold.is_some()
+        || st.italic.is_some()
+        || st.underline.is_some()
+        || st.strike.is_some()
+        || fill.is_some()
+        || st.face.is_some();
+    let flag = |on: bool| if on { "1" } else { "0" };
+    let run_props = |rpr: &mut RunProperties| {
+        if let Some(p) = st.size {
+            rpr.set_sz(((p * 100.0).round() as i64).to_string());
+        }
+        if let Some(b) = st.bold {
+            rpr.set_bold(flag(b));
+        }
+        if let Some(i) = st.italic {
+            rpr.set_italic(flag(i));
+        }
+        if let Some(u) = st.underline {
+            rpr.set_other_attribute("u", if u { "sng" } else { "none" });
+        }
+        if let Some(k) = st.strike {
+            rpr.set_strike(if k { "sngStrike" } else { "noStrike" });
         }
         if let Some(color) = &fill {
-            let sf = tree.new_element(&format!("{a}solidFill"));
-            let clr = tree.new_element(&format!("{a}srgbClr"));
-            tree.set_attribute(clr, "val", color);
-            tree.append(sf, clr);
-            // (After its line, else first.)
-            let ln = tree
-                .child_elements(rpr)
-                .filter(|&c| tree.local_name(c) == Some("ln"))
-                .last();
-            match ln {
-                Some(ln) => tree.insert_after(ln, sf),
-                None => tree.prepend(rpr, sf),
-            }
+            rpr.remove_fill();
+            rpr.set_solid_fill(solid(color));
         }
-        if let Some(face) = &face {
-            let late = tree.child_elements(rpr).find(|&c| {
-                matches!(
-                    tree.local_name(c),
-                    Some("sym" | "hlinkClick" | "hlinkMouseOver" | "rtl" | "extLst")
-                )
-            });
-            for tag in ["latin", "ea"] {
-                let n = tree.new_element(&format!("{a}{tag}"));
-                tree.set_attribute(n, "typeface", face);
-                match late {
-                    Some(l) => tree.insert_before(l, n),
-                    None => tree.append(rpr, n),
-                }
-            }
+        if let Some(face) = &st.face {
+            let mut font = TextFontType::default();
+            font.set_typeface(face.as_str());
+            rpr.remove_fonts();
+            rpr.set_latin_font(font.clone());
+            rpr.set_east_asian_font(font);
         }
     };
-    for p in paragraphs {
+    for p in body.paragraph_mut() {
         if let Some(al) = &algn {
-            if let Some(ppr) = child(tree, p, "pPr") {
-                tree.set_attribute(ppr, "algn", al);
-            } else {
-                let n = tree.new_element(&format!("{a}pPr"));
-                tree.set_attribute(n, "algn", al);
-                tree.prepend(p, n);
-            }
+            p.paragraph_properties_mut().set_alignment(al.clone());
+            p.set_has_properties(true);
         }
         if !fonted {
             continue;
         }
-        let runs: Vec<Node> = tree
-            .child_elements(p)
-            .filter(|&c| tree.local_name(c) == Some("r"))
-            .collect();
-        for r in runs {
-            let rpr = child(tree, r, "rPr").unwrap_or_else(|| {
-                let n = tree.new_element(&format!("{a}rPr"));
-                tree.set_attribute(n, "lang", "ja-JP");
-                tree.set_attribute(n, "altLang", "en-US");
-                tree.prepend(r, n);
-                n
-            });
-            run_props(tree, rpr);
+        for r in p.run_mut() {
+            run_props(r.run_properties_mut());
         }
-        if let Some(end) = child(tree, p, "endParaRPr") {
-            run_props(tree, end);
+        if let Some(end) = p.end_para_run_properties_mut() {
+            run_props(end);
         }
     }
 }
@@ -2572,58 +2152,26 @@ impl WorksheetDrawing {
     #[must_use]
     pub fn listed_objects(&self) -> Vec<ListedObject> {
         let mut out = Vec::new();
-        for slot in self.slots() {
-            let Some((id, name)) = self.id_name(slot) else {
+        for item in self.items() {
+            let Some((id, name)) = item.id_name() else {
                 continue;
             };
-            let control = self.is_control(slot);
-            let model = |shape: Option<&Shape>| {
-                shape
-                    .and_then(Shape::text_body)
-                    .map(|b| {
-                        b.paragraph()
-                            .iter()
-                            .map(Paragraph::plain_text)
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    })
-                    .unwrap_or_default()
-            };
-            let two = |a: &TwoCellAnchor| {
-                (
-                    Some((a.from_marker().col(), a.from_marker().row())),
-                    model(a.shape()),
-                )
-            };
-            let one = |a: &OneCellAnchor| {
-                (
-                    Some((a.from_marker().col(), a.from_marker().row())),
-                    model(a.shape()),
-                )
-            };
-            let (from, text) = match slot {
-                Slot::Chart(i) => (
-                    two(self.chart_collection()[i].two_cell_anchor()).0,
-                    String::new(),
-                ),
-                Slot::Image(i) => {
-                    let image = &self.image_collection()[i];
-                    image
-                        .two_cell_anchor()
-                        .map(two)
-                        .or_else(|| image.one_cell_anchor().map(one))
-                        .unwrap_or_default()
-                }
-                Slot::Two(i) => two(&self.two_cell_anchor_collection()[i]),
-                Slot::One(i) => one(&self.one_cell_anchor_collection()[i]),
-                Slot::Absolute(i) => (None, model(self.absolute_anchor_collection()[i].shape())),
-                Slot::Alternate(i) => match self.alternate_content_collection()[i].first() {
-                    Some(DrawingAnchor::Two(a)) => two(a),
-                    Some(DrawingAnchor::One(a)) => one(a),
-                    Some(DrawingAnchor::Absolute(a)) => (None, model(a.shape())),
-                    None => (None, String::new()),
-                },
-            };
+            let control = item.is_control();
+            let first = item.first();
+            let from = first
+                .and_then(DrawingAnchor::from_marker)
+                .map(|m| (m.col(), m.row()));
+            let text = first
+                .and_then(DrawingAnchor::shape)
+                .and_then(Shape::text_body)
+                .map(|b| {
+                    b.paragraph()
+                        .iter()
+                        .map(Paragraph::plain_text)
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default();
             out.push(ListedObject {
                 id,
                 name,
@@ -2634,17 +2182,4 @@ impl WorksheetDrawing {
         }
         out
     }
-}
-
-/// The mirror of an embedded object (written after the objects of the
-/// drawing) as it is listed.
-pub(crate) fn listed_mirror(a: &TwoCellAnchor) -> Option<ListedObject> {
-    let (id, name) = id_name(two_nv(a)?);
-    Some(ListedObject {
-        id,
-        name: name.to_string(),
-        text: String::new(),
-        from: Some((a.from_marker().col(), a.from_marker().row())),
-        control: true,
-    })
 }

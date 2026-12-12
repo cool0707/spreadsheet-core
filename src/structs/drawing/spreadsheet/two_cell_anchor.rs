@@ -15,7 +15,6 @@ use super::{
     ClientData,
     ConnectionShape,
     EditAsValues,
-    GraphicFrame,
     GroupShape,
     MarkerType,
     Picture,
@@ -28,10 +27,6 @@ use crate::{
         xml_read_loop,
     },
     structs::Relationships,
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
-    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -44,13 +39,24 @@ pub struct TwoCellAnchor {
     from_marker:        MarkerType,
     to_marker:          MarkerType,
     pub(crate) content: super::AnchorContent,
-    /// The anchor as it was read, written while the model is not changed.
-    kept:               super::KeptShape,
-    /// Where it was in the drawing read.
-    pub(crate) place:   super::Place,
+    /// The parts what it holds refers to.
+    parts:              Option<Box<super::AnchorParts>>,
 }
 
 impl TwoCellAnchor {
+    /// The parts what it holds refers to (a chart, a diagram...).
+    pub(crate) fn parts(&self) -> Option<&super::AnchorParts> {
+        self.parts.as_deref()
+    }
+
+    pub(crate) fn parts_mut(&mut self) -> Option<&mut super::AnchorParts> {
+        self.parts.as_deref_mut()
+    }
+
+    pub(crate) fn set_parts(&mut self, parts: Option<Box<super::AnchorParts>>) {
+        self.parts = parts;
+    }
+
     #[inline]
     #[must_use]
     pub fn edit_as(&self) -> &EditAsValues {
@@ -162,36 +168,6 @@ impl TwoCellAnchor {
 
     #[inline]
     #[must_use]
-    pub fn graphic_frame(&self) -> Option<&GraphicFrame> {
-        self.content.graphic_frame.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use graphic_frame()")]
-    pub fn get_graphic_frame(&self) -> Option<&GraphicFrame> {
-        self.graphic_frame()
-    }
-
-    #[inline]
-    pub fn graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
-        self.content.graphic_frame.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use graphic_frame_mut()")]
-    pub fn get_graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
-        self.graphic_frame_mut()
-    }
-
-    #[inline]
-    pub fn set_graphic_frame(&mut self, value: GraphicFrame) -> &mut Self {
-        self.content.graphic_frame = Some(Box::new(value));
-        self
-    }
-
-    #[inline]
-    #[must_use]
     pub fn shape(&self) -> Option<&Shape> {
         self.content.shape.as_deref()
     }
@@ -280,25 +256,6 @@ impl TwoCellAnchor {
         self
     }
 
-    #[inline]
-    pub(crate) fn is_support(&self) -> bool {
-        match self.content.graphic_frame.as_ref() {
-            Some(v) => v
-                .graphic()
-                .graphic_data()
-                .chart_space()
-                .chart()
-                .plot_area()
-                .is_support(),
-            None => true,
-        }
-    }
-
-    #[inline]
-    pub(crate) fn is_image(&self) -> bool {
-        self.content.picture.is_some() || self.content.group_shape.is_some()
-    }
-
     /// Whether the object is printed and locked with the sheet.
     #[inline]
     #[must_use]
@@ -311,72 +268,11 @@ impl TwoCellAnchor {
         &mut self.content.client_data
     }
 
-    /// Keeps the anchor as it was read, for writing while the model is not
-    /// changed.
-    pub(crate) fn set_kept(&mut self, kept: super::KeptAnchor) {
-        let hash = super::KeptShape::hash_of(self);
-        self.kept.set(kept, hash);
-    }
-
-    /// The anchor read of another (of one cell) this one was made of: what
-    /// the model keeps as read refers to its relationships.
-    pub(crate) fn take_kept_of(&mut self, kept: &super::KeptShape) {
-        if let Some(anchor) = kept.anchor() {
-            // (Never the same as the model's: written from the model.)
-            self.kept.set(anchor.clone(), 0);
-        }
-    }
-
     /// Moves and sizes with the cells (no `editAs`, as Excel writes it).
     #[inline]
     pub fn remove_edit_as(&mut self) -> &mut Self {
         self.edit_as.remove_value();
         self
-    }
-
-    /// Writes the anchor from the model only.
-    pub(crate) fn forget_kept(&mut self) {
-        self.kept.forget();
-    }
-
-    /// The anchor as it was read, when the model was changed since: what
-    /// it held that the model does not read refers to its relationships.
-    pub(crate) fn kept_changed(&self) -> Option<&super::KeptAnchor> {
-        self.kept_unchanged()
-            .is_none()
-            .then(|| self.kept.anchor())
-            .flatten()
-    }
-
-    /// The anchor as it was read (whether the model was changed or not).
-    pub(crate) fn kept(&self) -> Option<&super::KeptAnchor> {
-        self.kept.anchor()
-    }
-
-    /// The anchor as it was read (whether the model was changed or not).
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut super::KeptAnchor> {
-        self.kept.kept_mut()
-    }
-
-    /// The anchor as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&super::KeptAnchor> {
-        self.kept.unchanged_of(self)
-    }
-
-    /// Changes the model (with `model`) and the anchor kept (with `kept`)
-    /// alike: still written as read when it was before.
-    pub(crate) fn adjust_both(
-        &mut self,
-        model: impl FnOnce(&mut Self),
-        kept: impl FnOnce(&mut super::KeptAnchor),
-    ) {
-        let unchanged = self.kept_unchanged().is_some();
-        model(self);
-        if let Some(k) = self.kept.kept_mut() {
-            kept(k);
-        }
-        let hash = super::KeptShape::hash_of(self);
-        self.kept.rehash(unchanged, hash);
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -385,24 +281,12 @@ impl TwoCellAnchor {
         e: &BytesStart,
         drawing_relationships: Option<&Relationships<'_>>,
     ) {
-        self.read_with(reader, e, drawing_relationships, true);
-    }
-
-    /// Reads the anchor; `charts`: a chart's frame read into the model
-    /// (else kept as read).
-    pub(crate) fn read_with<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-        drawing_relationships: Option<&Relationships<'_>>,
-        charts: bool,
-    ) {
         set_string_from_xml!(self, e, edit_as, "editAs");
 
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
-                self.content.read_child(reader, e, true, drawing_relationships, charts);
+                self.content.read_child(reader, e, true, drawing_relationships);
             },
             Event::Start(ref e) => {
                 match e.name().into_inner() {
@@ -413,7 +297,7 @@ impl TwoCellAnchor {
                     self.to_marker.set_attributes(reader, e);
                 }
                 _ => {
-                    self.content.read_child(reader, e, false, drawing_relationships, charts);
+                    self.content.read_child(reader, e, false, drawing_relationships);
                 }
                 }
             },
@@ -430,7 +314,6 @@ impl TwoCellAnchor {
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         rels: &mut crate::writer::relationships::PartRelationships,
-        ole_id: usize,
     ) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         if self.edit_as.has_value() {
@@ -444,139 +327,20 @@ impl TwoCellAnchor {
         // xdr:to
         self.to_marker.write_to_to(writer);
 
-        self.content.write_to(writer, rels, ole_id);
+        self.content.write_to(writer, rels);
 
         write_end_tag(writer, "xdr:twoCellAnchor");
     }
 }
-impl AdjustmentCoordinate for TwoCellAnchor {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        let shift = crate::structs::kept_parts::Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   false,
-        };
-        self.adjust_both(
-            |this| {
-                this.from_marker.adjustment_insert_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-                this.to_marker.adjustment_insert_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            },
-            |k| k.move_position(&shift),
-        );
+impl TwoCellAnchor {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.from_marker.shift_lines(edit);
+        self.to_marker.shift_lines(edit);
     }
 
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        let shift = crate::structs::kept_parts::Shift {
-            root_col: root_col_num,
-            col:      offset_col_num,
-            root_row: root_row_num,
-            row:      offset_row_num,
-            remove:   true,
-        };
-        self.adjust_both(
-            |this| {
-                this.from_marker.adjustment_remove_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-                this.to_marker.adjustment_remove_coordinate(
-                    root_col_num,
-                    offset_col_num,
-                    root_row_num,
-                    offset_row_num,
-                );
-            },
-            |k| k.move_position(&shift),
-        );
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        self.from_marker.is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        ) || self.to_marker.is_remove_coordinate(
-            root_col_num,
-            offset_col_num,
-            root_row_num,
-            offset_row_num,
-        )
-    }
-}
-impl AdjustmentCoordinateWithSheet for TwoCellAnchor {
-    #[inline]
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.content.graphic_frame {
-            v.adjustment_insert_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.content.graphic_frame {
-            v.adjustment_remove_coordinate_with_sheet(
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        self.from_marker.removed_by(edit) || self.to_marker.removed_by(edit)
     }
 }

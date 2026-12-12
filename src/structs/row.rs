@@ -24,13 +24,12 @@ use super::{
     UInt32Value,
 };
 use crate::{
-    helper::formula::FormulaToken,
+    helper::formula::SharedMaster,
     reader::driver::{
         get_attribute,
         set_string_from_xml,
         xml_read_loop,
     },
-    traits::AdjustmentValue,
     writer::driver::write_start_tag,
 };
 
@@ -289,7 +288,7 @@ impl Row {
         cells: &mut Cells,
         shared_string_table: &SharedStringTable,
         stylesheet: &Stylesheet,
-        formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
+        formula_shared_list: &mut HashMap<u32, SharedMaster>,
         empty_flag: bool,
         previous_row: &mut u32,
     ) {
@@ -340,7 +339,7 @@ impl Row {
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = obj.coordinate().col_num();
-                    cells.set_fast(obj);
+                    cells.add(obj);
                 }
             },
             Event::Start(ref e) => {
@@ -357,7 +356,7 @@ impl Row {
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = obj.coordinate().col_num();
-                    cells.set_fast(obj);
+                    cells.add(obj);
                 }
             },
             Event::End(ref e) => {
@@ -428,25 +427,14 @@ impl Row {
         write_start_tag(writer, "row", attributes, empty_flag);
     }
 }
-impl AdjustmentValue for Row {
-    #[inline]
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        if self.row_num.value() >= root_num {
-            self.row_num
-                .set_value(self.row_num.value() + offset_num);
-        }
+impl Row {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.row_num.set_value(edit.row(self.row_num.value()));
     }
 
-    #[inline]
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        if self.row_num.value() >= root_num {
-            self.row_num
-                .set_value(self.row_num.value() - offset_num);
-        }
-    }
-
-    #[inline]
-    fn is_remove_value(&self, root_num: u32, offset_num: u32) -> bool {
-        self.row_num.value() >= root_num && self.row_num.value() < root_num + offset_num
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        edit.removes_row(self.row_num.value())
     }
 }

@@ -1,4 +1,4 @@
-#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Int32Value {
     value: Option<i32>,
 }
@@ -33,13 +33,5 @@ impl Int32Value {
     #[inline]
     pub(crate) fn has_value(&self) -> bool {
         self.value.is_some()
-    }
-
-    #[inline]
-    pub(crate) fn hash_string(&self) -> String {
-        if self.has_value() {
-            return self.value_string();
-        }
-        String::from("empty!!")
     }
 }

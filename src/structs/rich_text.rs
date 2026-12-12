@@ -1,6 +1,5 @@
 use std::{
     borrow::Cow,
-    fmt::Write,
     io::Cursor,
 };
 
@@ -74,14 +73,6 @@ impl RichText {
     pub fn add_rich_text_elements(&mut self, value: TextElement) -> &mut Self {
         self.rich_text_elements.push(value);
         self
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        let mut value = String::new();
-        for ele in &self.rich_text_elements {
-            write!(value, "{}", ele.hash_code()).unwrap();
-        }
-        crate::helper::utils::md5_hash(&value)
     }
 
     #[inline]

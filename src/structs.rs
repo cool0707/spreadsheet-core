@@ -18,7 +18,7 @@ pub mod office2010;
 pub mod office2019;
 pub mod vml;
 
-mod activex_stream;
+pub(crate) mod activex_stream;
 mod control_add;
 mod control_edit;
 pub use control_add::{
@@ -84,8 +84,6 @@ pub_mod_use![
     pub cell_value,
     pub cell,
     pub cells,
-    pub chart_type,
-    pub chart,
     pub color_scale,
     pub color,
     pub column_breaks,
@@ -135,7 +133,6 @@ pub_mod_use![
     pub horizontal_alignment_values,
     pub hyperlink,
     pub icon_set,
-    pub image,
     pub int16_value,
     pub int32_value,
     pub int64_value,
@@ -166,7 +163,6 @@ pub_mod_use![
     pub row_breaks,
     pub row_reference,
     pub row,
-    pub s_byte_value,
     pub selection,
     pub sequence_of_references,
     pub sheet_controls,
@@ -176,6 +172,7 @@ pub_mod_use![
     pub sheet_view_values,
     pub sheet_view,
     pub sheet_views,
+    pub spills,
     pub source_values,
     pub strike,
     pub string_value,
@@ -188,7 +185,6 @@ pub_mod_use![
     pub totals_row_function_values,
     pub true_false_blank_value,
     pub true_false_value,
-    pub u_int16_value,
     pub u_int32_value,
     pub underline_values,
     pub underline,

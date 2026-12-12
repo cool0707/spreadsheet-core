@@ -275,13 +275,14 @@ fn read_and_wite_method(book: &mut Workbook) {
     let b5_value = book.sheet(0).unwrap().value("B5");
     assert_eq!(" ", b5_value);
 
-    assert_eq!("1.0000", book.sheet(0).unwrap().formatted_value((2, 20)));
+    // (Shown as Excel shows them: the space of `_)` and `_ ` is kept.)
+    assert_eq!("1.0000 ", book.sheet(0).unwrap().formatted_value((2, 20)));
     assert_eq!("$3,333.0000", book.sheet(0).unwrap().formatted_value("B21"));
-    assert_eq!("$ 333.00", book.sheet(0).unwrap().formatted_value("B22"));
+    assert_eq!(" $333.00 ", book.sheet(0).unwrap().formatted_value("B22"));
     assert_eq!("2020年3月", book.sheet(0).unwrap().formatted_value("B23"));
-    assert_eq!("2:33 pm", book.sheet(0).unwrap().formatted_value("B24"));
+    assert_eq!("2:33 PM", book.sheet(0).unwrap().formatted_value("B24"));
     assert_eq!("5.00%", book.sheet(0).unwrap().formatted_value("B25"));
-    assert_eq!("1/2", book.sheet(0).unwrap().formatted_value("B26"));
+    assert_eq!("  1/2 ", book.sheet(0).unwrap().formatted_value("B26"));
 
     assert_eq!(
         "12/15/2020 14:01",
@@ -291,17 +292,17 @@ fn read_and_wite_method(book: &mut Workbook) {
     assert_eq!("444", book.sheet(0).unwrap().formatted_value("B28"));
     assert_eq!("14-Dec-20", book.sheet(0).unwrap().formatted_value("B29"));
     assert_eq!(
-        "2020年10月1日",
+        "令和2年10月1日",
         book.sheet(0).unwrap().formatted_value("B30")
     );
     assert_eq!("1.2345", book.sheet(0).unwrap().formatted_value("B31"));
-    assert_eq!("1.2", book.sheet(0).unwrap().formatted_value("B32"));
+    assert_eq!("1.2 ", book.sheet(0).unwrap().formatted_value("B32"));
     assert_eq!(
-        "12,345,675,544.00",
+        "12,345,675,544.00 ",
         book.sheet(0).unwrap().formatted_value("B33")
     );
-    assert_eq!("1.235", book.sheet(0).unwrap().formatted_value("B34"));
-    assert_eq!("1", book.sheet(0).unwrap().formatted_value("B35"));
+    assert_eq!("1.235 ", book.sheet(0).unwrap().formatted_value("B34"));
+    assert_eq!("1 ", book.sheet(0).unwrap().formatted_value("B35"));
     assert_eq!("", book.sheet(0).unwrap().formatted_value("B36"));
     assert_eq!(
         "123456789012345678",
@@ -401,333 +402,96 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
     book.sheet_by_name("DeletedSheet").unwrap();
     book.remove_sheet_by_name("DeletedSheet").unwrap();
 
-    // add chart (line chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("A1");
-    to_marker.set_coordinate("B2");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::LineChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title")
-        .set_grouping(drawing::charts::GroupingValues::Standard);
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (pie chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("B1");
-    to_marker.set_coordinate("C2");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::PieChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (doughnut chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("C1");
-    to_marker.set_coordinate("D2");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::DoughnutChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (area chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("D1");
-    to_marker.set_coordinate("E2");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::AreaChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (bar chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("E1");
-    to_marker.set_coordinate("F2");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::BarChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (bar 3d chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("A2");
-    to_marker.set_coordinate("B3");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::Bar3DChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (line 3d chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("B2");
-    to_marker.set_coordinate("C3");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::Line3DChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (pie 3d chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("C2");
-    to_marker.set_coordinate("D3");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::Pie3DChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (area 3d chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("D2");
-    to_marker.set_coordinate("E3");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::Area3DChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (of pie chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("E2");
-    to_marker.set_coordinate("F3");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::OfPieChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (bubble chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("A3");
-    to_marker.set_coordinate("B4");
-    let area_chart_series_list = vec![
-        "New Sheet!$G$7:$G$10",
-        "New Sheet!$H$7:$H$10",
-        "New Sheet!$I$7:$I$10",
+    // add charts (one of each of these kinds)
+    use umya_spreadsheet::{
+        drawingml::{
+            chart_spec::{
+                Categories,
+                ChartKind,
+                ChartSeries,
+                ChartSpec,
+                ChartTitle,
+                SeriesName,
+            },
+            sizes::{
+                DefaultFont,
+                Sizes,
+            },
+        },
+        structs::drawing::spreadsheet::{
+            ObjectName,
+            ObjectPlace,
+        },
+    };
+    let at = book
+        .sheet_collection()
+        .iter()
+        .position(|s| s.name() == "Sheet7")
+        .unwrap();
+    let sizes = Sizes::of(book.sheet(at).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let kinds = [
+        ChartKind::Line,
+        ChartKind::Pie,
+        ChartKind::Doughnut,
+        ChartKind::Area,
+        ChartKind::Bar,
+        ChartKind::Bar3D,
+        ChartKind::Line3D,
+        ChartKind::Pie3D,
+        ChartKind::Area3D,
+        ChartKind::PieOfPie,
+        ChartKind::Bubble,
+        ChartKind::Radar,
+        ChartKind::Scatter,
     ];
-    let series_title_list = vec!["Line1", "Line2", "Line3"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::BubbleChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (radar chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("B3");
-    to_marker.set_coordinate("C4");
-    let area_chart_series_list = vec![
-        "New Sheet!$G$7:$G$10",
-        "New Sheet!$H$7:$H$10",
-        "New Sheet!$I$7:$I$10",
-    ];
-    let series_title_list = vec!["Line1", "Line2", "Line3"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::RadarChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
-
-    // add chart (scatter chart)
-    let mut from_marker = drawing::spreadsheet::MarkerType::default();
-    let mut to_marker = drawing::spreadsheet::MarkerType::default();
-    from_marker.set_coordinate("C3");
-    to_marker.set_coordinate("D4");
-    let area_chart_series_list = vec!["New Sheet!$G$7:$G$10", "New Sheet!$H$7:$H$10"];
-    let series_title_list = vec!["Line1", "Line2"];
-    let series_point_title_list = vec!["Point1", "Point2", "Point3", "Point4"];
-    let mut chart = Chart::default();
-    chart
-        .new_chart(
-            &ChartType::ScatterChart,
-            from_marker,
-            to_marker,
-            area_chart_series_list,
-        )
-        .set_series_title(series_title_list)
-        .set_series_point_title(series_point_title_list)
-        .set_default_language("ja-JP")
-        .set_title("Chart Title")
-        .set_horizontal_title("Horizontal Title")
-        .set_vertical_title("Vertical Title");
-    book.sheet_by_name_mut("Sheet7").unwrap().add_chart(chart);
+    for (n, kind) in kinds.into_iter().enumerate() {
+        let points = ["Point1", "Point2", "Point3", "Point4"];
+        let series = |name: &str, vals: &str| ChartSeries {
+            name:  Some(SeriesName::Text(name.to_string())),
+            cats:  Some(if kind.xy() {
+                Categories::Cells("'New Sheet'!$G$7:$G$10".to_string())
+            } else {
+                Categories::Texts(points.iter().map(ToString::to_string).collect())
+            }),
+            vals:  vals.to_string(),
+            sizes: kind.bubble().then(|| "'New Sheet'!$I$7:$I$10".to_string()),
+        };
+        let mut spec = ChartSpec::new(
+            kind,
+            if kind.xy() {
+                vec![series("Line1", "'New Sheet'!$H$7:$H$10")]
+            } else {
+                vec![
+                    series("Line1", "'New Sheet'!$G$7:$G$10"),
+                    series("Line2", "'New Sheet'!$H$7:$H$10"),
+                ]
+            },
+        );
+        spec.title = ChartTitle::Text("Chart Title".to_string());
+        spec.category_title = Some("Horizontal Title".to_string());
+        spec.value_title = Some("Vertical Title".to_string());
+        let (col, row) = (1 + (n as u32 % 3) * 8, 1 + (n as u32 / 3) * 16);
+        let place = ObjectPlace::Cells {
+            from_col: col,
+            from_row: row,
+            to_col:   col + 7,
+            to_row:   row + 15,
+        };
+        let name = ObjectName::Numbered("Chart".to_string());
+        let id = book
+            .add_chart(at, &sizes, &spec, Some(place), name, "ja-JP")
+            .unwrap();
+        assert_eq!(
+            book.sheet(at).unwrap().chart_spec(id).map(|s| s.kind),
+            Some(kind)
+        );
+    }
 
     // Add Image
     let _unused = book.new_sheet("Sheet Image");
     let mut marker = drawing::spreadsheet::MarkerType::default();
     marker.set_coordinate("B3");
-    let mut image = Image::default();
-    image.new_image("./images/sample1.png", marker);
+    let image = drawing::spreadsheet::DrawingAnchor::new_image("./images/sample1.png", marker);
     book.sheet_by_name_mut("Sheet Image")
         .unwrap()
         .add_image(image);
@@ -739,12 +503,32 @@ fn insert_and_remove_cells() {
     let path = std::path::Path::new("./tests/test_files/aaa_insertCell.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
 
-    book.insert_new_row("Sheet1", 2, 3);
-    book.insert_new_column("Sheet1", "B", 3);
-    book.insert_new_column_by_index("Sheet1", 2, 3);
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(2, 3),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 3),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(2, 3),
+    )
+    .unwrap();
 
-    book.remove_row("Sheet1", 6, 2);
-    book.remove_column_by_index("Sheet1", 6, 2);
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(6, 2),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(6, 2),
+    )
+    .unwrap();
 
     // writer
     let path = std::path::Path::new("./tests/result_files/bbb_insertCell.xlsx");
@@ -1388,7 +1172,8 @@ fn issue_162() {
 
 #[test]
 fn issue_172() {
-    let value = helper::date::convert_date(2024, 2, 3, 10, 59, 00);
+    let value = gridcraft_core::date::serial_from_ymd(Default::default(), 2024, 2, 3).unwrap()
+        + gridcraft_core::date::time_fraction(10.0, 59.0, 0.0);
     let mut numbering_format = NumberingFormat::default();
     numbering_format.set_format_code("dd-mmm-yy");
 
@@ -1422,8 +1207,12 @@ fn issue_178() {
 fn issue_181() {
     let path = std::path::Path::new("./tests/test_files/issue_181.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
-    let mut sheet = book.sheet_by_name_mut("LOV").unwrap();
-    sheet.remove_row(2, 1);
+    book.edit_lines(
+        "LOV",
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(2, 1),
+    )
+    .unwrap();
+    let sheet = book.sheet_by_name_mut("LOV").unwrap();
     for (key, row) in sheet.row_dimensions_to_hashmap() {
         assert_eq!(key, &1);
         assert_eq!(row.row_num(), 1);
@@ -1438,15 +1227,29 @@ fn issue_181_2() {
     let path = std::path::Path::new("./tests/test_files/issue_181_2.xlsx");
 
     let mut book = reader::xlsx::read(path).unwrap();
-    let shee1: &mut Worksheet = book.sheet_mut(0).unwrap();
+    let name = book.sheet(0).unwrap().name().to_string();
     let new_row_index = 4;
-    shee1.insert_new_row(new_row_index, 5);
-    shee1.cell_mut((1, new_row_index)).set_value("123");
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(new_row_index, 5),
+    )
+    .unwrap();
+    book.sheet_mut(0)
+        .unwrap()
+        .cell_mut((1, new_row_index))
+        .set_value("123");
 
     let template_row_index = 3;
-    shee1.remove_row(template_row_index, 1);
-
-    shee1.remove_column("B", 1);
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(template_row_index, 1),
+    )
+    .unwrap();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(2, 1),
+    )
+    .unwrap();
 
     let path = std::path::Path::new("./tests/result_files/issue_181_2.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1539,12 +1342,40 @@ fn issue_190() {
     let mut book = reader::xlsx::read(path).unwrap();
 
     // remove
-    book.sheet_mut(0).unwrap().remove_column("E", 1);
-    book.sheet_mut(0).unwrap().remove_row(4, 1);
+    {
+        let name = book.sheet(0).unwrap().name().to_string();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(5, 1),
+        )
+        .unwrap();
+    }
+    {
+        let name = book.sheet(0).unwrap().name().to_string();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1),
+        )
+        .unwrap();
+    }
 
     // insert
-    book.sheet_mut(1).unwrap().insert_new_column("E", 1);
-    book.sheet_mut(1).unwrap().insert_new_row(4, 1);
+    {
+        let name = book.sheet(1).unwrap().name().to_string();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(5, 1),
+        )
+        .unwrap();
+    }
+    {
+        let name = book.sheet(1).unwrap().name().to_string();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(4, 1),
+        )
+        .unwrap();
+    }
 
     let path = std::path::Path::new("./tests/result_files/issue_190.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1554,7 +1385,14 @@ fn issue_190() {
 fn issue_194() {
     let path = std::path::Path::new("./tests/test_files/issue_194.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
-    book.sheet_mut(0).unwrap().insert_new_column("D", 1);
+    {
+        let name = book.sheet(0).unwrap().name().to_string();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(4, 1),
+        )
+        .unwrap();
+    }
 
     assert_eq!(
         book.sheet(0).unwrap().cell("B2").unwrap().formula(),
@@ -1653,7 +1491,14 @@ fn issue_188_4() {
     );
 
     // remove
-    book.sheet_mut(0).unwrap().remove_column("E", 1);
+    {
+        let name = book.sheet(0).unwrap().name().to_string();
+        book.edit_lines(
+            &name,
+            &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(5, 1),
+        )
+        .unwrap();
+    }
 
     assert_eq!(
         book.sheet(0).unwrap().cell("G4").unwrap().formula(),
@@ -1788,7 +1633,7 @@ fn issue_218() {
     style.set_fill(fill);
 
     let mut form = Formula::default();
-    form.set_string_value("20");
+    form.set_text("20");
 
     let mut cond = ConditionalFormattingRule::default();
     cond.set_type(ConditionalFormatValues::CellIs)
@@ -2425,7 +2270,7 @@ fn theme_and_indexed_styles_do_not_alias_in_cell_row_column_or_dxf() {
         .set_priority(1)
         .set_style(themed);
     let mut formula = Formula::default();
-    formula.set_string_value("TRUE()");
+    formula.set_text("TRUE()");
     rule.set_formula(formula);
     let mut group = ConditionalFormatting::default();
     group.sequence_of_references_mut().set_sqref("A1:B2");
@@ -2506,7 +2351,7 @@ fn expanded_font_and_fill_colours_survive_all_style_consumers() {
         .set_priority(1)
         .set_style(style);
     let mut formula = Formula::default();
-    formula.set_string_value("TRUE()");
+    formula.set_text("TRUE()");
     rule.set_formula(formula);
     let mut group = ConditionalFormatting::default();
     group.sequence_of_references_mut().set_sqref("A1:B2");
@@ -2843,8 +2688,12 @@ fn missing_attr_64450() {
 fn test_remove_row() {
     let path = std::path::Path::new("./tests/test_files/RemoveRow.xlsx");
     let mut book = umya_spreadsheet::reader::xlsx::read(path).unwrap();
-    let sheet = book.sheet_mut(0).unwrap();
-    sheet.remove_row(3, 1);
+    let name = book.sheet(0).unwrap().name().to_string();
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(3, 1),
+    )
+    .unwrap();
     let out = std::path::Path::new("./tests/result_files/RemoveRow.xlsx");
     umya_spreadsheet::writer::xlsx::write(&book, out).unwrap();
 }
@@ -3040,9 +2889,9 @@ fn chart_legend_absence_roundtrips() {
 }
 
 #[test]
-fn set_legend_present_false_suppresses_legend() {
-    // Public API: set_legend_present(false) drops the <c:legend> block on save
-    // (matches Excel's "no legend" toggle / rust_xlsxwriter set_hidden()).
+fn a_chart_without_a_legend_is_written_without_one() {
+    // The charts of the file that can be made here, written again without
+    // their legends.
     use std::io::Read;
 
     use umya_spreadsheet::{
@@ -3055,20 +2904,25 @@ fn set_legend_present_false_suppresses_legend() {
     std::fs::create_dir_all(out_dir).unwrap();
 
     let mut book = reader::xlsx::read(src).expect("read aaa.xlsx");
-    for sheet in book.sheet_collection_mut().iter_mut() {
-        for chart in sheet.chart_collection_mut().iter_mut() {
-            chart
-                .chart_space_mut()
-                .chart_mut()
-                .set_legend_present(false);
+    let mut changed = 0;
+    for at in 0..book.sheet_count() {
+        let frames = book.sheet(at).unwrap().worksheet_drawing().chart_frames();
+        for (id, _) in frames {
+            let Some(mut spec) = book.sheet(at).unwrap().chart_spec(id) else {
+                continue;
+            };
+            spec.legend = None;
+            book.set_chart(at, id, &spec, "ja-JP").unwrap();
+            changed += 1;
         }
     }
+    assert!(changed > 0, "aaa.xlsx should contain charts made here");
     let out_path = out_dir.join("aaa_legend_suppressed.xlsx");
     writer::xlsx::write(&book, &out_path).expect("write");
 
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&out_path).unwrap()).unwrap();
     let mut charts = 0;
-    let mut with_legend = 0;
+    let mut without_legend = 0;
     for i in 0..zip.len() {
         let mut e = zip.by_index(i).unwrap();
         let name = e.name().to_string();
@@ -3076,15 +2930,15 @@ fn set_legend_present_false_suppresses_legend() {
             charts += 1;
             let mut s = String::new();
             e.read_to_string(&mut s).unwrap();
-            if s.contains("<c:legend>") {
-                with_legend += 1;
+            if !s.contains("<c:legend>") {
+                without_legend += 1;
             }
         }
     }
-    assert!(charts > 0, "aaa.xlsx should contain charts");
-    assert_eq!(
-        with_legend, 0,
-        "set_legend_present(false) should suppress all legends; {with_legend}/{charts} remain"
+    assert!(charts >= changed);
+    assert!(
+        without_legend >= changed,
+        "{without_legend} of {charts} without a legend, {changed} changed"
     );
 }
 

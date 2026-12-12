@@ -116,9 +116,9 @@ fn between_and_number_format() {
     r.set_operator(umya_spreadsheet::ConditionalFormattingOperatorValues::Between);
     r.set_priority(1);
     let mut f1 = Formula::default();
-    f1.set_string_value("1");
+    f1.set_text("1");
     let mut f2 = Formula::default();
-    f2.set_string_value("5");
+    f2.set_text("5");
     r.add_formula_collection(f1).add_formula_collection(f2);
     let mut style = Style::default();
     let mut nf = NumberingFormat::default();
@@ -138,7 +138,7 @@ fn between_and_number_format() {
     let fs: Vec<_> = r
         .formula_collection()
         .iter()
-        .map(|f| f.address_str())
+        .map(|f| f.text().to_string())
         .collect();
     assert_eq!(fs, ["1", "5"]);
     let style = r.style().unwrap();

@@ -78,6 +78,18 @@ impl PresetColor {
         self.alpha = Some(value);
     }
 
+    /// The alpha set (`None`: taken away), written after the other
+    /// transforms.
+    pub(crate) fn set_alpha_last(&mut self, alpha: Option<&str>) {
+        self.unknown.remove_children("a:alpha");
+        self.unknown.replace_after("a:alpha", None);
+        self.alpha = alpha.map(|v| {
+            let mut a = Alpha::default();
+            a.set_val(v);
+            a
+        });
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

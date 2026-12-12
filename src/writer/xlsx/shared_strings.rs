@@ -15,16 +15,16 @@ use super::{
 use crate::{
     helper::const_str::PKG_SHARED_STRINGS,
     structs::{
-        SharedStringTable,
+        SharedStrings,
         WriterManager,
     },
 };
 
 pub(crate) fn write<W: io::Seek + io::Write>(
-    shared_string_table: &SharedStringTable,
+    shared_string_table: &SharedStrings,
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    if shared_string_table.shared_string_item().is_empty() {
+    if !shared_string_table.has_value() {
         return Ok(());
     }
 

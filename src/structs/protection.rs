@@ -16,7 +16,7 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
-#[derive(Default, Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Default, Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Protection {
     locked: BooleanValue,
     hidden: BooleanValue,
@@ -55,23 +55,6 @@ impl Protection {
     #[inline]
     pub fn set_hidden(&mut self, value: bool) {
         self.hidden.set_value(value);
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}",
-            self.locked.hash_string(),
-            self.hidden.hash_string()
-        ))
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
     }
 
     #[inline]

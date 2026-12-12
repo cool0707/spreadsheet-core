@@ -9,17 +9,13 @@ use quick_xml::{
     events::Event,
 };
 
-use super::{
-    XlsxError,
-    driver::{
-        get_attribute,
-        get_attribute_value,
-        xml_read_loop,
-    },
+use super::driver::{
+    get_attribute,
+    xml_read_loop,
 };
 use crate::{
     AutoFilter,
-    helper::formula::FormulaToken,
+    helper::formula::SharedMaster,
     structs::{
         Columns,
         ConditionalFormatting,
@@ -42,7 +38,7 @@ pub(crate) fn read(
     relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
-) -> Result<(), XlsxError> {
+) {
     let plain = super::worksheet_namespace::names_are_plain(source);
     let data = io::Cursor::new(source);
     read_from_reader(
@@ -52,7 +48,7 @@ pub(crate) fn read(
         relationships,
         shared_string_table,
         stylesheet,
-    )
+    );
 }
 
 /// The elements of a sheet the model has nothing for, kept as read and
@@ -93,12 +89,12 @@ fn read_from_reader<R: io::BufRead>(
     relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
-) -> Result<(), XlsxError> {
+) {
     let mut reader = Reader::from_reader(
         super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
     );
     reader.config_mut().trim_text(true);
-    let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
+    let mut formula_shared_list: HashMap<u32, SharedMaster> = HashMap::new();
     let mut previous_row = 0;
     xml_read_loop!(
         reader,
@@ -116,22 +112,12 @@ fn read_from_reader<R: io::BufRead>(
                     .sheet_format_properties_mut()
                     .set_attributes(&mut reader, e);
             }
-            b"selection" => {
-                for a in e.attributes().with_checks(false) {
-                    match a {
-                        Ok(ref attr) if attr.key.0 == b"activeCell" => {
-                            worksheet.set_active_cell(get_attribute_value(attr)?);
-                        }
-                        Ok(_) | Err(_) => {}
-                    }
-                }
-            }
             b"row" => {
                 let mut obj = Row::default();
                 obj.set_attributes(
                     &mut reader,
                     e,
-                    worksheet.cells_crate_mut(),
+                    worksheet.cell_collection_mut(),
                     shared_string_table,
                     stylesheet,
                     &mut formula_shared_list,
@@ -148,11 +134,11 @@ fn read_from_reader<R: io::BufRead>(
             b"cols" => {
                 let mut obj = Columns::default();
                 obj.set_attributes(&mut reader, e, stylesheet);
-                worksheet.set_column_dimensions_crate(obj);
+                worksheet.set_columns(obj);
             }
             b"mergeCells" => {
                 worksheet
-                    .merge_cells_crate_mut()
+                    .merged_ranges_mut()
                     .set_attributes(&mut reader, e);
             }
             b"conditionalFormatting" => {
@@ -161,19 +147,19 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.add_conditional_formatting_collection(obj);
             }
             b"worksheet" => {
-                worksheet.kept_relationships_mut().set_namespaces(e);
+                worksheet.kept_content_mut().set_namespaces(e);
             }
             b"controls" => {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
                     *worksheet.sheet_controls_mut() = crate::structs::SheetControls::read(&tree);
                 }
             }
             name if KEPT_ELEMENTS.contains(&name) => {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
                     let name = String::from_utf8_lossy(name).to_string();
-                    worksheet.kept_relationships_mut().add_tree(&name, tree);
+                    worksheet.kept_content_mut().add_tree(&name, tree);
                 }
             }
             // An extension of the sheet the model does not read (sparklines,
@@ -184,9 +170,9 @@ fn read_from_reader<R: io::BufRead>(
                 Some("{78C0D931-6437-407d-A8EE-F0AAD7539E65}" | "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}")
             ) =>
             {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
-                    worksheet.kept_relationships_mut().add_tree("ext", tree);
+                    worksheet.kept_content_mut().add_tree("ext", tree);
                 }
             }
             b"x14:conditionalFormattings" => {
@@ -257,22 +243,12 @@ fn read_from_reader<R: io::BufRead>(
                     .sheet_format_properties_mut()
                     .set_attributes(&mut reader, e);
             }
-            b"selection" => {
-                for a in e.attributes().with_checks(false) {
-                    match a {
-                        Ok(ref attr) if attr.key.0 == b"activeCell" => {
-                            worksheet.set_active_cell(get_attribute_value(attr)?);
-                        }
-                        Ok(_) | Err(_) => {}
-                    }
-                }
-            }
             b"row" => {
                 let mut obj = Row::default();
                 obj.set_attributes(
                     &mut reader,
                     e,
-                    worksheet.cells_crate_mut(),
+                    worksheet.cell_collection_mut(),
                     shared_string_table,
                     stylesheet,
                     &mut formula_shared_list,
@@ -303,10 +279,10 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.header_footer_mut().set_options(e);
             }
             name if KEPT_ELEMENTS.contains(&name) => {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, true, &context) {
                     let name = String::from_utf8_lossy(name).to_string();
-                    worksheet.kept_relationships_mut().add_tree(&name, tree);
+                    worksheet.kept_content_mut().add_tree(&name, tree);
                 }
             }
             // How the furigana of the sheet are shown.
@@ -345,8 +321,6 @@ fn read_from_reader<R: io::BufRead>(
         },
         Event::Eof => break,
     );
-
-    Ok(())
 }
 
 /// Reads a hyperlink and the cell it belongs to. `ref` can be a range (Excel

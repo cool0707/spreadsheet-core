@@ -41,7 +41,6 @@ use crate::{
             Order,
             WorksheetDrawing,
             box_of,
-            listed_mirror,
             marker_at,
             marker_point,
             on_sheet,
@@ -52,7 +51,7 @@ use crate::{
             SheetControl,
             SheetControls,
         },
-        vml::KeptVmlShape,
+        vml::VmlControlShape,
     },
 };
 
@@ -429,8 +428,9 @@ pub(super) fn vml_anchor(sizes: &Sizes, b: Bx) -> String {
     )
 }
 
-/// A VML style with the position and size of a box (pt) written in it.
-fn vml_style(style: &str, b: Bx) -> String {
+/// A VML style with the position and size of a box (pt) written in it:
+/// in place of those it has, else after what it has.
+pub(super) fn vml_style(style: &str, b: Bx) -> String {
     let pt = |px: f64| format!("{}pt", (px * 0.75 * 100.0).round() / 100.0);
     let set = [
         ("margin-left", pt(b.0)),
@@ -475,7 +475,7 @@ fn styled_visibility(style: &str, hidden: bool) -> String {
 /// sheet when it is made whole).
 struct Controls {
     list:     SheetControls,
-    vml:      Vec<KeptVmlShape>,
+    vml:      Vec<VmlControlShape>,
     drawing:  WorksheetDrawing,
     /// The relationships of the pictures of the controls deleted.
     pictures: Vec<String>,
@@ -1284,19 +1284,10 @@ impl Worksheet {
     }
 
     /// The objects of the drawing of the sheet in their order, as Excel
-    /// lists them in `Shapes` (see [`WorksheetDrawing::listed_objects`]),
-    /// the mirrors of the embedded objects added (not read) last, as they
-    /// are written.
+    /// lists them in `Shapes` (see [`WorksheetDrawing::listed_objects`]).
     #[must_use]
     pub fn listed_objects(&self) -> Vec<ListedObject> {
-        let mut out = self.worksheet_drawing().listed_objects();
-        out.extend(
-            self.ole_objects()
-                .ole_object()
-                .iter()
-                .filter_map(|o| listed_mirror(o.two_cell_anchor())),
-        );
-        out
+        self.worksheet_drawing().listed_objects()
     }
 
     /// The text of the control whose shape is `id` (1025 of `_x0000_s1025`)
@@ -1319,7 +1310,7 @@ impl Worksheet {
         self.vml_controls()
             .iter()
             .find(|s| s.shape_id() == id)
-            .and_then(KeptVmlShape::box_text)
+            .and_then(VmlControlShape::box_text)
     }
 
     /// The control whose shape is `id` (1025 of `_x0000_s1025`) changed as
@@ -1379,7 +1370,7 @@ impl Worksheet {
         self.set_worksheet_drawing(c.drawing);
         for id in c.pictures {
             if !self.refers_to_kept(&id) {
-                self.kept_relationships_mut().remove(&id);
+                self.kept_content_mut().remove(&id);
             }
         }
         Ok(cell)

@@ -28,8 +28,8 @@ struct Pair {
 }
 
 impl Pair {
-    fn new(wb: Workbook) -> Pair {
-        Pair { plain: wb.clone(), shared: wb, shapes: Shapes::default(), calc: (Calc::new(), Calc::new()) }
+    fn new(book: Workbook) -> Pair {
+        Pair { plain: book.clone(), shared: book, shapes: Shapes::default(), calc: (Calc::new(), Calc::new()) }
     }
 
     fn put(&mut self, sheet: usize, c: &str, input: &str) {
@@ -38,7 +38,7 @@ impl Pair {
             None => (a1(c), None),
         };
         for shared in [false, true] {
-            let wb = if shared { &mut self.shared } else { &mut self.plain };
+            let book = if shared { &mut self.shared } else { &mut self.plain };
             let cell = if let Some(text) = input.strip_prefix('=') {
                 let mut f = Formula::new(text);
                 f.array = array;
@@ -47,9 +47,9 @@ impl Pair {
                 }
                 Cell::formula(f)
             } else {
-                Cell::value(gridcraft_core::parse::parse_input(input, wb.date_system).value)
+                Cell::value(gridcraft_core::parse::parse_input(input, book.date_system).value)
             };
-            wb.sheet_mut(sheet).unwrap().cells.set(at, cell);
+            book.sheet_mut(sheet).unwrap().cells.set(at, cell);
         }
     }
 
@@ -75,18 +75,18 @@ impl Pair {
     }
 
     fn calculate(&mut self, what: &str) {
-        self.calc.0.rebuild_in(&self.plain);
-        self.calc.0.recalc_all_in(&mut self.plain);
-        self.calc.1.rebuild_in(&self.shared);
-        self.calc.1.recalc_all_in(&mut self.shared);
+        self.calc.0.rebuild(&self.plain);
+        self.calc.0.recalc_all(&mut self.plain);
+        self.calc.1.rebuild(&self.shared);
+        self.calc.1.recalc_all(&mut self.shared);
         self.compare(what);
     }
 
     /// Writes a constant and calculates what depends on it.
     fn edit(&mut self, sheet: usize, c: &str, input: &str) {
         self.put(sheet, c, input);
-        self.calc.0.cells_changed_in(&mut self.plain, &[(sheet, a1(c))]);
-        self.calc.1.cells_changed_in(&mut self.shared, &[(sheet, a1(c))]);
+        self.calc.0.cells_changed(&mut self.plain, &[(sheet, a1(c))]);
+        self.calc.1.cells_changed(&mut self.shared, &[(sheet, a1(c))]);
         self.compare(&format!("after {c} = {input}"));
     }
 
@@ -116,10 +116,10 @@ fn rows(make: &dyn Fn(u32) -> Vec<(&'static str, String)>) -> Vec<Input> {
 
 #[test]
 fn filled_columns_calculate_as_their_own_trees_do() {
-    let mut wb = Workbook::new();
-    wb.sheets.push(Arc::new(Sheet::new("Other")));
-    wb.names = vec![name("Rate", "0.5"), name("Left", "Sheet1!XFD1"), name("Above", "Sheet1!A1048576"), name("Twice", "LAMBDA(v,v*2)")];
-    let mut p = Pair::new(wb);
+    let mut book = Workbook::new();
+    book.sheets.push(Arc::new(Sheet::new("Other")));
+    book.names = vec![name("Rate", "0.5"), name("Left", "Sheet1!XFD1"), name("Above", "Sheet1!A1048576"), name("Twice", "LAMBDA(v,v*2)")];
+    let mut p = Pair::new(book);
     p.all(&[(0, "A1".into(), "10".into()), (0, "B1".into(), "2".into()), (1, "A1".into(), "100".into())]);
     for r in 1..=31u32 {
         p.put(1, &format!("B{r}"), &format!("{}", r * 7));
@@ -158,9 +158,9 @@ fn filled_columns_calculate_as_their_own_trees_do() {
 
 #[test]
 fn arrays_tables_and_criteria_calculate_as_their_own_trees_do() {
-    let mut wb = Workbook::new();
+    let mut book = Workbook::new();
     let column = |n: &str| TableColumn { name: n.to_string() };
-    wb.sheet_mut(0).unwrap().tables.push(Table {
+    book.sheet_mut(0).unwrap().tables.push(Table {
         name: "Sales".into(),
         range: RangeRef::parse("A1:D31").unwrap(),
         header_row: true,
@@ -168,7 +168,7 @@ fn arrays_tables_and_criteria_calculate_as_their_own_trees_do() {
         columns: vec![column("Qty"), column("Price"), column("Kind"), column("Total")],
         filter: Vec::new(),
     });
-    let mut p = Pair::new(wb);
+    let mut p = Pair::new(book);
     p.all(&[(0, "A1".into(), "Qty".into()), (0, "B1".into(), "Price".into()), (0, "C1".into(), "Kind".into()), (0, "D1".into(), "Total".into())]);
     p.all(&rows(&|r| {
         vec![

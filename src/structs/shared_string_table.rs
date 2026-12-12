@@ -2,6 +2,7 @@
 use std::{
     collections::HashMap,
     io::Cursor,
+    sync::Arc,
 };
 
 use quick_xml::{
@@ -26,11 +27,11 @@ use crate::{
     },
 };
 
+/// The shared strings of a file, as read: the cells refer to them by their
+/// places.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct SharedStringTable {
     shared_string_item: Vec<SharedStringItem>,
-    map:                HashMap<u64, usize>,
-    regist_count:       usize,
 }
 
 impl SharedStringTable {
@@ -39,61 +40,11 @@ impl SharedStringTable {
         &self.shared_string_item
     }
 
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn shared_string_item_mut(&mut self) -> &mut Vec<SharedStringItem> {
-        &mut self.shared_string_item
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use shared_string_item_mut()")]
-    pub(crate) fn get_shared_string_item_mut(&mut self) -> &mut Vec<SharedStringItem> {
-        self.shared_string_item_mut()
-    }
-
-    #[inline]
-    pub(crate) fn set_shared_string_item(&mut self, value: SharedStringItem) -> &mut Self {
-        self.shared_string_item.push(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn has_value(&self) -> bool {
-        !self.shared_string_item.is_empty()
-    }
-
-    pub(crate) fn set_cell(&mut self, value: &CellValue) -> usize {
-        self.regist_count += 1;
-
-        let mut shared_string_item = SharedStringItem::default();
-
-        if let Some(v) = value.text() {
-            shared_string_item.set_text(v);
-        }
-        if let Some(v) = value.rich_text() {
-            shared_string_item.set_rich_text(v);
-        }
-        shared_string_item.set_phonetic(value.phonetic());
-
-        let hash_code = shared_string_item.hash_u64();
-        let n = if let Some(v) = self.map.get(&hash_code) {
-            *v
-        } else {
-            let n = self.shared_string_item.len();
-            self.map.insert(hash_code, n);
-            self.set_shared_string_item(shared_string_item);
-            n
-        };
-        n
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
     ) {
-        let mut n: usize = 0;
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -101,11 +52,7 @@ impl SharedStringTable {
                     let mut shared_string_item = SharedStringItem::default();
                     shared_string_item.set_attributes(reader, e);
 
-                    let hash_code = shared_string_item.hash_u64();
-                    self.map.insert(hash_code, n);
-                    self.set_shared_string_item(shared_string_item);
-
-                    n += 1;
+                    self.shared_string_item.push(shared_string_item);
                 }
             },
             Event::End(ref e) => {
@@ -117,6 +64,72 @@ impl SharedStringTable {
         );
     }
 
+}
+
+/// A string the writer shares.
+#[derive(Debug)]
+enum Shared {
+    /// Text alone: the cells that hold the same allocation, or the same
+    /// text, share it.
+    Plain(Arc<str>),
+    /// Rich text, or text with its phonetic reading.
+    Item(Box<SharedStringItem>),
+}
+
+/// The shared strings of a file being written: made by the writer as it
+/// writes the cells, for that file only.
+#[derive(Default, Debug)]
+pub(crate) struct SharedStrings {
+    list:  Vec<Shared>,
+    /// Text alone -> its place.
+    plain: HashMap<Arc<str>, usize>,
+    /// The XML of the others -> their place.
+    items: HashMap<Vec<u8>, usize>,
+    /// How many cells refer to them.
+    count: usize,
+}
+
+impl SharedStrings {
+    #[inline]
+    pub(crate) fn has_value(&self) -> bool {
+        !self.list.is_empty()
+    }
+
+    /// The place of the text of the cell `value` (shared from now on).
+    pub(crate) fn set_cell(&mut self, value: &CellValue) -> usize {
+        self.count += 1;
+        let phonetic = value.phonetic();
+        if let (super::CellRawValue::String(text), None) = (value.raw_value(), phonetic) {
+            if let Some(n) = self.plain.get(&**text) {
+                return *n;
+            }
+            let n = self.list.len();
+            self.plain.insert(text.clone(), n);
+            self.list.push(Shared::Plain(text.clone()));
+            return n;
+        }
+
+        let mut item = SharedStringItem::default();
+        if let Some(v) = value.text() {
+            item.set_text(v);
+        }
+        if let Some(v) = value.rich_text() {
+            item.set_rich_text(v);
+        }
+        item.set_phonetic(phonetic);
+        let mut xml = Writer::new(Cursor::new(Vec::new()));
+        item.write_to(&mut xml);
+        let n = self.list.len();
+        match self.items.entry(xml.into_inner().into_inner()) {
+            std::collections::hash_map::Entry::Occupied(e) => *e.get(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(n);
+                self.list.push(Shared::Item(Box::new(item)));
+                n
+            }
+        }
+    }
+
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // sst
         write_start_tag(
@@ -124,19 +137,18 @@ impl SharedStringTable {
             "sst",
             vec![
                 ("xmlns", SHEET_MAIN_NS).into(),
-                ("count", self.regist_count.to_string()).into(),
-                (
-                    "uniqueCount",
-                    &self.shared_string_item.len().to_string(),
-                )
-                    .into(),
+                ("count", self.count.to_string()).into(),
+                ("uniqueCount", &self.list.len().to_string()).into(),
             ],
             false,
         );
 
         // si
-        for obj in &self.shared_string_item {
-            obj.write_to(writer);
+        for shared in &self.list {
+            match shared {
+                Shared::Plain(text) => SharedStringItem::write_plain(text, writer),
+                Shared::Item(item) => item.write_to(writer),
+            }
         }
 
         write_end_tag(writer, "sst");

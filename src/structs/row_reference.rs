@@ -1,11 +1,3 @@
-use crate::{
-    helper::coordinate::{
-        adjustment_insert_coordinate,
-        adjustment_remove_coordinate,
-        is_remove_coordinate,
-    },
-    traits::AdjustmentValue,
-};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct RowReference {
@@ -104,19 +96,14 @@ impl RowReference {
         self.coordinate()
     }
 }
-impl AdjustmentValue for RowReference {
-    #[inline]
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        self.num = adjustment_insert_coordinate(self.num, root_num, offset_num);
+impl RowReference {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.num = edit.row(self.num);
     }
 
-    #[inline]
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        self.num = adjustment_remove_coordinate(self.num, root_num, offset_num);
-    }
-
-    #[inline]
-    fn is_remove_value(&self, root_num: u32, offset_num: u32) -> bool {
-        is_remove_coordinate(self.num, root_num, offset_num)
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        edit.removes_row(self.num)
     }
 }

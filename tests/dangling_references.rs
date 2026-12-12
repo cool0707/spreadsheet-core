@@ -57,10 +57,7 @@ fn read(bytes: Vec<u8>) -> umya_spreadsheet::Workbook {
 #[test]
 fn defined_name_scoped_to_a_missing_sheet_is_dropped() {
     let mut book = umya_spreadsheet::new_file();
-    book.sheet_mut(0)
-        .unwrap()
-        .add_defined_name("Local", "Sheet1!$A$1")
-        .unwrap();
+    book.add_defined_name("Local", "Sheet1!$A$1", None).unwrap();
     let bytes = patch(
         &write(&book),
         |name| name == "xl/workbook.xml",
@@ -73,7 +70,7 @@ fn defined_name_scoped_to_a_missing_sheet_is_dropped() {
     );
 
     let book = read(bytes);
-    assert!(book.sheet(0).unwrap().defined_names().is_empty());
+    assert!(book.defined_names().is_empty());
 }
 
 #[test]

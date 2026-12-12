@@ -10,16 +10,9 @@ use quick_xml::{
 };
 
 use crate::{
-    helper::{
-        coordinate::index_from_coordinate,
-        formula::{
-            FormulaToken,
-            adjustment_formula_coordinate,
-            adjustment_insert_formula_coordinate,
-            adjustment_remove_formula_coordinate,
-            parse_to_tokens,
-            render,
-        },
+    helper::formula::{
+        ParsedFormula,
+        SharedMaster,
     },
     reader::driver::{
         get_attribute,
@@ -30,13 +23,8 @@ use crate::{
         CellFormulaValues,
         EnumTrait,
         EnumValue,
-        Range,
         StringValue,
         UInt32Value,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWith2Sheet,
     },
     writer::driver::{
         write_end_tag,
@@ -44,6 +32,19 @@ use crate::{
         write_text_node_conversion,
     },
 };
+
+/// How the formula of a cell is written among the cells that share one
+/// formula (`t="shared"`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SharedWrite<'a> {
+    /// Not one of them: a formula of its own.
+    No,
+    /// The first of them, which holds the formula and the range (`ref`) of
+    /// them all.
+    Master(&'a str),
+    /// Another of them: the index alone.
+    Member,
+}
 
 #[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
 pub struct CellFormula {
@@ -62,7 +63,6 @@ pub struct CellFormula {
     reference:      StringValue,
     shared_index:   UInt32Value,
     text:           StringValue,
-    text_view:      StringValue,
     dynamic_array:           bool,
     dynamic_array_collapsed: bool,
     parsed: Parsed,
@@ -71,7 +71,7 @@ pub struct CellFormula {
 /// What the program that calculates the workbook keeps with a formula (see
 /// [`CellFormula::parsed`]). It takes no part in comparing formulas.
 #[derive(Clone, Default)]
-struct Parsed(Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>);
+struct Parsed(Option<std::sync::Arc<dyn ParsedFormula>>);
 
 impl std::fmt::Debug for Parsed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -93,17 +93,18 @@ impl PartialOrd for Parsed {
 
 impl CellFormula {
     /// What the program that calculates the workbook keeps with this formula
-    /// (the formula as it parsed it, say), if it is a `T`. It moves and is
-    /// copied with the cell.
+    /// (the formula as it parsed it: [`ParsedFormula`]), if it is a `T`. It
+    /// moves and is copied with the cell.
     ///
-    /// A formula that has one is that program's: [`crate::Workbook::edit_lines`],
-    /// [`crate::Workbook::rewrite_formulas`] and the renaming of a sheet leave
-    /// its text as it is (the program writes the text from what it keeps
-    /// before the workbook is written).
+    /// What rewrites the formulas of the workbook
+    /// ([`crate::Workbook::edit_lines`], [`crate::Workbook::rewrite_formulas`],
+    /// the renaming and removing of a sheet) rewrites the tree it holds and
+    /// writes the text from it, so the two stay one formula.
     #[inline]
     #[must_use]
-    pub fn parsed<T: std::any::Any>(&self) -> Option<&T> {
-        self.parsed.0.as_deref()?.downcast_ref()
+    pub fn parsed<T: ParsedFormula>(&self) -> Option<&T> {
+        let kept: &dyn std::any::Any = self.parsed.0.as_deref()?;
+        kept.downcast_ref()
     }
 
     /// Whether the formula has something kept with it ([`Self::parsed`]).
@@ -116,7 +117,7 @@ impl CellFormula {
     /// Keeps `value` with the formula ([`Self::parsed`]); `None` drops what
     /// is kept.
     #[inline]
-    pub fn set_parsed(&mut self, value: Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>) -> &mut Self {
+    pub fn set_parsed(&mut self, value: Option<std::sync::Arc<dyn ParsedFormula>>) -> &mut Self {
         self.parsed = Parsed(value);
         self
     }
@@ -124,20 +125,8 @@ impl CellFormula {
     /// What is kept with the formula, to keep it with another.
     #[inline]
     #[must_use]
-    pub fn parsed_any(&self) -> Option<std::sync::Arc<dyn std::any::Any + Send + Sync>> {
+    pub fn parsed_any(&self) -> Option<std::sync::Arc<dyn ParsedFormula>> {
         self.parsed.0.clone()
-    }
-
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        if self.has_parsed() {
-            return;
-        }
-        if let Some(new) = rename.formula(self.text.value_str()) {
-            self.text.set_value(new);
-        }
-        if let Some(new) = rename.formula(self.text_view.value_str()) {
-            self.text_view.set_value(new);
-        }
     }
 
     /// Whether the formula is a dynamic array formula: one Excel evaluates
@@ -184,52 +173,15 @@ impl CellFormula {
     }
 
     /// Moves the range the formula fills (`ref` of an array or data table
-    /// formula) with its cell, as rows and columns are inserted.
-    pub(crate) fn adjustment_insert_reference(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.adjust_reference(|range| {
-            range.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        });
-    }
-
-    /// Moves the range the formula fills with its cell, as rows and columns
-    /// are removed.
-    pub(crate) fn adjustment_remove_reference(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.adjust_reference(|range| {
-            range.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        });
-    }
-
-    fn adjust_reference(&mut self, adjust: impl FnOnce(&mut Range)) {
+    /// formula) with its cell, as rows and columns are inserted and removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         let reference = self.reference.value_str();
         if reference.is_empty() || reference.split(':').count() > 2 {
             return;
         }
-        let mut range = Range::default();
-        range.set_range(reference);
-        adjust(&mut range);
-        self.reference.set_value(range.range());
+        if let Some(new) = edit.area(reference) {
+            self.reference.set_value(new);
+        }
     }
 
     /// Whether the formula is written as an array formula (`t="array"`).
@@ -457,12 +409,13 @@ impl CellFormula {
         self
     }
 
+    /// The formula as the file holds it (no `=`). A cell that shares its
+    /// formula with others (`t="shared"`) has the formula as it is in that
+    /// cell: it is worked out when the file is read, and the cells that
+    /// still share one formula are found again when the file is written.
     #[inline]
     #[must_use]
     pub fn text(&self) -> &str {
-        if self.text_view.has_value() {
-            return self.text_view.value_str();
-        }
         self.text.value_str()
     }
 
@@ -480,19 +433,13 @@ impl CellFormula {
     }
 
     #[inline]
-    pub fn set_text_view<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.text_view.set_value(value);
-        self
-    }
-
-    #[inline]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
         is_empty: bool,
         cell_reference_str: &str,
-        formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
+        formula_shared_list: &mut HashMap<u32, SharedMaster>,
     ) {
         set_string_from_xml!(self, e, always_calculate_array, "aca");
         set_string_from_xml!(self, e, bx, "bx");
@@ -514,47 +461,24 @@ impl CellFormula {
             self.text.set_value(crate::helper::utils::unescape_xml_text(&text));
         }
 
-        // Shared
+        // A cell that shares the formula of another: the formula as it
+        // is in this cell.
         if self.formula_type.value() == &CellFormulaValues::Shared {
+            let Some((col, row)) = crate::helper::formula::cell_index(cell_reference_str) else {
+                return;
+            };
             match formula_shared_list.get(&self.shared_index.value()) {
-                Some((parent_cell_reference_str, token)) => {
-                    let parent_cell = index_from_coordinate(parent_cell_reference_str);
-                    let self_cell = index_from_coordinate(cell_reference_str);
-                    let (Some(parent_col_num), Some(parent_row_num), ..) = parent_cell else {
-                        return;
-                    };
-                    let (Some(self_col_num), Some(self_row_num), ..) = self_cell else {
-                        return;
-                    };
-
-                    // Shared-formula sibling rebasing: translate every
-                    // RELATIVE reference in the master's formula by
-                    // (self - master) so each sibling references the cells at
-                    // its own offset; absolute refs ($A$1) stay put.
-                    //
-                    // `adjustment_insert_formula_coordinate` has insert-shift
-                    // semantics (shift refs at >= root by N) — the wrong
-                    // primitive here: it left every sibling pointing at the
-                    // master's relative cells (e.g. C1 rendered as `A1+1`
-                    // instead of `B1+1`). `adjustment_formula_coordinate` is
-                    // the translate-to-new-origin primitive.
-                    let offset_col_num: i32 = i32::try_from(self_col_num).unwrap()
-                        - i32::try_from(parent_col_num).unwrap();
-                    let offset_row_num: i32 = i32::try_from(self_row_num).unwrap()
-                        - i32::try_from(parent_row_num).unwrap();
-
-                    let mut token_new = token.clone();
-                    adjustment_formula_coordinate(&mut token_new, offset_col_num, offset_row_num);
-                    let value = render(token_new.as_ref());
-                    self.text_view.set_value(value);
+                Some(master) => {
+                    if is_empty || self.text.value_str().is_empty() {
+                        if let Some(text) = master.text_at(col, row) {
+                            self.text.set_value(text);
+                        }
+                    }
                 }
                 None => {
                     formula_shared_list.insert(
                         self.shared_index.value(),
-                        (
-                            cell_reference_str.to_string(),
-                            parse_to_tokens(format!("={}", self.text.value_str())),
-                        ),
+                        SharedMaster::new(col, row, self.text.value_str()),
                     );
                 }
             }
@@ -566,7 +490,7 @@ impl CellFormula {
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         coordinate: &str,
-        formula_shared_list: &HashMap<u32, (String, Option<String>)>,
+        shared: SharedWrite<'_>,
     ) {
         // f
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -595,6 +519,11 @@ impl CellFormula {
         let formula_type_str = self.formula_type.value_string();
         if is_array {
             attributes.push(("t", CellFormulaValues::Array.value_string()).into());
+        } else if self.formula_type.value() == &CellFormulaValues::Shared {
+            // (A formula that is no more shared is a formula of its own.)
+            if shared != SharedWrite::No {
+                attributes.push(("t", formula_type_str).into());
+            }
         } else if self.formula_type.has_value() {
             attributes.push(("t", formula_type_str).into());
         }
@@ -621,8 +550,6 @@ impl CellFormula {
             attributes.push(("r2", self.r2.value_str()).into());
         }
 
-        #[allow(unused_assignments)]
-        let mut reference_str = String::new();
         if is_array {
             // The cells the formula fills: the cell itself when nothing
             // else is known.
@@ -638,104 +565,20 @@ impl CellFormula {
             if self.reference.has_value() {
                 attributes.push(("ref", self.reference.value_str()).into());
             }
-        } else if let Some((start_col, end_col)) =
-            formula_shared_list.get(&self.shared_index.value())
-        {
-            if coordinate == start_col {
-                reference_str = match end_col {
-                    Some(v) => {
-                        format!("{start_col}:{v}")
-                    }
-                    None => start_col.clone(),
-                };
-                attributes.push(("ref", &reference_str).into());
-            }
+        } else if let SharedWrite::Master(reference) = shared {
+            attributes.push(("ref", reference).into());
         }
 
         let shared_index_str = self.shared_index.value_string();
-        if self.shared_index.has_value() {
+        let is_shared = !is_array && self.formula_type.value() == &CellFormulaValues::Shared;
+        if self.shared_index.has_value() && (!is_shared || shared != SharedWrite::No) {
             attributes.push(("si", &shared_index_str).into());
         }
 
         write_start_tag(writer, "f", attributes, false);
-        write_text_node_conversion(writer, self.text.value_str());
+        if !(is_shared && shared == SharedWrite::Member) {
+            write_text_node_conversion(writer, self.text.value_str());
+        }
         write_end_tag(writer, "f");
-    }
-}
-impl AdjustmentCoordinateWith2Sheet for CellFormula {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = self.text.value() {
-            let formula = adjustment_insert_formula_coordinate(
-                &mut parse_to_tokens(format!("={v}")),
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-                sheet_name,
-                self_sheet_name,
-                false,
-            );
-            self.text.set_value(formula);
-        }
-        if let Some(v) = self.text_view.value() {
-            let formula = adjustment_insert_formula_coordinate(
-                &mut parse_to_tokens(format!("={v}")),
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-                sheet_name,
-                self_sheet_name,
-                false,
-            );
-            self.text_view.set_value(formula);
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = self.text.value() {
-            let formula = adjustment_remove_formula_coordinate(
-                &mut parse_to_tokens(format!("={v}")),
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-                sheet_name,
-                self_sheet_name,
-                false,
-            );
-            self.text.set_value(formula);
-        }
-        if let Some(v) = self.text_view.value() {
-            let formula = adjustment_remove_formula_coordinate(
-                &mut parse_to_tokens(format!("={v}")),
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-                sheet_name,
-                self_sheet_name,
-                false,
-            );
-            self.text_view.set_value(formula);
-        }
     }
 }

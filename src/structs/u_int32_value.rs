@@ -1,4 +1,4 @@
-#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct UInt32Value {
     value: Option<u32>,
 }
@@ -39,13 +39,5 @@ impl UInt32Value {
     #[inline]
     pub(crate) fn has_value(&self) -> bool {
         self.value.is_some()
-    }
-
-    #[inline]
-    pub(crate) fn hash_string(&self) -> String {
-        if self.has_value() {
-            return self.value_string();
-        }
-        String::from("empty!!")
     }
 }

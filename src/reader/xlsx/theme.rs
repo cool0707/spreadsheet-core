@@ -35,7 +35,7 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>, path: &str) -> Result<
     );
 
     if !refers {
-        theme.set_kept(&data);
+        theme.set_tree(&data);
     }
     Ok(theme)
 }

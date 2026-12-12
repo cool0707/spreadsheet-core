@@ -38,11 +38,6 @@ impl Text {
         self
     }
 
-    #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(&*self.value)
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -55,15 +50,17 @@ impl Text {
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        // t
+        Self::write_value(&self.value, writer);
+    }
+
+    /// Writes `<t>` with the text `value`.
+    pub(crate) fn write_value(value: &str, writer: &mut Writer<Cursor<Vec<u8>>>) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
-        if self.value.starts_with(|c: char| c.is_whitespace())
-            || self.value.ends_with(|c: char| c.is_whitespace())
-        {
+        if value.starts_with(|c: char| c.is_whitespace()) || value.ends_with(|c: char| c.is_whitespace()) {
             attributes.push(("xml:space", "preserve").into());
         }
         write_start_tag(writer, "t", attributes, false);
-        write_text_node(writer, crate::helper::utils::escape_ooxml_string(&self.value));
+        write_text_node(writer, crate::helper::utils::escape_ooxml_string(value));
         write_end_tag(writer, "t");
     }
 }

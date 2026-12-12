@@ -1,5 +1,8 @@
 // fills
-use std::io::Cursor;
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+};
 
 use quick_xml::{
     Reader,
@@ -21,54 +24,53 @@ use crate::{
         MergeCells,
         Stylesheet,
     },
-    traits::AdjustmentValue,
     writer::driver::{
         write_end_tag,
         write_start_tag,
     },
 };
 
+/// The columns that have a width or a format of their own, by their number.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Columns {
-    column: Vec<Column>,
+    column: BTreeMap<u32, Column>,
 }
 
 impl Columns {
+    /// The columns in order.
     #[inline]
-    pub(crate) fn column_collection(&self) -> &[Column] {
-        &self.column
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Column> {
+        self.column.values()
     }
 
     #[inline]
-    pub(crate) fn column_collection_mut(&mut self) -> &mut Vec<Column> {
-        &mut self.column
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Column> {
+        self.column.values_mut()
     }
 
     #[inline]
     pub(crate) fn column(&self, value: u32) -> Option<&Column> {
-        self.column
-            .iter()
-            .find(|&column| value == column.col_num())
+        self.column.get(&value)
     }
 
     #[inline]
     pub(crate) fn column_mut(&mut self, value: u32) -> &mut Column {
-        if self.column(value).is_none() {
+        self.column.entry(value).or_insert_with(|| {
             let mut obj = Column::default();
             obj.set_col_num(value);
-            self.set_column(obj);
-        }
-        for column in self.column_collection_mut() {
-            if value == column.col_num() {
-                return column;
-            }
-        }
-        panic!("Column not found.");
+            obj
+        })
     }
-    
+
+    #[inline]
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Column) -> bool) {
+        self.column.retain(|_, column| keep(column));
+    }
+
+    /// Puts a column in place of the one with its number.
     #[inline]
     pub(crate) fn set_column(&mut self, value: Column) -> &mut Self {
-        self.column.push(value);
+        self.column.insert(value.col_num(), value);
         self
     }
 
@@ -77,7 +79,7 @@ impl Columns {
         cells: &Cells,
         merge_cells: &MergeCells,
     ) -> &mut Self {
-        for column in self.column_collection_mut() {
+        for column in self.column.values_mut() {
             let has_horizontal = merge_cells.has_horizontal(column.col_num());
             if has_horizontal {
                 continue;
@@ -130,9 +132,7 @@ impl Columns {
 
         // col
 
-        let mut column_copy = self.column.clone();
-        column_copy.sort_by_key(Column::col_num);
-        let mut column_iter = column_copy.iter();
+        let mut column_iter = self.column.values();
         let mut column_raw = column_iter.next();
         let mut obj = column_raw.unwrap();
         let mut min = obj.col_num();
@@ -204,18 +204,17 @@ impl Columns {
         write_start_tag(writer, "col", attributes, true);
     }
 }
-impl AdjustmentValue for Columns {
-    fn adjustment_insert_value(&mut self, root_num: u32, offset_num: u32) {
-        for column_dimension in &mut self.column {
-            column_dimension.adjustment_insert_value(root_num, offset_num);
-        }
-    }
-
-    fn adjustment_remove_value(&mut self, root_num: u32, offset_num: u32) {
-        self.column_collection_mut()
-            .retain(|x| !(x.is_remove_value(root_num, offset_num)));
-        for column_dimension in &mut self.column {
-            column_dimension.adjustment_remove_value(root_num, offset_num);
-        }
+impl Columns {
+    /// Moves the columns with the ones inserted or removed (those removed
+    /// go).
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.column = std::mem::take(&mut self.column)
+            .into_values()
+            .filter(|x| !x.removed_by(edit))
+            .map(|mut column| {
+                column.shift_lines(edit);
+                (column.col_num(), column)
+            })
+            .collect();
     }
 }

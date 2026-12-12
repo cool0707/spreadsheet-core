@@ -15,10 +15,7 @@ use std::{
 use umya_spreadsheet::{
     Workbook,
     drawingml::{
-        controls::{
-            Control,
-            controls,
-        },
+        controls::Control,
         package::Package,
     },
     helper::rewrite::LineEdit,
@@ -75,16 +72,20 @@ impl Package for Files {
     fn xml(&self, part: &str) -> Option<Node> {
         parse_lenient(self.0.get(part)?)
     }
-
-    fn bytes(&self, part: &str) -> Option<Vec<u8>> {
-        self.0.get(part).cloned()
-    }
 }
 
 /// The controls of the sheet `sheet` (`sheet3.xml`...) as a reader of the
 /// file sees them, by their numbers.
 fn controls_of(file: &[u8], sheet: &str) -> Vec<Control> {
-    let mut list = controls(&Files::of(file), &format!("xl/worksheets/{sheet}"));
+    let part = format!("xl/worksheets/{sheet}");
+    let files = Files::of(file);
+    let book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file)).unwrap();
+    let ws = book
+        .sheet_collection()
+        .iter()
+        .find(|ws| files.sheet_part(ws.name()).as_deref() == Some(part.as_str()))
+        .unwrap();
+    let mut list = umya_spreadsheet::drawingml::controls::controls_of(ws);
     list.sort_by_key(|c| c.shape_id);
     list
 }
@@ -212,9 +213,9 @@ fn controls_move_with_rows_and_columns() {
     let mut book = read(&src);
     let name = book.sheet(2).unwrap().name().to_string();
     // Two rows above all of them, one column before all of them.
-    book.edit_lines(&name, &LineEdit::insert_rows(1, 2), &mut |_, _| None)
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 2))
         .unwrap();
-    book.edit_lines(&name, &LineEdit::insert_columns(1, 1), &mut |_, _| None)
+    book.edit_lines(&name, &LineEdit::insert_columns(1, 1))
         .unwrap();
     let saved = write(&book);
     let after = controls_of(&saved, "sheet3.xml");
@@ -263,9 +264,9 @@ fn controls_move_with_rows_and_columns() {
 
     // Removed again: where they were.
     let mut book = read(&saved);
-    book.edit_lines(&name, &LineEdit::remove_rows(1, 2), &mut |_, _| None)
+    book.edit_lines(&name, &LineEdit::remove_rows(1, 2))
         .unwrap();
-    book.edit_lines(&name, &LineEdit::remove_columns(1, 1), &mut |_, _| None)
+    book.edit_lines(&name, &LineEdit::remove_columns(1, 1))
         .unwrap();
     let back = controls_of(&write(&book), "sheet3.xml");
     for (b, a) in before.iter().zip(&back) {
@@ -282,7 +283,7 @@ fn a_copy_of_a_control_changed_through_the_model_stays_one() {
     let anchors = sheet
         .worksheet_drawing_mut()
         .alternate_content_collection_mut()
-        .iter_mut()
+        .into_iter()
         .flat_map(|a| a.anchors_mut());
     for anchor in anchors {
         let Some(shape) = anchor.shape_mut() else {
@@ -319,10 +320,8 @@ fn a_copy_of_a_control_changed_through_the_model_stays_one() {
 fn the_formulas_of_controls_in_vml_are_rewritten() {
     let mut book = read(&file("excel_features.xlsx"));
     let name = book.sheet(2).unwrap().name().to_string();
-    book.edit_lines(&name, &LineEdit::insert_rows(1, 2), &mut |_, f| {
-        (f == "$B$2").then(|| "$B$4".to_string())
-    })
-    .unwrap();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 2))
+        .unwrap();
     let vml = Files::of(&write(&book)).texts("xl/drawings/vmlDrawing");
     assert!(vml.contains("<x:FmlaLink>$B$4</x:FmlaLink>"), "{vml}");
     assert!(!vml.contains("<x:FmlaLink>$B$2</x:FmlaLink>"), "{vml}");
@@ -456,11 +455,24 @@ fn the_controls_of_the_sheet_are_in_the_model() {
 fn the_formulas_of_the_properties_of_controls_are_rewritten() {
     let mut book = read(&file("excel_features.xlsx"));
     let name = book.sheet(2).unwrap().name().to_string();
-    book.edit_lines(&name, &LineEdit::insert_rows(1, 2), &mut |_, f| {
-        (f == "$B$3").then(|| "$B$5".to_string())
-    })
-    .unwrap();
+    book.edit_lines(&name, &LineEdit::insert_rows(1, 2))
+        .unwrap();
     let props = Files::of(&write(&book)).texts("xl/ctrlProps/");
     assert!(props.contains("fmlaLink=\"$B$5\""), "{props}");
     assert!(!props.contains("fmlaLink=\"$B$3\""), "{props}");
+}
+
+/// An embedded object is named as Excel names it: by its mirror in the
+/// drawing ("Object 1"), not by its program.
+#[test]
+fn an_embedded_object_has_the_name_of_its_mirror() {
+    let book = umya_spreadsheet::reader::xlsx::read("./tests/test_files/aaa.xlsm").unwrap();
+    let names: Vec<String> = book
+        .sheet_collection()
+        .iter()
+        .flat_map(umya_spreadsheet::drawingml::controls::controls_of)
+        .filter(|c| c.kind == "Pict")
+        .map(|c| c.name)
+        .collect();
+    assert_eq!(names, ["Object 2", "Object 3", "Object 4", "Object 1"]);
 }

@@ -88,13 +88,8 @@ impl CfIcon {
 }
 
 impl IconSet {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for cfvo in &mut self.cfvo_collection {
-            cfvo.rename_sheet(rename);
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
         for cfvo in &mut self.cfvo_collection {
             cfvo.rewrite_formulas(host, f);
         }

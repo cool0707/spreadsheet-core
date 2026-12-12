@@ -1,5 +1,5 @@
 use super::{Arg, CellError, Criterion, Ctx, R, Value, has, num_val};
-use crate::block::Table;
+use crate::block::ArgRows;
 
 // ---------------------------------------------------------------------------------------------
 // Criteria aggregates
@@ -16,7 +16,7 @@ fn criteria_mask(a: &[Arg], first_pair: usize, rows: usize, cols: usize) -> R<Ve
     let mut mask = vec![true; rows.saturating_mul(cols)];
     for pair in rest.chunks(2) {
         let (Some(range), Some(crit)) = (pair.first(), pair.get(1)) else { return Err(CellError::Value) };
-        let r = Table::of(range);
+        let r = ArgRows::of(range);
         if r.rows != rows || r.cols != cols {
             return Err(CellError::Value);
         }
@@ -30,7 +30,7 @@ fn criteria_mask(a: &[Arg], first_pair: usize, rows: usize, cols: usize) -> R<Ve
 
 /// Clears `mask` where the value of `range` does not meet `c`.
 // xljs: a range the engine keeps for the calculation is tested in its typed form.
-fn keep_matching(range: &Table, c: &Criterion, mask: &mut [bool]) {
+fn keep_matching(range: &ArgRows, c: &Criterion, mask: &mut [bool]) {
     match range.block {
         Some(block) if range.len() >= crate::block::MIN_LEN => block.typed().keep_matching(c, mask, range.row() * range.cols),
         _ => {
@@ -44,7 +44,7 @@ fn keep_matching(range: &Table, c: &Criterion, mask: &mut [bool]) {
 }
 
 /// Numbers in `target` where `mask` is set (errors at matched positions propagate).
-fn masked_numbers(target: &Table, mask: &[bool]) -> R<Vec<f64>> {
+fn masked_numbers(target: &ArgRows, mask: &[bool]) -> R<Vec<f64>> {
     let mut out = Vec::new();
     for (v, m) in target.data().iter().zip(mask.iter()) {
         if !*m {
@@ -60,14 +60,14 @@ fn masked_numbers(target: &Table, mask: &[bool]) -> R<Vec<f64>> {
 }
 
 pub(super) fn countifs(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let first = Table::of(crate::util::arg(a, 0)?);
+    let first = ArgRows::of(crate::util::arg(a, 0)?);
     let mask = criteria_mask(a, 0, first.rows, first.cols)?;
     num_val(mask.iter().filter(|m| **m).count() as f64)
 }
 
 /// The values of the `*IFS` target range with the mask from its pairs.
 fn ifs_numbers(a: &[Arg]) -> R<Vec<f64>> {
-    let target = Table::of(crate::util::arg(a, 0)?);
+    let target = ArgRows::of(crate::util::arg(a, 0)?);
     let mask = criteria_mask(a, 1, target.rows, target.cols)?;
     masked_numbers(&target, &mask)
 }
@@ -95,7 +95,7 @@ pub(super) fn minifs(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 pub(super) fn countif(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let range = Table::of(crate::util::arg(a, 0)?);
+    let range = ArgRows::of(crate::util::arg(a, 0)?);
     let c = Criterion::parse_arg(&crate::util::arg(a, 1)?.value.scalar())?;
     // xljs: through `keep_matching`.
     let mut mask = vec![true; range.len()];
@@ -107,9 +107,9 @@ pub(super) fn countif(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 /// Excel sizes a sum range reference like the criteria range, anchored at its own top-left cell;
 /// the evaluator does that resizing (it has the references), so cells line up one to one here.
 fn if_numbers(a: &[Arg]) -> R<Vec<f64>> {
-    let range = Table::of(crate::util::arg(a, 0)?);
+    let range = ArgRows::of(crate::util::arg(a, 0)?);
     let c = Criterion::parse_arg(&crate::util::arg(a, 1)?.value.scalar())?;
-    let sum_range = if has(a, 2) { Some(Table::of(crate::util::arg(a, 2)?)) } else { None };
+    let sum_range = if has(a, 2) { Some(ArgRows::of(crate::util::arg(a, 2)?)) } else { None };
     let mut out = Vec::new();
     // xljs: the cells that meet the criterion through `keep_matching`.
     let mut mask = vec![true; range.len()];

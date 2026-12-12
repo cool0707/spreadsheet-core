@@ -47,7 +47,7 @@ jobs:
         run: cargo test
       # Ubuntu only, as in xljs before the engine moved here: on Windows the
       # last digit of IMSQRT("i") differs (engineering::tests::complex_numbers).
-      - name: Test the formula engine
+      - name: Test the formula engine and spreadsheet-calc
         if: matrix.os == 'ubuntu-latest'
         run: cargo test --workspace --exclude umya-spreadsheet
       - name: Clippy
@@ -118,7 +118,7 @@ jobs:
       - name: Use this commit
         working-directory: ras
         # A [patch] in .cargo/config.toml wins over the one in Cargo.toml. The
-        # formula engine's crates come from this repository by git, under its
+        # formula engine's crates and spreadsheet-calc come from this repository by git, under its
         # name (spreadsheet-core) or the one it had (umya-spreadsheet); Cargo
         # only warns about the patch that is not used.
         run: |
@@ -131,6 +131,7 @@ jobs:
                 c=${c%/}
                 printf 'gridcraft-%s = { path = "%s" }\n' "${c##*/}" "$c"
               done
+              printf 'spreadsheet-calc = { path = "../umya-spreadsheet/calc" }\n'
             done
           } >> .cargo/config.toml
           cat .cargo/config.toml

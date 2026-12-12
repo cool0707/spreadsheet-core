@@ -293,10 +293,12 @@ pub(crate) mod testutil {
     pub struct TestCtx {
         pub state: u64,
         pub sys: DateSystem,
+        /// xljs: whether the byte functions count a full-width character as two.
+        pub dbcs: bool,
     }
     impl Default for TestCtx {
         fn default() -> Self {
-            TestCtx { state: 0x2545_F491_4F6C_DD1D, sys: DateSystem::D1900 }
+            TestCtx { state: 0x2545_F491_4F6C_DD1D, sys: DateSystem::D1900, dbcs: false }
         }
     }
     impl Ctx for TestCtx {
@@ -311,6 +313,9 @@ pub(crate) mod testutil {
             self.state ^= self.state >> 7;
             self.state ^= self.state << 17;
             (self.state >> 11) as f64 / (1u64 << 53) as f64
+        }
+        fn dbcs(&self) -> bool {
+            self.dbcs
         }
     }
 

@@ -8,6 +8,7 @@ use crate::cell::Cell;
 use crate::features::{AutoFilter, LineInfo, PivotTable, SheetProtection, Table};
 use crate::store::CellStore;
 use crate::style::StyleId;
+use crate::workbook::PhoneticString;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sheet {
@@ -26,6 +27,9 @@ pub struct Sheet {
     pub autofilter: Option<AutoFilter>,
     pub pivots: Vec<PivotTable>,
     pub protection: Option<SheetProtection>,
+    /// The phonetic (furigana) readings of the sheet's text cells, by cell: what PHONETIC
+    /// answers. An entry counts while its cell holds the entry's `text` ([`Sheet::phonetic`]).
+    pub phonetics: BTreeMap<CellRef, PhoneticString>,
 }
 
 /// Default width of a column (pixels at 96 dpi) for the default font.
@@ -52,7 +56,16 @@ impl Sheet {
             autofilter: None,
             pivots: vec![],
             protection: None,
+            phonetics: BTreeMap::new(),
         }
+    }
+
+    /// The furigana of the cell: those kept for it, while the cell holds the text they are of
+    /// as a constant (the result of a formula has none).
+    pub fn phonetic(&self, c: CellRef) -> Option<&PhoneticString> {
+        let p = self.phonetics.get(&c)?;
+        let cell = self.cells.get(c)?;
+        (cell.formula.is_none() && matches!(&cell.value, Value::Text(t) if **t == *p.text)).then_some(p)
     }
 
     pub fn cell(&self, c: CellRef) -> Option<&Cell> {

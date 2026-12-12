@@ -22,7 +22,7 @@ use crate::{
     },
 };
 
-#[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Default, Debug, Clone, PartialEq, PartialOrd, Hash)]
 pub struct Fill {
     pattern_fill:  Option<Box<PatternFill>>,
     gradient_fill: Option<Box<GradientFill>>,
@@ -117,28 +117,6 @@ impl Fill {
         pfill.set_pattern_type(PatternValues::Gray125);
         def.set_pattern_fill(pfill);
         def
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}",
-            match &self.pattern_fill {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "NONE".to_string()
-                }
-            },
-            match &self.gradient_fill {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "NONE".to_string()
-                }
-            },
-        ))
     }
 
     // When opened in software such as Excel, it is visually blank.

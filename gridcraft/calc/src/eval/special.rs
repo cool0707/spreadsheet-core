@@ -37,14 +37,14 @@ const MAX_PRECEDENT_NODES: usize = 1_000_000;
 /// costing 2^k for k operands), with an explicit stack, so a flat chain as long as Excel allows
 /// (`1+1+…`, about 4,000 levels deep) never recurses. Past [`MAX_PRECEDENT_NODES`] the result
 /// is conservative: `dynamic` is set so the formula recalculates every time.
-// xljs: of any outline (it was `&Workbook`).
-pub fn precedents(wb: &dyn crate::Outline, sheet: usize, e: &Expr) -> (Vec<Area>, bool) {
-    precedents_shifted(wb, sheet, e, gridcraft_formula::Shift::NONE)
+// xljs: of any book (it was `&Workbook`).
+pub fn precedents(book: &dyn crate::BookInfo, sheet: usize, e: &Expr) -> (Vec<Area>, bool) {
+    precedents_shifted(book, sheet, e, gridcraft_formula::Shift::NONE)
 }
 
 /// xljs: [`precedents`] of a formula that is `shift` away from the one the tree was written for
 /// (a tree shared by formulas of one shape).
-pub fn precedents_shifted(wb: &dyn crate::Outline, sheet: usize, e: &Expr, shift: gridcraft_formula::Shift) -> (Vec<Area>, bool) {
+pub fn precedents_shifted(book: &dyn crate::BookInfo, sheet: usize, e: &Expr, shift: gridcraft_formula::Shift) -> (Vec<Area>, bool) {
     let mut lambdas = false;
     e.walk(&mut |x| {
         if let Expr::Call(n, _) = x
@@ -53,7 +53,7 @@ pub fn precedents_shifted(wb: &dyn crate::Outline, sheet: usize, e: &Expr, shift
             lambdas = true;
         }
     });
-    let mut c = Precedents { wb, sheet, shift, out: Vec::new(), dynamic: false, boxes: Vec::new(), lambdas };
+    let mut c = Precedents { book, sheet, shift, out: Vec::new(), dynamic: false, boxes: Vec::new(), lambdas };
     c.collect(e);
     (c.out, c.dynamic)
 }
@@ -77,7 +77,7 @@ enum PrecedentStep<'e> {
 }
 
 struct Precedents<'w> {
-    wb: &'w dyn crate::Outline,
+    book: &'w dyn crate::BookInfo,
     sheet: usize,
     /// xljs: the shift of the formula from the one the tree was written for.
     shift: gridcraft_formula::Shift,
@@ -102,12 +102,12 @@ impl Precedents<'_> {
         match &r.sheet {
             SheetSel::Current => self.add(Area { sheet: self.sheet, range }, boxes),
             SheetSel::Named(n) => {
-                if let Some(i) = self.wb.sheet_index(n) {
+                if let Some(i) = self.book.sheet_index(n) {
                     self.add(Area { sheet: i, range }, boxes);
                 }
             }
             SheetSel::Span(a, b) => {
-                if let (Some(i), Some(j)) = (self.wb.sheet_index(a), self.wb.sheet_index(b)) {
+                if let (Some(i), Some(j)) = (self.book.sheet_index(a), self.book.sheet_index(b)) {
                     for s in i.min(j)..=i.max(j) {
                         self.add(Area { sheet: s, range }, boxes);
                     }
@@ -167,11 +167,11 @@ impl Precedents<'_> {
                 Some(Expr::Ref(r)) => {
                     let si = match &r.sheet {
                         SheetSel::Current => Some(self.sheet),
-                        SheetSel::Named(name) => self.wb.sheet_index(name),
+                        SheetSel::Named(name) => self.book.sheet_index(name),
                         SheetSel::Span(..) => None,
                     };
-                    // xljs: the report from the outline; under the formula's shift.
-                    let report = si.zip(gridcraft_formula::shape::range(r, self.shift)).and_then(|(i, range)| self.wb.pivot_report(i, range));
+                    // xljs: the report from the book; under the formula's shift.
+                    let report = si.zip(gridcraft_formula::shape::range(r, self.shift)).and_then(|(i, range)| self.book.pivot_report(i, range));
                     match report {
                         Some(lr) => self.push(r, lr, boxes),
                         None => self.dynamic = true,
@@ -192,7 +192,7 @@ impl Precedents<'_> {
             Expr::Call(n, _)
                 if gridcraft_functions::lookup(n).is_none()
                     && !is_special(n)
-                    && (self.lambdas || self.wb.name(n, self.sheet).is_some()) =>
+                    && (self.lambdas || self.book.name(n, self.sheet).is_some()) =>
             {
                 self.dynamic = true
             }

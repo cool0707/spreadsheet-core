@@ -226,7 +226,9 @@ pub trait Dialect {
     }
     /// A defined name, possibly sheet-qualified (`Sheet2!Total`).
     fn name(&self, s: &mut String, n: &str) {
-        if n.starts_with(crate::WORKBOOK_NAME_PREFIX) {
+        // `[0]!Name` (this workbook's) and `[1]!Name` (another workbook's, by its number).
+        let workbook = n.strip_prefix('[').and_then(|r| r.split_once("]!")).is_some_and(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
+        if workbook {
             s.push_str(n);
             return;
         }

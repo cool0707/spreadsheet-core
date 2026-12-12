@@ -25,6 +25,8 @@ umya-spreadsheet = { git = "https://github.com/cool0707/spreadsheet-core", branc
 gridcraft-calc = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
 gridcraft-model = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
 gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
+# umya-spreadsheet のブックを、写さずにそのまま計算するとき（1.3、2.11）
+spreadsheet-calc = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
 ```
 
 crates.io の `umya-spreadsheet = "3.1"` に依存するクレート（またはその依存先）で使うなら、依存はそのままにして差し替える（xljs・RAS はこちら）:
@@ -92,20 +94,20 @@ update_excel(&mut book);
 グラフを足す:
 
 ```rust
-use umya_spreadsheet::structs::{drawing::spreadsheet::MarkerType, Chart, ChartType};
+use gridcraft_core::RangeRef;
+use umya_spreadsheet::drawingml::{
+    chart_spec::{ChartKind, ChartSpec},
+    sizes::{DefaultFont, Sizes},
+};
+use umya_spreadsheet::structs::drawing::spreadsheet::{ObjectName, ObjectPlace};
 
-let mut from_marker = MarkerType::default();
-from_marker.set_coordinate("C1");
-let mut to_marker = MarkerType::default();
-to_marker.set_coordinate("D11");
-let mut chart = Chart::default();
-chart.new_chart(
-    &ChartType::LineChart,
-    from_marker,
-    to_marker,
-    vec!["Sheet1!$A$1:$A$10", "Sheet1!$B$1:$B$10"],
-);
-book.sheet_by_name_mut("Sheet1").unwrap().add_chart(chart);
+// シート 0 の A1:B10（1 行目が系列の名前、A 列が項目）の折れ線グラフを D2:K16 に置く。
+let source = RangeRef::parse("A1:B10").unwrap();
+let spec = ChartSpec::from_source(&book, 0, source, None, ChartKind::Line);
+let sizes = Sizes::of(book.sheet(0).unwrap(), DefaultFont::YU_GOTHIC_11);
+let place = ObjectPlace::Cells { from_col: 4, from_row: 2, to_col: 11, to_row: 16 };
+let name = ObjectName::Numbered("グラフ".to_string());
+let id = book.add_chart(0, &sizes, &spec, Some(place), name, "ja-JP").unwrap();
 ```
 
 印刷の余白: `PageMargins::has_left()`（`has_right`・`has_top`・`has_bottom`・`has_header`・`has_footer` も）で、設定していない余白と 0 を設定した余白を見分ける。書くときは設定した値をそのまま書き、設定していない余白だけ Excel の既定値にする。
@@ -113,7 +115,7 @@ book.sheet_by_name_mut("Sheet1").unwrap().add_chart(chart);
 ### 1.3 数式の計算
 
 このクレートは数式を文字列として読み書きするだけで、計算はしない（`Cell::formula` と、保存されていた結果の値）。
-計算は同じリポジトリの計算エンジン（`gridcraft/`。2.10）でする。エンジンは umya-spreadsheet に依存せず、自分のブック（`gridcraft_model::Workbook`）か、`Cells`・`Outline` トレイトを実装したホストのセルを計算する。
+計算は同じリポジトリの計算エンジン（`gridcraft/`。2.10）でする。エンジンは umya-spreadsheet に依存せず、自分のブック（`gridcraft_model::Workbook`）か、`BookInfo`・`BookRead`・`BookWrite` トレイトを実装したホストのブックを計算する。
 
 エンジンだけで計算する:
 
@@ -200,9 +202,40 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 ```
 
 - 名前の定義・テーブル・1904 年方式・反復計算の設定なども計算に効く。写すときは `gridcraft_model::Workbook` の `names`・`date_system`・`calc` などにも入れる。
-- 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::Cells`（セル）と `Outline`（シート・名前・テーブルなどセルでないもの）を実装し、`Calc::rebuild_in`・`recalc_all_in`・`cells_changed_in` に渡す。
-  エンジンは解析済みの数式と依存関係だけを持つ。RAS はこの形で umya-spreadsheet のブックを直に計算する（2.9 の `CellFormula::set_parsed` に解析済みの数式を持たせる）。
-- 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）も設定できる。
+- 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::BookInfo`（シート・名前・テーブルなどセルでないもの）・`BookRead`（セルとスピルの読み取り）・`BookWrite`（計算結果の書き込み）を実装し、`Calc::rebuild`・`recalc_all`・`cells_changed` に渡す。
+  数式を保存せずに評価するだけ（条件付き書式・入力規則など）なら `BookRead` までを実装し、`Calc::evaluate`・`evaluate_expr`・`evaluate_bounded` に渡す（時刻・ホストの関数・乱数の状態は `Calc` のものを使い、`Calc` は変えない）。
+  エンジンは解析済みの数式と依存関係だけを持つ。
+- **umya-spreadsheet のブックは、この 3 つのトレイトの実装がすでにある**（`spreadsheet-calc`。2.11）。RAS はこれで umya-spreadsheet のブックを直に計算する。計算の状態はすべてブックが持つ（結果はセル、解析済みの数式は `CellFormula::parsed`、スピルは `Worksheet::spills`、計算の設定は `calcPr`）。ホストがブックの外に持つものはない:
+
+  ```rust
+  use std::sync::Arc;
+  use gridcraft_calc::{BookRead, Calc};
+  use gridcraft_core::{CellRef, Value};
+  use gridcraft_model::Formula;
+  use spreadsheet_calc::{Grid, GridRef, file_formula};
+
+  let mut book = umya_spreadsheet::new_file();
+  // 計算させる数式には、解析済みの数式を持たせる（CellFormula::parsed。2.9）。
+  // ファイルから読んだブックは spreadsheet_calc::load がまとめてそうする。
+  let ws = book.sheet_mut(0).unwrap();
+  ws.cell_mut("A1").set_value_number(20);
+  let f = Arc::new(Formula::new("=SEQUENCE(3)*A1"));
+  ws.cell_mut("B1").cell_value_mut().set_formula_obj(file_formula(&f));
+
+  let mut calc = Calc::new();
+  calc.recalc_all(&mut Grid(&mut book));
+  // 結果はブックのセルに入る。スピルした値はセルには入らず、シートの `spills()` にある。
+  let view = GridRef(&book);
+  assert_eq!(view.value(0, CellRef::new(2, 1)), Value::Number(60.0)); // B3
+  assert!(book.sheet(0).unwrap().cell("B3").is_none());
+  // 保存しない評価（条件付き書式など）は GridRef で。
+  assert_eq!(calc.evaluate(&view, 0, CellRef::new(0, 3), "=SUM(B1#)"), Value::Number(120.0));
+  // 保存の前に、数式をファイルの形にする（動的配列の印と範囲）。スピルした値は書き出しがセルとして書く。
+  // spreadsheet_calc::save_formulas(&mut book, functions, &mut names);
+  ```
+
+  名前・テーブル・結合セル・フィルター・行の非表示・書式を変えたときに、アダプタへ知らせることはない（そのつどブックから答える）。エンジンの依存関係は、シート・名前・テーブルを変えたら作り直す（`Calc::rebuild`）。
+- 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）、`LENB` などが全角を 2 バイトと数えるか（`Calc::dbcs`。日本語の Excel なら `true`）も設定できる。
 - 作り・変えたところ・更新の手順は [gridcraft/README.md](gridcraft/README.md)。
 
 ## 2. 対応状況
@@ -210,13 +243,13 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | 機能 | 中身 | 詳しく |
 | --- | --- | --- |
 | 読み込み | xlsx, xlsm（すべて読む・シートを遅れて読む） | 1.2 |
-| 書き出し | xlsx, xlsm、csv、パスワード付き。描画の部品だけ | 1.2・2.7 |
+| 書き出し | xlsx, xlsm、csv、パスワード付き | 1.2 |
 | ワークシート | 読む・作る・コピー（Excel と同じく参照を付け替える）・名前の変更 | 3.2 |
 | セルの値 | 読む・書く・表示形式を適用した値。数式の文字列と保存された結果 | 1.2 |
 | 数式の計算 | 約 490 の関数、動的配列（スピル）、LET・LAMBDA、テーブルの構造化参照、再計算、日本語の Excel の関数と表示形式 | 1.3・2.10 |
 | セルの書式 | 読む・書く。差分書式・セルのスタイル・`quotePrefix` など | 2.1・3.2 |
 | 行・列 | 読む・書く・列の幅の自動調整。挿入と削除で参照・範囲・描画・コントロールを Excel と同じく動かす（元に戻すための範囲の保存も） | 2.1・3.2 |
-| グラフ | 読む・書く・作る。読んだグラフの部品は保存で落とさず、XML を差し替えられる | 2.4 |
+| グラフ | 読む・書く・作る・変える（`ChartSpec`: 39 種類、系列・タイトル・凡例・軸のタイトル）。読んだグラフの部品は保存で落とさず、XML を差し替えられる | 2.4 |
 | 図形・画像・グループ | 読む・作る・複製・編集（位置・文字・塗り・線・効果・重なり順・削除）。モデルが読まないもの（SmartArt など）も保存で落とさない | 2.3・2.4・2.8 |
 | フォームコントロール・ActiveX コントロール | 読む・作る・編集（位置・文字・設定・書式・削除） | 2.5・2.6 |
 | 埋め込みオブジェクト | 読む・書く（Word・PowerPoint なども） | 3.1 |
@@ -248,36 +281,36 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
 | 「'」を付けて入力した文字列、ピボットのボタン | `Style::quote_prefix` / `pivot_button` |
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
-| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `anchor` / `formulas` / `client_value` / `set_client_value` / `style` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
+| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`VmlControlShape::shape_id` / `object_type` / `anchor` / `formulas` / `client_value` / `set_client_value` / `style` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
 | シートのコントロール（`controls`）と、その部品（フォームコントロールのプロパティ、ActiveX の部品とデータ） | `Worksheet::sheet_controls` / `sheet_controls_mut`（`SheetControl::name` / `properties`（`ControlProperties`・`ControlAnchor`）/ `form`（`FormControlProperties::get` / `set`）/ `part`（`ActiveXPart::class_id` / `persistence` / `data` / `set_data`））。`linkedCell`・`listFillRange` とプロパティの数式（`fmlaLink` など）は数式の書き換えで変わる |
-| 行・列の挿入と削除が動かし・狭め・消すシートの範囲（結合・フィルター・条件付き書式・入力規則・テーブル・改ページ・メモ・描画・コントロール・ピボットテーブル・エラーを無視するセル・読んだまま持つ要素）。削除の前に取り、逆の挿入の後に戻すと、削除を元に戻せる（セルと行・列の大きさは呼ぶ側が戻す） | `Worksheet::areas` / `restore_areas`（`SheetAreas`） |
 | ふりがなの設定（種類・配置・フォント）: シートの既定と文字列ごと。ふりがなを表示するセル・行・列 | `Worksheet::phonetic_properties` / `set_phonetic_properties`、`CellValue::phonetic_properties` / `set_phonetic_properties` / `set_phonetic_runs`（`PhoneticProperties`・`PhoneticType`・`PhoneticAlignment`）、`Cell` / `Row` / `Column::set_show_phonetic` |
 | 書き込みのパスワードと読み取り専用の推奨（`fileSharing`） | `Workbook::file_sharing` / `file_sharing_mut`（`FileSharing::set_password`・`check_password`・`set_read_only_recommended`。パスワードは Excel 2013 以降と同じ SHA-512。Excel 2007 の `reservationPassword` も確かめられる） |
 | ファイルを書いたアプリケーションの版（`fileVersion`） | `Workbook::file_version` / `set_file_version`。新しいブックは Excel のもの（`FileVersion::excel`） |
 | エラーチェックを無視するセル（`ignoredErrors`） | `Worksheet::ignored_errors` / `ignored_errors_mut` / `add_ignored_error`（`IgnoredError`・`IgnoredErrorKind`）。行・列の挿入と削除で範囲が動き、すべて消えたものは消す |
 | シートを開いたときに全部を計算し直すか（`sheetCalcPr`） | `Worksheet::full_calc_on_load` / `set_full_calc_on_load` |
-| 名前の定義: スコープ（ブックかシート）を指定した追加・検索・削除、すべての名前とスコープ、コメント・マクロを名前として登録したもの（`function`・`vbProcedure`・`xlm`・関数の分類・ショートカットキー・説明など） | `Workbook::add_defined_name` / `defined_name` / `defined_name_mut` / `remove_defined_name` / `all_defined_names`、`DefinedName::comment` / `set_comment` / `function` / `set_function` などと `attribute` / `set_attribute`、名前に使えるかは `is_valid_defined_name`。モデルはシートを指す名前をスコープによらずそのシートに持つので、スコープは `localSheetId` で決まる |
+| 名前の定義: スコープ（ブックかシート）を指定した追加・検索・削除、すべての名前とスコープ、コメント・マクロを名前として登録したもの（`function`・`vbProcedure`・`xlm`・関数の分類・ショートカットキー・説明など） | `Workbook::add_defined_name` / `defined_name` / `defined_name_mut` / `remove_defined_name` / `all_defined_names`、`DefinedName::comment` / `set_comment` / `function` / `set_function` などと `attribute` / `set_attribute`、名前に使えるかは `is_valid_defined_name`。名前はブックの 1 つのリスト（`Workbook::defined_names`）に持ち、スコープは `localSheetId` で決まる（シートは名前を持たない）。参照先は文字列（`DefinedName::text` / `set_text`） |
 
 ### 2.2 xljs と RAS が共有するモジュール
 
 | モジュール | 中身 | 使うところ |
 |---|---|---|
 | `xml_tree` | 読むだけの XML の木（`Node`。深さ 256 より下は捨てる）。読み方は 3 つ: `parse`（整形式だけ）、`parse_partial`（読めたところまで）、`parse_lenient`（終了タグを照合しない。終了タグのない `<br>` は改行として読む。VML 用） | xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
-| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`KeptVmlShape::tree`・`ShapeProperties::unknown` などから読める |
+| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`VmlControlShape::tree`・`ShapeProperties::unknown` などから読める |
 | `drawingml::geometry` | 図形の形。ECMA-376 の既定の図形とワードアートの文字の変形の定義（`src/drawingml/presets.zip`）、ガイドの式、フリーフォームのパスを評価して SVG のパスにする | xljs の印刷、RAS の `ras book view` |
-| `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照 | 同上 |
+| `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照。Office の既定のテーマの色の表は `structs::drawing::ColorScheme`（`NAMES`・`OFFICE`・`office_color`）の 1 つで、既定のテーマ（`Theme::default_value`）もそこから作る | 同上 |
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
 | `drawingml::chart` | グラフの自動の色（`colorsN.xml`）、系列の参照、キャッシュの値 | 同上 |
-| `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（`sheet_part`・テーマの色。部品のバイト列 `bytes`、シートの一部の要素 `sheet_element` はプログラムが持ち方に合わせて実装する） | 同上 |
+| `drawingml::chart_spec` | グラフを作る・変える（`ChartSpec`。2.4） | RAS |
+| `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（プログラムが部品の XML の引き方 `xml` を実装し、`rels`・`sheet_part`・テーマの色を得る） | 同上 |
 | `drawingml::sizes` | シートの列の幅・行の高さのピクセル（`Sizes`。既定のフォントの数字の幅から）と、点とアンカーのマーカー（セルとオフセット）の行き来 | 描画のオブジェクトの編集（2.3）、RAS |
-| `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
+| `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。モデルから読む（`controls_of`。2.8）: シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む（ストリームの解析は `structs/activex_stream.rs` の 1 本で、コントロールの編集と共用）。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
 | `vba` | `vbaProject.bin` の読み書き: CFB、MS-OVBA の圧縮と展開、`dir` ストリーム、モジュールのソースとコードページ、p-code なしの書き出し、プロジェクトの保護、VBA のストンピングの検出、ユーザーフォームのデザイナ ストレージ。`.xls` の `_VBA_PROJECT_CUR` も読める（`VbaProject::read_storage`） | xljs `src/vba`、RAS `crates/ras-ovba` |
 
 - 図形の定義の作り直し方は `tools/preset-shapes/make.py`。
 - 図形やコントロールを HTML や SVG に描くところは、xljs と RAS でそれぞれに持つ。描く先が違う（xljs は印刷、RAS は画面）。
 - フォームコントロールと ActiveX コントロールは、4 つの部品を型付きの欄と知らない木で持つ: シートの `controls`（`SheetControls`。`controlPr` と `anchor` は型付き）、
   フォームコントロールのプロパティ（`ctrlProps`。`FormControlProperties`: スキーマの属性を順に）、ActiveX の部品とデータ（`ActiveXPart`。クラスと保存の仕方、`.bin`）、
-  VML の図形（`Worksheet::vml_controls`。`KeptVmlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
+  VML の図形（`Worksheet::vml_controls`。`VmlControlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
   変えるのは `Worksheet::edit_control`（2.5）、新しく作るのは `Workbook::add_form_control` / `add_activex_control`（2.6）。
 - RAS の `crates/ras-ovba` には、バイトを保つ OPC パッケージの操作が残る。`pack` / `unpack`、シートの操作、`.xlsb` の読み取りなど。これらは変更のないパートを元のバイトのまま残すために、わざとこのクレートのモデルを通さない。
 
@@ -285,20 +318,20 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 
 RAS の `patch`（`ras book edit` の図形の編集）の規則を、このクレートのモデルの上に移したもの（ROADMAP の 74 の 3 段目）。
 `WorksheetDrawing::edit_object(&Sizes, Which, &ObjectEdit) -> Result<(), EditError>`。オブジェクトは名前（最初のもの）か id（`cNvPr/@id`。グループの中のものも）で指す。
-失敗したときは何も変えない（変えるアンカーの写しに対して行い、成功したら戻す）。
+失敗したときは何も変えない（変えるアンカーの複製に対して行い、成功したら戻す）。
 
 - 位置と大きさ（`ObjectPlace`: セルの範囲か、セルからのずれと幅・高さ。片方だけなら縦横の比を保つ）: アンカーのマーカー（1 つのセルのアンカーは大きさ、シートのアンカーは位置と大きさ）と `xfrm`（グラフの枠は持たない）。横向き（45〜135 度・225〜315 度）に回した図形のアンカーは、箱を 4 分の 1 回したもの。回して横向きになる・戻るときもアンカーを回す。
 - 文字: 1 行 1 段落。最初の段落の `a:pPr` と最初のランの `a:rPr` を全部の段落が持つ。空の行は `a:endParaRPr`。文字の無い図形は新しい図形の本文（中央揃え）を作る。
 - 塗り（色か無し。ほかの塗りはすべて消す）、線の色と太さ（`a:ln` の塗りは先頭）、回転（`rot`。0 は消す）と反転、調整ハンドル（`a:avLst` の `a:gd`）。グループは回転と反転だけ、コネクタは塗りが無い、グラフは書式を変えない。
-- 効果: 影（`a:outerShdw`）・光彩・反射を設定するか消す。無いものは Excel の最初のプリセットから作る。色を変えると元の透明度を新しい色に移す。効果の一覧はスキーマの順に並べ直す（一覧を書いた木の上で変え、読み直す）。`a:effectDag` のものは変えない。
+- 効果: 影（`a:outerShdw`）・光彩・反射を設定するか消す。無いものは Excel の最初のプリセットから作る。色を変えると元の透明度を新しい色に移す。効果の一覧はスキーマの順に書く。変えるのは型付きの構造体（`EffectList` の `Glow`・`OuterShadow`・`Reflection`）で、色は `EffectColor::recolor` が、モデルの色（`a:prstClr`・`a:schemeClr`・`a:srgbClr`）か読んだままの色（`a:sysClr` など）の上で変える（透明度 `a:alpha` はほかの変換の後に書く）。光彩にはぼかし・角度・距離が無いので、与えても書かない。`a:effectDag` のものは変えない。
 - テキスト ボックス（`a:bodyPr`）: 垂直方向の配置、折り返し、余白、はみ出し、図形を文字に合わせる（`a:spAutoFit`。ほかの自動調整は消す）。
 - プロパティ: オブジェクトの位置関係（`editAs`。`twoCell` は書かない。1 つのセルのアンカーは 2 つのセルのアンカーにする）、印刷・ロック（`clientData` に「0」）、テキストのロック（`fLocksText`）、マクロ、表示（`hidden`）、名前。
-- 重なり順: 最前面・前面・背面・最背面。描画のオブジェクトに描く順の番号（`Place`）を付け直す。
+- 重なり順: 最前面・前面・背面・最背面。描画の並び（`WorksheetDrawing::items()`。文書の順＝描く順）の中で動かす。
 - 削除: アンカーごと。グループの中のものは、それが最後のものだったグループも消す（いちばん上ならアンカーごと）。
 - グループの中のもの: グループの座標（`chOff`・`chExt`）で置き、はみ出したら外のグループを順に大きくし、いちばん上のアンカーも書き直す。位置関係・印刷・ロック・重なり順はグループのもの。
 - シートのアンカー（`AbsoluteAnchor`）も、ほかのアンカーと同じくモデルの上で変える。位置関係を設定すると、同じ箱の 2 つのセルのアンカーにする。モデルが読まないオブジェクト（SmartArt など）のアンカーは、位置と大きさ・重なり順・名前・表示・プロパティ・削除を変え、オブジェクトの文字と書式は `EditError::NoFormat`。
 - `mc:AlternateContent`（5 章）は、`Choice` と `Fallback` のアンカーすべてを同じようにモデルの上で変える（名前と id は最初のアンカーのもの）。以前（2026-12-10 まで）はアンカーごと木で持ち、位置と大きさ・重なり順・名前・表示・プロパティ・削除を木の上で変え、文字・書式は `EditError::KeptOnly` にしていた。
-- グラフはモデルのアンカーを変え、グラフの部品は読んだまま書く（5 章）。以前はモデルと読んだまま持つ木の両方を変えていた。グループの中の、モデルが読まないオブジェクト（グラフ・SmartArt）は `EditError::KeptOnly`。
+- グラフはアンカーを変え、グラフの部品は読んだまま書く（5 章）。グループの中の、モデルが読まないオブジェクト（グラフ・SmartArt）は `EditError::KeptOnly`。
 - フォームコントロールと ActiveX コントロールは `EditError::Control`（シートのコントロールとして変える: 2.5）。
 
 ### 2.4 オブジェクトの追加・複製・グラフの部品
@@ -310,20 +343,27 @@ RAS の `patch` の図形・絵・グラフの作成と複製を、このクレ�
   絵（`NewObject::Picture`。PNG・JPEG・GIF・BMP の大きさを読む。1 つのセルのアンカー。部品の名前はブックで重ならないもの `Workbook::free_media_name(ext)`）、
   グラフ（`NewObject::Chart`。グラフの部品の XML はプログラムが作る。名前が重なると `AddError::NameTaken`）。名前は与えたものか、`ObjectName::Numbered(基)` で「基 id-1」。
   大きさを与えない図形と絵はそれぞれの既定の大きさ（`shape_size`・`picture_info`）、グラフは `CHART_SIZE`。
-- `WorksheetDrawing::duplicate_object(&Sizes, Which, Option<ObjectPlace>, rename, base) -> Result<u32, AddError>`: 名前か id で指すオブジェクトを写す。
-  グループは中のものごと新しい id を振り、名前は「基 id-1」（基は `CopyOf` を受け取る関数が決める。最初のものだけ `rename`）、コネクタのつなぎ先（`stCxn`・`endCxn`）は写した先に付け替える。
+- `WorksheetDrawing::duplicate_object(&Sizes, Which, Option<ObjectPlace>, rename, base) -> Result<u32, AddError>`: 名前か id で指すオブジェクトを複製する。
+  グループは中のものごと新しい id を振り、名前は「基 id-1」（基は `CopyOf` を受け取る関数が決める。最初のものだけ `rename`）、コネクタのつなぎ先（`stCxn`・`endCxn`）は複製した先に付け替える。
   置き場所は与えたものか、元の箱の 16 ピクセル右下。コントロール、グラフの枠、グラフの枠を持つもの・`mc:AlternateContent` は `AddError::NotCopied`。
-- グラフの部品: `chart_frames()`（グラフの枠の id と名前）、`chart_xml(id)`（部品の XML）、`set_chart_xml(id, xml)`（書き換える。モデルのグラフ（`Chart`）は、モデルのグラフが読んだときのままなら、そのアンカーを描画のアンカーに移し、枠が書き換えた部品を指す）。
+- グラフの部品: `chart_frames()`（グラフの枠の id と名前）、`chart_xml(id)`（部品の XML）、`set_chart_xml(id, xml)`（部品を書き換える）。グラフは、読んだものも作ったものも「枠のアンカー（`xdr:graphicFrame` は読んだまま持つ木）+ グラフの部品」の 1 つの形で、型付きのグラフのモデル（`structs::Chart`・`drawing::charts`・`GraphicFrame`）はない（2026-12-12 から）。
+- グラフを作る・変える（`drawingml::chart_spec`。RAS の `patch/chart.rs` から移したもの）: `ChartSpec`（種類 `ChartKind`・系列 `ChartSeries`・タイトル `ChartTitle`・凡例の位置・軸のタイトル）からグラフの部品を書き（`ChartSpec::xml`。RAS から移した 25 種類は Excel 2021 のリボンが作るものと同じ形、足した 14 種類はスキーマの順序どおり）、部品から読み戻す（`ChartSpec::read`。複合グラフ・株価・等高線など、ここで作れないグラフは `None`）。
+  - 種類は 39（`ChartKind::all()`）: 縦棒・横棒（集合・積み上げ・100%、それぞれの 3-D）、折れ線（マーカー・積み上げ・3-D）、円・3-D 円・補助円付き円・補助縦棒付き円・ドーナツ、面（積み上げ・100%、それぞれの 3-D）、散布図 5 種、バブル、レーダー 3 種。名前（`name`・`parse`）、`XlChartType`（`xl`・`of_xl`）、Excel での呼び名（`label(japanese)`）。
+  - 系列の名前はセル（`SeriesName::Cells`）か文字列（`SeriesName::Text`）、項目はセル（`Categories::Cells`）か文字列の並び（`Categories::Texts`。データ点の名前）、バブルの大きさは `sizes`。
+  - `ChartSpec::from_source(&Workbook, sheet, RangeRef, by_rows, kind)`: 元データの範囲から Excel（`SetSourceData`）と同じ規則で系列を決める（`series_of_source`。先頭の行・列が見出しか、行と列のどちらが系列か。散布図は先頭の列が x、バブルはその後を 2 列ずつ値と大きさ）。セルの種類を自分で答えるホスト（まだ保存していない計算結果を持つ RAS）は `series_of_source` を直に呼ぶ。
+  - `Workbook::add_chart(sheet, &Sizes, &ChartSpec, place, name, lang) -> id`、`Workbook::set_chart(sheet, id, &ChartSpec, lang)`、`Worksheet::chart_spec(id) -> Option<ChartSpec>`。キャッシュの値（`c:numCache`・`c:strCache`）はモデルのセルから埋める（`Workbook::chart_points`）。ホストが値を答えるときは `ChartSpec::xml(&mut points, lang)` と `add_object`・`set_chart_xml`。`lang` は文字の言語（`ja-JP`。既定のタイトル「グラフ タイトル」/「Chart Title」もこれで決まる）。
+  - 変更は、`ChartSpec` が持つものから部品を書き直す: Excel で付けたそれ以外の設定（色・フォント・軸のオプション）は新しいグラフのものに戻る。
+  - Excel での確認（作った各種類のグラフを修復なしで開くか）はまだしていない。`cargo run --example charts_all_kinds` が全種類のグラフを 1 つのブックに作る（`tests/result_files/charts_all_kinds.xlsx`）ので、それを Excel で開いて確かめる。テストはスキーマの子要素の順序・軸の相互参照・読み戻しを確かめている（`tests/chart_spec.rs`）。
 - `Worksheet::control_named(name)`: 名前でコントロールの図形の番号を探す（シートの `controls`、無ければ描画の写し）。
 - `Worksheet::listed_objects()` / `WorksheetDrawing::listed_objects()`: 描画のオブジェクトを Excel の `Shapes` の順に（`ListedObject`: id・名前・図形の文字・左上のセル・コントロールの写しか）。
-  グループの中のものは並べない。モデルで作った埋め込みオブジェクトの写しは最後（書く順。読んだものは描画の中の位置）。図形の文字は段落ごとに 1 行、改行（`a:br`）とフィールド（`a:fld`）も入れる（`Paragraph` は読まない子として持つ）。
+  グループの中のものは並べない。埋め込みオブジェクトの写しも描画の中の位置に並ぶ。図形の文字は段落ごとに 1 行、改行（`a:br`）とフィールド（`a:fld`）も入れる（`Paragraph` は読まない子として持つ）。
   `Worksheet::control_text(shape_id)`: コントロールの見せる文字（フォームコントロールはテキスト ボックス、ActiveX はキャプション）。RAS は `find`（見せるものでオブジェクトを探す）をこれで行う。
 
 ### 2.5 コントロールの編集
 
 RAS の `patch` のコントロールの編集（各部品への書き分け）を、このクレートのモデルの上に移したもの（ROADMAP の 74 の (1)）。
 `Worksheet::edit_control(&Sizes, shape_id, &ControlEdit) -> Result<Option<LinkedValue>, ControlError>`。コントロールは VML の図形の番号（`_x0000_s1025` の 1025）で指す。
-シートの `controls`・VML の図形・描画の写しの写しに対して行い、成功したら戻す（失敗したときは何も変えない）。描画の写しはモデルの `mc:AlternateContent`（5 章）で、`Choice` と `Fallback` のアンカーをどちらも変える（2026-12-10 まで、読んだ写しは木、モデルの写しは型と 2 通りに持ち、木のものはモデルで書いてから木に戻していた。包まれていない写しを描画のアンカーとして変える分岐 `ControlMirror::Model` も無くした）。状態や値を変えたときは、リンクするセルとそこに入れる値を返す（セルは書かない）。
+シートの `controls`・VML の図形・描画の写しの複製に対して行い、成功したら戻す（失敗したときは何も変えない）。描画の写しはモデルの `mc:AlternateContent`（5 章）で、`Choice` と `Fallback` のアンカーをどちらも変える（2026-12-10 まで、読んだ写しは木、モデルの写しは型と 2 通りに持ち、木のものはモデルで書いてから木に戻していた。包まれていない写しを描画のアンカーとして変える分岐 `ControlMirror::Model` も無くした）。状態や値を変えたときは、リンクするセルとそこに入れる値を返す（セルは書かない）。
 
 - 位置と大きさ: 今の位置は `controls` の `anchor`（EMU）、無ければ VML の `x:Anchor`。VML の `x:Anchor`（列・行とピクセルのずれ）と `style` の `margin-left`・`margin-top`・`width`・`height`（pt）、
   `controls` の `from`・`to`、ActiveX のデータの大きさ（HIMETRIC）、写しのアンカーと `xfrm`。
@@ -355,26 +395,28 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - `Workbook::add_activex_control(sheet, &Sizes, &NewActiveX, data: &ActiveXData, ui_font) -> Result<(shape_id, name), ControlError>`: Microsoft Forms 2.0 のコントロール。
   `activeX` の部品（`persistStreamInit`）と `.bin`、`controls` の項目、VML の図形（`ObjectType` が `Pict`）、写し。名前は与えたものか型名と番号（`CommandButton1`）。データ（MS-OFORMS のストリーム）は呼ぶ側が作る（`data` に名前と大きさを渡す）。
 
-### 2.7 描画の部品だけを書く
+### 2.7 描画の部品だけを書く（なくした）
 
-`writer::xlsx::write_drawing_parts(&Workbook, sheets: &[usize]) -> Result<Vec<u8>, XlsxError>`（ROADMAP の 74 の (3)）。
-指定したシートとそのオブジェクトの部品（描画・グラフ・絵・VML・コントロールのプロパティ・ActiveX・埋め込み）、テーマ、ブックとそのリレーションだけを書いた小さい xlsx。
-シートはセル（`sheetData`）を書かない（`WriterManager::set_drawings_only`）。ピボットのキャッシュは書かない。部品の名前と中身はブック全体を書いたときと同じ（テスト `tests/drawing_parts.rs` で比べる）。
-RAS は、プログラムがオブジェクトを変えたシートをシートパネルに描くときに、これを読む。オブジェクトとコントロールの状態（`Book::shapes_state`・`controls_state`）は、部品を書かずにモデルから読む（2.8）。
+`writer::xlsx::write_drawing_parts`（指定したシートの描画の部品だけを書いた小さい xlsx）と、セルを書かない書き手の分岐（`WriterManager::set_drawings_only`）はない（ROADMAP の M6 の 6）。
+描く側は、部品を書かずにモデルから読む（2.8）。RAS の表示も、ファイルの部品（zip）ではなくモデルから描く。
 
 ### 2.8 描画をモデルから直に読む
 
-部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
+部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り、M6 の 6）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
 
 | 読めるもの | API |
 |---|---|
-| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木。オブジェクトが無ければ None | `Worksheet::drawing_tree() -> Option<xml_tree::Node>`。リレーションの ID はファイルのものではない（モデルが書くものにはここで振った ID、読んだまま持つものには読んだ ID）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く） |
-| シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木 | `Worksheet::vml_tree() -> Option<xml_tree::Node>` |
-| シートのコントロール（`drawingml::controls::controls` がファイルから読むものと同じ `Control`） | `drawingml::controls::sheet_controls(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品とデータは `Worksheet::sheet_controls` から、枠とテキストは `vml_tree` から読む。プレビューの絵（`image`）は入れない。埋め込みオブジェクトは VML の枠だけ（`kind` は "Pict"） |
+| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木と、木の中のリレーションの ID が指すもの。オブジェクトが無ければ None | `Worksheet::drawing_parts() -> Option<drawingml::model::TreeParts<'_>>`（`tree: xml_tree::Node`、`relationships: HashMap<ID, Relationship>`）。ID は書くときと同じ手順で振るので、1 つの ID は 1 つのリレーション（モデルが書く絵の ID と、読んだまま持つ部品の ID は重ならない）。木だけなら `Worksheet::drawing_tree()` |
+| リレーションの先（`drawingml::model::Relationship { rel_type, target }`） | `Target::Part(RelatedPart { name, data, relationships })`: モデルの絵（`name` は `xl/media/<名前>`、`data` はモデルから借りる）と、アンカーが読んだまま持つ部品（グラフ・chartex・SmartArt のデータと描画・`a14:imgLayer` の写真など。`name` は読んだ名前、`data` は書く中身、`relationships` はその部品自身のリレーションの先。再帰）。`Target::External(アドレス)`: ブックの外（リンクした絵・ハイパーリンク）。`name` はファイルの部品の名前ではない（同じ名前の部品が 2 つあり得る）。SmartArt のデータは、描画を「シートの描画のリレーションの ID」で指す（`dsp:dataModelExt/@relId`。書くときと同じく、振り直した ID に直してある）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く）でも読める |
+| シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木と、`o:relid` が指す絵 | `Worksheet::vml_parts() -> Option<TreeParts<'_>>`。木だけなら `Worksheet::vml_tree()` |
+| シートのコントロールと埋め込みオブジェクト（`Control`） | `drawingml::controls::controls_of(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品（木）とデータは `Worksheet::sheet_controls` から、枠とテキストはコントロールの VML の図形の木（`Worksheet::vml_controls`）から直に読む（VML を書いて読み直さない。埋め込みオブジェクトの図形だけは構造体なので、その 1 つを書いたものを読む）。埋め込みオブジェクトは `kind` が "Pict" で、名前（`progId`）・位置（`objectPr` のアンカー）・代わりの絵を `Worksheet::ole_objects` から入れる。図形の番号は書くときのもの（`drawingml::controls::embedded_shape_ids(&Worksheet)` が `ole_objects().ole_object()` の順に返す。プログラム ID・埋め込んだデータはそこから読む） |
+| コントロール・埋め込みオブジェクトの代わりの絵（`Control::image`。ファイルの名前 `image1.emf`） | `Worksheet::picture(name) -> Option<Cow<'_, [u8]>>`（モデルの絵と、シートが読んだまま持つ絵＝ActiveX の `controlPr` の絵） |
 | テーマの色（名前 → RRGGBB） | `Workbook::theme_colors()`（`Package::theme_colors` と同じ） |
 
-木と `Control` は、ブック全体を書いて読んだものと同じ（リレーションの ID を除く。テスト `tests/drawing_parts.rs`）。
-アンカーが「読んだまま」かを確かめるハッシュは、読んだアンカーを持つものだけで計算する（`KeptShape::unchanged_of`）。オブジェクトが約 230 個のシートで `drawing_tree` は 3.6 ms、`vml_tree` は 0.3 ms（`write_drawing_parts` は 15 ms）。
+木・リレーションの先・`Control` は、ブック全体を書いたファイルを読んだものと同じ（テスト `tests/drawing_parts.rs`: 木は ID も含めて書いた部品と同じ、リレーションの先は書いた部品の中身と同じ、コントロールは書いたブックを読み直したものと同じ、代わりの絵は `xl/media` の部品と同じ。SmartArt と埋め込みオブジェクトのあるブック `smartart_object.xlsx` も見る）。
+`drawingml::controls::controls(pkg, part)`（ファイルの部品からコントロールを読む）と `Package::bytes`・`Package::sheet_element` はない。`Package` は、部品を名前で引く読み手（グラフの色 `AutoColors::of_chart`、xljs の印刷）のために `xml`・`rels`・`sheet_part`・`theme_colors` を残す。
+埋め込みオブジェクトの図形の番号は、読んだ番号が空いていればそれで書く（`writer::xlsx::vml_drawing::ole_shape_ids`。コントロールの番号が先。前は並びの順に 1025 から振り、後から埋め込んだオブジェクトの番号がコントロールの番号と重なった）。
+オブジェクトが約 230 個のシートで `drawing_tree` は 3.6 ms、`vml_tree` は 0.3 ms（2026-12-12 より前の数字）。
 
 ### 2.9 セルの持ち方（`Cells`）
 
@@ -384,11 +426,23 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 - セルは今までどおり自分の座標を持つ（`Cell::coordinate`）。座標は置き場所と同じに保つ。行・列の挿入と削除は、セルの座標を今までの `adjustment_*`・`shift_within` で書き換えてから `Cells::reindex` で置き直す。行のセルが揃ったまま順に並んでいれば（行・列まるごとの編集の後は必ずそう）、行ごと動かす。
 - 範囲を読むもの: `Cells::iter_block`（ブロックのセルを行・列の順に、場所付きで）、`Cells::visit_block`（同じことを素のループで。数式が範囲を読むときのように大量に読む側はこちら）、列の順は `iter_cells_by_range_sorted_by_column`（セルのある列だけを、行の束から引く）。シートからは `Worksheet::cell_collection`。
 - `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
-- `Worksheet::cell_mut` は、すでにあるセルでは行と列の寸法の複製をしない（新しいセルに書式を写すときだけ）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
+- **計算の状態もブックが持つ**（M7。計算するのは `spreadsheet-calc`。2.11）:
+  - **スピル**は `Worksheet::spills()`・`spills_mut()`（`Spills`: 配列の先頭のセルごとの範囲 `areas()` と、先頭以外のセルごとの値 `values()`。位置と値は `gridcraft_core` の `CellRef`・`RangeRef`・`Value`）。ファイルにこの形はない: ファイルでは、配列が埋めたセルはそれぞれ値を持つ普通のセルで、先頭のセルの数式が範囲（`ref`）と動的配列の印（`cm`）を持つ。**読み込みはファイルのとおり**（値はセルに入り、`spills()` は空）。計算するプログラムが、計算する数式の分をセルから取り出して `spills` に移す（`spreadsheet_calc::load`。スピル先のセルは空になり、そこに入力された値とスピルした値を区別できる）。**書き出しは `spills` の値をセルとして書く**（`Worksheet::spilled_cells()`: 値も数式もない既存のセルにはその書式のまま値を入れ、セルがなければ行か列の書式のセルを作る。値か数式のあるセルはそのセルを書く。`<dimension>` もスピルを含む）。ブックは書き出しで変わらない（書き込んで後で戻す手順はない）。読んで保存するだけのブックでは `spills` は空なので、書かれるものは変わらない。
+  - 行・列の編集（`edit_lines`）では、スピルはセルと一緒に動く。範囲がひとかたまりで動かない配列（範囲の中に行を挿入・削除した、先頭のセルが消えた）は範囲と値を忘れる（次の計算が並べ直す）。シートの複製はスピルも写す。
+  - **ファイルが持てないエラー**（`#SPILL!`・`#CALC!`・循環参照など）は、セルがそのまま持つ（`CellRawValue::CalcError(gridcraft_core::CellError)`。`CellRawValue::of_error(e)` が、ファイルが持てるエラーなら `Error`、持てなければ `CalcError` にする。`calc_error()` で読む）。セルと一緒に動き、値を書き換えれば消える。ファイルには持てる形で書く（`CellRawValue::saved()`: `#VALUE!`、`#GETTING_DATA` は `#N/A`、循環参照は数値の 0）。`to_string()`・`data_type()`・`Cell::value()` も保存される形を答える。ファイルを読んだセルがこの値を持つことはない（読み直すと `#VALUE!`。計算し直せば元のエラーになる）。
+  - **計算の設定**は `calcPr`（`CalculationProperties` の `calc_mode`・`full_precision`・`iterate` など）。
+- `Worksheet::cell_mut`・`set_cell` は行と列の寸法を作らない（新しいセルは、行か列に書式があればそれを写す。セルに書いただけの列に `<col>` は出ない）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
 - セルの文字列（`CellRawValue::String`）は `Arc<str>`。共有文字列から読んだセルは、同じ項目の文字列を 1 つだけ持って指し合う（`SharedStringItem` が最初に使われたときに作って覚える）。計算エンジンは文字列を写さずに参照を増やすだけで読める。
-- 数式に、計算するプログラムのもの（解析済みの数式など）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。比較には入らず、セルと一緒に動き、写される）。これを持つ数式はそのプログラムのもので、`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更はその文字列を書き換えない（プログラムが、保存の前に自分の持つものから書き出す）。共有数式をばらすときは持たせたものを引き継ぐ。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
+- 数式に、計算するプログラムのもの（解析済みの数式）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。`T` は `helper::formula::ParsedFormula` を実装する: 自分の木を返す `expr` と、書き換えた木から同じものを作る `rewritten`）。比較には入らず、セルと一緒に動き、写される。`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更と削除は、これを持つ数式ではその木を書き換え、文字列と一緒に更新する（プログラムが同じ書き換えをもう一度かける必要はない）。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
+- 数式の書き換えは 1 か所（`helper/formula.rs`）で、`gridcraft_formula` の木の上で行う: 行・列の編集（`Workbook::edit_lines` と `LineEdit` だけ。`insert_new_row` などはない）、シートの名前の変更（`set_sheet_name`）、シートの削除（参照は `#REF!` になる）、シートの複製（`copy_sheet`）、テーブルの名前の付け替え、ホストの書き換え（`Workbook::rewrite_formulas(&mut |host, expr| ...)`。木を受け取り、変えたときだけ新しい木を返す）。セルの数式・名前・条件付き書式・入力規則・グラフ・読んだまま持つ部品の数式を同じ巡回で通る。書き出すシートの名前は、必要なときだけ引用符で囲む（`gridcraft_core::addr::quote_sheet`。`元!$B$2`、`'1月'!A1`）。
+- 共有数式は、読むときに各セルの `text` にばらし、書くときにまとめ直す（同じ `si` のセルのうち、先頭の数式を位置の差だけずらした形のものがメンバー。そうでないセルは普通の数式として書く）。`CellFormula` の数式は `text` だけ。
+- 条件付き書式（`Formula`）・入力規則（`office::excel::Formula`）・名前の定義（`DefinedName`）の数式は文字列だけ（`text` / `set_text`）。
+- セルの表示（`Cell::formatted_value`、列幅の自動調整）は `gridcraft-numfmt`、日付のシリアル値は `gridcraft_core::date`。
 - `CellValue::formula_obj_mut`（数式をその場で変える）、`CellValue::set_raw_value`（値をそのまま入れる。数式は残る。共有済みの文字列を写さない）、`Cells::bounds_where`（条件に合うセルを囲む最小の範囲。行の両端から読む）。
-- 無くした公開の API: `Worksheet::collection_to_hashmap`・`collection_to_hashmap_mut`（と `get_` 付きの古い名前）、`Cells::collection_to_hashmap`。`iter_collection` は行・列の順に返すようになった（以前は順不同）。
+- セルを全部たどるのは 1 つの形: `Worksheet::cells()`（`Vec<&Cell>`）・`Cells::iter_collection`（反復子）が行・列の順に返し、`Worksheet::cells_mut()` は反復子。`cells_sorted`・`collection*`・`*_to_hashmap` はない。
+- 書き出し: シートは `Cells` の行を順に歩いて書く（行の寸法は引くだけ。寸法のない行は設定のない `<row>`）。共有文字列は書き手が書くたびに作る表（`SharedStrings`）で、ふりがなも装飾もない文字列はセルの `Arc<str>` をそのままキーにする。ブックの `SharedStringTable`（読んだ項目）は書き出しで変わらない。スタイルの重複は導出した `Hash` の表で引く。
+- 列の寸法（`Columns`）は列番号の順序付きの表: `column_dimensions()` は列の順、変更は `column_dimension_by_number_mut`・`set_column_dimension`・`set_column_dimensions`・`retain_column_dimensions`。
+- 書き出しの時間は `cargo run --release --example write_cells` で測る（60 万セルの組み立て・書き出し 3 回・読み込み）。2026-12-12: 書き出し 623〜672 ms（M4 の前は 728〜749 ms）。
 
 以前は `HashMap<(row, col), Box<Cell>>` と、行の順・列の順の索引（`BTreeSet`）2 本だった。範囲を読むたびにセルごとにハッシュを引き、行・列の挿入と削除のたびにマップと索引を全部作り直していた。
 
@@ -409,8 +463,40 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 [GridCraft](https://github.com/storytold/gridcraft) の計算エンジン（数式の解析・関数・表示形式・再計算・ファイルでの数式の書き方）を写し、日本語の Excel に合わせて直したもの。7 つのクレート（`gridcraft-core`・`-formula`・`-functions`・`-numfmt`・`-model`・`-calc`・`-xlsx-formulas`）を、このリポジトリのワークスペースのメンバーとして置く。出どころ・変えたところ（`xljs:` の印）・更新の手順は `gridcraft/README.md`。
 
 - xljs の `vendor/gridcraft` にあったものを 2026-12-11 に移した（RAS が xljs のリポジトリに依存しないようにするため）。xljs の `book.calculate()`・`cell.calc()` と、RAS の互換レイヤー・シートプレビュー・RAS on web の計算が使う。
-- umya-spreadsheet とは互いに依存しない（エンジンはホストのセルを `Cells`・`Outline` トレイトで読む。2.9 と RAS のロードマップの 76）。リポジトリとブランチを共にするだけ。
+- umya-spreadsheet はエンジンのトレイトに依存せず、エンジンは umya-spreadsheet に依存しない（エンジンはホストのブックを `BookInfo`・`BookRead`・`BookWrite` トレイトで読み書きする。2.9 と RAS のロードマップの 76）。umya-spreadsheet のブック向けのトレイトの実装は別のクレート（`spreadsheet-calc`。2.11）。
 - 深く再帰してスタックの使用量を測るので、開発ビルドでも最適化する（このリポジトリ・xljs・RAS の `Cargo.toml` の `[profile.dev.package.gridcraft-*]`）。
+
+### 2.11 計算エンジンとブックをつなぐクレート（`calc/` = `spreadsheet-calc`）
+
+計算エンジンのブックのトレイト（`gridcraft_calc::BookInfo`・`BookRead`・`BookWrite`）を、umya-spreadsheet の `Workbook` に実装したもの。xljs と RAS がそれぞれ書いていた部分で、RAS の `book/grid.rs`・`book/beside.rs` から移した。umya-spreadsheet と計算エンジンの両方に依存するのは、このクレートだけ（umya-spreadsheet はトレイトに依存せず、エンジンは umya-spreadsheet に依存しない）。使い方は 1.3。
+
+計算の状態はすべてブックが持つ（2.9）。ホストがブックの外に持つものはなく、`Grid`・`GridRef` はブックへの参照だけ。
+
+| 名前 | 何か |
+|---|---|
+| `Grid<'a>(&'a mut Workbook)`・`GridRef<'a>(&'a Workbook)` | エンジンに渡すブック。`Grid` は読み書き（`BookWrite`。`Calc::recalc_all`・`cells_changed`・`calculate_changed`、`apply_legacy`）、`GridRef` は読むだけ（`BookRead`。`Calc::rebuild`・`evaluate*`、`save_as`）。結果はセルに（`existing_cell_mut`。セルも寸法も作らない）、スピルは `Worksheet::spills_mut()` に書く。`Grid::view()` で `GridRef` に、`info()` で `Info` に |
+| `Info<'a>(&'a Workbook)` | セルでないもの（`BookInfo`）。シート、名前（`name`・`defined_name`）、テーブル（`table`・`table_at`・`table_of`・`in_table`）、`merged_in`、`row_hidden`・`col_hidden`・`row_filtered`、`number_format`、セルのふりがな（`phonetic`）、計算の設定など。そのつどブックから答え、変換して持っておくものはない |
+| `load(&mut Workbook, &mut Shapes, &Supports, FunctionInfo) -> Vec<Key>` | 読んだブックの数式をエンジンのものにする（1 回）: 数式を解析して `CellFormula::parsed` に持たせ（同じ形の数式は木を共有。`Shapes` はホストが持つ共有の表）、エンジンが Excel と同じに計算できない数式（`unsupported`）はファイルの数式のまま保存された値の定数にし、配列数式が埋めた範囲を `Worksheet::spills` に入れてセルの値をそこへ移し、動的配列の印のない数式を旧来の読み方にする（`apply_legacy`）。返すのは保存された値のない数式（ホストが `Calc::rebuild` の後に計算する） |
+| `Supports { function, name_outside }`・`unsupported(Info, sheet, &Expr, &Supports)` | 計算させない数式を決める規則。ホストが決めるのは、関数を計算させるか（`function`。既定はエンジンの関数 = `Supports::ENGINE`）と、名前の定義が他のブックを指すか（`name_outside`）だけ。ブックにない名前・テーブル、`[` を含むシート名（外部参照）は共通 |
+| `read_formula(&Cell) -> Option<(Formula, Kind)>`・`Kind` | ファイルの数式 1 つをエンジンの数式にし、どう保存されていたか（旧来・動的配列・配列数式と範囲）を返す |
+| `save_formulas(&mut Workbook, FunctionInfo, &mut Names)` | 保存の前に、エンジンが計算する数式をファイルの形にする: 文字列（`_xlfn.` など）と、配列数式か・動的配列の印（`cm`）・範囲（`ref` = 今スピルしている範囲）。解析済みの数式は残るので、そのまま計算を続けられる |
+| `take(&mut Worksheet, CellRef) -> Option<(Value, Option<Arc<Formula>>)>` | セルを空にして、持っていた値と数式を返す（書式は残る。書式もなければセルを消す） |
+| `value_of(&Cell)`・`set_raw(&mut Cell, &Value)` | セルの値 ⇄ エンジンの値。数式のない空文字列は空、リッチテキストは同じ文字列なら保つ。ファイルが持てないエラーは `CellRawValue::CalcError` |
+| `error_of` | umya-spreadsheet のエラー → エンジンのエラー（逆は `CellRawValue::of_error`） |
+| `coord(CellRef) -> (列, 行)`・`at_of(&Cell)` | 位置の変換（エンジンは 0 から、umya-spreadsheet は 1 から） |
+| `Parsed(Arc<Formula>)`・`kept`・`parsed`・`parsed_arc`・`file_formula`・`share` | エンジンの解析済みの数式を `CellFormula::parsed` に持たせる形（`helper::formula::ParsedFormula` の実装。行・列の編集で文字列と一緒に書き換わる）。`file_formula` は入力した数式をファイルの書き方（`_xlfn.` など）の `CellFormula` にする。`share` は同じ形の数式で木を共有する |
+| `seen`・`stored_bounds`・`WHOLE` | セルをエンジンが見る形（`CellView`）で渡す、値か計算する数式のあるセルの範囲、シート全体の範囲 |
+| `range_of`・`merges`・`tables`・`table_info`・`table_name`・`table_range`・`filters`・`filter_hides`・`names`・`name_formula`・`builtin_name`・`style_at`・`locked` | `Info` が答えるのに使う、umya-spreadsheet の型からの読み取り。ホストが自分の用（一覧を作る、など）で同じ読み方をするために公開している |
+
+- **「持っているセル」**は、値か、エンジンが計算する数式（`CellFormula::parsed` に `Parsed` がある）のあるセル。書式だけのセルは数えない。`parsed` のない数式（ホストが計算させないと決めたもの: 外部参照、エンジンにない関数など）は、保存された値の定数として読む。
+- **名前**は、Excel 自身の名前（`_xlnm.` で始まるもの）を除き、シートの番号がブックにないものはブックの名前として読む。同じ名前が 2 つあれば先のもの。定義は使うたびに `gridcraft_formula::file::from_file` でエンジンの書き方に直す（持っておかない）。
+- **テーブル**は、名前と範囲のあるもの（`Table::is_ok`）。見出しの行は `header_row_count() > 0`、集計の行は `totals_row_shown()` か `totals_row_count() > 0`。`TableInfo::index` は `Worksheet::tables()` の中の位置。
+- **フィルターで隠れた行**（`row_filtered`）は、非表示の行のうち、条件のある列を持つシートのフィルターの見出しより下の行か、条件のあるテーブルのデータの行。条件の中身は読まない（`FilterColumn::is_filtered`）。
+- **計算の設定**（`calc_settings`）は `calcPr` から: 計算方法（`calc_mode`: `auto`・`autoNoTable`・`manual`）、反復計算（`iterate`・`iterate_count`・`iterate_delta`）、表示桁の精度（`full_precision` の逆）。**手動計算**はエンジンの `CalcMode::Manual`: `Calc::cells_changed` は渡された数式そのものだけを評価し（入力した数式はその場で計算される）、それに依存するものは待つ。待っている分を計算するのはホストが頼んだとき: 変えたセルを `Calc::calculate_changed`（計算方法に関わらず、依存するものまで計算する）に渡すか、`recalc_all`。変えたセルの一覧はホストが持つ。
+- **ふりがな（`PHONETIC`）**: エンジンは参照のセルごとに `BookInfo::phonetic(sheet, セル)` で尋ね、`Info` はそのセルから答える（表もキャッシュも持たない）。答えは `PhoneticInfo`（`spans`: 文字列のどこからどこまで（UTF-16 の単位）に何という読みが付いているか、`kind`: ふりがなの種類 `PhoneticKind`）。読みはセルの文字列の `rPh`（`CellValue::phonetic_runs`。共有文字列でもリッチテキストでも）で、数式の結果とスピルした値にはない。種類は文字列の `phoneticPr`（`CellValue::phonetic_properties`）、なければシートの `phoneticPr`（`Worksheet::phonetic_properties`）、それもなければ全角カタカナ。読みも設定もないセルには `None` を返し、エンジンは文字列のかなを全角カタカナにして返す（漢字はそのまま）。同じ文字列で読みが違う 2 つのセルはそれぞれの読みになり、文字列を書き換えたセルの読みは消える（`CellValue` がふりがなを「その文字列である間」だけ持つ）。ふりがなだけを変えたとき（`set_phonetic_runs`・`set_phonetic_properties`）は、値を変えたときと同じくホストがそのセルを `Calc::cells_changed` に渡す（シートの `phoneticPr` を変えたときは `recalc_all`）。
+- **まだ答えないもの**: ブックのファイル名（`CELL("filename")` は空。`Workbook` はファイルの場所を持たない）、ピボットテーブル（`GETPIVOTDATA` は `#REF!`）。
+- **テスト**（`calc/src/tests.rs`）: エンジン自身のテストの筋書き（`gridcraft/calc/src/story.rs`。`gridcraft-calc` の feature `story`）を、エンジンのブックと umya-spreadsheet のブックの両方で走らせ、全ステップでセルの値とエンジンの報告（変わったセル・循環・評価した数）が同じことを確かめる（上の「まだ答えないもの」に当たる 2 つのセル E17・E20 を除く）。ほかに、名前・テーブル・フィルター・結合セルをブックで変えたら次の計算が新しいものを読むこと、値とエラーの往復、保存しない評価、数式の書き換えで配列数式の範囲が残ること、スピル・`#SPILL!`・配列数式のあるブックを保存して読み直すこと（ファイルではセル、読み直して `load` するとスピル。もう一度保存しても同じファイル）、読んで保存するだけのブックでスピル先のセルが残ること、手動計算と表示桁の精度がブックの設定で決まり保存して読み直しても同じこと、行の挿入・削除でスピルが動くこと。
+- 再帰の途中でセルを読むので、開発ビルドでも最適化する（`[profile.dev.package.spreadsheet-calc]`）。
 
 ## 3. 保存で落ちないようにしたもの
 
@@ -420,10 +506,10 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 2. **読んだまま持つ**: 中身を見ずに読んだ XML や部品のまま持ち、保存で書き戻す。
    - 部品: `kept_parts.rs` の `KeptRelationships`（ブック・シート・テーブル・パッケージのリレーションごと）。
    - 要素や属性: `other_attributes` と、要素を読んだまま持つもの。構造体が読まない子要素は `tree::Unknown`（5 章）。
-3. **読んだまま持ち、モデルも読む**: モデルにも読み、モデルが読んだときのままなら読んだものを、モデルで変えたらモデルから書く。
-   モデルの `Debug` の表現のハッシュで比べ、読んだものは `Debug` に出さない。
-   - 図形・画像・グラフのアンカーと `mc:AlternateContent`（`TwoCellAnchor` / `OneCellAnchor` / `AbsoluteAnchor` / `AlternateContent::kept_unchanged`。`KeptShape`。読んだアンカーの木 `KeptAnchor` と、それが参照する部品）、
-     テーマ（`Theme::kept_unchanged`）、メモの枠（VML の `Shape::kept_unchanged`。位置はハッシュから除き、書くときにモデルの位置に置き換える）。
+3. **モデルから書く**: 読んだものとモデルの 2 つを持って比べるものはない（以前は描画のアンカーとメモの枠が、モデルの `Debug` のハッシュで比べていた）。
+   - メモの枠と埋め込みオブジェクトの VML の図形（`vml::Shape`）は、2026-12-12 からいつもモデルから書く。モデルが読まない属性と子要素（`o:allowincell`・`v:stroke` の矢印・`o:lock`・`x:TextHAlign` など）は `Unknown` に持つ。テストのブックのメモの枠 60 個と埋め込みオブジェクトの図形 8 個で、モデルから書いたものが読んだものと同じ要素・属性・文字になるのを確かめた（5 個は `v:fill`・`v:stroke`・`v:shadow` の順だけが違う。書く順は決まっている）。
+   - 描画のアンカーと `mc:AlternateContent` は、2026-12-12 からいつもモデルから書く（モデルは読んだとおりに書ける: テストのブックの 1392 個のアンカーで確かめた）。アンカーが持つのは、モデルが読まない中身が参照する部品（グラフ・SmartArt・リンクなど）のリレーションだけ（`AnchorParts`）。
+   - テーマは、読んだ部品の木を書く。名前・色（`a:clrScheme`）・フォント（`a:fontScheme`）だけはモデルのものを木に入れてから書く（`Theme::written_tree`）。ほか（書式のスキーム・既定の図形のスタイル・拡張）は木のもの。ほかの部品を参照するテーマと、ここで作ったテーマはモデルから書く。
    - 行・列の挿入と削除では、モデルと読んだものの両方を動かし、変えていない扱いのままにする。
    - 画像のアンカーの画像の部品はモデルが書く（同じ部品を 2 つ持たない）。
 4. **本家の修正を取り込む**。
@@ -443,7 +529,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 - パッケージが参照する部品（`_rels/.rels`）: 秘密度ラベル（`docMetadata/LabelInfo.xml`）、リボンのカスタマイズ（`customUI`）、作業ウィンドウのアドインなど。
   ブックとそのプロパティ・サムネイル・デジタル署名（書いた中身と合わない）は除く
 - SmartArt の描画のキャッシュ（`xl/diagrams/drawing*.xml`）。データの `dsp:dataModelExt` の `relId` が指すので、描画のリレーションを読んだ id で書く（5 章の「リレーションの id」）
-- モデルが読まないアンカー（2026-12-10 まではシートのアンカーも）の、絵を持つ図形・絵・グループ（2026-12-10 まで）。絵をモデルが書く分として数え、アンカーごと捨てていた。今は絵をアンカーの部品として持って、読んだまま書く（`KeptAnchor::new` が、モデルが読まない絵をアンカーの部品にする）。シートのアンカーはモデルが読む
+- モデルが読まないアンカー（2026-12-10 まではシートのアンカーも）の、絵を持つ図形・絵・グループ（2026-12-10 まで）。絵をモデルが書く分として数え、アンカーごと捨てていた。今は絵をアンカーの部品として持って、読んだまま書く（`AnchorParts::read` が、モデルが読まない絵をアンカーの部品にする）。シートのアンカーはモデルが読む
 - ほかのアプリの文書の埋め込み（Word・PowerPoint・マクロ付きブック）。以前は `.xlsx` と `.bin` しか書かず、`oleObject` の `r:id` が画像を指していた
 
 ### 3.2 一部が落ちていたもの
@@ -475,7 +561,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
   - 印刷しない図形、代替テキスト
   - 線の始点の矢印、図形の文字の下線・上付き
   - 反射などの効果、画像とコネクタのマクロ
-  - 図形・画像・グラフの重なり順（描画の中の順。保存でグラフ・画像・図形の種類ごとに並べ直していた）。アンカーは読んだ位置（`Place`。`Debug` に出さない）を持ち、描画はその順に書く。読んでから足したものはその後に、グラフ・画像・図形の順に置く。グラフのリレーションの id は、描画の中でグラフを書いた順に付ける（グラフを先頭に書く前提で 1 から付けていた）
+  - 図形・画像・グラフの重なり順（描画の中の順。保存でグラフ・画像・図形の種類ごとに並べ直していた）。描画は、アンカーと `mc:AlternateContent` を文書の順の 1 本の並びで持ち（`DrawingItem`）、その順に書く。足したものは最後（最前面）。グラフのリレーションの id は、描画の中でグラフを書いた順に付ける（グラフを先頭に書く前提で 1 から付けていた）
   - 図形・画像のモデルにないもの（色の名前 `a:prstClr`、文字の段落の 2〜9 段目 `a:lvl2pPr`〜、Excel 2010 の互換用の隠した塗り・線・効果
     `a14:hiddenFill` など、グラデーション）。アンカーを読んだまま書く（3 の仕組み）。フォームコントロールと ActiveX コントロールの写し
     （`mc:AlternateContent` の中の `a14:compatExt` のある図形）も同じ。以前は `mc:AlternateContent` と `a14:compatExt` が落ちてただの隠した図形になっていた。
@@ -490,7 +576,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
   マクロのないブックのシートの `codeName`
 - **保護のパスワード**: シート・ブック・変更履歴の保護のパスワードのハッシュが Excel と違い、このクレートで設定したパスワードを Excel が受け付けなかった
   （SHA-512 を繰り返す各回で、前の回のハッシュではなく全部を 1 つのハッシュに足していた）。Excel が書いた `sheet_lock.xlsx` のハッシュで確かめる
-- **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address` が前の参照を消さずに足していた
+- **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address`（今の `set_text`）が前の参照を消さずに足していた
   （範囲でない数式は最後の部分だけが残った）。シートを削除すると、後ろのシートの名前の `localSheetId` がずれて別のシートの名前になり、ブックの名前のうち
   そのシートに持っていたものが消えていた。Excel と同じく、削除したシートの名前は消し、ほかの名前はそのシートへの参照を `#REF!` にする
 - **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）。読むと、ハイパーリンクのあるセルの列にファイルに無い列の幅（8.38）が付いていた
@@ -515,7 +601,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 同じ日に、その一覧にあったものを直した（列の幅の `customWidth`、配列数式の `aca`、書式のある行の空のセル、空の共有文字列、前後に空白のある `str` の値の `xml:space`、`r` の無い行とセル（前の行・列の次として読む）、文書のプロパティの `lastPrinted`・`language`・`contentStatus`・`identifier`、ブックの表示の `firstSheet`、差分の書式の空の `alignment`、`srgbClr` の知らない属性 `a14:legacySpreadsheetColorIndex`、UTF-8 以外で宣言した部品（UTF-8 に直して読む）、終了タグ付きで書いた空の要素のスタイルとリレーション）。
 新しく落ちるものが出たら失敗し、直して落ちなくなったものはその一覧から消す。
 
-読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`edit_lines` でも `insert_new_row` などでも）:
+読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`Workbook::edit_lines`）:
 範囲の編集の許可・ウォッチ・スマートタグ（範囲がすべて消えたら要素ごと消す）、並べ替え、シナリオ、
 ユーザー設定のビューのウィンドウ枠・選択範囲・改ページ（消えた行・列の改ページは消し、数を数え直す）・フィルター（範囲と、列の番号 `colId`。
 消えた列のフィルターは消す）。コントロールの位置（`controls` の `from`・`to`）は `SheetControls::move_anchors` が動かす。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
@@ -567,35 +653,35 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
     - `xdr:cNvPr`（`NonVisualDrawingProperties::unknown`: `a:hlinkClick`・`a:hlinkHover`・`a:extLst` の `a16:creationId`・`adec:decorative`。コントロールの写しの `a14:compatExt` は読んだものの `spid` を書き換える）。
     - 文字: 段落（`Paragraph::unknown`: `a:br`・`a:fld` を元の位置に）、`a:pPr`（`ParagraphProperties::unknown`: 行間・箇条書き・タブ。`marL` などの属性）、`a:rPr`（`RunProperties::unknown`: 強調表示・リンク・効果。スキーマの順に書くようにした。`a:ln` の前に `a:solidFill` を書いていた）、`a:lstStyle` の各段（`TextParagraphPropertiesType::unknown`。空の段・`a:extLst` も）。`a:lstStyle` が無かったものには書かない。
     - 色: `a:solidFill` とスタイルの参照（`a:lnRef` など）の、モデルにない種類の色（`a:prstClr`・`a:scrgbClr`・`a:hslClr`）。色の変換（`a:lumMod` など）は読んだ順に書き、モデルにない変換（`a:hueMod`・`a:gamma` など）も持つ（`SchemeColor::unknown`・`RgbColorModelHex::unknown`）。変換は書く順に効くので順を変えると色が変わる。
-    - 効果: `a:glow`・`a:outerShdw` のモデルにない色と属性（`Glow::unknown`・`OuterShadow::unknown`）、`a:prstClr` の `a:alpha` 以外の変換（`PresetColor::unknown`。中身の無い `<a:prstClr/>` を読めず、図形ごとモデルに入らなかった）。
+    - 効果: `a:glow`・`a:outerShdw` のモデルにない色と属性（`Glow::unknown`・`OuterShadow::unknown`。`a:glow` の `a:prstClr`・`a:srgbClr` はモデルが読む）、反射（`Reflection`。属性はスキーマの順に書く）、`a:prstClr` の `a:alpha` 以外の変換（`PresetColor::unknown`。中身の無い `<a:prstClr/>` を読めず、図形ごとモデルに入らなかった）。
     - 線（`Outline::unknown`: `a:pattFill`・`a:custDash`・`a:extLst`）。スキーマの順に書くようにした（`a:prstDash` を矢印の後に書いていた）。
     - 画像の `a:blip`（`Blip::unknown`: 透明度・グレースケール・明るさ・アート効果 `a14:imgProps`）。読んだものには `a14:useLocalDpi` を足さない。`xdr:blipFill`（`BlipFill::unknown`: 並べて敷く `a:tile`、属性の `dpi`。`a:stretch` の無かったものには書かない。モデルで `stretch` を設定すると `a:tile` は消える）。
     - 文字の `a:bodyPr`（`BodyProperties::unknown`: `a:scene3d`・`a:sp3d`・`a:flatTx`・`a:extLst`。スキーマの順に書く）。`xdr:txBody` はスキーマ上 `a:bodyPr`・`a:lstStyle`・`a:p` だけなので欄は無い。
     - グループ: 中身を描く順の 1 つの列で持つ（`GroupShape::items`、`GroupItem`: 図形・画像・コネクタ・グループ・モデルにないもの）。コネクタと入れ子のグループが落ち、図形と画像の順が変わっていた。`xdr:cNvGrpSpPr`（`a:grpSpLocks` を読んでいなかった）、`xdr:grpSpPr` の塗りと効果も。
     - コネクタ: `xdr:cNvPr` に子があると読んでいなかった（id と名前が落ちた）。`a:cxnSpLocks`。
-    - グラフの枠: `xdr:graphicFrame` の `macro` 以外の属性（`GraphicFrame` の欄）、`xdr:cNvGraphicFramePr` の `a:graphicFrameLocks` など（`NonVisualGraphicFrameDrawingProperties::unknown`。読んでいなかった）。
+    - グラフの枠: `xdr:graphicFrame` は読んだまま木で持つ（2026-12-12 から。型付きの `GraphicFrame` はない）ので、`macro` 以外の属性も `a:graphicFrameLocks` も落ちない。
     - 図形の属性: `textlink`（`Shape::text_link`）・`fLocksText`（`Shape::locks_text`）。読んだものに無い `macro`・`textlink`・`xdr:style`・`a:avLst` は書かない（新しく作ったものには Excel のように書く）。
     - 属性の値の改行とタブは文字参照（`&#xA;`）で書く（そのまま書くと読む側で空白になる。画像の代替テキストの改行が消えていた）。
-  - リレーション: モデルが読まない木の中の `r:id` など（図形のリンク `a:hlinkClick`、グループの中のグラフ）は、読んだときのアンカー（`KeptShape`）のリレーションを指す。図形を変えてモデルから書くときも、そのリレーション（と部品）を書き、木を書くときに属性の id を書き出す id に置き換える（下の「リレーションの id」）。以前は変えた図形のリンクが消えていた。
-- アンカー（2026-12-10 から）: 2 つのセル・1 つのセル・シートのアンカー（`TwoCellAnchor`・`OneCellAnchor`・`AbsoluteAnchor`）は、位置だけが違い、中身（図形・コネクタ・画像・グループ・グラフの枠・`clientData`）を同じ型（`AnchorContent`）で持つ。モデルが読まないオブジェクト（SmartArt・インク・1 つのセルやシートのアンカーのグラフなど）は、アンカーごとではなく、そのオブジェクトだけを木（`AnchorContent::other`）で持ち、アンカーはモデルが読む。木の中の `r:id` などは、図形のリンクと同じく、読んだときのアンカー（`KeptShape`）のリレーションを指す。以前はシートのアンカーと、モデルが読まないオブジェクトのアンカーを、アンカーごと木（`KeptAnchor`）で持っていた。
-  - `mc:AlternateContent`（2026-12-10 から）: `AlternateContent`（`WorksheetDrawing::alternate_content_collection`）。`mc:Choice` ごとに `Requires` と宣言する名前空間とアンカー、`mc:Fallback` のアンカー（`AlternateAnchors`）を持ち、アンカーは上のアンカーの型（`DrawingAnchor`）で読む（中のグラフの枠はモデルに読まず `other` に）。コントロールと埋め込みオブジェクトの写し、スライサー・タイムライン・新しい種類のグラフなど。ほかのプログラムが `mc:AlternateContent` で包まずに書いた写し（`a14:compatExt` のある図形のアンカー）は、読むときに Excel の形（`Requires="a14"` の `mc:Choice` と空の `mc:Fallback`）に包む（`AlternateContent::mirror_of`。読んだ形では書かない）。オブジェクトの編集（2.3）、コントロールの写しの書き換え（2.5）、行と列の挿入と削除は、`Choice` と `Fallback` のアンカーすべてにかける。読んだままにならないもの（`Choice` の外の名前空間の宣言の位置など）は、図形と同じく `KeptShape` で、モデルが変わるまで読んだまま書く。以前は `mc:AlternateContent` をアンカーごと木で持ち、木の上で変えていた。
-  - 埋め込みオブジェクトの写し: 読んだものは描画の `mc:AlternateContent` の 1 つとして、描画の中の位置（重なり順）のまま持つ。以前はシートの `OleObjects` が持ち、描画の最後にまとめて書いていた。モデルで作ったもの（`OleObject::two_cell_anchor`）は今までどおり最後に書く。
+  - リレーション: モデルが読まない木の中の `r:id` など（図形のリンク `a:hlinkClick`、グループの中のグラフ）は、アンカーが持つ部品（`AnchorParts`）のリレーションを指す。アンカーはモデルから書き、そのリレーション（と部品）を書いて、木を書くときに属性の id を書き出す id に置き換える（下の「リレーションの id」）。以前は変えた図形のリンクが消えていた。
+- アンカー（2026-12-10 から）: 2 つのセル・1 つのセル・シートのアンカー（`TwoCellAnchor`・`OneCellAnchor`・`AbsoluteAnchor`）は、位置だけが違い、中身（図形・コネクタ・画像・グループ・グラフの枠・`clientData`）を同じ型（`AnchorContent`）で持つ。モデルが読まないオブジェクト（SmartArt・インク・1 つのセルやシートのアンカーのグラフなど）は、アンカーごとではなく、そのオブジェクトだけを木（`AnchorContent::other`）で持ち、アンカーはモデルが読む。木の中の `r:id` などは、図形のリンクと同じく、アンカーが持つ部品（`AnchorParts`）のリレーションを指す。以前はシートのアンカーと、モデルが読まないオブジェクトのアンカーを、アンカーごと木で持っていた。
+  - `mc:AlternateContent`（2026-12-10 から）: `AlternateContent`（`WorksheetDrawing::alternate_content_collection`）。`mc:Choice` ごとに `Requires` と宣言する名前空間とアンカー、`mc:Fallback` のアンカー（`AlternateAnchors`）を持ち、アンカーは上のアンカーの型（`DrawingAnchor`）で読む（中のグラフの枠はモデルに読まず `other` に）。コントロールと埋め込みオブジェクトの写し、スライサー・タイムライン・新しい種類のグラフなど。ほかのプログラムが `mc:AlternateContent` で包まずに書いた写し（`a14:compatExt` のある図形のアンカー）は、読むときに Excel の形（`Requires="a14"` の `mc:Choice` と空の `mc:Fallback`）に包む（`AlternateContent::mirror_of`。読んだ形では書かない）。オブジェクトの編集（2.3）、コントロールの写しの書き換え（2.5）、行と列の挿入と削除は、`Choice` と `Fallback` のアンカーすべてにかける。アンカーは図形と同じくいつもモデルから書く（`Choice` の外の名前空間の宣言の位置などは読んだままにならない）。以前は `mc:AlternateContent` をアンカーごと木で持ち、木の上で変えていた。
+  - 埋め込みオブジェクトの写し: 読んだものは描画の `mc:AlternateContent` の 1 つとして、描画の中の位置（重なり順）のまま持つ。以前はシートの `OleObjects` が持ち、描画の最後にまとめて書いていた。埋め込みオブジェクト（`OleObject`）は写しを持たない（2026-12-12 から。`OleObject::two_cell_anchor` はない）: モデルで作るときは、写しを `AlternateContent::mirror_of(アンカー)` で作って `WorksheetDrawing::add_alternate_content` で描画に足す。写しが指す VML の図形の番号は、写しの `cNvPr` が持つ（`NonVisualDrawingProperties::control_shape_id`・`set_control_shape_id`）。
   - 接頭辞（2026-12-10 から）: 描画は名前空間で読む。`xdr`・`a` などでない接頭辞（既定の名前空間も）で書かれたものは、読む前に Office の接頭辞に直す（`helper::prefixes::office_prefixes`。要素・属性の名前と `Requires`・`Ignorable` などの値。ほかの接頭辞と重なるものは `nsN` に）。以前はそうしたアンカーをモデルが読めず、アンカーごと木で持っていた。
-  - グラフ（`Chart`）: 読んだアンカーとグラフの部品を、図形と同じくアンカーの `KeptShape` に持つ（以前は `Chart` が別に持ち、`Chart::adjust_both` で両方を変えていた）。モデルが変わるまでアンカーごと読んだまま書く。動かしたり名前を変えたりしたら、アンカーはモデルから書き、グラフの部品は、モデルのグラフ（`ChartSpace`）が読んだときのままなら読んだものを書く（枠の `c:chart` はその部品のリレーションを指す: `PartRelationships::use_kept_chart`）。部品を差し替えたもの（`set_chart_xml`）と `add_object` で足したものは、描画のアンカー（`TwoCellAnchor`）として持ち、枠は読んだまま持つ部品を指す。以前はアンカーごと木で持っていた。
-- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、読んだまま持つ描画のアンカー（`KeptAnchor`。モデルのアンカーが `KeptShape` で持つ）。位置（`x:Anchor`、`xdr:from`・`xdr:to` の `col`・`row`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
+  - グラフ: 枠（`AnchorContent::other` の木の `xdr:graphicFrame`）をアンカーが持ち、グラフの部品はアンカーの `AnchorParts` が持つ（型付きのモデル `Chart` は 2026-12-12 に消した）。アンカーはモデルから書き、枠の `c:chart` は書くときにその部品のリレーションを指す。部品の差し替えは `set_chart_xml`、追加は `add_object`。以前はアンカーごと木で持っていた。
+- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`VmlControlShape`）。`add_object` が作る図形・線・テキスト ボックス・絵のアンカーは構造体を直に組み立てる（XML の文字列を作ってモデルに読ませない。グラフの枠と、テキスト ボックスのスタイルの `a:scrgbClr` だけは、モデルが木で持つものなので、決まった断片を木にする）。位置（`x:Anchor`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
   - シートとブックの、読んだまま持つ要素（`KeptRelationships`: `extLst`・`controls` の外の要素・ユーザー設定のビュー・範囲の編集の許可など）。部品のルートで宣言された名前空間を `Context` に持って読み、書くときは部品のルートが宣言するもの（`WrittenScope`）を除く。リレーションの id は下の「リレーションの id」のとおり。行・列の挿入と削除（`KeptAreaXml`）とシートの名前の変更は `helper/rewrite.rs` の `rewrite_tree`・`remove_marked_tree`・`remove_emptied_tree` が木の上で行う。
-  - メモの枠（`vml::Shape` の `KeptVml`。位置 `x:Anchor`・`x:Row`・`x:Column` と id はモデルから設定する）と、読んだ `v:shapetype`。
-  - テーマ（`KeptTheme`）、スタイルの `colors`・`tableStyles`・`extLst`、フィルターの条件（`FilterColumn`。`read_raw_element` から）。
+  - 読んだ `v:shapetype`。VML の `v:shape` は 1 回だけ木に読み、メモの枠と埋め込みオブジェクトの図形はその木から `vml::Shape` を作る（`Shape::read_node`）。コントロールの図形は木をそのまま持つ（`VmlControlShape::from_tree`）。
+  - テーマ（`Theme` の木）、スタイルの `colors`・`tableStyles`・`extLst`、フィルターの条件（`FilterColumn`。`read_raw_element` から）。
   - 読んだまま持つ部品（`KeptPart`: グラフとそのスタイル・色、ピボットテーブルとキャッシュの定義、スライサー・タイムライン、コントロールのプロパティ、ActiveX のパート、SmartArt、外部リンク、接続とクエリ）。XML の宣言とその後の空白は読んだまま持ち（木にすると改行が正規化されるため）、数式の参照の付け替え（`c:f`）・シートの名前の変更・範囲の書き換えは木の上で行う。XML の部品は大きさによらず木にする。ピボットのキャッシュのレコード（大きく、値だけで、何も書き換えない）、XML でないもの（ActiveX のデータ、埋め込み）、整形式でない XML はバイト列のまま持ち、書き換えない。以前は 4 MiB を超える XML もバイト列で持ち、参照の書き換えを流し読みでも書いていた（木の上と同じ書き換えを 2 通り。2026-12-10 まで）。テストのブックの部品は大きいもので 32 KB（グラフ）。
 - シートの `controls` 要素は、モデル（`SheetControls`）が書くときに木を組み立て（`to_tree`）、読んだまま持つ要素と同じく `write_tree` で書く（2026-12-10 まで文字列で組み立て、名前空間の宣言とリレーションの id を文字列の置き換え `finish_xml` で直していた）。
 - まだ文字列やバイト列のもの: 上の大きい部品、ふりがな（`read_raw_element`。文字列ごとに木を作るほどではなく、形を変える編集もない）、フォームコントロールのプロパティの部品（`FormControlProperties::to_xml`）。
 - リレーションの id（`writer/relationships.rs` の `PartRelationships`）: 部品（パッケージ・ブック・シート・描画・VML・テーブル・読んだまま持つ部品）ごとに 1 つの表を持ち、部品を書きながら id を決め、最後にその表を `.rels` として書く。
-  - 先に予約: 読んだまま書くもの（`KeptRelationships` の要素、`KeptAnchor`、コントロール、`KeptPart` の中身）が参照するリレーションを、部品を書き始める前に読んだ id で取る（`add_read`。空いていればその id、取られていれば新しい id）。`SmartArt` のデータ（`dsp:dataModelExt` の `relId`）のように、読んだままの部品が描画のリレーションの id を名前で持つものも、ふつうは読んだ id のまま書ける。違う id になったとき（別の描画から写したアンカーと重なったとき）だけ、データの部品の `relId` を書き換えて書く。
+  - 先に予約: 読んだまま書くもの（`KeptRelationships` の要素、アンカーの `AnchorParts`、コントロール、`KeptPart` の中身）が参照するリレーションを、部品を書き始める前に読んだ id で取る（`add_read`。空いていればその id、取られていれば新しい id）。`SmartArt` のデータ（`dsp:dataModelExt` の `relId`）のように、読んだままの部品が描画のリレーションの id を名前で持つものも、ふつうは読んだ id のまま書ける。違う id になったとき（別の描画から写したアンカーと重なったとき）だけ、データの部品の `relId` を書き換えて書く。
   - そのほか（モデルが書くハイパーリンク・印刷設定・描画・テーブル・OLE・画像・グラフ）は、XML に書くところで `add` が `rId1` から空いている番号を出す（同じ種類・同じ行き先なら同じ id）。
   - 読んだままの木の中の id（接頭辞の付いた属性の値）は、書くときに予約で変わったものだけ書き出す id に置き換える（`renamed` → `tree::RelationshipIds`）。シートとブックは部品全体で 1 つ、描画はアンカーごと（別の描画から写したアンカーは読んだ id が重なりうる）。コントロールの木も読んだ id で組み立てるので、同じ置き換えで済む。ここで作ったもの（コントロールの追加）は `rIdNew…`（`MADE_ID`）を読んだ id の代わりに持ち、必ず新しい id で書く。
   - 以前（2026-12-10 まで）は、元の umya がシートとブックの XML と `.rels` で別々に番号を数え（順がずれると参照がずれる）、描画と VML は `rel_list`（`"CHART"`・`"IMAGE"`・`"KEPT"` の文字列の印）で数え、読んだままのものは `rIdKept…`・`rIdCtrl…`・`rIdDgm…` の名前の id と、アンカーごとの属性の場所の一覧（`uses`）・コントロールの文字列の置き換えで書いていた。
-- 読んだまま持つアンカー（`KeptShape`）: 図形・画像のアンカーは、読んだときにモデルから書いてみて、読んだとおり（要素・リレーションの id のほかの属性・テキスト。属性の順と空の要素の書き方は問わない）になり、モデルの画像のほかに部品を参照しないなら、読んだままの木を持たない（`KeptAnchor::written_alike`）。テストのブックの 636 個のうち 635 個がモデルだけで持たれる。そうでないもの（モデルが落とすもののある図形、リンクなどのリレーションを持つ図形）は、今までどおりモデルが変わるまで読んだまま書く。
-- 描画の読み込みの入口は 1 つ（`read_drawing`）。描画を 1 回流し読みし、ルートの子要素ごとに、モデルがファイルのバイト列のまま読む。グラフと図形のアンカー、`mc:AlternateContent` は、そのバイト列から木も作り、読んだまま持つかを決める（グラフは持つ、ほかはモデルから書いて読んだとおりにならないときだけ）。モデルが読まないオブジェクトを持つもので、ファイルに無い部品を参照するものは捨てる（モデルから書くと、別のリレーションを指す id になる）。子要素の種類を先に調べる前読み（`ChildKind`）はやめた。以前は、`take_anchors` がグラフと図形のアンカーを切り出して木にし、残りのバイト列を組み直してモデルに読ませ、切り出したアンカーは木を XML に書き直してからモデルがもう 1 度読んでいた（2026-12-10 まで）。
+- アンカーが持つ部品（`AnchorParts`）: 読んだときに、アンカーが参照するリレーションのうちモデルの画像でないもの（グラフ・SmartArt のデータ・リンク・モデルが読まない絵）があれば、そのリレーションと部品を持つ。アンカーそのものはモデルだけが持つ。読んだときにモデルから書いてみて比べる処理（`written_alike`）、保存のたびのハッシュ、行・列の編集でモデルと木の両方を動かす処理は 2026-12-12 になくした。
+- 描画の読み込みの入口は 1 つ（`read_drawing`）。描画を 1 回流し読みし、ルートの子要素ごとに、モデルがファイルのバイト列のまま読む。グラフと図形のアンカー、`mc:AlternateContent` は、そのバイト列から木も作り、参照する部品を調べる（`AnchorParts`）。モデルが読まないオブジェクトを持つもので、ファイルに無い部品を参照するものは捨てる（モデルから書くと、別のリレーションを指す id になる）。子要素の種類を先に調べる前読み（`ChildKind`）はやめた。以前は、`take_anchors` がグラフと図形のアンカーを切り出して木にし、残りのバイト列を組み直してモデルに読ませ、切り出したアンカーは木を XML に書き直してからモデルがもう 1 度読んでいた（2026-12-10 まで）。
 
 ## 6. 開発
 
@@ -621,16 +707,17 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
 
 - xljs・RAS は crates.io の `umya-spreadsheet = "3.1"` を `Cargo.toml` の `[patch.crates-io]` でこのフォークの `main`（`git = "https://github.com/cool0707/spreadsheet-core", branch = "main"`）に差し替える。`Cargo.toml` は書き換えない。
 - 両方の CI は、自分のブランチと同じ名前のブランチがこのフォークにあればそれで組み立てる。xljs は `tools/core-branch.sh`、RAS は `.github/scripts/core-branch.sh`。RAS のビルドは `--locked` なので、その場で `cargo update -p umya-spreadsheet` もする。
-- 数式の計算エンジン（`gridcraft/`。2.10）も、xljs・RAS はこのフォークの `main` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }` など 7 つ）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/spreadsheet-core` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 7 つのクレート（`[patch."https://github.com/cool0707/spreadsheet-core"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
+- 数式の計算エンジン（`gridcraft/`。2.10）と `spreadsheet-calc`（`calc/`。2.11）も、xljs・RAS はこのフォークの `main` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }` など 7 つと `spreadsheet-calc`）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/spreadsheet-core` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 8 つのクレート（`[patch."https://github.com/cool0707/spreadsheet-core"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
+- `spreadsheet-calc` は umya-spreadsheet にパス（`path = ".."`）で依存する。git で取ったときのそのパッケージの出どころは、このリポジトリの同じブランチ・同じコミットで、ホストが `[patch.crates-io]` で差し替えた umya-spreadsheet と同じものになるので、umya-spreadsheet は 1 つだけ組み立てられる（パスで差し替えたときも、同じフォルダーになるので 1 つ）。ホストの `[patch.crates-io]` と `spreadsheet-calc` の依存は、同じブランチを指しておく。
 - 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../spreadsheet-core"'`。`Cargo.lock` が書き換わるのでコミットしない。
-  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/spreadsheet-core"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../spreadsheet-core/gridcraft/calc" }` のように並べる。
+  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/spreadsheet-core"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../spreadsheet-core/gridcraft/calc" }` のように並べ、`spreadsheet-calc = { path = "../spreadsheet-core/calc" }` も足す。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
 - 作業ブランチを `main` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet -p gridcraft-core`（同じリポジトリなので、計算エンジンの 7 つも一緒に進む）を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
-- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、計算エンジンのテスト（`cargo test --workspace --exclude umya-spreadsheet`）、RAS のブックを読み書きして数式を計算するクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミット（umya-spreadsheet と計算エンジン）で。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
+- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、計算エンジンと `spreadsheet-calc` のテスト（`cargo test --workspace --exclude umya-spreadsheet`）、RAS のブックを読み書きして数式を計算するクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミット（umya-spreadsheet と計算エンジン）で。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
 
 ### 6.4 整形とテスト
 
-- `cargo test` は umya-spreadsheet だけを、`cargo test --workspace --exclude umya-spreadsheet` は計算エンジンをテストする。
+- `cargo test` は umya-spreadsheet だけを、`cargo test --workspace --exclude umya-spreadsheet` は計算エンジンと `spreadsheet-calc` をテストする。
 - `cargo clippy --all-targets -- -D warnings`。
 - 整形は `cargo +nightly fmt -p umya-spreadsheet`（`rustfmt.toml` が nightly の設定を使う。CI は日付を決めた nightly）。計算エンジンは GridCraft の整形のまま（更新を比べやすくするため）。
   `format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。
@@ -648,13 +735,13 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - `tests/workbook_settings.rs`: ふりがな・`fileVersion`・`fileSharing`・`ignoredErrors`・`sheetCalcPr` の設定。
   - `tests/kept_as_read.rs`: 読んだまま持つもの（接続とクエリ、パッケージの部品、ユーザー設定のビューとシート・ブックの要素、ヘッダー・フッターの画像、図形・画像・テーマ・メモの枠、埋め込み）。
   - `tests/unknown_elements.rs`: 構造体が読まない子要素（図形の `spPr`・`effectLst`）が、モデルから書いても残ること。
-  - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーを、読んだまま持つものを捨ててモデルから書いても、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。重なり順と、グラフの参照するリレーション。
+  - `tests/drawing_model_gaps.rs`: 描画の図形と画像のアンカーをモデルから書いて、読んだとおりになること（テストのブックのすべてと `drawings/rich_shapes.xml`）。重なり順と、グラフの参照するリレーション。
   - `tests/round_trip_drops.rs`: テストのブックをすべて読み書きして、部品ごとに要素（局所名の経路）と属性の数が減ったものを数える（並び・スタイルと共有文字列の番号・リレーションの id・`mc:AlternateContent` で包むかどうかに左右されない。4.1 のものは数えない）。減ったものは `tests/round_trip_drops.txt` にあるものだけであること。一覧を書き直すときは `UPDATE_ROUND_TRIP_DROPS=1`、1 冊だけの落ちるものを見るときは `ROUND_TRIP_ONLY=ファイル名`。
   - `tests/tree_round_trip.rs`: テストのブックを読み書きして、描画のアンカーとコントロールの VML の図形が変わらないこと（要素ごとに `canonical_xml` で比べる。属性の順と空の要素の書き方は問わない）。
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、シートの `controls` と部品、行・列の挿入と削除、数式の書き換え。
   - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）、オブジェクトの一覧（順・文字・左上のセル）。
   - `tests/control_edit.rs`: コントロールの編集（位置・削除・文字・設定・プロパティ・表示とマクロ・重なり順・名前、ActiveX のキャプションと大きさ）が 4 つの部品に書かれること。フォームコントロールの追加（4 つの部品、断ったときは変えない、読み直した一覧と文字）。
-  - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。
+  - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、ピボットのキャッシュが 1 つの部品であること。
   - `tests/model_fixes.rs`: モデルの読み方・設定の直し（ハイパーリンクの列の幅など）。
 
 ## 7. 本家との関係

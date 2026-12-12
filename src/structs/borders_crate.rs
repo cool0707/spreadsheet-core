@@ -55,14 +55,10 @@ impl BordersCrate {
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {
         match style.borders() {
             Some(v) => {
-                let hash_code = v.hash_code();
-                let mut id = 0;
-                for borders in &self.borders {
-                    if borders.hash_code() == hash_code {
-                        return id;
-                    }
-                    id += 1;
+                if let Some(id) = self.borders.iter().position(|x| x == v) {
+                    return u32::try_from(id).unwrap_or(u32::MAX);
                 }
+                let id = u32::try_from(self.borders.len()).unwrap_or(u32::MAX);
                 self.set_borders(v.clone());
                 id
             }

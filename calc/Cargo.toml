@@ -1,0 +1,26 @@
+[package]
+name = "spreadsheet-calc"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The workbook of umya-spreadsheet as gridcraft's calculation engine reads and writes it"
+publish = false
+
+[lib]
+doctest = false
+
+# The only crate that depends on both: umya-spreadsheet does not depend on the engine's book
+# traits, and the engine does not depend on umya-spreadsheet. umya-spreadsheet is the package at
+# the root of this repository, so a host that takes this crate from the repository (git) and
+# patches crates.io's umya-spreadsheet with the same repository and branch builds one copy of it.
+[dependencies]
+umya-spreadsheet = { path = ".." }
+gridcraft-core = { path = "../gridcraft/core" }
+gridcraft-formula = { path = "../gridcraft/formula" }
+gridcraft-model = { path = "../gridcraft/model" }
+gridcraft-calc = { path = "../gridcraft/calc" }
+gridcraft-xlsx-formulas = { path = "../gridcraft/xlsx-formulas" }
+
+[dev-dependencies]
+# The story the engine's own tests run (gridcraft/calc/src/story.rs).
+gridcraft-calc = { path = "../gridcraft/calc", features = ["story"] }

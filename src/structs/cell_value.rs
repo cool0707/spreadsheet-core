@@ -15,7 +15,6 @@ use crate::{
         CellFormula,
         CellRawValue,
     },
-    traits::AdjustmentCoordinateWith2Sheet,
 };
 
 #[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
@@ -54,13 +53,14 @@ impl CellValue {
     }
 
     #[inline]
-    pub(crate) fn data_type_crate(&self) -> &str {
+    pub(crate) fn type_code(&self) -> &str {
         match &self.formula {
             Some(_) => match &self.raw_value {
                 CellRawValue::String(_) | CellRawValue::RichText(_) => "str",
                 CellRawValue::Bool(_) => "b",
                 CellRawValue::Error(_) => "e",
                 CellRawValue::Numeric(_) => "n",
+                CellRawValue::CalcError(_) => self.raw_value.data_type(),
                 CellRawValue::Empty => "",
             },
             None => self.raw_value.data_type(),
@@ -121,7 +121,7 @@ impl CellValue {
     }
 
     #[inline]
-    pub(crate) fn set_value_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
+    pub(crate) fn set_result<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.raw_value = Self::guess_typed_data(&value.into());
         self
     }
@@ -134,13 +134,13 @@ impl CellValue {
     }
 
     #[inline]
-    pub(crate) fn set_value_string_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
+    pub(crate) fn set_result_string<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.raw_value = CellRawValue::String(value.into().into());
         self
     }
 
     #[inline]
-    pub(crate) fn set_rich_text_crate(&mut self, value: RichText) -> &mut Self {
+    pub(crate) fn set_result_rich_text(&mut self, value: RichText) -> &mut Self {
         self.raw_value = CellRawValue::RichText(value);
         self
     }
@@ -153,7 +153,7 @@ impl CellValue {
     }
 
     #[inline]
-    pub(crate) fn set_value_bool_crate(&mut self, value: bool) -> &mut Self {
+    pub(crate) fn set_result_bool(&mut self, value: bool) -> &mut Self {
         self.raw_value = CellRawValue::Bool(value);
         self
     }
@@ -245,7 +245,7 @@ impl CellValue {
 
     #[inline]
     pub fn set_formula_result_default<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.set_value_crate(value);
+        self.set_result(value);
         self
     }
 
@@ -313,7 +313,7 @@ impl CellValue {
 
     #[inline]
     pub fn set_error<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.set_value_crate(value);
+        self.set_result(value);
         self
     }
 
@@ -536,51 +536,6 @@ impl CellValue {
         self.value() == "" && self.is_formula_empty()
     }
 }
-impl AdjustmentCoordinateWith2Sheet for CellValue {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.formula {
-            v.adjustment_insert_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if let Some(v) = &mut self.formula {
-            v.adjustment_remove_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -650,23 +605,23 @@ mod tests {
         let mut obj = CellValue::default();
 
         obj.set_formula("1+1").set_formula_result_default("2");
-        assert_eq!(obj.data_type_crate(), "n");
+        assert_eq!(obj.type_code(), "n");
 
         obj.set_formula_result_default("TRUE");
-        assert_eq!(obj.data_type_crate(), "b");
+        assert_eq!(obj.type_code(), "b");
 
         obj.set_formula_result_default("#N/A");
-        assert_eq!(obj.data_type_crate(), "e");
+        assert_eq!(obj.type_code(), "e");
 
         obj.set_formula_result_default("OK");
-        assert_eq!(obj.data_type_crate(), "str");
+        assert_eq!(obj.type_code(), "str");
 
         obj.set_formula_result_default("");
-        assert_eq!(obj.data_type_crate(), "");
+        assert_eq!(obj.type_code(), "");
 
         obj.remove_formula();
         obj.set_value_string("OK");
-        assert_eq!(obj.data_type_crate(), "s");
+        assert_eq!(obj.type_code(), "s");
     }
 
     #[test]

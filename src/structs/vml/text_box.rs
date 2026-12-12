@@ -1,17 +1,14 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
     structs::StringValue,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -21,8 +18,10 @@ use crate::{
 
 #[derive(Clone, Debug)]
 pub struct TextBox {
-    style:  StringValue,
-    innder: StringValue,
+    style:   StringValue,
+    innder:  StringValue,
+    /// The attributes it does not read.
+    unknown: Unknown,
 }
 
 impl Default for TextBox {
@@ -31,7 +30,11 @@ impl Default for TextBox {
         style.set_value_string("mso-direction-alt:auto");
         let mut innder = StringValue::default();
         innder.set_value_string("<div style=\"text-align:left\"/>");
-        Self { style, innder }
+        Self {
+            style,
+            innder,
+            unknown: Unknown::default(),
+        }
     }
 }
 
@@ -68,18 +71,24 @@ impl TextBox {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        set_string_from_xml!(self, e, style, "style");
-        let mut buf = Vec::new();
-        reader.config_mut().check_end_names = false;
-        let text = crate::helper::utils::unescape_xml_text(
-            &reader.read_text_into(e.name(), &mut buf).unwrap(),
-        );
-        self.set_innder(text);
+    /// The text box read from the element `node` of `tree`: what is in it
+    /// as XML.
+    pub(crate) fn read_node(tree: &Tree, node: Node) -> Self {
+        let mut obj = Self {
+            style:   StringValue::default(),
+            innder:  StringValue::default(),
+            unknown: Unknown::default(),
+        };
+        if let Some(v) = tree.attribute(node, "style") {
+            obj.style.set_value_string(v);
+        }
+        let inner: String = tree
+            .children(node)
+            .map(|child| tree.node_xml(child, false))
+            .collect();
+        obj.set_innder(inner);
+        obj.unknown.read_node_attributes(tree, node, &["style"]);
+        obj
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -88,6 +97,7 @@ impl TextBox {
         if self.style.has_value() {
             attributes.push(("style", self.style.value_str()).into());
         }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "v:textbox", attributes, false);
         write_text_node_no_escape(writer, self.innder.value_str());
         write_end_tag(writer, "v:textbox");

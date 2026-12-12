@@ -117,6 +117,17 @@ pub struct Color {
     tint:        Option<f64>,
 }
 
+/// (Colors that are equal hash alike: a tint of `-0.0` as `0.0`.)
+impl std::hash::Hash for Color {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.automatic.hash(state);
+        self.indexed.hash(state);
+        self.theme_index.hash(state);
+        self.argb.hash(state);
+        self.tint.map(|v| (v + 0.0).to_bits()).hash(state);
+    }
+}
+
 impl Color {
     // Colors
     pub const COLOR_BLACK: ARGB8 = ARGB8 {
@@ -419,19 +430,6 @@ impl Color {
             || self.indexed.is_some()
             || self.argb.is_some()
             || self.tint.is_some()
-    }
-
-    #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        // Selector kinds are distinct even when they resolve to the same RGB.
-        crate::helper::utils::md5_hash(format!(
-            "auto={:?};indexed={:?};theme={:?};rgb={};tint={:?}",
-            self.automatic,
-            self.indexed,
-            self.theme_index,
-            self.argb.map_or(String::new(), Self::argb8_to_hex),
-            self.tint,
-        ))
     }
 
     // When opened in software such as Excel, it is visually blank.

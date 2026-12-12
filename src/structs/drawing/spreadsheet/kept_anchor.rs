@@ -1,22 +1,21 @@
-//! An anchor of a drawing (`xdr:twoCellAnchor`, `xdr:oneCellAnchor`,
-//! `xdr:absoluteAnchor`, or the `mc:AlternateContent` around one) that holds
-//! a chart, kept as it was read with the parts the chart is made of. See
-//! `structs::kept_parts`.
+//! Reading a drawing into the model ([`read_drawing`]), and the parts an
+//! anchor of it (`xdr:twoCellAnchor`, `xdr:oneCellAnchor`,
+//! `xdr:absoluteAnchor`, or the `mc:AlternateContent` around one) refers to
+//! that the model does not write: a chart, the data of a diagram...
+//! ([`AnchorParts`]). See `structs::kept_parts`.
 
-use std::io::{
-    self,
-    Cursor,
+use std::{
+    borrow::Cow,
+    io,
 };
 
 use quick_xml::{
     Reader,
-    Writer,
     events::Event,
 };
 
 use crate::{
     structs::{
-        Chart,
         Relationships,
         WriterManager,
         XlsxError,
@@ -27,54 +26,17 @@ use crate::{
         kept_parts::{
             KeptPart,
             PartStore,
-            Shift,
         },
     },
-    tree::{
-        Context,
-        Node,
-        Tree,
-    },
+    tree::Tree,
     writer::relationships::PartRelationships,
 };
-
-impl DrawingAnchor {
-    /// Whether it holds a chart's frame the model reads (whose chart is
-    /// written with the charts of the drawing: an anchor of a chart).
-    fn holds_chart(&self) -> bool {
-        matches!(self, Self::Two(a) if a.content.graphic_frame.is_some())
-    }
-}
-
-/// Where an anchor was in the drawing read: the number of the child of the
-/// root it was (from 0). The drawing writes its anchors in this order (the
-/// order they are drawn in: the last on top); those without one (added
-/// since) after them. Prints nothing in `Debug`, for the model's `Debug` to
-/// tell whether it was changed without it.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Place(pub(crate) Option<u32>);
-
-impl std::fmt::Debug for Place {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct KeptAnchor {
-    /// The element as it was read; the namespaces the root of the drawing
-    /// declares are its context.
-    tree:             Tree,
-    /// Where it was in the drawing.
-    pub(crate) place: Place,
-    relationships:    Vec<KeptAnchorRelationship>,
-}
 
 /// A relationship of the drawing read the anchor refers to (in its prefixed
 /// attributes: `r:id`, `r:embed`...), or the data of a diagram it refers to
 /// does.
 #[derive(Clone, Debug, Default)]
-struct KeptAnchorRelationship {
+struct AnchorRelationship {
     /// Its id in the file read.
     id:          String,
     rel_type:    String,
@@ -109,14 +71,11 @@ fn drawing_relationships(rels: Option<&Relationships<'_>>) -> DrawingRelationshi
 
 /// Reads a drawing (`xl/drawings/drawing1.xml`) into the model, in one
 /// pass: each child of the root (an anchor, an `mc:AlternateContent` of
-/// anchors) is read by the model from the file as it is, and kept as read
-/// as well (with the parts it refers to) while the model would not write it
-/// so: a chart always (the model leaves out much of a chart), the others
-/// when the model leaves out some of them or they hold an object the model
-/// does not read. One that refers to a part the file does not have is the
-/// model's only, or left out when it holds an object the model does not
-/// read (whose references would be broken). `None` when the drawing has no
-/// root.
+/// anchors) is read by the model from the file as it is, with the parts it
+/// refers to that the model does not write ([`AnchorParts`]). One that
+/// refers to a part the file does not have is read without its parts, or
+/// left out when it holds an object the model does not read (whose
+/// references would be broken). `None` when the drawing has no root.
 pub(crate) fn read_drawing(
     data: &[u8],
     rels: Option<&Relationships<'_>>,
@@ -138,7 +97,6 @@ pub(crate) fn read_drawing(
         }
     };
     let read = Read {
-        root_namespaces: crate::tree::declarations(&root),
         relationships,
         rels,
         store,
@@ -146,7 +104,6 @@ pub(crate) fn read_drawing(
     // (For what the model keeps as read.)
     let _scope = crate::tree::NamespaceScope::enter(&root);
     let mut drawing = WorksheetDrawing::default();
-    let mut children: u32 = 0;
     loop {
         let start = reader.buffer_position();
         buf.clear();
@@ -171,27 +128,23 @@ pub(crate) fn read_drawing(
         ) else {
             break;
         };
-        let place = Place(Some(children));
-        children += 1;
-        read.child(&mut drawing, &data[start..end], place);
+        read.child(&mut drawing, &data[start..end]);
     }
     Some(drawing)
 }
 
 /// What a drawing is read with.
 struct Read<'a> {
-    /// The namespaces the root of the drawing declares.
-    root_namespaces: Context,
-    relationships:   DrawingRelationships,
-    rels:            Option<&'a Relationships<'a>>,
-    store:           &'a PartStore<'a>,
+    relationships: DrawingRelationships,
+    rels:          Option<&'a Relationships<'a>>,
+    store:         &'a PartStore<'a>,
 }
 
 impl Read<'_> {
-    /// The child `raw` of the root of the drawing, which was at `place`,
+    /// The child `raw` of the root of the drawing,
     /// read into `drawing` (left out when the model does not read it: not
     /// an anchor, or not well formed).
-    fn child(&self, drawing: &mut WorksheetDrawing, raw: &[u8], place: Place) {
+    fn child(&self, drawing: &mut WorksheetDrawing, raw: &[u8]) {
         let mut reader = Reader::from_reader(raw);
         reader.config_mut().trim_text(true);
         let start = loop {
@@ -205,18 +158,12 @@ impl Read<'_> {
             let Some(mut alternate) = super::AlternateContent::read(raw, self.rels) else {
                 return;
             };
-            alternate.place = place;
             let mut images = Vec::new();
             for anchor in alternate.anchors() {
                 anchor.content().images(&mut images);
             }
-            match self.kept(raw, &images) {
-                Some(kept) => {
-                    if !kept.written_alike(|w| alternate.write_to(w, &mut PartRelationships::new()))
-                    {
-                        alternate.set_kept(kept);
-                    }
-                }
+            match self.parts(raw, &images) {
+                Some(parts) => alternate.set_parts(parts),
                 // (What it keeps as read would refer to a part the file does
                 // not have.)
                 None if alternate.anchors().any(|a| a.content().other.is_some()) => return,
@@ -225,327 +172,125 @@ impl Read<'_> {
             drawing.add_alternate_content(alternate);
             return;
         }
-        let Some(mut anchor) = read_anchor(&mut reader, &start, self.rels, true) else {
+        let Some(mut anchor) = read_anchor(&mut reader, &start, self.rels) else {
             return;
         };
-        if anchor.holds_chart() {
-            let DrawingAnchor::Two(two) = &anchor else {
-                return;
-            };
-            if two.is_support() {
-                // A chart of a kind the model knows: written as it was read
-                // while it is not changed.
-                let DrawingAnchor::Two(mut two) = anchor else {
-                    return;
-                };
-                two.place = place;
-                let mut chart = Chart::default();
-                chart.set_two_cell_anchor(two);
-                if let Some(kept) = self.kept(raw, &[]) {
-                    chart.set_kept(kept);
-                }
-                drawing.add_chart_collection(chart);
-                return;
-            }
-            // One whose plot area the model does not write: the model reads
-            // the anchor, and keeps the frame as read.
-            let mut reader = Reader::from_reader(raw);
-            reader.config_mut().trim_text(true);
-            let Ok(Event::Start(start)) = reader.read_event().map(Event::into_owned) else {
-                return;
-            };
-            let Some(other) = read_anchor(&mut reader, &start, self.rels, false) else {
-                return;
-            };
-            anchor = other;
-        }
         if anchor.content().mirrors_control() {
             // The mirror of a control (or of an embedded object) another
             // program wrote without its `mc:AlternateContent`: wrapped as
             // Excel writes it (for Excel 2010 and later only).
-            anchor.set_place(place);
-            let mut alternate = super::AlternateContent::mirror_of(anchor);
-            alternate.place = place;
+            let alternate = super::AlternateContent::mirror_of(anchor);
             drawing.add_alternate_content(alternate);
             return;
         }
         let mut images = Vec::new();
         anchor.content().images(&mut images);
-        let anchor = if let Some(kept) = self.kept(raw, &images) {
-            kept.attach_to(anchor, place)
-        } else if anchor.content().other.is_some() {
+        let parts = match self.parts(raw, &images) {
+            Some(parts) => parts,
             // An object kept as read that refers to a part the file does not
             // have: left out.
-            return;
-        } else {
-            let mut anchor = anchor;
-            anchor.set_place(place);
-            anchor
+            None if anchor.content().other.is_some() => return,
+            None => None,
         };
-        drawing.add_shape_anchor(anchor, place);
+        anchor.set_parts(parts);
+        drawing.add_anchor(anchor);
     }
 
-    /// The child `raw` of the root as read, with the parts it refers to;
-    /// the pictures `images` (and only they) are the model's. `None` when
-    /// it refers to a part the file does not have.
-    fn kept(&self, raw: &[u8], images: &[&crate::structs::MediaObject]) -> Option<KeptAnchor> {
+    /// The parts the child `raw` of the root refers to (inner `None`: only
+    /// pictures of the model); the pictures `images` (and only they) are
+    /// the model's. `None` when it refers to a part the file does not have.
+    #[allow(clippy::option_option)]
+    fn parts(
+        &self,
+        raw: &[u8],
+        images: &[&crate::structs::MediaObject],
+    ) -> Option<Option<Box<AnchorParts>>> {
         let images: Vec<&str> = images.iter().map(|m| m.image_name()).collect();
-        KeptAnchor::new(
-            raw,
-            &self.root_namespaces,
-            &self.relationships,
-            self.store,
-            self.rels,
-            &images,
-        )
+        let parts = AnchorParts::read(raw, &self.relationships, self.store, self.rels, &images)?;
+        Some(parts.any().then(|| Box::new(parts)))
     }
 }
 
-/// An anchor read into the model from its XML (`xml`). `None` for one the
-/// model does not read.
-fn model_anchor(xml: &[u8], rels: Option<&Relationships<'_>>) -> Option<DrawingAnchor> {
-    let mut reader = Reader::from_reader(xml);
-    reader.config_mut().trim_text(true);
-    let start = loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) => break e.into_owned(),
-            Ok(Event::Eof | Event::Empty(_)) | Err(_) => return None,
-            Ok(_) => {}
-        }
-    };
-    read_anchor(&mut reader, &start, rels, true)
-}
-
-/// Reads the anchor `start` (just read by `reader`) into the model; `charts`:
-/// a chart's frame read into the model (else kept as read). `None` for one
-/// the model does not read.
+/// Reads the anchor `start` (just read by `reader`) into the model. `None`
+/// for one the model does not read.
 fn read_anchor<R: io::BufRead>(
     reader: &mut Reader<R>,
     start: &quick_xml::events::BytesStart<'_>,
     rels: Option<&Relationships<'_>>,
-    charts: bool,
 ) -> Option<DrawingAnchor> {
     let _scope = crate::tree::NamespaceScope::enter(start);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if charts {
-            DrawingAnchor::read(reader, start, rels)
-        } else {
-            DrawingAnchor::read_without_charts(reader, start, rels)
-        }
+        DrawingAnchor::read(reader, start, rels)
     }))
     .ok()
     .flatten()
 }
 
-/// An anchor of a shape as it was read, and what the model of the anchor
-/// was like then. While the model stays so, the anchor is written as it was
-/// read (the model leaves out some of a shape: named colors, the settings of
-/// the levels of the paragraphs, what Excel 2010 hides for compatibility...).
-/// Prints nothing in `Debug`, for the model's `Debug` to tell whether it
-/// was changed.
-#[derive(Clone, Default)]
-pub(crate) struct KeptShape(Option<Box<(KeptAnchor, Option<u64>)>>);
+/// Where the parts the anchors of a drawing refer to go when the
+/// relationships of the drawing are made: written into the file
+/// ([`WriterManager`]), or held to be read ([`HeldParts`]).
+pub(crate) trait PartSink<'a> {
+    /// Takes `part` (with the parts it refers to); the name it has from
+    /// then on, as the relationship to it names it (from the root of the
+    /// package).
+    fn put(&mut self, part: Cow<'a, KeptPart>) -> Result<String, XlsxError>;
+}
 
-impl std::fmt::Debug for KeptShape {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
+impl<'a, W: io::Seek + io::Write> PartSink<'a> for WriterManager<W> {
+    fn put(&mut self, part: Cow<'a, KeptPart>) -> Result<String, XlsxError> {
+        part.write(self)
     }
 }
 
-impl KeptShape {
-    /// What a model is like (`Debug` of it, which leaves this out).
-    pub(crate) fn hash_of<T: std::fmt::Debug>(model: &T) -> u64 {
-        use std::{
-            fmt::Write,
-            hash::Hasher,
-        };
-        struct HashWriter(std::collections::hash_map::DefaultHasher);
-        impl Write for HashWriter {
-            fn write_str(&mut self, s: &str) -> std::fmt::Result {
-                self.0.write(s.as_bytes());
-                Ok(())
-            }
-        }
-        let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
-        let _ = write!(writer, "{model:?}");
-        writer.0.finish()
-    }
+/// The parts the anchors of a drawing refer to, held as the model has them
+/// (nothing is written): the relationship to the part `n` names it `#n`.
+#[derive(Default)]
+pub(crate) struct HeldParts<'a>(pub(crate) Vec<Cow<'a, KeptPart>>);
 
-    pub(crate) fn set(&mut self, kept: KeptAnchor, hash: u64) {
-        self.0 = Some(Box::new((kept, Some(hash))));
-    }
-
-    /// [`Self::unchanged`] of the model `model`, whose hash is worked out
-    /// only when an anchor was read.
-    pub(crate) fn unchanged_of<T: std::fmt::Debug>(&self, model: &T) -> Option<&KeptAnchor> {
-        let kept = self.0.as_deref()?;
-        kept.1?;
-        (kept.1 == Some(Self::hash_of(model))).then_some(&kept.0)
-    }
-
-    /// The anchor as it was read, whether the model was changed or not.
-    pub(crate) fn anchor(&self) -> Option<&KeptAnchor> {
-        self.0.as_deref().map(|k| &k.0)
-    }
-
-    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
-        self.0.as_deref_mut().map(|k| &mut k.0)
-    }
-
-    /// After the model and what was kept were changed alike: still written
-    /// as kept when it was before.
-    pub(crate) fn rehash(&mut self, was_unchanged: bool, hash: u64) {
-        if let (true, Some(k)) = (was_unchanged, self.0.as_deref_mut()) {
-            k.1 = Some(hash);
-        }
-    }
-
-    /// Written from the model from now on, whatever it is like (what it
-    /// holds that the model does not read still refers to the relationships
-    /// of the anchor as read).
-    pub(crate) fn forget(&mut self) {
-        if let Some(k) = self.0.as_deref_mut() {
-            k.1 = None;
-        }
+impl<'a> HeldParts<'a> {
+    /// The part the target `target` of a relationship names.
+    pub(crate) fn of_target(&self, target: &str) -> Option<&Cow<'a, KeptPart>> {
+        self.0
+            .get(target.strip_prefix("/#")?.parse::<usize>().ok()?)
     }
 }
 
-impl KeptAnchor {
-    /// An anchor read (`raw`), with the relationships of the drawing it
-    /// refers to and their parts: those of `store`, the pictures the model
-    /// writes (whose files are named `model_images`), else the pictures
-    /// of the drawing read (`rels`). `None` when it refers to another part
-    /// the file does not have.
-    fn new(
-        raw: &[u8],
-        root_namespaces: &Context,
-        relationships: &DrawingRelationships,
-        store: &PartStore,
-        rels: Option<&Relationships<'_>>,
-        model_images: &[&str],
-    ) -> Option<Self> {
-        let mut tree = Tree::parse(raw).ok()?;
-        // The namespaces it has from the root, for it to stand alone.
-        tree.set_context(root_namespaces.clone());
-
-        // The relationships it refers to: r:id, r:embed, r:link, ...
-        // (prefixed attributes whose value is the id of a relationship of
-        // the drawing).
-        let mut list: Vec<KeptAnchorRelationship> = Vec::new();
-        for node in tree.descendants(tree.root()) {
-            for (name, id) in tree.attributes(node) {
-                if tree.prefix(name).is_empty() {
-                    continue;
-                }
-                let Some((_, rel_type, target, external, path)) =
-                    relationships.iter().find(|r| r.0 == id)
-                else {
-                    continue;
-                };
-                if list.iter().any(|r| r.id == id) {
-                    continue;
-                }
-                let mut model_image = None;
-                let file = path.rsplit('/').next().unwrap_or(path);
-                let part = if *external {
-                    None
-                } else if rel_type.ends_with("/image") && model_images.contains(&file) {
-                    // Written by the model, which reads the picture too.
-                    model_image = Some(file.to_string());
-                    None
-                } else if let Some(part) = store.part(path) {
-                    // A chart, or a picture of what the model does not read,
-                    // or another part (the HD photo of a picture with
-                    // artistic effects, `a14:imgLayer`), with what it refers
-                    // to.
-                    Some(part)
-                } else {
-                    // A part the package does not have.
-                    let file = rels
-                        .and_then(|x| x.related(id))
-                        .filter(|f| !f.path.is_empty())?;
-                    Some(store.part_of(&file.path, file.data))
-                };
-                list.push(KeptAnchorRelationship {
-                    id: id.to_string(),
-                    rel_type: rel_type.clone(),
-                    target: target.clone(),
-                    external: *external,
-                    part,
-                    model_image,
-                });
-            }
-        }
-        // The drawing of a SmartArt diagram: its data names it by the id of
-        // the relationship of the drawing (`dsp:dataModelExt/@relId`).
-        let mut drawings = Vec::new();
-        for r in &list {
-            if !r.rel_type.ends_with("/diagramData") {
-                continue;
-            }
-            let Some(part) = &r.part else { continue };
-            let Some(id) = part.attribute_value("relId") else {
-                continue;
-            };
-            if list.iter().any(|r| r.id == id) {
-                continue;
-            }
-            let Some((_, rel_type, target, false, path)) = relationships.iter().find(|r| r.0 == id)
-            else {
-                continue;
-            };
-            let Some(drawing) = store.part(path) else {
-                continue;
-            };
-            drawings.push(KeptAnchorRelationship {
-                id,
-                rel_type: rel_type.clone(),
-                target: target.clone(),
-                external: false,
-                part: Some(drawing),
-                model_image: None,
-            });
-        }
-        list.extend(drawings);
-        Some(KeptAnchor {
-            tree,
-            place: Place::default(),
-            relationships: list,
-        })
+impl<'a> PartSink<'a> for HeldParts<'a> {
+    fn put(&mut self, part: Cow<'a, KeptPart>) -> Result<String, XlsxError> {
+        self.0.push(part);
+        Ok(format!("#{}", self.0.len() - 1))
     }
+}
 
-    /// An anchor made here: `tree`, whose context declares the namespaces
-    /// it uses (those of the root of the drawing), with no relationships.
-    pub(crate) fn made(tree: Tree) -> Self {
-        KeptAnchor {
-            tree,
-            place: Place::default(),
-            relationships: Vec::new(),
-        }
-    }
+/// The parts an anchor refers to (a chart, the data of a diagram, a picture
+/// the model does not read...): the relationships of the drawing read that
+/// what the anchor holds names by their ids. The anchor itself is the
+/// model's and is written from it; these are written with it, and the ids
+/// are renamed in what the model keeps as read when they are taken.
+#[derive(Clone, Debug, Default)]
+pub struct AnchorParts {
+    relationships: Vec<AnchorRelationship>,
+}
 
-    /// An anchor made here with a relationship of the type `rel_type` to
-    /// `part`, whose id is the attribute `attr` of `node`.
-    pub(crate) fn made_with_part(
-        tree: Tree,
-        node: Node,
-        attr: &str,
-        rel_type: &str,
-        part: KeptPart,
-    ) -> Self {
-        let id = tree.attribute(node, attr).unwrap_or("rId1").to_string();
-        KeptAnchor {
-            tree,
-            place: Place::default(),
-            relationships: vec![KeptAnchorRelationship {
-                id,
-                rel_type: rel_type.to_string(),
-                target: String::new(),
-                external: false,
-                part: Some(part),
+impl AnchorParts {
+    /// The parts of an anchor made here: `part`, by a relationship of the
+    /// type `rel_type` that what the anchor holds names `id`.
+    pub(crate) fn of_part(id: &str, rel_type: &str, part: KeptPart) -> Self {
+        Self {
+            relationships: vec![AnchorRelationship {
+                id:          id.to_string(),
+                rel_type:    rel_type.to_string(),
+                target:      String::new(),
+                external:    false,
+                part:        Some(part),
                 model_image: None,
             }],
         }
+    }
+
+    /// Whether it refers to a part the model does not write.
+    fn any(&self) -> bool {
+        self.relationships.iter().any(|r| r.model_image.is_none())
     }
 
     /// The names of the parts it refers to, as read.
@@ -566,14 +311,6 @@ impl KeptAnchor {
             .and_then(|r| r.part.as_ref())
     }
 
-    /// The id (as read) of the relationship of the chart it holds.
-    pub(crate) fn chart_id(&self) -> Option<&str> {
-        self.relationships
-            .iter()
-            .find(|r| r.rel_type.ends_with("/chart") && r.part.is_some())
-            .map(|r| r.id.as_str())
-    }
-
     pub(crate) fn chart_part_mut(&mut self) -> Option<&mut KeptPart> {
         self.relationships
             .iter_mut()
@@ -581,97 +318,14 @@ impl KeptAnchor {
             .and_then(|r| r.part.as_mut())
     }
 
-    /// The anchor of a shape as the model of this crate has it (keeping
-    /// this anchor for writing while the model is not changed). `Err` for
-    /// one the model does not read (of other prefixes),
-    /// which is only kept.
-    #[allow(clippy::result_large_err, reason = "the anchor is given back")]
-    pub(crate) fn into_model_shape(
-        self,
-        rels: Option<&Relationships<'_>>,
-    ) -> Result<DrawingAnchor, Self> {
-        let xml = self.tree.to_xml();
-        match model_anchor(xml.as_bytes(), rels) {
-            Some(anchor) => {
-                let place = self.place;
-                Ok(self.attach_to(anchor, place))
-            }
-            None => Err(self),
-        }
-    }
-
-    /// The anchor as the model has it, at `place`, its object (a chart's
-    /// frame...) kept as read: this anchor kept for writing it, with the
-    /// parts it refers to. `None` for one the model does not read.
-    pub(crate) fn into_model_frame(self, place: Place) -> Option<DrawingAnchor> {
-        let xml = self.tree.to_xml();
-        let mut reader = Reader::from_reader(xml.as_bytes());
-        reader.config_mut().trim_text(true);
-        let start = loop {
-            match reader.read_event() {
-                Ok(Event::Start(e)) => break e.into_owned(),
-                Ok(Event::Eof | Event::Empty(_)) | Err(_) => return None,
-                Ok(_) => {}
-            }
-        };
-        let anchor = read_anchor(&mut reader, &start, None, false)?;
-        Some(self.attach_to(anchor, place))
-    }
-
-    /// The model's anchor `anchor` of this one, at `place`, with this one
-    /// kept for writing while the model is not changed, when the model
-    /// would not write it as it was read.
-    fn attach_to(self, anchor: DrawingAnchor, place: Place) -> DrawingAnchor {
-        match anchor {
-            DrawingAnchor::Two(mut anchor) => {
-                anchor.place = place;
-                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new(), 0)) {
-                    anchor.set_kept(self);
-                }
-                DrawingAnchor::Two(anchor)
-            }
-            DrawingAnchor::One(mut anchor) => {
-                anchor.place = place;
-                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
-                    anchor.set_kept(self);
-                }
-                DrawingAnchor::One(anchor)
-            }
-            DrawingAnchor::Absolute(mut anchor) => {
-                anchor.place = place;
-                if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
-                    anchor.set_kept(self);
-                }
-                DrawingAnchor::Absolute(anchor)
-            }
-        }
-    }
-
-    /// Whether the model (written by `model`) writes the anchor as it was
-    /// read: the same elements, attributes (but the ids of relationships)
-    /// and text, and the anchor refers to no part but the pictures the
-    /// model writes.
-    fn written_alike(&self, model: impl FnOnce(&mut Writer<Cursor<Vec<u8>>>)) -> bool {
-        if self.relationships.iter().any(|r| r.model_image.is_none()) {
-            return false;
-        }
-        let mut writer = Writer::new(Cursor::new(Vec::new()));
-        model(&mut writer);
-        let Ok(mut written) = Tree::parse(writer.get_ref().get_ref()) else {
-            return false;
-        };
-        written.set_context(self.tree.context().clone());
-        outline(&self.tree) == outline(&written)
-    }
-
     /// Adds its relationships to those of the drawing being written (`rels`;
     /// with the ids read when they are free), writing the parts it refers
     /// to; returns the ids read written with others: (as read, as written),
     /// for writing the anchor ([`crate::tree::RelationshipIds`]).
-    pub(crate) fn add_relationships<W: io::Seek + io::Write>(
-        &self,
+    pub(crate) fn add_relationships<'a, S: PartSink<'a>>(
+        &'a self,
         rels: &mut PartRelationships,
-        writer_mng: &mut WriterManager<W>,
+        writer_mng: &mut S,
     ) -> Result<Vec<(Box<str>, String)>, XlsxError> {
         // (The ids it read are its own.)
         rels.begin_reads();
@@ -715,9 +369,9 @@ impl KeptAnchor {
                         Some((new, read)) if new != read => {
                             let mut part = part.clone();
                             part.replace_attribute_value("relId", &read, new);
-                            part.write(writer_mng)?
+                            writer_mng.put(Cow::Owned(part))?
                         }
-                        _ => part.write(writer_mng)?,
+                        _ => writer_mng.put(Cow::Borrowed(part))?,
                     };
                     format!("/{path}")
                 }
@@ -728,77 +382,6 @@ impl KeptAnchor {
         Ok(renamed)
     }
 
-    /// Writes the anchor as it was read (with the ids of its relationships
-    /// as [`Self::add_relationships`] renamed them).
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        crate::tree::write_tree(&self.tree, writer);
-    }
-
-    /// The cells of the anchor (of each, when an `mc:AlternateContent` holds
-    /// one in its `mc:Choice` and one in its `mc:Fallback`): the elements
-    /// `col` and `row` of `xdr:from` and `xdr:to`.
-    fn marker_nodes(&self) -> Vec<Marker> {
-        let mut list = Vec::new();
-        for node in self.tree.descendants(self.tree.root()) {
-            if !matches!(self.tree.local_name(node), Some("from" | "to")) {
-                continue;
-            }
-            let part = |name: &str| {
-                self.tree
-                    .child_elements(node)
-                    .find(|&c| self.tree.local_name(c) == Some(name))
-            };
-            let number =
-                |n: Option<Node>| n.and_then(|n| self.tree.text(n).trim().parse::<u32>().ok());
-            let (col, row) = (part("col"), part("row"));
-            list.push(Marker {
-                col: col.zip(number(col)),
-                row: row.zip(number(row)),
-            });
-        }
-        list
-    }
-
-    /// Moves the anchor for rows and columns inserted or removed in its
-    /// sheet (the cells of `xdr:from` and `xdr:to`), as the model of it
-    /// moves (see [`KeptShape`]).
-    pub(crate) fn move_position(&mut self, shift: &Shift) {
-        for marker in self.marker_nodes() {
-            let lines = [
-                (marker.col, shift.root_col, shift.col),
-                (marker.row, shift.root_row, shift.row),
-            ];
-            for (line, root, offset) in lines {
-                let Some((node, num)) = line else { continue };
-                if offset == 0 {
-                    continue;
-                }
-                let new = shift.marker(num, root, offset);
-                if new != num {
-                    self.tree.set_text(node, new.to_string());
-                }
-            }
-        }
-    }
-
-    /// Moves the references of the chart to the cells of `sheet_name`.
-    pub(crate) fn adjust_references(&mut self, sheet_name: &str, shift: &Shift) {
-        for r in &mut self.relationships {
-            if let Some(part) = &mut r.part {
-                part.adjust_references(sheet_name, shift);
-            }
-        }
-    }
-
-    /// Renames a sheet in the references of the chart.
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        for r in &mut self.relationships {
-            if let Some(part) = &mut r.part {
-                part.rename_sheet(rename);
-            }
-        }
-    }
-
     /// Rewrites the parts the anchor refers to.
     pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for r in &mut self.relationships {
@@ -807,58 +390,106 @@ impl KeptAnchor {
             }
         }
     }
-
-    /// The anchor as it was read (declaring the namespaces it uses; the
-    /// ids of its relationships as they were in the file).
-    #[must_use]
-    pub fn xml(&self) -> String {
-        self.tree.to_xml()
-    }
-
-    /// The anchor as it was read, to read more of it.
-    #[must_use]
-    pub fn tree(&self) -> &Tree {
-        &self.tree
-    }
 }
 
-/// A corner of an anchor (`xdr:from`, or `xdr:to`): the elements of its
-/// column and row, with their numbers (0-based).
-struct Marker {
-    col: Option<(Node, u32)>,
-    row: Option<(Node, u32)>,
-}
+impl AnchorParts {
+    /// The parts an anchor read (`raw`) refers to: the relationships of
+    /// the drawing it names and their parts, those of `store`, the pictures
+    /// the model writes (whose files are named `model_images`), else the
+    /// pictures of the drawing read (`rels`). `None` when it refers to
+    /// another part the file does not have.
+    fn read(
+        raw: &[u8],
+        relationships: &DrawingRelationships,
+        store: &PartStore,
+        rels: Option<&Relationships<'_>>,
+        model_images: &[&str],
+    ) -> Option<Self> {
+        let tree = Tree::parse(raw).ok()?;
 
-/// The elements of a tree (by depth, namespace and local name), their
-/// attributes (but namespace declarations and the ids of relationships) and the
-/// text that is not white space, in order.
-fn outline(tree: &Tree) -> Vec<String> {
-    let mut out = Vec::new();
-    for node in tree.descendants(tree.root()) {
-        if let Some(local) = tree.local_name(node) {
-            let mut attrs: Vec<String> = tree
-                .attributes(node)
-                .filter(|(k, _)| {
-                    let q = tree.qname(*k);
-                    !q.starts_with("xmlns")
-                        && !matches!(q, "r:id" | "r:embed" | "r:link" | "r:pict")
-                })
-                .map(|(k, v)| format!("{}={v}", tree.qname(k)))
-                .collect();
-            attrs.sort();
-            let depth = std::iter::successors(tree.parent(node), |&p| tree.parent(p)).count();
-            out.push(format!(
-                "{depth} {{{}}}{local} {}",
-                tree.node_namespace(node).unwrap_or_default(),
-                attrs.join(" ")
-            ));
-        } else if let Some(text) = tree.content(node) {
-            if !text.trim().is_empty() {
-                out.push(format!("'{text}'"));
+        // The relationships it refers to: r:id, r:embed, r:link, ...
+        // (prefixed attributes whose value is the id of a relationship of
+        // the drawing).
+        let mut list: Vec<AnchorRelationship> = Vec::new();
+        for node in tree.descendants(tree.root()) {
+            for (name, id) in tree.attributes(node) {
+                if tree.prefix(name).is_empty() {
+                    continue;
+                }
+                let Some((_, rel_type, target, external, path)) =
+                    relationships.iter().find(|r| r.0 == id)
+                else {
+                    continue;
+                };
+                if list.iter().any(|r| r.id == id) {
+                    continue;
+                }
+                let mut model_image = None;
+                let file = path.rsplit('/').next().unwrap_or(path);
+                let part = if *external {
+                    None
+                } else if rel_type.ends_with("/image") && model_images.contains(&file) {
+                    // Written by the model, which reads the picture too.
+                    model_image = Some(file.to_string());
+                    None
+                } else if let Some(part) = store.part(path) {
+                    // A chart, or a picture of what the model does not read,
+                    // or another part (the HD photo of a picture with
+                    // artistic effects, `a14:imgLayer`), with what it refers
+                    // to.
+                    Some(part)
+                } else {
+                    // A part the package does not have.
+                    let file = rels
+                        .and_then(|x| x.related(id))
+                        .filter(|f| !f.path.is_empty())?;
+                    Some(store.part_of(&file.path, file.data))
+                };
+                list.push(AnchorRelationship {
+                    id: id.to_string(),
+                    rel_type: rel_type.clone(),
+                    target: target.clone(),
+                    external: *external,
+                    part,
+                    model_image,
+                });
             }
         }
+        // The drawing of a SmartArt diagram: its data names it by the id of
+        // the relationship of the drawing (`dsp:dataModelExt/@relId`).
+        let mut drawings = Vec::new();
+        for r in &list {
+            if !r.rel_type.ends_with("/diagramData") {
+                continue;
+            }
+            let Some(part) = &r.part else { continue };
+            let Some(id) = part.attribute_value("relId") else {
+                continue;
+            };
+            if list.iter().any(|r| r.id == id) {
+                continue;
+            }
+            let Some((_, rel_type, target, false, path)) = relationships.iter().find(|r| r.0 == id)
+            else {
+                continue;
+            };
+            let Some(drawing) = store.part(path) else {
+                continue;
+            };
+            drawings.push(AnchorRelationship {
+                id,
+                rel_type: rel_type.clone(),
+                target: target.clone(),
+                external: false,
+                part: Some(drawing),
+                model_image: None,
+            });
+        }
+        list.extend(drawings);
+        Some(Self {
+            relationships: list,
+        })
     }
-    out
 }
 
 #[cfg(test)]
@@ -932,12 +563,13 @@ mod tests {
             .two_cell_anchor_collection()
             .iter()
             .find(|a| {
-                a.kept_unchanged().is_some_and(|k| {
+                a.parts().is_some_and(|k| {
                     k.relationships
                         .iter()
                         .any(|r| r.rel_type.ends_with("/diagramData"))
                 })
             })
+            .copied()
             .unwrap()
             .clone();
         drawing.add_two_cell_anchor_collection(diagram);

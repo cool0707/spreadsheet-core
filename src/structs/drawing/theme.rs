@@ -11,6 +11,7 @@ use quick_xml::{
 
 use super::{
     super::StringValue,
+    ColorScheme,
     EffectList,
     EffectStyle,
     GradientFill,
@@ -28,8 +29,6 @@ use super::{
     SchemeColor,
     SchemeColorValues,
     SolidFill,
-    SystemColor,
-    SystemColorValues,
     ThemeElements,
 };
 use crate::{
@@ -48,40 +47,65 @@ use crate::{
 pub struct Theme {
     name:           StringValue,
     theme_elements: ThemeElements,
-    /// The part as it was read, written while the model is not changed (the
-    /// model leaves out the default styles of new shapes, the shapes of the
-    /// gradients, the extensions...).
-    kept:           KeptTheme,
-}
-
-/// The part of a theme as it was read, and what the model was like then.
-/// Prints nothing in `Debug`, for the model's `Debug` to tell whether it was
-/// changed.
-#[derive(Clone, Default)]
-struct KeptTheme(Option<Box<(crate::tree::Tree, u64)>>);
-
-impl std::fmt::Debug for KeptTheme {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
-    }
+    /// The part as it was read, when it stands alone and declares the
+    /// prefix `a`: it is what is written, but for its name, its colors and
+    /// its fonts (`a:clrScheme`, `a:fontScheme`), which are the model's.
+    /// The model does not read the rest (the default styles of new shapes,
+    /// the shapes of the gradients, the extensions...), and a theme without
+    /// this is written from the model's format scheme.
+    tree:           Option<Box<crate::tree::Tree>>,
 }
 
 impl Theme {
-    /// Keeps the part as it was read, for writing while the model is not
-    /// changed.
-    pub(crate) fn set_kept(&mut self, data: &[u8]) {
+    /// Holds the part as it was read (see the field).
+    pub(crate) fn set_tree(&mut self, data: &[u8]) {
         let Ok(tree) = crate::tree::Tree::parse(data) else {
             return;
         };
-        let hash = crate::structs::drawing::spreadsheet::KeptShape::hash_of(self);
-        self.kept = KeptTheme(Some(Box::new((tree, hash))));
+        if tree
+            .document_element()
+            .is_some_and(|root| tree.is(root, "a:theme"))
+        {
+            self.tree = Some(Box::new(tree));
+        }
     }
 
-    /// The part as it was read, while the model has not been changed.
-    pub(crate) fn kept_unchanged(&self) -> Option<&crate::tree::Tree> {
-        let kept = self.kept.0.as_deref()?;
-        (kept.1 == crate::structs::drawing::spreadsheet::KeptShape::hash_of(self))
-            .then_some(&kept.0)
+    /// The part to write: as it was read, with the name, the colors and the
+    /// fonts of the model. `None` for a theme made here (written from the
+    /// model).
+    pub(crate) fn written_tree(&self) -> Option<crate::tree::Tree> {
+        type XmlWriter = Writer<Cursor<Vec<u8>>>;
+        let mut tree = self.tree.as_deref()?.clone();
+        let root = tree.document_element()?;
+        if tree.attribute(root, "name") != Some(self.name()) && self.name.has_value() {
+            tree.set_attribute(root, "name", self.name());
+        }
+        let elements = tree.child(root, "a:themeElements")?;
+        let written = |write: &dyn Fn(&mut XmlWriter)| {
+            let mut writer = Writer::new(Cursor::new(Vec::new()));
+            write(&mut writer);
+            writer.into_inner().into_inner()
+        };
+        let parts = [
+            (
+                "a:clrScheme",
+                written(&|w| self.theme_elements.color_scheme().write_to(w)),
+            ),
+            (
+                "a:fontScheme",
+                written(&|w| self.theme_elements.font_scheme().write_to(w)),
+            ),
+        ];
+        for (name, xml) in parts {
+            let old = tree.child(elements, name)?;
+            let mut src = crate::tree::Tree::parse(&xml).ok()?;
+            src.set_context(crate::tree::Context::new([("a", DRAWINGML_MAIN_NS)]));
+            let top = src.document_element()?;
+            let new = tree.import(&src, top)?;
+            tree.insert_before(old, new);
+            tree.remove(old);
+        }
+        Some(tree)
     }
 
     #[inline]
@@ -139,94 +163,7 @@ impl Theme {
 
         // color_scheme
         def.theme_elements_mut()
-            .color_scheme_mut()
-            .set_name("Office");
-
-        let mut dk1 = SystemColor::default();
-        dk1.set_val(SystemColorValues::WindowText);
-        dk1.set_last_color("000000");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .dk1_mut()
-            .set_system_color(dk1); // dk1
-
-        let mut lt1 = SystemColor::default();
-        lt1.set_val(SystemColorValues::Window);
-        lt1.set_last_color("FFFFFF");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .lt1_mut()
-            .set_system_color(lt1); // lt1
-
-        let mut dk2 = RgbColorModelHex::default();
-        dk2.set_val("44546A");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .dk2_mut()
-            .set_rgb_color_model_hex(dk2); // dk2
-
-        let mut lt2 = RgbColorModelHex::default();
-        lt2.set_val("E7E6E6");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .lt2_mut()
-            .set_rgb_color_model_hex(lt2); // lt2
-
-        let mut accent1 = RgbColorModelHex::default();
-        accent1.set_val("4472C4");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent1_mut()
-            .set_rgb_color_model_hex(accent1); // accent1
-
-        let mut accent2 = RgbColorModelHex::default();
-        accent2.set_val("ED7D31");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent2_mut()
-            .set_rgb_color_model_hex(accent2); // accent2
-
-        let mut accent3 = RgbColorModelHex::default();
-        accent3.set_val("A5A5A5");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent3_mut()
-            .set_rgb_color_model_hex(accent3); // accent3
-
-        let mut accent4 = RgbColorModelHex::default();
-        accent4.set_val("FFC000");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent4_mut()
-            .set_rgb_color_model_hex(accent4); // accent4
-
-        let mut accent5 = RgbColorModelHex::default();
-        accent5.set_val("5B9BD5");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent5_mut()
-            .set_rgb_color_model_hex(accent5); // accent5
-
-        let mut accent6 = RgbColorModelHex::default();
-        accent6.set_val("70AD47");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent6_mut()
-            .set_rgb_color_model_hex(accent6); // accent6
-
-        let mut hlink = RgbColorModelHex::default();
-        hlink.set_val("0563C1");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .hlink_mut()
-            .set_rgb_color_model_hex(hlink); // hlink
-
-        let mut fol_hlink = RgbColorModelHex::default();
-        fol_hlink.set_val("954F72");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .fol_hlink_mut()
-            .set_rgb_color_model_hex(fol_hlink); // folHlink
+            .set_color_scheme(ColorScheme::office());
 
         // font_scheme
         def.theme_elements_mut()

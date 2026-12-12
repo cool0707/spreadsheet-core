@@ -1,18 +1,12 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
 use crate::{
-    helper::coordinate::{
-        adjustment_insert_coordinate,
-        adjustment_remove_coordinate,
-        is_remove_coordinate,
+    tree::{
+        Node,
+        Tree,
     },
-    traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -186,50 +180,6 @@ impl Anchor {
     }
 
     #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn adjustment_insert_row(&mut self, num_rows: u32) {
-        self.top_row += num_rows;
-        self.bottom_row += num_rows;
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn adjustment_insert_column(&mut self, num_cols: u32) {
-        self.left_column += num_cols;
-        self.right_column += num_cols;
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn adjustment_remove_row(&mut self, num_rows: u32) {
-        self.top_row = if self.top_row > num_rows {
-            self.top_row - num_rows
-        } else {
-            1
-        };
-        self.bottom_row = if self.bottom_row > num_rows {
-            self.bottom_row - num_rows
-        } else {
-            1
-        };
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn adjustment_remove_column(&mut self, num_cols: u32) {
-        self.left_column = if self.left_column > num_cols {
-            self.left_column - num_cols
-        } else {
-            1
-        };
-        self.right_column = if self.right_column > num_cols {
-            self.right_column - num_cols
-        } else {
-            1
-        };
-    }
-
-    #[inline]
     fn number(value: Option<&str>) -> u32 {
         match value {
             Some(v) => (*v).trim().parse::<u32>().unwrap_or(0),
@@ -238,15 +188,9 @@ impl Anchor {
     }
 
     #[inline]
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        let mut buf = Vec::new();
-        let text = crate::helper::utils::unescape_xml_text(
-            &reader.read_text_into(e.name(), &mut buf).unwrap(),
-        );
+    /// Reads the element `node` of `tree`: eight numbers.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        let text = tree.text(node);
         let mut split_str = text.split(',');
         self.set_left_column(Self::number(split_str.next()));
         self.set_left_offset(Self::number(split_str.next()));
@@ -256,21 +200,6 @@ impl Anchor {
         self.set_right_offset(Self::number(split_str.next()));
         self.set_bottom_row(Self::number(split_str.next()));
         self.set_bottom_offset(Self::number(split_str.next()));
-    }
-
-    /// The text of `x:Anchor`.
-    pub(crate) fn text(&self) -> String {
-        format!(
-            "{}, {}, {}, {}, {}, {}, {}, {}",
-            self.left_column(),
-            self.left_offset(),
-            self.top_row(),
-            self.top_offset(),
-            self.right_column(),
-            self.right_offset(),
-            self.bottom_row(),
-            self.bottom_offset()
-        )
     }
 
     #[inline]
@@ -292,56 +221,12 @@ impl Anchor {
         write_end_tag(writer, "x:Anchor");
     }
 }
-impl AdjustmentCoordinate for Anchor {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.left_column =
-            adjustment_insert_coordinate(self.left_column + 1, root_col_num, offset_col_num) - 1;
-        self.right_column =
-            adjustment_insert_coordinate(self.right_column + 1, root_col_num, offset_col_num) - 1;
-
-        self.top_row =
-            adjustment_insert_coordinate(self.top_row + 1, root_row_num, offset_row_num) - 1;
-        self.bottom_row =
-            adjustment_insert_coordinate(self.bottom_row + 1, root_row_num, offset_row_num) - 1;
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        self.left_column =
-            adjustment_remove_coordinate(self.left_column + 1, root_col_num, offset_col_num) - 1;
-        self.right_column =
-            adjustment_remove_coordinate(self.right_column + 1, root_col_num, offset_col_num) - 1;
-
-        self.top_row =
-            adjustment_remove_coordinate(self.top_row + 1, root_row_num, offset_row_num) - 1;
-        self.bottom_row =
-            adjustment_remove_coordinate(self.bottom_row + 1, root_row_num, offset_row_num) - 1;
-    }
-
-    #[inline]
-    fn is_remove_coordinate(
-        &self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        is_remove_coordinate(self.left_column + 1, root_col_num, offset_col_num)
-            || is_remove_coordinate(self.right_column + 1, root_col_num, offset_col_num)
-            || is_remove_coordinate(self.top_row + 1, root_row_num, offset_row_num)
-            || is_remove_coordinate(self.bottom_row + 1, root_row_num, offset_row_num)
+impl Anchor {
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.left_column = edit.marker_col(self.left_column);
+        self.right_column = edit.marker_col(self.right_column);
+        self.top_row = edit.marker_row(self.top_row);
+        self.bottom_row = edit.marker_row(self.bottom_row);
     }
 }

@@ -27,7 +27,7 @@ use crate::{
     },
 };
 
-#[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Default, Debug, Clone, PartialEq, PartialOrd, Hash)]
 pub struct PatternFill {
     pub(crate) pattern_type: EnumValue<PatternValues>,
     foreground_color:        Option<Box<Color>>,
@@ -138,21 +138,6 @@ impl PatternFill {
     pub fn remove_background_color(&mut self) -> &mut Self {
         self.background_color = None;
         self
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        let pattern_type = self.pattern_type.value_string();
-        let foreground_color = self
-            .foreground_color
-            .as_ref()
-            .map_or("None".into(), |v| v.hash_code());
-        let background_color = self
-            .background_color
-            .as_ref()
-            .map_or("None".into(), |v| v.hash_code());
-        crate::helper::utils::md5_hash(format!(
-            "{pattern_type}{foreground_color}{background_color}"
-        ))
     }
 
     // When opened in software such as Excel, it is visually blank.

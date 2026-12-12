@@ -16,7 +16,7 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
-#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Strike {
     pub(crate) val: BooleanValue,
 }

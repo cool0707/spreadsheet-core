@@ -139,23 +139,24 @@
 //!
 //! let mut book = new_file();
 //!
-//! // Insert rows
-//! book.insert_new_row("Sheet1", 2, 3);
+//! use umya_spreadsheet::helper::rewrite::LineEdit;
 //!
-//! // Insert columns by column name
-//! book.insert_new_column("Sheet1", "B", 3);
+//! // Insert 3 rows at row 2: what is on the sheet moves, and the formulas
+//! // of the workbook follow.
+//! book.edit_lines("Sheet1", &LineEdit::insert_rows(2, 3))
+//!     .unwrap();
 //!
-//! // Insert columns by index
-//! book.insert_new_column_by_index("Sheet1", 2, 3);
+//! // Insert 3 columns at column B
+//! book.edit_lines("Sheet1", &LineEdit::insert_columns(2, 3))
+//!     .unwrap();
 //!
-//! // Remove rows
-//! book.remove_row("Sheet1", 6, 2);
+//! // Remove 2 rows from row 6
+//! book.edit_lines("Sheet1", &LineEdit::remove_rows(6, 2))
+//!     .unwrap();
 //!
-//! // Remove columns by column name
-//! book.remove_column("Sheet1", "F", 2);
-//!
-//! // Remove columns by index
-//! book.remove_column_by_index("Sheet1", 6, 2);
+//! // Remove 2 columns from column F
+//! book.edit_lines("Sheet1", &LineEdit::remove_columns(6, 2))
+//!     .unwrap();
 //! ```
 //!
 //! ### Writer
@@ -213,7 +214,6 @@ pub mod drawingml;
 pub mod helper;
 pub mod reader;
 pub mod structs;
-pub mod traits;
 pub mod tree;
 pub mod vba;
 pub mod writer;
@@ -241,7 +241,6 @@ pub fn new_file() -> Workbook {
     wb.set_theme(drawing::Theme::default_value());
     wb.set_stylesheet_default_value();
     let worksheet = wb.new_sheet("Sheet1").unwrap();
-    worksheet.set_active_cell("A1");
     let mut sheet_view = SheetView::default();
     sheet_view.set_workbook_view_id(0);
     let mut sheet_views = SheetViews::default();

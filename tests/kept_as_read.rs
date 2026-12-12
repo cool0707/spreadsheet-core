@@ -331,8 +331,8 @@ fn attributes_of_the_workbook_and_its_names() {
     let mut book = umya_spreadsheet::new_file();
     book.sheet_mut(0).unwrap().cell_mut("A1").set_value("1");
     let mut defined = umya_spreadsheet::DefinedName::default();
-    defined.set_name("Run").set_address("Sheet1!$A$1");
-    book.add_defined_names(defined);
+    defined.set_name("Run").set_text("Sheet1!$A$1");
+    book.defined_names_mut().push(defined);
     let source = edit(
         &write(&book),
         |name, text| {
@@ -419,7 +419,11 @@ fn shapes_are_written_as_they_were_read() {
 fn shapes_move_with_rows_and_change_with_the_model() {
     let mut book = read(&file("issue_288.xlsx"));
     let name = book.sheet(0).unwrap().name().to_string();
-    book.insert_new_row(&name, 1, 2);
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 2),
+    )
+    .unwrap();
     let after = parts(&write(&book));
     let drawing = &after["xl/drawings/drawing1.xml"];
     // Still as read, two rows down.
@@ -518,7 +522,11 @@ fn the_frames_of_comments_are_written_as_they_were_read() {
     // They follow their cells.
     let mut book = read(&file("libre2.xlsx"));
     let name = book.sheet(0).unwrap().name().to_string();
-    book.insert_new_row(&name, 1, 3);
+    book.edit_lines(
+        &name,
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(1, 3),
+    )
+    .unwrap();
     let vml = parts(&write(&book))["xl/drawings/vmlDrawing1.vml"].clone();
     assert!(vml.contains(r#"startarrow="block""#), "{vml}");
     assert!(vml.contains("<x:Row>11</x:Row>"), "{vml}");
@@ -687,10 +695,8 @@ fn kept_areas_move_with_inserted_rows_and_columns() {
     let edit_rows = umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(3, 2);
     let edit_cols = umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(3, 1);
     let mut book = read(&with_areas());
-    book.edit_lines("Sheet1", &edit_rows, &mut |_, _| None)
-        .unwrap();
-    book.edit_lines("Sheet1", &edit_cols, &mut |_, _| None)
-        .unwrap();
+    book.edit_lines("Sheet1", &edit_rows).unwrap();
+    book.edit_lines("Sheet1", &edit_cols).unwrap();
     let sheet = sheet_after(&book);
     for what in [
         // B2:C5 E5 → rows 3.. down 2 → B2:C7 E7 → column C.. right 1 → B2:D7
@@ -714,8 +720,16 @@ fn kept_areas_move_with_inserted_rows_and_columns() {
 
     // The same through the older functions.
     let mut book = read(&with_areas());
-    book.insert_new_row("Sheet1", 3, 2);
-    book.insert_new_column_by_index("Sheet1", 3, 1);
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_rows(3, 2),
+    )
+    .unwrap();
+    book.edit_lines(
+        "Sheet1",
+        &umya_spreadsheet::helper::rewrite::LineEdit::insert_columns(3, 1),
+    )
+    .unwrap();
     assert_eq!(
         sheet_after(&book)
             .matches(r#"<protectedRange sqref="B2:D7 F7""#)
@@ -732,13 +746,11 @@ fn kept_areas_go_with_removed_rows_and_columns() {
     book.edit_lines(
         "Sheet1",
         &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(4, 1),
-        &mut |_, _| None,
     )
     .unwrap();
     book.edit_lines(
         "Sheet1",
         &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(4, 1),
-        &mut |_, _| None,
     )
     .unwrap();
     let sheet = sheet_after(&book);
@@ -761,7 +773,6 @@ fn kept_areas_go_with_removed_rows_and_columns() {
     book.edit_lines(
         "Sheet1",
         &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(3, 3),
-        &mut |_, _| None,
     )
     .unwrap();
     let sheet = sheet_after(&book);
@@ -772,7 +783,6 @@ fn kept_areas_go_with_removed_rows_and_columns() {
     book.edit_lines(
         "Sheet1",
         &umya_spreadsheet::helper::rewrite::LineEdit::remove_columns(3, 1),
-        &mut |_, _| None,
     )
     .unwrap();
     let sheet = sheet_after(&book);
@@ -789,7 +799,6 @@ fn kept_areas_go_with_removed_rows_and_columns() {
     book.edit_lines(
         "Sheet1",
         &umya_spreadsheet::helper::rewrite::LineEdit::remove_rows(1, 20),
-        &mut |_, _| None,
     )
     .unwrap();
     let sheet = sheet_after(&book);

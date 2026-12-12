@@ -2,20 +2,6 @@
 
 use std::fmt::Write as _;
 
-use md5::Digest as _;
-
-pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-
-    let digest = md5::Md5::digest(input);
-    let mut output = String::with_capacity(digest.len() * 2);
-    for byte in digest.iter().copied() {
-        output.push(HEX[(byte >> 4) as usize] as char);
-        output.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    output
-}
-
 /// Whether `s` starts with an escape of a character, `_xHHHH_`.
 fn ooxml_escape_at(s: &str) -> Option<u32> {
     let b = s.as_bytes();
@@ -187,23 +173,5 @@ macro_rules! assert_sha256 {
     }};
 }
 
-/// A macro that compiles a regular expression and caches it.
-///
-/// # Usage
-/// ```rust,ignore
-/// // Unable to run because function is private
-/// let re = compile_regex!(r"^\d+$");
-///
-/// assert!(re.is_match("123").unwrap());
-/// assert!(!re.is_match("abc").unwrap());
-/// ```
-macro_rules! compile_regex {
-    ($re:literal $(,)?) => {{
-        static RE: std::sync::OnceLock<fancy_regex::Regex> = std::sync::OnceLock::new();
-        RE.get_or_init(|| fancy_regex::Regex::new($re).unwrap())
-    }};
-}
-
 #[cfg(test)]
 pub(crate) use assert_sha256;
-pub(crate) use compile_regex;

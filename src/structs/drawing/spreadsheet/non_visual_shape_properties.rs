@@ -53,6 +53,15 @@ impl NonVisualShapeProperties {
             .any(|(k, v)| &**k == "txBox" && matches!(&**v, "1" | "true"))
     }
 
+    /// A text box's (`xdr:cNvSpPr/@txBox`), or not.
+    pub fn set_text_box(&mut self, on: bool) -> &mut Self {
+        self.shape_attributes.retain(|(k, _)| &**k != "txBox");
+        if on {
+            self.shape_attributes.push(("txBox".into(), "1".into()));
+        }
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn non_visual_drawing_properties(&self) -> &NonVisualDrawingProperties {
@@ -119,12 +128,12 @@ impl NonVisualShapeProperties {
         );
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, ole_id: usize) {
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // xdr:nvSpPr
         write_start_tag(writer, "xdr:nvSpPr", vec![], false);
 
         // xdr:cNvPr
-        self.non_visual_drawing_properties.write_to(writer, ole_id);
+        self.non_visual_drawing_properties.write_to(writer);
 
         // xdr:cNvSpPr
         let attrs = self

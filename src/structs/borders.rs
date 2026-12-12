@@ -36,7 +36,7 @@ pub(crate) enum BordersIndex {
     Horizontal = 6,
 }
 
-#[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Default, Debug, Clone, PartialEq, PartialOrd, Hash)]
 pub struct Borders {
     data:          Box<[Border; 7]>,
     diagonal_down: BooleanValue,
@@ -493,22 +493,6 @@ impl Borders {
     }
 
     #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}{}{}{}{}{}{}{}",
-            self.left_border().hash_code(),
-            self.right_border().hash_code(),
-            self.top_border().hash_code(),
-            self.bottom_border().hash_code(),
-            self.diagonal_border().hash_code(),
-            self.vertical_border().hash_code(),
-            self.horizontal_border().hash_code(),
-            self.diagonal_down.value_string(),
-            self.diagonal_up.value_string()
-        ))
-    }
-
-    #[inline]
     pub(crate) fn is_visually_empty(&self) -> bool {
         self.data[BordersIndex::Left as usize].is_visually_empty()
             || self.data[BordersIndex::Right as usize].is_visually_empty()
@@ -599,14 +583,12 @@ impl Borders {
         self.data[BordersIndex::Diagonal as usize].write_to_diagonal(writer);
 
         // vertical
-        if self.data[BordersIndex::Vertical as usize].hash_code()
-            != Border::default().hash_code()
-        {
+        if self.data[BordersIndex::Vertical as usize] != Border::default() {
             self.data[BordersIndex::Vertical as usize].write_to_vertical(writer);
         }
 
         // horizontal
-        if self.data[BordersIndex::Horizontal as usize].hash_code() != Border::default().hash_code() {
+        if self.data[BordersIndex::Horizontal as usize] != Border::default() {
             self.data[BordersIndex::Horizontal as usize].write_to_horizontal(writer);
         }
 

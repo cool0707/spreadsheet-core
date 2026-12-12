@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use super::{
     Cell,
@@ -9,14 +9,6 @@ use crate::{
     helper::{
         coordinate::CellCoordinates,
         range::get_start_and_end_point,
-    },
-    structs::{
-        Column,
-        Row,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWith2Sheet,
     },
 };
 
@@ -195,81 +187,8 @@ impl Cells {
 
     #[inline]
     #[must_use]
-    pub fn collection(&self) -> Vec<&Cell> {
-        self.iter_collection().collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection()")]
-    pub fn get_collection(&self) -> Vec<&Cell> {
-        self.collection()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn is_row_empty(&self, row_num: u32) -> bool {
         !self.rows.contains_key(row_num)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn is_col_empty(&self, col_num: u32) -> bool {
-        !self.columns.contains_key(&col_num)
-    }
-
-    /// Iterates all cell coordinates, sorted by row then by column.
-    /// Coordinate returned is (column, row).
-    #[inline]
-    pub fn iter_coordinates_sorted_by_row_column(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        self.rows
-            .iter()
-            .flat_map(|(row, cells)| cells.iter().map(move |(col, _)| (*col, row)))
-    }
-
-    /// Iterates all [`Cell`]s, sorted by row then by column.
-    #[inline]
-    pub fn iter_cells_sorted_by_row_column(&self) -> impl Iterator<Item = &Cell> {
-        self.iter_collection()
-    }
-
-    /// Iterates all cell coordinates, sorted by column then by row.
-    /// Coordinate returned is (column, row).
-    #[inline]
-    pub fn iter_coordinates_sorted_by_column_row(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        self.iter_coordinates_by_range_sorted_by_column(0, u32::MAX, 0, u32::MAX)
-    }
-
-    /// Iterates all [`Cell`]s, sorted by column then by row.
-    #[inline]
-    pub fn iter_cells_sorted_by_column_row(&self) -> impl Iterator<Item = &Cell> {
-        self.iter_cells_by_range_sorted_by_column(0, u32::MAX, 0, u32::MAX)
-    }
-
-    #[must_use]
-    pub fn collection_sorted(&self) -> Vec<&Cell> {
-        self.iter_cells_sorted_by_row_column().collect()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_sorted()")]
-    pub fn get_collection_sorted(&self) -> Vec<&Cell> {
-        self.collection_sorted()
-    }
-
-    #[inline]
-    pub(crate) fn collection_mut(&mut self) -> Vec<&mut Cell> {
-        self.iter_mut().collect()
-    }
-
-    /// Iterates all rows cells in a given column, sorted by the row index.
-    #[inline]
-    pub fn iter_rows_with_cells_by_column(
-        &self,
-        column_num: u32,
-    ) -> impl Iterator<Item = u32> + '_ {
-        self.iter_cells_by_column(column_num)
-            .map(|cell| cell.coordinate().row_num())
     }
 
     /// Iterates all [`Cell`]s in a given column, sorted by the row index.
@@ -292,28 +211,6 @@ impl Cells {
         })
     }
 
-    #[inline]
-    #[must_use]
-    pub fn collection_by_column(&self, column_num: u32) -> Vec<&Cell> {
-        self.iter_cells_by_column(column_num).collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_column()")]
-    pub fn get_collection_by_column(&self, column_num: &u32) -> Vec<&Cell> {
-        self.collection_by_column(*column_num)
-    }
-
-    /// Iterates all column cells in a given column, sorted by the column index.
-    #[inline]
-    pub fn iter_columns_with_cells_by_row(&self, row_num: u32) -> impl Iterator<Item = u32> + '_ {
-        self.rows
-            .get(row_num)
-            .into_iter()
-            .flat_map(|row| row.iter().map(|(col, _)| *col))
-    }
-
     /// Iterates all [`Cell`]s in a given column, sorted by the column index.
     #[inline]
     pub fn iter_cells_by_row(&self, row_num: u32) -> impl Iterator<Item = &Cell> {
@@ -321,19 +218,6 @@ impl Cells {
             .get(row_num)
             .into_iter()
             .flat_map(|row| row.iter().map(|(_, cell)| cell.as_ref()))
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn collection_by_row(&self, row_num: u32) -> Vec<&Cell> {
-        self.iter_cells_by_row(row_num).collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_column()")]
-    pub fn get_collection_by_row(&self, row_num: &u32) -> Vec<&Cell> {
-        self.collection_by_row(*row_num)
     }
 
     /// The cells of a block with their places, sorted by row then by
@@ -428,19 +312,6 @@ impl Cells {
             .map(|(col, row, _)| (col, row))
     }
 
-    /// Iterates all [`Cell`]s in a range, sorted by row then by column.
-    #[inline]
-    pub fn iter_cells_by_range_sorted_by_row(
-        &self,
-        row_start: u32,
-        row_end: u32,
-        col_start: u32,
-        col_end: u32,
-    ) -> impl Iterator<Item = &Cell> {
-        self.iter_block(row_start, row_end, col_start, col_end)
-            .map(|(_, _, cell)| cell)
-    }
-
     /// Iterates all coordinates in a range, sorted by column then by row.
     /// Coordinate returned is (column, row).
     #[inline]
@@ -476,48 +347,12 @@ impl Cells {
             .flat_map(move |(col, _)| self.column_cells(*col, row_start, row_end))
     }
 
-    #[inline]
-    #[must_use]
-    pub fn collection_by_column_to_hashmap(&self, column_num: u32) -> HashMap<u32, &Cell> {
-        self.iter_cells_by_column(column_num)
-            .map(|cell| (cell.coordinate().row_num(), cell))
-            .collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_column_to_hashmap()")]
-    pub fn get_collection_by_column_to_hashmap(&self, column_num: &u32) -> HashMap<u32, &Cell> {
-        self.collection_by_column_to_hashmap(*column_num)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn collection_by_row_to_hashmap(&self, row_num: u32) -> HashMap<u32, &Cell> {
-        self.iter_cells_by_row(row_num)
-            .map(|cell| (cell.coordinate().col_num(), cell))
-            .collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use collection_by_row_to_hashmap()")]
-    pub fn get_collection_by_row_to_hashmap(&self, row_num: &u32) -> HashMap<u32, &Cell> {
-        self.collection_by_row_to_hashmap(*row_num)
-    }
-
     #[must_use]
     pub fn highest_column_and_row(&self) -> (u32, u32) {
         (
             self.columns.last_key_value().map_or(0, |(col, _)| *col),
             self.rows.last_row().unwrap_or(0),
         )
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use highest_column_and_row()")]
-    pub fn get_highest_column_and_row(&self) -> (u32, u32) {
-        self.highest_column_and_row()
     }
 
     /// Has Hyperlink
@@ -537,6 +372,15 @@ impl Cells {
         place(cells, col).ok().map(|i| cells[i].1.as_ref())
     }
 
+    /// The rows that have cells, in order, each with its cells in the order
+    /// of their columns.
+    #[inline]
+    pub(crate) fn iter_rows(&self) -> impl Iterator<Item = (u32, impl Iterator<Item = &Cell> + Clone)> {
+        self.rows
+            .iter()
+            .map(|(row, cells)| (row, cells.iter().map(|(_, cell)| cell.as_ref())))
+    }
+
     /// The cell of a place, when there is one, to change what it holds.
     #[inline]
     pub(crate) fn get_existing_mut(&mut self, col: u32, row: u32) -> Option<&mut Cell> {
@@ -547,8 +391,7 @@ impl Cells {
     pub(crate) fn get_mut<T>(
         &mut self,
         coordinate: T,
-        row_dimension: &Row,
-        col_dimension: &Column,
+        style: Option<&Style>,
     ) -> &mut Cell
     where
         T: Into<CellCoordinates>,
@@ -561,11 +404,8 @@ impl Cells {
                 let mut c = Cell::default();
                 c.coordinate_mut().set_col_num(col);
                 c.coordinate_mut().set_row_num(row);
-                if col_dimension.has_style() {
-                    c.set_style(col_dimension.style().clone());
-                }
-                if row_dimension.has_style() {
-                    c.set_style(row_dimension.style().clone());
+                if let Some(style) = style {
+                    c.set_style(style.clone());
                 }
                 cells.insert(i, (col, Box::new(c)));
                 *self.columns.entry(col).or_insert(0) += 1;
@@ -586,50 +426,12 @@ impl Cells {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value()")]
-    pub fn get_cell_value<T>(&self, coordinate: T) -> &CellValue
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.cell_value(coordinate)
-    }
-
-    #[inline]
     pub fn style<T>(&self, coordinate: T) -> &Style
     where
         T: Into<CellCoordinates>,
     {
         self.get(coordinate)
             .map_or(&self.default_style, |c| c.style())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style<T>(&self, coordinate: T) -> &Style
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.style(coordinate)
-    }
-
-    #[inline]
-    pub(crate) fn set(
-        &mut self,
-        cell: Cell,
-        row_dimension: &Row,
-        col_dimension: &Column,
-    ) -> &mut Self {
-        let col_num = cell.coordinate().col_num();
-        let row_num = cell.coordinate().row_num();
-        let target_cell = self.get_mut((col_num, row_num), row_dimension, col_dimension);
-        target_cell.set_obj(cell);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn set_fast(&mut self, cell: Cell) -> &mut Self {
-        self.add(cell);
-        self
     }
 
     /// Puts a cell at the place its coordinate says, in place of the cell
@@ -747,77 +549,6 @@ impl Cells {
             })
     }
 
-    pub fn iter_all_coordinates_by_range_sorted_by_column(
-        &self,
-        range: &str,
-    ) -> impl Iterator<Item = Option<(u32, u32)>> + '_ {
-        let (row_start, row_end, col_start, col_end) = get_start_and_end_point(range);
-
-        let mut iter =
-            self.iter_coordinates_by_range_sorted_by_column(col_start, col_end, row_start, row_end);
-
-        let mut current = iter.next();
-
-        (col_start..=col_end)
-            .flat_map(move |col| (row_start..=row_end).map(move |row| (col, row)))
-            .map(move |coordinate| {
-                if let Some(cur) = current {
-                    if coordinate < cur {
-                        None
-                    } else {
-                        current = iter.next();
-                        Some(coordinate)
-                    }
-                } else {
-                    None
-                }
-            })
-    }
-
-    pub fn iter_all_cells_by_range_sorted_by_column(
-        &self,
-        range: &str,
-    ) -> impl Iterator<Item = Option<&Cell>> + '_ {
-        self.iter_all_coordinates_by_range_sorted_by_column(range)
-            .map(move |coordinate| {
-                coordinate.map(move |(col, row)| self.get((col, row)).unwrap())
-            })
-    }
-
-    #[inline]
-    pub fn iter_all_cell_values_by_range_sorted_by_column(
-        &self,
-        range: &str,
-    ) -> impl Iterator<Item = &CellValue> + '_ {
-        self.iter_all_coordinates_by_range_sorted_by_column(range)
-            .map(|coordinate| {
-                coordinate.map_or(&self.default_cell_value, |c| self.cell_value(c))
-            })
-    }
-
-    #[must_use]
-    pub fn cell_by_range(&self, range: &str) -> Vec<Option<&Cell>> {
-        self.iter_all_cells_by_range_sorted_by_row(range).collect()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_cell_by_range(&self, range: &str) -> Vec<Option<&Cell>> {
-        self.cell_by_range(range)
-    }
-
-    #[must_use]
-    pub fn cell_value_by_range(&self, range: &str) -> Vec<&CellValue> {
-        self.iter_all_cell_values_by_range_sorted_by_row(range)
-            .collect::<Vec<_>>()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_by_range()")]
-    pub fn get_cell_value_by_range(&self, range: &str) -> Vec<&CellValue> {
-        self.cell_value_by_range(range)
-    }
-
     #[inline]
     #[must_use]
     pub fn formatted_value_by_column_and_row(&self, col_num: u32, row_num: u32) -> String {
@@ -825,13 +556,6 @@ impl Cells {
             Some(v) => v.formatted_value(),
             None => String::new(),
         }
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formatted_value_by_column_and_row()")]
-    pub fn get_formatted_value_by_column_and_row(&self, col_num: &u32, row_num: &u32) -> String {
-        self.formatted_value_by_column_and_row(*col_num, *row_num)
     }
 
     /// Moves the cells of the band of a [`crate::helper::rewrite::LineEdit`]
@@ -902,98 +626,15 @@ impl Cells {
         }
     }
 }
-impl AdjustmentCoordinate for Cells {
-    #[inline]
-    fn adjustment_insert_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // update cell
+impl Cells {
+    /// Moves the cells with the whole rows or columns inserted or removed
+    /// (those removed go).
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.retain(|x| !x.coordinate().removed_by(edit));
         for cell in self.iter_mut() {
-            cell.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
+            cell.shift_lines(edit);
         }
         self.reindex();
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate(
-        &mut self,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        // update cell
-        self.retain(|x| {
-            !(x.coordinate().is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            ))
-        });
-        for cell in self.iter_mut() {
-            cell.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-        self.reindex();
-    }
-}
-impl AdjustmentCoordinateWith2Sheet for Cells {
-    #[inline]
-    fn adjustment_insert_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for cell in self.iter_mut() {
-            cell.adjustment_insert_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_2sheet(
-        &mut self,
-        self_sheet_name: &str,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        for cell in self.iter_mut() {
-            cell.adjustment_remove_coordinate_with_2sheet(
-                self_sheet_name,
-                sheet_name,
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
     }
 }
 
@@ -1035,10 +676,6 @@ mod tests {
             *columns.entry(*col).or_insert(0) += 1;
         }
         assert_eq!(cells.columns, columns, "{what}");
-        let by_column: Vec<(u32, u32)> = cells.iter_coordinates_sorted_by_column_row().collect();
-        let mut expected: Vec<(u32, u32)> = plain.keys().map(|(r, c)| (*c, *r)).collect();
-        expected.sort_unstable();
-        assert_eq!(by_column, expected, "{what}");
     }
 
     struct Lcg(u64);
@@ -1055,7 +692,6 @@ mod tests {
 
     #[test]
     fn cells_stay_where_a_plain_map_has_them() {
-        let (row_dim, col_dim) = (Row::default(), Column::default());
         let mut rng = Lcg(7);
         for round in 0..40 {
             let mut cells = Cells::default();
@@ -1071,7 +707,7 @@ mod tests {
                     }
                     6 => {
                         let text = format!("m{step}");
-                        cells.get_mut((col, row), &row_dim, &col_dim).set_value_string(text.as_str());
+                        cells.get_mut((col, row), None).set_value_string(text.as_str());
                         plain.insert((row, col), text);
                     }
                     7..=8 => {
@@ -1079,22 +715,22 @@ mod tests {
                     }
                     9 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_insert_coordinate(0, 0, row, n);
+                        cells.shift_lines(&LineEdit::insert_rows(row, n));
                         plain = moved(&plain, |r, c| Some((if r >= row { r + n } else { r }, c)));
                     }
                     10 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_remove_coordinate(0, 0, row, n);
+                        cells.shift_lines(&LineEdit::remove_rows(row, n));
                         plain = moved(&plain, |r, c| if r >= row + n { Some((r - n, c)) } else if r >= row { None } else { Some((r, c)) });
                     }
                     11 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_insert_coordinate(col, n, 0, 0);
+                        cells.shift_lines(&LineEdit::insert_columns(col, n));
                         plain = moved(&plain, |r, c| Some((r, if c >= col { c + n } else { c })));
                     }
                     12 => {
                         let n = rng.below(3) + 1;
-                        cells.adjustment_remove_coordinate(col, n, 0, 0);
+                        cells.shift_lines(&LineEdit::remove_columns(col, n));
                         plain = moved(&plain, |r, c| if c >= col + n { Some((r, c - n)) } else if c >= col { None } else { Some((r, c)) });
                     }
                     _ => {
@@ -1123,7 +759,6 @@ mod tests {
                 by_column.sort_unstable();
                 assert_eq!(cells.iter_coordinates_by_range_sorted_by_column(c0, c1, r0, r1).collect::<Vec<_>>(), by_column, "{what}");
                 assert_eq!(cells.is_row_empty(row), !plain.keys().any(|(r, _)| *r == row), "{what}");
-                assert_eq!(cells.is_col_empty(col), !plain.keys().any(|(_, c)| *c == col), "{what}");
                 let highest = (plain.keys().map(|k| k.1).max().unwrap_or(0), plain.keys().map(|k| k.0).max().unwrap_or(0));
                 assert_eq!(cells.highest_column_and_row(), highest, "{what}");
             }

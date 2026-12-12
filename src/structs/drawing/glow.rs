@@ -12,6 +12,9 @@ use quick_xml::{
 
 use super::{
     super::super::Int64Value,
+    EffectColor,
+    PresetColor,
+    RgbColorModelHex,
     SchemeColor,
 };
 use crate::{
@@ -27,11 +30,13 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct Glow {
-    radius:       Int64Value,
-    scheme_color: Option<Box<SchemeColor>>,
-    /// The attributes and colors (`a:srgbClr`, `a:prstClr`, …) the struct
-    /// does not model, as read.
-    unknown:      crate::tree::Unknown,
+    radius:              Int64Value,
+    preset_color:        Option<Box<PresetColor>>,
+    scheme_color:        Option<Box<SchemeColor>>,
+    rgb_color_model_hex: Option<Box<RgbColorModelHex>>,
+    /// The attributes and colors (`a:sysClr`, …) the struct does not
+    /// model, as read.
+    unknown:             crate::tree::Unknown,
 }
 
 impl Glow {
@@ -72,6 +77,38 @@ impl Glow {
         self.scheme_color = Some(Box::new(value));
     }
 
+    #[inline]
+    #[must_use]
+    pub fn preset_color(&self) -> Option<&PresetColor> {
+        self.preset_color.as_deref()
+    }
+
+    #[inline]
+    pub fn set_preset_color(&mut self, value: PresetColor) {
+        self.preset_color = Some(Box::new(value));
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn rgb_color_model_hex(&self) -> Option<&RgbColorModelHex> {
+        self.rgb_color_model_hex.as_deref()
+    }
+
+    #[inline]
+    pub fn set_rgb_color_model_hex(&mut self, value: RgbColorModelHex) {
+        self.rgb_color_model_hex = Some(Box::new(value));
+    }
+
+    /// Its color, to change it.
+    pub(crate) fn color_mut(&mut self) -> EffectColor<'_> {
+        EffectColor {
+            preset:  &mut self.preset_color,
+            scheme:  &mut self.scheme_color,
+            rgb:     &mut self.rgb_color_model_hex,
+            unknown: &mut self.unknown,
+        }
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -92,12 +129,27 @@ impl Glow {
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
                 unknown.seen(e);
-                if e.name().into_inner() == b"a:schemeClr" && self.scheme_color.is_none() {
-                    let mut obj = SchemeColor::default();
-                    obj.set_attributes(reader, e, is_empty);
-                    self.set_scheme_color(obj);
-                } else {
-                    unknown.keep(reader, e, is_empty);
+                // (Its color: the first one.)
+                let colored = self.preset_color.is_some()
+                    || self.scheme_color.is_some()
+                    || self.rgb_color_model_hex.is_some();
+                match e.name().into_inner() {
+                    b"a:prstClr" if !colored => {
+                        let mut obj = PresetColor::default();
+                        obj.set_attributes(reader, e, is_empty);
+                        self.set_preset_color(obj);
+                    }
+                    b"a:schemeClr" if !colored => {
+                        let mut obj = SchemeColor::default();
+                        obj.set_attributes(reader, e, is_empty);
+                        self.set_scheme_color(obj);
+                    }
+                    b"a:srgbClr" if !colored => {
+                        let mut obj = RgbColorModelHex::default();
+                        obj.set_attributes(reader, e, is_empty);
+                        self.set_rgb_color_model_hex(obj);
+                    }
+                    _ => unknown.keep(reader, e, is_empty),
                 }
             },
             Event::End(ref e) => {
@@ -122,10 +174,22 @@ impl Glow {
         let mut unknown = self.unknown.writer();
         unknown.start(writer);
 
+        // a:prstClr
+        if let Some(v) = &self.preset_color {
+            v.write_to(writer);
+            unknown.after(writer, "a:prstClr");
+        }
+
         // a:schemeClr
         if let Some(v) = &self.scheme_color {
             v.write_to(writer);
             unknown.after(writer, "a:schemeClr");
+        }
+
+        // a:srgbClr
+        if let Some(v) = &self.rgb_color_model_hex {
+            v.write_to(writer);
+            unknown.after(writer, "a:srgbClr");
         }
         unknown.finish(writer);
 

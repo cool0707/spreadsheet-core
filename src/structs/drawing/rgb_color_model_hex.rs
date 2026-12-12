@@ -292,6 +292,27 @@ impl RgbColorModelHex {
         self.tint = Some(value);
     }
 
+    /// The alpha set (`None`: taken away), written after the other
+    /// transforms.
+    pub(crate) fn set_alpha_last(&mut self, alpha: Option<i32>) {
+        let has = [
+            self.luminance.is_some(),
+            self.luminance_modulation.is_some(),
+            self.luminance_offset.is_some(),
+            self.saturation.is_some(),
+            self.saturation_modulation.is_some(),
+            self.shade.is_some(),
+            self.alpha.is_some(),
+            self.tint.is_some(),
+        ];
+        self.transforms.put_last(6, alpha.is_some(), |j| has[j]);
+        self.alpha = alpha.map(|v| {
+            let mut a = PositiveFixedPercentageType::default();
+            a.set_val(v);
+            a
+        });
+    }
+
     #[inline]
     pub(crate) fn with_inner_params(&self) -> bool {
         self.luminance.is_some()

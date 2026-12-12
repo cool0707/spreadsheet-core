@@ -5,6 +5,7 @@ use super::{
     Text,
 };
 use crate::CellErrorType;
+use gridcraft_core::CellError;
 
 #[derive(Clone, Debug, PartialEq, PartialOrd, Default)]
 pub enum CellRawValue {
@@ -16,6 +17,12 @@ pub enum CellRawValue {
     Numeric(f64),
     Bool(bool),
     Error(CellErrorType),
+    /// A result of a calculation that is an error a file has no value for
+    /// (`#SPILL!`, `#CALC!`, a circular reference...). The cell is written
+    /// as what a file holds for it ([`Self::saved`]), which is also what it
+    /// reads as text ([`Self::to_string`]) and as a type
+    /// ([`Self::data_type`]); a file read never has one.
+    CalcError(CellError),
     #[default]
     Empty,
 }
@@ -28,6 +35,7 @@ impl fmt::Display for CellRawValue {
             Self::Numeric(v) => write!(f, "{v}"),
             Self::Bool(v) => write!(f, "{}", if *v { "TRUE" } else { "FALSE" }),
             Self::Error(e) => write!(f, "{e}"),
+            Self::CalcError(_) => self.saved().fmt(f),
             Self::Empty => write!(f, ""),
         }
     }
@@ -39,11 +47,53 @@ impl CellRawValue {
     pub fn data_type(&self) -> &str {
         match self {
             Self::String(_) | Self::RichText(_) => "s",
-            Self::Numeric(_) => "n",
+            Self::Numeric(_) | Self::CalcError(CellError::Circ) => "n",
             Self::Bool(_) => "b",
-            Self::Error(_) => "e",
+            Self::Error(_) | Self::CalcError(_) => "e",
             Self::Empty => "",
         }
+    }
+
+    /// The value for an error of a calculation: the error itself when a file
+    /// holds it (the errors of Excel 2007), else [`Self::CalcError`].
+    #[inline]
+    #[must_use]
+    pub fn of_error(e: CellError) -> Self {
+        match e {
+            CellError::Null => Self::Error(CellErrorType::Null),
+            CellError::Div0 => Self::Error(CellErrorType::Div0),
+            CellError::Value => Self::Error(CellErrorType::Value),
+            CellError::Ref => Self::Error(CellErrorType::Ref),
+            CellError::Name => Self::Error(CellErrorType::Name),
+            CellError::Num => Self::Error(CellErrorType::Num),
+            CellError::NA => Self::Error(CellErrorType::NA),
+            e => Self::CalcError(e),
+        }
+    }
+
+    /// The error of a calculation a file has no value for, when the cell
+    /// holds one.
+    #[inline]
+    #[must_use]
+    pub fn calc_error(&self) -> Option<CellError> {
+        match self {
+            Self::CalcError(e) => Some(*e),
+            _ => None,
+        }
+    }
+
+    /// What a file holds for the value: itself, but for an error a file has
+    /// no value for ([`Self::CalcError`]), which is saved as 0 when it is a
+    /// circular reference (as Excel shows and saves one), as `#N/A` when it
+    /// is `#GETTING_DATA`, and as `#VALUE!` otherwise.
+    #[must_use]
+    pub fn saved(&self) -> std::borrow::Cow<'_, Self> {
+        std::borrow::Cow::Owned(match self {
+            Self::CalcError(CellError::Circ) => Self::Numeric(0.0),
+            Self::CalcError(CellError::GettingData) => Self::Error(CellErrorType::NA),
+            Self::CalcError(_) => Self::Error(CellErrorType::Value),
+            _ => return std::borrow::Cow::Borrowed(self),
+        })
     }
 
     #[inline]
@@ -71,6 +121,7 @@ impl CellRawValue {
     pub(crate) fn number(&self) -> Option<f64> {
         match self {
             Self::Numeric(number) => Some(*number),
+            Self::CalcError(CellError::Circ) => Some(0.0),
             _ => None,
         }
     }
@@ -94,7 +145,7 @@ impl CellRawValue {
     #[inline]
     #[must_use]
     pub fn is_error(&self) -> bool {
-        matches!(*self, CellRawValue::Error(_))
+        matches!(self.saved().as_ref(), CellRawValue::Error(_))
     }
 
     #[inline]

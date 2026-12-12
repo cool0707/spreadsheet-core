@@ -299,6 +299,12 @@ fn is_r1c1_token(name: &str) -> bool {
 /// `.`, holds anything but letters (any script), digits, `_` and `.`, reads as an A1 cell within
 /// the sheet or as an R1C1 reference, or is a boolean.
 pub fn sheet_needs_quotes(name: &str) -> bool {
+    // A sheet of another workbook, as files write it (`[1]Sheet1`): the sheet's own name decides,
+    // and after the `[1]` a name that reads as a reference (`C`, `R1C1`, `A1`) or a boolean is
+    // not quoted (`[1]C!A1`).
+    if let Some(own) = external_sheet(name) {
+        return own.starts_with(|c: char| c.is_ascii_digit()) || own.chars().any(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+    }
     let Some(first) = name.chars().next() else {
         return true;
     };
@@ -306,6 +312,15 @@ pub fn sheet_needs_quotes(name: &str) -> bool {
         return true;
     }
     CellRef::parse(name).is_some() || is_r1c1_token(name) || name.eq_ignore_ascii_case("TRUE") || name.eq_ignore_ascii_case("FALSE")
+}
+
+/// The sheet's own name of `[1]Sheet1`, the name of a sheet of another workbook by the number
+/// files give that workbook. `None`: `name` is not of that form.
+fn external_sheet(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix('[')?;
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let own = rest.get(digits..)?.strip_prefix(']')?;
+    (digits > 0 && !own.is_empty()).then_some(own)
 }
 
 /// A sheet name as it is written in a reference: quoted, with `'` doubled, when Excel quotes it.

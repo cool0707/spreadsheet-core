@@ -32,7 +32,6 @@ use crate::{
     },
 };
 
-pub(crate) mod chart;
 pub(crate) mod comment;
 mod doc_props_app;
 mod doc_props_core;
@@ -99,24 +98,16 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
 
     // The parts the model has nothing for, kept as they were read.
     for rel in workbook_rels.iter() {
-        if !rel.external && crate::structs::KeptRelationships::is_kept_type(&rel.rel_type) {
-            book.kept_relationships_mut().add(
-                store,
-                &rel.id,
-                &rel.rel_type,
-                &workbook_rels.path(rel),
-            );
+        if !rel.external && crate::structs::KeptContent::is_kept_type(&rel.rel_type) {
+            book.kept_content_mut()
+                .add(store, &rel.id, &rel.rel_type, &workbook_rels.path(rel));
         }
     }
     let package_rels = store.relationships("");
     for rel in package_rels.iter() {
         if !rel.external && crate::structs::is_package_kept_type(&rel.rel_type) {
-            book.package_relationships_mut().add(
-                store,
-                &rel.id,
-                &rel.rel_type,
-                &package_rels.path(rel),
-            );
+            book.package_kept_mut()
+                .add(store, &rel.id, &rel.rel_type, &package_rels.path(rel));
         }
     }
 
@@ -180,10 +171,10 @@ fn read_sheet(
             &relationships,
             shared_string_table,
             stylesheet,
-        )?;
+        );
     }
     if !cell_metadata.is_empty() {
-        for cell in worksheet.cells_crate_mut().collection_mut() {
+        for cell in worksheet.cell_collection_mut().iter_mut() {
             cell.resolve_cell_metadata(cell_metadata);
         }
     }
@@ -216,9 +207,7 @@ fn read_sheet(
                 let kept = store.kept_relationships_of(&target);
                 if let Some(table) = worksheet.tables_mut().last_mut() {
                     for (id, rel_type, target) in kept {
-                        table
-                            .kept_relationships_mut()
-                            .add(store, &id, &rel_type, &target);
+                        table.kept_content_mut().add(store, &id, &rel_type, &target);
                     }
                 }
             }
@@ -232,14 +221,14 @@ fn read_sheet(
                             .attach(&rel.id, rel_type, part)
                     }) => {}
             rel_type
-                if crate::structs::KeptRelationships::is_kept_type(rel_type)
+                if crate::structs::KeptContent::is_kept_type(rel_type)
                     // The picture of an ActiveX control (its controlPr),
                     // what the elements kept as read refer to.
                     || (crate::structs::is_sheet_kept_target(rel_type)
                         && worksheet.refers_to_kept(&rel.id)) =>
             {
                 worksheet
-                    .kept_relationships_mut()
+                    .kept_content_mut()
                     .add(store, &rel.id, rel_type, &target);
             }
             _ => {}

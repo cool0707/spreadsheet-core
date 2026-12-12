@@ -28,15 +28,15 @@ pub struct Table {
     /// The parts the table refers to that the model has nothing for, kept as
     /// read: the query table of a table of external data (Power Query, a
     /// text file, a database), which says how it is refreshed.
-    kept_relationships: crate::structs::KeptRelationships,
+    kept_content: crate::structs::KeptContent,
 }
 impl Table {
-    pub(crate) fn kept_relationships(&self) -> &crate::structs::KeptRelationships {
-        &self.kept_relationships
+    pub(crate) fn kept_content(&self) -> &crate::structs::KeptContent {
+        &self.kept_content
     }
 
-    pub(crate) fn kept_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
-        &mut self.kept_relationships
+    pub(crate) fn kept_content_mut(&mut self) -> &mut crate::structs::KeptContent {
+        &mut self.kept_content
     }
 
     #[inline]
@@ -60,7 +60,7 @@ impl Table {
             header_row_count: UInt32Value::default(),
             auto_filter,
             other_attributes: Vec::new(),
-            kept_relationships: crate::structs::KeptRelationships::default(),
+            kept_content: crate::structs::KeptContent::default(),
         }
     }
 
@@ -399,23 +399,13 @@ pub struct TableColumn {
     other_attributes:          Vec<(Box<str>, Box<str>)>,
 }
 impl TableColumn {
-    pub(crate) fn rename_sheet(&mut self, rename: &crate::helper::sheet_rename::SheetRename) {
-        if let Some(new) = self.calculated_column_formula.as_deref().and_then(|f| rename.formula(f)) {
-            self.calculated_column_formula = Some(new);
-        }
-        if let Some((formula, _)) = &mut self.totals_row_formula {
-            if let Some(new) = rename.formula(formula) {
-                *formula = new;
-            }
-        }
-    }
 
-    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        if let Some(new) = self.calculated_column_formula.as_deref().and_then(|v| f(host, v)) {
+    pub(crate) fn rewrite_formulas(&mut self, host: Option<&str>, f: &mut crate::helper::formula::Rewriter<'_>) {
+        if let Some(new) = self.calculated_column_formula.as_deref().and_then(|v| f.text(host, v)) {
             self.calculated_column_formula = Some(new);
         }
         if let Some((formula, _)) = &mut self.totals_row_formula {
-            if let Some(new) = f(host, formula) {
+            if let Some(new) = f.text(host, formula) {
                 *formula = new;
             }
         }

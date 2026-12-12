@@ -33,6 +33,33 @@ impl Transforms {
         }
     }
 
+    /// The transform `i` of [`NAMES`] written after all the others the
+    /// color has (`has(j)`: whether it has the transform `j`), or, `on`
+    /// false, not written any more; the transforms kept as read after it
+    /// stay after the one before it.
+    pub(crate) fn put_last(&mut self, i: usize, on: bool, has: impl Fn(usize) -> bool) {
+        // The transforms as they are written now.
+        let mut written: Vec<usize> = Vec::new();
+        let order = self.order.iter().map(|&j| usize::from(j));
+        for j in order.chain(0..NAMES.len()) {
+            if j < NAMES.len() && has(j) && !written.contains(&j) {
+                written.push(j);
+            }
+        }
+        if let Some(at) = written.iter().position(|&j| j == i) {
+            let before = at.checked_sub(1).map(|b| NAMES[written[b]]);
+            self.unknown.replace_after(NAMES[i], before);
+            written.remove(at);
+        }
+        if on {
+            written.push(i);
+        }
+        self.order = written
+            .into_iter()
+            .filter_map(|j| u8::try_from(j).ok())
+            .collect();
+    }
+
     pub(crate) fn has_unknown(&self) -> bool {
         self.unknown.children().next().is_some()
     }

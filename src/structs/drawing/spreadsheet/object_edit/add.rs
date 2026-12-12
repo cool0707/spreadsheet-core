@@ -7,25 +7,30 @@ use std::collections::{
     HashSet,
 };
 
-use quick_xml::escape::escape;
-
 use super::{
+    Bx,
+    ConnectionShape,
+    EditAsValues,
     EditError,
     GroupShape,
-    Model,
+    MarkerType,
     NonVisualDrawingProperties,
     Obj,
     ObjectEdit,
     ObjectPlace,
-    Slot,
+    Picture,
+    Shape,
+    ShapeProperties,
+    TwoCellAnchor,
     Which,
     WorksheetDrawing,
+    aligned,
     box_of,
-    content_obj,
     emu,
     item_obj,
-    one_obj,
-    two_obj,
+    new_text_body,
+    paragraphs,
+    set_marker,
 };
 use crate::{
     drawingml::sizes::Sizes,
@@ -34,15 +39,26 @@ use crate::{
         SHEET_DRAWING_NS,
     },
     structs::{
-        Image,
-        PartStore,
-        ReadRelationship,
-        control_add::marker_xml,
-        drawing::spreadsheet::{
-            DrawingAnchor,
-            GroupItem,
-            KeptAnchor,
-            Place,
+        MediaObject,
+        drawing::{
+            FillRectangle,
+            Outline,
+            PictureLocks,
+            PositiveFixedPercentageType,
+            SchemeColor,
+            SchemeColorValues,
+            SolidFill,
+            StyleMatrixReferenceType,
+            TailEnd,
+            TextAlignmentTypeValues,
+            TextWrappingValues,
+            Transform2D,
+            spreadsheet::{
+                AnchorParts,
+                DrawingItem,
+                GroupItem,
+                ShapeStyle,
+            },
         },
         kept_parts::KeptPart,
     },
@@ -53,11 +69,24 @@ use crate::{
     },
 };
 
-const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const C_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const CHART_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
 const CHART_TYPE: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
-const IMAGE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+
+/// The frame of a chart Excel puts (its part named by the relationship
+/// `rId1`), without its id and name.
+const CHART_FRAME: &str = concat!(
+    r#"<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="" name=""/>"#,
+    r#"<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>"#,
+    r#"<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>"#,
+    r#"<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">"#,
+    r#"<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" "#,
+    r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
+    r#"r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame>"#
+);
+
+/// The color of a text box's style references (none: the box is drawn by
+/// its own fill and line).
+const NO_COLOR: &str = r#"<a:scrgbClr r="0" g="0" b="0"/>"#;
 
 /// The size of a chart put without one (px): Excel's.
 pub const CHART_SIZE: (f64, f64) = (480.0, 288.0);
@@ -289,36 +318,206 @@ pub struct CopyOf<'a> {
     pub name:     &'a str,
 }
 
-/// The paragraphs of a text, one a line, as Excel writes those typed into a
-/// shape.
-fn paragraphs(text: &str, algn: &str) -> String {
-    let end_rpr = "<a:endParaRPr kumimoji=\"1\" lang=\"ja-JP\" altLang=\"en-US\" sz=\"1100\"/>";
-    let rpr = "<a:rPr kumimoji=\"1\" lang=\"ja-JP\" altLang=\"en-US\" sz=\"1100\"/>";
-    let ppr = format!("<a:pPr algn=\"{algn}\"/>");
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    text.split('\n')
-        .map(|line| {
-            if line.is_empty() {
-                format!("<a:p>{ppr}{end_rpr}</a:p>")
-            } else {
-                format!(
-                    "<a:p>{ppr}<a:r>{rpr}<a:t>{}</a:t></a:r></a:p>",
-                    escape(line)
-                )
-            }
-        })
-        .collect()
-}
-
-/// The tree of an anchor written here (its prefixes those of the root of
-/// the drawing the crate writes).
-fn anchor_tree(xml: &str) -> Result<Tree, AddError> {
+/// What the model keeps as read of an object made here (`xml`), its
+/// prefixes those of the root of the drawing the crate writes.
+fn kept(xml: &str) -> Result<Tree, AddError> {
     let mut tree = Tree::parse(xml.as_bytes()).map_err(|_| AddError::Xml)?;
     tree.set_context(Context::new([
         ("xdr", SHEET_DRAWING_NS),
         ("a", DRAWINGML_MAIN_NS),
     ]));
     Ok(tree)
+}
+
+/// A color of the theme, shaded (`a:shade`) when `shade` is given.
+fn theme_color(val: SchemeColorValues, shade: Option<i32>) -> SchemeColor {
+    let mut color = SchemeColor::default();
+    color.set_val(val);
+    if let Some(v) = shade {
+        let mut s = PositiveFixedPercentageType::default();
+        s.set_val(v);
+        color.set_shade(s);
+    }
+    color
+}
+
+/// A reference of a shape's style to the theme's `idx`, in `color`.
+fn style_reference(idx: &str, color: SchemeColor) -> StyleMatrixReferenceType {
+    let mut r = StyleMatrixReferenceType::default();
+    r.set_index(idx);
+    r.set_scheme_color(color);
+    r
+}
+
+/// The style of a new object: its line, fill and effect of the theme's
+/// `line`, `fill` and 0 in `color` (the line's color `shade`d), its font
+/// the theme's minor one in `font`.
+fn style(
+    line: &str,
+    fill: &str,
+    color: SchemeColorValues,
+    shade: Option<i32>,
+    font: SchemeColorValues,
+) -> ShapeStyle {
+    let mut style = ShapeStyle::default();
+    style.set_line_reference(style_reference(line, theme_color(color.clone(), shade)));
+    style.set_fill_reference(style_reference(fill, theme_color(color.clone(), None)));
+    style.set_effect_reference(style_reference("0", theme_color(color, None)));
+    style.set_font_reference(style_reference("minor", theme_color(font, None)));
+    style
+}
+
+/// The style of a new text box: no line, fill or effect of the theme, its
+/// font the theme's minor one in the dark color.
+fn text_box_style() -> Result<ShapeStyle, AddError> {
+    let none = || -> Result<StyleMatrixReferenceType, AddError> {
+        let mut r = StyleMatrixReferenceType::default();
+        r.set_index("0");
+        r.unknown_mut().add_child(kept(NO_COLOR)?);
+        Ok(r)
+    };
+    let mut style = ShapeStyle::default();
+    style.set_line_reference(none()?);
+    style.set_fill_reference(none()?);
+    style.set_effect_reference(none()?);
+    style.set_font_reference(style_reference(
+        "minor",
+        theme_color(SchemeColorValues::Dark1, None),
+    ));
+    Ok(style)
+}
+
+/// The properties of a new object over the box `b`: the preset geometry
+/// `prst`, flipped so.
+fn properties(b: Bx, prst: &str, flip: (bool, bool)) -> ShapeProperties {
+    let mut xfrm = Transform2D::default();
+    xfrm.offset_mut().set_x(emu(b.0));
+    xfrm.offset_mut().set_y(emu(b.1));
+    xfrm.extents_mut().set_cx(emu(b.2 - b.0));
+    xfrm.extents_mut().set_cy(emu(b.3 - b.1));
+    if flip.0 {
+        xfrm.set_flip_h("1");
+    }
+    if flip.1 {
+        xfrm.set_flip_v("1");
+    }
+    let mut pr = ShapeProperties::default();
+    pr.set_transform2d(xfrm);
+    pr.geometry_mut().set_geometry(prst);
+    pr
+}
+
+/// A solid fill of a color of the theme.
+fn theme_fill(color: SchemeColor) -> SolidFill {
+    let mut fill = SolidFill::default();
+    fill.set_scheme_color(color);
+    fill
+}
+
+/// The id and name of a new object.
+fn named(nv: &mut NonVisualDrawingProperties, id: u32, name: &str) {
+    nv.set_id(id).set_name(name);
+}
+
+/// A shape of the preset geometry `prst` as Excel puts it, saying `text`
+/// (centered).
+fn new_shape(b: Bx, id: u32, name: &str, prst: &str, text: &str) -> Shape {
+    let mut sp = Shape::default();
+    named(
+        sp.non_visual_shape_properties_mut()
+            .non_visual_drawing_properties_mut(),
+        id,
+        name,
+    );
+    sp.set_shape_properties(properties(b, prst, (false, false)));
+    sp.set_shape_style(style(
+        "2",
+        "1",
+        SchemeColorValues::Accent1,
+        Some(15000),
+        SchemeColorValues::Light1,
+    ));
+    let mut body = new_text_body();
+    *body.paragraph_mut() = paragraphs(text, None, true, None);
+    sp.set_text_body(body);
+    sp
+}
+
+/// A text box as Excel puts it, saying `text`.
+fn new_text_box(b: Bx, id: u32, name: &str, text: &str) -> Result<Shape, AddError> {
+    let mut sp = Shape::default();
+    let nv = sp.non_visual_shape_properties_mut();
+    nv.set_text_box(true);
+    named(nv.non_visual_drawing_properties_mut(), id, name);
+    let mut pr = properties(b, "rect", (false, false));
+    pr.set_solid_fill(theme_fill(theme_color(SchemeColorValues::Light1, None)));
+    let mut ln = Outline::default();
+    ln.set_width(9525)
+        .set_compound_line_type("sng")
+        .set_solid_fill(theme_fill(theme_color(
+            SchemeColorValues::Light1,
+            Some(50000),
+        )));
+    pr.set_outline(ln);
+    sp.set_shape_properties(pr);
+    sp.set_shape_style(text_box_style()?);
+    let mut body = new_text_body();
+    body.body_properties_mut()
+        .set_wrap(TextWrappingValues::Square)
+        .set_anchor("t");
+    let left = aligned(TextAlignmentTypeValues::Left);
+    *body.paragraph_mut() = paragraphs(text, Some(&left), false, None);
+    sp.set_text_body(body);
+    Ok(sp)
+}
+
+/// A straight connector as Excel puts it: a line, or (`arrow`) one with an
+/// arrowhead at its end.
+fn new_connector(b: Bx, id: u32, name: &str, arrow: bool, flip: (bool, bool)) -> ConnectionShape {
+    let mut cxn = ConnectionShape::default();
+    named(
+        cxn.non_visual_connection_shape_properties_mut()
+            .non_visual_drawing_properties_mut(),
+        id,
+        name,
+    );
+    let prst = if arrow { "straightConnector1" } else { "line" };
+    let mut pr = properties(b, prst, flip);
+    if arrow {
+        let mut end = TailEnd::default();
+        end.set_type("triangle");
+        let mut ln = Outline::default();
+        ln.set_tail_end(end);
+        pr.set_outline(ln);
+    }
+    cxn.set_shape_properties(pr);
+    cxn.set_shape_style(style(
+        "1",
+        "0",
+        SchemeColorValues::Accent1,
+        None,
+        SchemeColorValues::Text1,
+    ));
+    cxn
+}
+
+/// A picture as Excel puts it: `data`, saved as `xl/media/{media}`.
+fn new_picture(b: Bx, id: u32, name: &str, data: &[u8], media: &str) -> Picture {
+    let mut pic = Picture::default();
+    let nv = pic.non_visual_picture_properties_mut();
+    named(nv.non_visual_drawing_properties_mut(), id, name);
+    let mut locks = PictureLocks::default();
+    locks.set_no_change_aspect(true);
+    nv.non_visual_picture_drawing_properties_mut()
+        .set_picture_locks(locks);
+    let mut image = MediaObject::default();
+    image.set_image_name(media).set_image_data(data);
+    let fill = pic.blip_fill_mut();
+    fill.blip_mut().set_image(image).set_plain();
+    fill.stretch_mut()
+        .set_fill_rectangle(FillRectangle::default());
+    pic.set_shape_properties(properties(b, "rect", (false, false)));
+    pic
 }
 
 /// The ids of the objects of a group (its own, and its objects').
@@ -423,15 +622,6 @@ impl Renumber<'_> {
                     p.non_visual_picture_properties_mut()
                         .non_visual_drawing_properties_mut(),
                     "pic",
-                    "",
-                    false,
-                );
-            }
-            Obj::Frame(f) => {
-                self.nv(
-                    f.non_visual_graphic_frame_properties_mut()
-                        .non_visual_drawing_properties_mut(),
-                    "graphicFrame",
                     "",
                     false,
                 );
@@ -559,7 +749,6 @@ impl Renumber<'_> {
 /// a `SmartArt` diagram…).
 fn holds_frame(obj: &mut Obj<'_>) -> bool {
     match obj {
-        Obj::Frame(_) => true,
         Obj::Group(g) => g.items_mut().iter_mut().any(|item| match item {
             GroupItem::Other(tree) => tree
                 .descendants(tree.root())
@@ -572,7 +761,7 @@ fn holds_frame(obj: &mut Obj<'_>) -> bool {
 
 /// Whether the object of an anchor is the frame of a chart the model keeps
 /// as read (one written so, or of the newer kinds: `cx:chart`).
-fn frames_chart(c: &super::super::AnchorContent) -> bool {
+pub(super) fn frames_chart(c: &super::super::AnchorContent) -> bool {
     c.other.as_deref().is_some_and(|tree| {
         tree.descendants(tree.root()).any(|n| {
             tree.local_name(n) == Some("chart")
@@ -586,10 +775,10 @@ impl WorksheetDrawing {
     #[must_use]
     pub fn object_ids(&self) -> HashSet<u32> {
         let mut out = HashSet::new();
-        for slot in self.slots() {
-            match self.slot_group(slot) {
+        for item in self.items() {
+            match item.group() {
                 Some(g) => group_ids(g, &mut out),
-                None => out.extend(self.id_name(slot).map(|n| n.0)),
+                None => out.extend(item.id_name().map(|n| n.0)),
             }
         }
         out
@@ -600,24 +789,10 @@ impl WorksheetDrawing {
     /// drawn.
     #[must_use]
     pub fn chart_frames(&self) -> Vec<(u32, String)> {
-        self.slots()
-            .into_iter()
-            .filter(|&s| match s {
-                Slot::Chart(_) => true,
-                Slot::Two(i) => {
-                    let a = &self.two_cell_anchor_collection()[i];
-                    frames_chart(&a.content)
-                        || (a.graphic_frame().is_some()
-                            && a.kept().and_then(KeptAnchor::chart_part).is_some())
-                }
-                Slot::One(i) => frames_chart(&self.one_cell_anchor_collection()[i].content),
-                Slot::Absolute(i) => frames_chart(&self.absolute_anchor_collection()[i].content),
-                Slot::Alternate(i) => self.alternate_content_collection()[i]
-                    .first()
-                    .is_some_and(|a| frames_chart(a.content())),
-                Slot::Image(_) => false,
-            })
-            .filter_map(|s| self.id_name(s))
+        self.items()
+            .iter()
+            .filter(|item| item.first().is_some_and(|a| frames_chart(a.content())))
+            .filter_map(DrawingItem::id_name)
             .collect()
     }
 
@@ -625,84 +800,29 @@ impl WorksheetDrawing {
     /// chart read or put with [`Self::add_object`].
     #[must_use]
     pub fn chart_xml(&self, id: u32) -> Option<String> {
-        let kept = self.slot_kept(self.slot_of(id)?)?;
+        let kept = self.items()[self.index_of(id)?].parts()?;
         Some(kept.chart_part()?.text())
     }
 
     /// The part of the chart `id` replaced by `xml` (the relationships of
-    /// the part, its style and colors, stay). The chart is then kept as
-    /// written, the model's no longer: moved, sized, ordered, renamed,
-    /// hidden, its properties set and deleted only.
+    /// the part, its style and colors, stay).
     ///
     /// # Errors
     ///
-    /// When there is no such chart, or the chart of the model was changed
-    /// (not only its place and properties: [`Self::edit_object`]).
+    /// When there is no such chart.
     pub fn set_chart_xml(&mut self, id: u32, xml: Vec<u8>) -> Result<(), EditError> {
-        match self.slot_of(id).ok_or(EditError::NotFound)? {
-            Slot::Chart(i) => {
-                // (Its part as read written, the chart of the model no
-                // longer: an anchor of a frame.)
-                let mut anchor = self.chart_collection()[i]
-                    .clone()
-                    .into_kept_frame()
-                    .ok_or(EditError::Chart)?;
-                anchor
-                    .kept_mut()
-                    .and_then(KeptAnchor::chart_part_mut)
-                    .ok_or(EditError::NotFound)?
-                    .set_data(xml);
-                let place = anchor.place;
-                self.chart_collection_mut().remove(i);
-                self.add_shape_anchor(DrawingAnchor::Two(anchor), place);
-                Ok(())
-            }
-            slot => {
-                self.slot_kept_mut(slot)
-                    .and_then(KeptAnchor::chart_part_mut)
-                    .ok_or(EditError::NotFound)?
-                    .set_data(xml);
-                Ok(())
-            }
-        }
-    }
-
-    /// The anchor as read an object keeps (with the parts it refers to).
-    fn slot_kept(&self, slot: Slot) -> Option<&KeptAnchor> {
-        match slot {
-            // (While its part is written as read.)
-            Slot::Chart(i) => self.chart_collection()[i].kept_part(),
-            Slot::Image(_) => None,
-            Slot::Two(i) => self.two_cell_anchor_collection()[i].kept(),
-            Slot::One(i) => self.one_cell_anchor_collection()[i].kept(),
-            Slot::Absolute(i) => self.absolute_anchor_collection()[i].kept(),
-            Slot::Alternate(i) => self.alternate_content_collection()[i].kept(),
-        }
-    }
-
-    fn slot_kept_mut(&mut self, slot: Slot) -> Option<&mut KeptAnchor> {
-        match slot {
-            Slot::Chart(i) => self.chart_collection_mut()[i]
-                .two_cell_anchor_mut()
-                .kept_mut(),
-            Slot::Image(_) => None,
-            Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].kept_mut(),
-            Slot::One(i) => self.one_cell_anchor_collection_mut()[i].kept_mut(),
-            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].kept_mut(),
-            Slot::Alternate(i) => self.alternate_content_collection_mut()[i].kept_mut(),
-        }
-    }
-
-    /// The object of the drawing (not of a group) whose id is `id`.
-    fn slot_of(&self, id: u32) -> Option<Slot> {
-        self.slots()
-            .into_iter()
-            .find(|&s| self.id_name(s).is_some_and(|n| n.0 == id))
+        let at = self.index_of(id).ok_or(EditError::NotFound)?;
+        self.items_mut()[at]
+            .parts_mut()
+            .and_then(AnchorParts::chart_part_mut)
+            .ok_or(EditError::NotFound)?
+            .set_data(xml);
+        Ok(())
     }
 
     /// The names of the parts the anchors as read refer to.
     pub(crate) fn each_kept_path(&self, f: &mut dyn FnMut(&str)) {
-        for kept in self.to_write().into_iter().filter_map(|w| w.kept()) {
+        for kept in self.items().iter().filter_map(DrawingItem::parts) {
             kept.each_part_path(f);
         }
     }
@@ -713,12 +833,6 @@ impl WorksheetDrawing {
         (2..).filter(|i| !taken.contains(i)).take(n).collect()
     }
 
-    /// The place a new object gets: over all the others.
-    fn top_place(&mut self) -> Place {
-        self.number_places();
-        Place(u32::try_from(self.slots().len()).ok())
-    }
-
     /// An object put on the drawing as Excel 2021 puts it (see
     /// [`AddObject`]), over the others; its id is returned. A shape and a
     /// chart are placed in an anchor of two cells, a picture in one of two
@@ -727,8 +841,8 @@ impl WorksheetDrawing {
     ///
     /// # Errors
     ///
-    /// When the picture is not one Excel takes, a new chart's name is
-    /// taken, or what is written cannot be read: nothing is changed then.
+    /// When the picture is not one Excel takes, or a new chart's name is
+    /// taken: nothing is changed then.
     pub fn add_object(&mut self, sizes: &Sizes, add: &AddObject) -> Result<u32, AddError> {
         let own = match &add.object {
             NewObject::Shape { kind, .. } => shape_size(kind),
@@ -761,158 +875,53 @@ impl WorksheetDrawing {
         };
         if matches!(add.object, NewObject::Chart { .. }) {
             let named = self
-                .slots()
-                .into_iter()
-                .any(|s| self.id_name(s).is_some_and(|n| n.1 == name));
+                .items()
+                .iter()
+                .any(|item| item.id_name().is_some_and(|n| n.1 == name));
             if name.trim().is_empty() || named {
                 return Err(AddError::NameTaken);
             }
         }
-        let markers = format!(
-            "{}{}",
-            marker_xml("xdr:from", sizes, x0, y0),
-            marker_xml("xdr:to", sizes, x1, y1)
-        );
-        let xfrm = |flips: &str| {
-            format!(
-                "<a:xfrm{flips}><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm>",
-                emu(x0),
-                emu(y0),
-                emu(x1 - x0),
-                emu(y1 - y0)
-            )
-        };
-        let name = escape(name.as_str()).into_owned();
-        let at = self.top_place();
+        let b = (x0, y0, x1, y1);
+        let mut anchor = TwoCellAnchor::default();
+        let (mut from, mut to) = (MarkerType::default(), MarkerType::default());
+        set_marker(&mut from, sizes, x0, y0);
+        set_marker(&mut to, sizes, x1, y1);
+        anchor.set_from_marker(from).set_to_marker(to);
         match &add.object {
-            NewObject::Shape { kind, text, flip } => {
-                let object = match kind.as_str() {
-                    "line" | "arrow" => {
-                        let (prst, ln) = if kind == "arrow" {
-                            (
-                                "straightConnector1",
-                                "<a:ln><a:tailEnd type=\"triangle\"/></a:ln>",
-                            )
-                        } else {
-                            ("line", "")
-                        };
-                        let flips = format!(
-                            "{}{}",
-                            if flip.0 { " flipH=\"1\"" } else { "" },
-                            if flip.1 { " flipV=\"1\"" } else { "" }
-                        );
-                        format!(
-                            "<xdr:cxnSp macro=\"\"><xdr:nvCxnSpPr><xdr:cNvPr id=\"{id}\" \
-                             name=\"{name}\"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr>{}<a:\
-                             prstGeom prst=\"{prst}\"><a:avLst/></a:prstGeom>{ln}</xdr:spPr><xdr:\
-                             style><a:lnRef idx=\"1\"><a:schemeClr \
-                             val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr \
-                             val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr \
-                             val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr \
-                             val=\"tx1\"/></a:fontRef></xdr:style></xdr:cxnSp>",
-                            xfrm(&flips)
-                        )
-                    }
-                    "textBox" => format!(
-                        "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"{id}\" \
-                         name=\"{name}\"/><xdr:cNvSpPr \
-                         txBox=\"1\"/></xdr:nvSpPr><xdr:spPr>{}<a:prstGeom \
-                         prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr \
-                         val=\"lt1\"/></a:solidFill><a:ln w=\"9525\" \
-                         cmpd=\"sng\"><a:solidFill><a:schemeClr val=\"lt1\"><a:shade \
-                         val=\"50000\"/></a:schemeClr></a:solidFill></a:ln></xdr:spPr><xdr:\
-                         style><a:lnRef idx=\"0\"><a:scrgbClr r=\"0\" g=\"0\" \
-                         b=\"0\"/></a:lnRef><a:fillRef idx=\"0\"><a:scrgbClr r=\"0\" g=\"0\" \
-                         b=\"0\"/></a:fillRef><a:effectRef idx=\"0\"><a:scrgbClr r=\"0\" g=\"0\" \
-                         b=\"0\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr \
-                         val=\"dk1\"/></a:fontRef></xdr:style><xdr:txBody><a:bodyPr \
-                         vertOverflow=\"clip\" horzOverflow=\"clip\" wrap=\"square\" rtlCol=\"0\" \
-                         anchor=\"t\"/><a:lstStyle/>{}</xdr:txBody></xdr:sp>",
-                        xfrm(""),
-                        paragraphs(text, "l")
-                    ),
-                    prst => format!(
-                        "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"{id}\" \
-                         name=\"{name}\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>{}<a:prstGeom \
-                         prst=\"{}\"><a:avLst/></a:prstGeom></xdr:spPr><xdr:style><a:lnRef \
-                         idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade \
-                         val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr \
-                         val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr \
-                         val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr \
-                         val=\"lt1\"/></a:fontRef></xdr:style><xdr:txBody><a:bodyPr \
-                         vertOverflow=\"clip\" horzOverflow=\"clip\" rtlCol=\"0\" \
-                         anchor=\"ctr\"/><a:lstStyle/>{}</xdr:txBody></xdr:sp>",
-                        xfrm(""),
-                        escape(prst),
-                        paragraphs(text, "ctr")
-                    ),
-                };
-                let xml = format!(
-                    "<xdr:twoCellAnchor>{markers}{object}<xdr:clientData/></xdr:twoCellAnchor>"
-                );
-                let kept = KeptAnchor::made(anchor_tree(&xml)?);
-                let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(None) else {
-                    return Err(AddError::Xml);
-                };
-                anchor.place = at;
-                self.add_two_cell_anchor_collection(anchor);
-            }
+            NewObject::Shape { kind, text, flip } => match kind.as_str() {
+                "line" | "arrow" => {
+                    let arrow = kind == "arrow";
+                    anchor.set_connection_shape(new_connector(b, id, &name, arrow, *flip));
+                }
+                "textBox" => {
+                    anchor.set_shape(new_text_box(b, id, &name, text)?);
+                }
+                prst => {
+                    anchor.set_shape(new_shape(b, id, &name, prst, text));
+                }
+            },
             NewObject::Picture { data, media } => {
-                let xml = format!(
-                    "<xdr:twoCellAnchor \
-                     editAs=\"oneCell\">{markers}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{id}\" \
-                     name=\"{name}\"/><xdr:cNvPicPr><a:picLocks \
-                     noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip \
-                     xmlns:r=\"{REL_NS}\" \
-                     r:embed=\"rId1\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:\
-                     spPr>{}<a:prstGeom \
-                     prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></\
-                     xdr:twoCellAnchor>",
-                    xfrm("")
-                );
-                let store = PartStore::of_parts(vec![(format!("xl/media/{media}"), data.clone())]);
-                let rels = store.relationships_made(
-                    "xl/drawings/drawing.xml",
-                    vec![ReadRelationship {
-                        id:       "rId1".to_string(),
-                        rel_type: IMAGE_REL.to_string(),
-                        target:   format!("../media/{media}"),
-                        external: false,
-                    }],
-                );
-                let kept = KeptAnchor::made(anchor_tree(&xml)?);
-                let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(Some(&rels)) else {
-                    return Err(AddError::Xml);
-                };
-                // (Written by the model, with the relationship of its picture.)
-                anchor.forget_kept();
-                anchor.place = at;
-                let mut image = Image::default();
-                image.set_two_cell_anchor(anchor);
-                self.add_image(image);
+                anchor.set_edit_as(EditAsValues::OneCell);
+                anchor.set_picture(new_picture(b, id, &name, data, media));
             }
             NewObject::Chart { xml: part } => {
-                let xml = format!(
-                    "<xdr:twoCellAnchor>{markers}<xdr:graphicFrame \
-                     macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{id}\" \
-                     name=\"{name}\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:\
-                     off x=\"0\" y=\"0\"/><a:ext cx=\"0\" \
-                     cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData uri=\"{C_NS}\"><c:chart \
-                     xmlns:c=\"{C_NS}\" xmlns:r=\"{REL_NS}\" \
-                     r:id=\"rId1\"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:\
-                     clientData/></xdr:twoCellAnchor>"
-                );
-                let tree = anchor_tree(&xml)?;
-                let chart = tree
-                    .descendants(tree.root())
-                    .find(|&n| tree.local_name(n) == Some("chart"))
+                // (The model keeps a chart's frame as read.)
+                let mut frame = kept(CHART_FRAME)?;
+                let pr = frame
+                    .descendants(frame.root())
+                    .find(|&n| frame.local_name(n) == Some("cNvPr"))
                     .ok_or(AddError::Xml)?;
+                frame.set_attribute(pr, "id", id.to_string());
+                frame.set_attribute(pr, "name", &name);
+                anchor.content.other = Some(Box::new(frame));
                 let part = KeptPart::new("xl/charts/chart1.xml", CHART_TYPE, part.clone());
-                let kept = KeptAnchor::made_with_part(tree, chart, "r:id", CHART_REL, part);
-                let anchor = kept.into_model_frame(at).ok_or(AddError::Xml)?;
-                self.add_shape_anchor(anchor, at);
+                anchor.set_parts(Some(Box::new(AnchorParts::of_part(
+                    "rId1", CHART_REL, part,
+                ))));
             }
         }
+        self.add_two_cell_anchor_collection(anchor);
         Ok(id)
     }
 
@@ -937,26 +946,31 @@ impl WorksheetDrawing {
         rename: Option<&str>,
         base: &dyn Fn(&CopyOf<'_>) -> Option<String>,
     ) -> Result<u32, AddError> {
-        let slot = self
-            .slots()
-            .into_iter()
-            .find(|&s| {
-                self.id_name(s).is_some_and(|(id, name)| match which {
+        let at = self
+            .items()
+            .iter()
+            .position(|item| {
+                item.id_name().is_some_and(|(id, name)| match which {
                     Which::Id(n) => id == n,
                     Which::Name(n) => name == n,
                 })
             })
             .ok_or(AddError::NotFound)?;
         // (Nor what is in an `mc:AlternateContent`.)
-        if self.is_control(slot) || matches!(slot, Slot::Chart(_) | Slot::Alternate(_)) {
+        let item = &self.items()[at];
+        let chart = item.first().is_some_and(|a| frames_chart(a.content()));
+        let DrawingItem::Anchor(anchor) = item else {
+            return Err(AddError::NotCopied);
+        };
+        if chart {
             return Err(AddError::NotCopied);
         }
         // The objects and their new ids.
         let count = {
             let mut ids = HashSet::new();
-            match self.slot_group(slot) {
+            match anchor.group_shape() {
                 Some(g) => group_ids(g, &mut ids),
-                None => ids.extend(self.id_name(slot).map(|n| n.0)),
+                None => ids.extend(item.id_name().map(|n| n.0)),
             }
             ids.len().max(1)
         };
@@ -968,61 +982,14 @@ impl WorksheetDrawing {
             base,
         };
         let new_id = renumber.fresh[0];
-        let at = self.top_place();
+        let mut copy = anchor.clone();
         // The box of the original, for the place of the copy.
-        let mut b = None;
-        match slot {
-            Slot::Image(i) => {
-                let mut image = self.image_collection()[i].clone();
-                if let Some(a) = image.two_cell_anchor_mut() {
-                    b = Some(Model::Two(a).bx(sizes));
-                    copy_objects(two_obj(a), &mut renumber)?;
-                    if let Some(o) = two_obj(a) {
-                        renumber.joins(o);
-                    }
-                    a.place = at;
-                } else if let Some(a) = image.one_cell_anchor_mut() {
-                    b = Some(Model::One(a).bx(sizes));
-                    copy_objects(one_obj(a), &mut renumber)?;
-                    if let Some(o) = one_obj(a) {
-                        renumber.joins(o);
-                    }
-                    a.place = at;
-                }
-                self.add_image(image);
-            }
-            Slot::Two(i) => {
-                let mut a = self.two_cell_anchor_collection()[i].clone();
-                b = Some(Model::Two(&mut a).bx(sizes));
-                copy_objects(two_obj(&mut a), &mut renumber)?;
-                if let Some(o) = two_obj(&mut a) {
-                    renumber.joins(o);
-                }
-                a.place = at;
-                self.add_two_cell_anchor_collection(a);
-            }
-            Slot::One(i) => {
-                let mut a = self.one_cell_anchor_collection()[i].clone();
-                b = Some(Model::One(&mut a).bx(sizes));
-                copy_objects(one_obj(&mut a), &mut renumber)?;
-                if let Some(o) = one_obj(&mut a) {
-                    renumber.joins(o);
-                }
-                a.place = at;
-                self.add_one_cell_anchor_collection(a);
-            }
-            Slot::Absolute(i) => {
-                let mut a = self.absolute_anchor_collection()[i].clone();
-                b = Some(Model::Absolute(&mut a).bx(sizes));
-                copy_objects(content_obj(&mut a.content), &mut renumber)?;
-                if let Some(o) = content_obj(&mut a.content) {
-                    renumber.joins(o);
-                }
-                a.place = at;
-                self.absolute_anchor_collection_mut().push(a);
-            }
-            Slot::Chart(_) | Slot::Alternate(_) => return Err(AddError::NotCopied),
+        let b = Some(copy.bx(sizes));
+        copy_objects(copy.obj(), &mut renumber)?;
+        if let Some(o) = copy.obj() {
+            renumber.joins(o);
         }
+        self.add_anchor(copy);
         let place = if let Some(p) = place {
             p.clone()
         } else {
@@ -1055,8 +1022,8 @@ impl WorksheetDrawing {
 
     /// The object `id` (a copy that could not be placed) taken away.
     fn take_back(&mut self, id: u32) {
-        if let Some(slot) = self.slot_of(id) {
-            self.remove_slot(slot);
+        if let Some(at) = self.index_of(id) {
+            self.items_mut().remove(at);
         }
     }
 }

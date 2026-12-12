@@ -265,11 +265,7 @@ fn macros_of_pictures_and_what_cells_were_typed_with() {
     let mut book = read(&file("activex_controls.xlsm"));
     // (The model keeps pictures as images of the sheet.)
     let image = &mut book.sheet_mut(0).unwrap().image_collection_mut()[0];
-    let pic = match image.two_cell_anchor_mut() {
-        Some(anchor) => anchor.picture_mut(),
-        None => image.one_cell_anchor_mut().and_then(|a| a.picture_mut()),
-    }
-    .unwrap();
+    let pic = image.picture_mut().unwrap();
     pic.set_macro("'Book1.xlsm'!Module1.Run");
     let ws = book.sheet_mut(0).unwrap();
     ws.cell_mut("A1")

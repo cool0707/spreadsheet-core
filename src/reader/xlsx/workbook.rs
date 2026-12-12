@@ -82,7 +82,7 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
                     wb.set_calculation_properties(obj);
                 }
                 b"workbook" => {
-                    wb.kept_relationships_mut().set_namespaces(e);
+                    wb.kept_content_mut().set_namespaces(e);
                 }
                 // (`mc:AlternateContent`: where Excel saved the file, `x15ac:absPath`, which
                 // the paths of external links relative to it are taken from.)
@@ -90,10 +90,10 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
                     if !is_empty =>
                 {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
-                    let context = wb.kept_relationships().context();
+                    let context = wb.kept_content().context();
                     let read = crate::tree::Tree::read_element(&mut reader, e, false, &context);
                     if let Ok(tree) = read {
-                        wb.kept_relationships_mut().add_tree(&name, tree);
+                        wb.kept_content_mut().add_tree(&name, tree);
                     }
                 }
                 // What the model has nothing for, kept as read: custom views, the size of the OLE object of the workbook, smart
@@ -107,10 +107,10 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
                 b"functionGroups" | b"oleSize" | b"customWorkbookViews" | b"smartTagPr" | b"xr:revisionPtr"
                 | b"smartTagTypes" | b"webPublishing" | b"fileRecoveryPr" | b"webPublishObjects" => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
-                    let context = wb.kept_relationships().context();
+                    let context = wb.kept_content().context();
                     let read = crate::tree::Tree::read_element(&mut reader, e, is_empty, &context);
                     if let Ok(tree) = read {
-                        wb.kept_relationships_mut().add_tree(&name, tree);
+                        wb.kept_content_mut().add_tree(&name, tree);
                     }
                 }
                 b"definedName" => {
@@ -124,25 +124,11 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
         Event::Eof => break
     );
 
-    for defined_name in &defined_names {
-        if defined_name.has_local_sheet_id() {
-            let local_sheet_id = defined_name.local_sheet_id() as usize;
-            // A name scoped to a sheet that does not exist is dropped (Excel
-            // removes it when it repairs the file) instead of aborting the
-            // read.
-            if let Ok(sheet) = wb.sheet_mut(local_sheet_id) {
-                sheet.add_defined_names(defined_name.clone());
-            }
-        } else {
-            if let Some(v) = defined_name.address_obj().first() {
-                if let Ok(s) = wb.sheet_by_name_mut(v.sheet_name()) {
-                    s.add_defined_names(defined_name.clone());
-                    continue;
-                }
-            }
-            wb.add_defined_names(defined_name.clone());
-        }
-    }
+    // A name scoped to a sheet that does not exist is dropped (Excel
+    // removes it when it repairs the file).
+    let sheets = wb.sheet_collection().len();
+    defined_names.retain(|d| !d.has_local_sheet_id() || (d.local_sheet_id() as usize) < sheets);
+    wb.set_defined_names(defined_names);
 
     Ok(wb)
 }

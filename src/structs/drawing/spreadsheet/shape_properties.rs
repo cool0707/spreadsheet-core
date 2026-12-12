@@ -477,7 +477,7 @@ impl ShapeProperties {
         // xdr:spPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         if self.black_white_mode.has_value() {
-            attributes.push(("bwMode", self.black_white_mode.hash_string()).into());
+            attributes.push(("bwMode", self.black_white_mode.value_string()).into());
         }
         write_start_tag(writer, "xdr:spPr", attributes, false);
         let mut unknown = self.unknown.ordered(&ORDER);

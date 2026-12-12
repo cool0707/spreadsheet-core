@@ -25,10 +25,7 @@ use crate::{
     structs::{
         WriterManager,
         XlsxError,
-        kept_parts::{
-            KeptPart,
-            Shift,
-        },
+        kept_parts::KeptPart,
     },
     tree::{
         Context,
@@ -561,6 +558,11 @@ impl ActiveXPart {
         &self.0
     }
 
+    /// The part (`ax:ocx`) as a tree; None when it was not read as XML.
+    pub(crate) fn tree(&self) -> Option<&Tree> {
+        self.0.tree()
+    }
+
     /// The part `part` made here.
     pub(crate) fn made(part: KeptPart) -> Self {
         Self(part)
@@ -931,14 +933,14 @@ impl SheetControls {
 
     /// Moves the anchors with rows or columns inserted or removed, as the
     /// drawing's are.
-    pub(crate) fn move_anchors(&mut self, shift: &Shift) {
+    pub(crate) fn move_anchors(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         for c in &mut self.list {
             let Some(a) = c.properties.as_mut().and_then(|p| p.anchor.as_mut()) else {
                 continue;
             };
             for m in [&mut a.from, &mut a.to] {
-                m.col = shift.marker(m.col, shift.root_col, shift.col);
-                m.row = shift.marker(m.row, shift.root_row, shift.row);
+                m.col = edit.marker_col(m.col);
+                m.row = edit.marker_row(m.row);
             }
         }
     }
@@ -958,7 +960,7 @@ impl SheetControls {
     }
 
     /// Rewrites the XML of the `ActiveX` controls' parts.
-    pub(crate) fn rewrite_parts(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
+    pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for c in &mut self.list {
             if let Some(ControlPart::ActiveX(part)) = &mut c.part {
                 part.0.rewrite_xml(rw);

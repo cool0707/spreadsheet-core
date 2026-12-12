@@ -1,8 +1,5 @@
 // gradientFill
-use std::{
-    fmt::Write,
-    io::Cursor,
-};
+use std::io::Cursor;
 
 use quick_xml::{
     Reader,
@@ -29,7 +26,7 @@ use crate::{
     },
 };
 
-#[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Default, Debug, Clone, PartialEq, PartialOrd, Hash)]
 pub struct GradientFill {
     degree:        DoubleValue,
     gradient_stop: Vec<GradientStop>,
@@ -83,14 +80,6 @@ impl GradientFill {
     pub fn set_gradient_stop(&mut self, value: GradientStop) -> &mut Self {
         self.gradient_stop.push(value);
         self
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        let mut value = String::new();
-        for stop in &self.gradient_stop {
-            write!(value, "{}", stop.hash_code()).unwrap();
-        }
-        crate::helper::utils::md5_hash(format!("{}{}", self.degree.value_string(), value))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

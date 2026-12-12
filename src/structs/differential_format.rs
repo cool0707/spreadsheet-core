@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub(crate) struct DifferentialFormat {
     font:      Option<Box<Font>>,
     fill:      Option<Fill>,
@@ -66,10 +66,10 @@ impl DifferentialFormat {
     #[inline]
     pub(crate) fn style(&self) -> Style {
         let mut style = Style::default();
-        style.set_font_crate(self.font.as_deref().cloned());
-        style.set_fill_crate(self.fill.clone());
-        style.set_borders_crate(self.borders.as_deref().cloned());
-        style.set_alignment_crate(self.alignment.clone());
+        style.set_font_opt(self.font.as_deref().cloned());
+        style.set_fill_opt(self.fill.clone());
+        style.set_borders_opt(self.borders.as_deref().cloned());
+        style.set_alignment_opt(self.alignment.clone());
         if let Some(v) = &self.numbering_format {
             style.set_numbering_format(v.clone());
         }
@@ -83,52 +83,6 @@ impl DifferentialFormat {
         self.borders = style.borders().cloned().map(Box::new);
         self.alignment = style.alignment().cloned();
         self.numbering_format = style.numbering_format().cloned();
-    }
-
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}{}{}{}",
-            match &self.font {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.fill {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.borders {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.alignment {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-            match &self.numbering_format {
-                Some(v) => {
-                    v.hash_code()
-                }
-                None => {
-                    "None".into()
-                }
-            },
-        ))
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -197,15 +151,15 @@ impl DifferentialFormat {
         match (id, code) {
             (Some(id), Some(code)) => {
                 obj.set_format_code(code);
-                obj.set_number_format_id_crate(id);
+                obj.set_number_format_id_as_read(id);
             }
             (_, Some(code)) => {
                 obj.set_format_code(code);
             }
             (Some(id), None) => {
-                obj.set_number_format_id_crate(id);
+                obj.set_number_format_id_as_read(id);
                 if let Some(code) = super::numbering_format::FILL_BUILT_IN_FORMAT_CODES.get(&id) {
-                    obj.set_format_code_crate(*code);
+                    obj.set_format_code_as_read(*code);
                 }
             }
             (None, None) => return None,

@@ -19,11 +19,13 @@ byteorder = "1.5"
 cbc = "0.2"
 cfb = "0.16"
 encoding_rs = "0.8.35"
-fancy-regex = "0.18"
+# The formulas of the workbook are read, rewritten and formatted by the engine the hosts
+# calculate with (gridcraft/README.md).
+gridcraft-core = { path = "gridcraft/core" }
+gridcraft-formula = { path = "gridcraft/formula" }
+gridcraft-numfmt = { path = "gridcraft/numfmt" }
 hmac = "0.13"
 imagesize = "0.14"
-jiff = { version = "0.2", default-features = false }
-md-5 = "0.11"
 phf = { version = "0.14", features = ["macros"] }
 quick-xml = { version = "0.41", features = ["serialize"] }
 rand = "0.10"
@@ -45,10 +47,12 @@ rstest = { version = "0.26.1", default-features = false }
 [features]
 
 # The formula engine that xljs and RAS share (gridcraft/README.md): crates of their own in this
-# repository, which do not depend on umya-spreadsheet. `cargo test` tests umya-spreadsheet only;
-# `cargo test --workspace` tests the engine too.
+# repository, which do not depend on umya-spreadsheet. `calc` (spreadsheet-calc) is the workbook
+# of umya-spreadsheet as the engine reads and writes it: the one crate that depends on both.
+# `cargo test` tests umya-spreadsheet only; `cargo test --workspace` tests the engine and
+# spreadsheet-calc too.
 [workspace]
-members = ["gridcraft/*"]
+members = ["gridcraft/*", "calc"]
 
 # The formula engine recurses deeply (a formula nests up to 256 levels) and measures its stack
 # use: like GridCraft's own builds, it is optimized in debug builds too, where unoptimized frames
@@ -66,4 +70,7 @@ opt-level = 2
 [profile.dev.package.gridcraft-calc]
 opt-level = 2
 [profile.dev.package.gridcraft-xlsx-formulas]
+opt-level = 2
+# The engine reads the cells through it in the middle of its recursion.
+[profile.dev.package.spreadsheet-calc]
 opt-level = 2

@@ -55,14 +55,10 @@ impl Fills {
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {
         match style.fill() {
             Some(v) => {
-                let hash_code = v.hash_code();
-                let mut id = 0;
-                for fill in &self.fill {
-                    if fill.hash_code() == hash_code {
-                        return id;
-                    }
-                    id += 1;
+                if let Some(id) = self.fill.iter().position(|x| x == v) {
+                    return u32::try_from(id).unwrap_or(u32::MAX);
                 }
+                let id = u32::try_from(self.fill.len()).unwrap_or(u32::MAX);
                 self.set_fill(v.clone());
                 id
             }

@@ -17,7 +17,6 @@ use crate::{
     },
 };
 
-pub(crate) mod chart;
 pub(crate) mod comment;
 pub(crate) mod content_types;
 pub(crate) mod doc_props_app;
@@ -42,43 +41,30 @@ pub(crate) mod workbook;
 pub(crate) mod worksheet;
 
 /// Writes a workbook as a package: the one sequence its parts are written
-/// in. `drawings_of`: only what the drawings of those sheets (indexes) are
-/// read from ([`write_drawing_parts`]): the workbook part, the theme, and
-/// those sheets, without their cells, with the parts of their objects.
+/// in.
 fn write_package<W: io::Write + io::Seek>(
     wb: &Workbook,
     writer: W,
     is_light: bool,
-    drawings_of: Option<&[usize]>,
 ) -> Result<(), XlsxError> {
-    let whole = drawings_of.is_none();
     let mut writer_manager = WriterManager::new(zip::ZipWriter::new(writer));
     writer_manager.set_is_light(is_light);
-    writer_manager.set_drawings_only(!whole);
 
-    if whole {
-        doc_props_app::write(wb, &mut writer_manager)?;
-        doc_props_core::write(wb, &mut writer_manager)?;
-        doc_props_custom::write(wb, &mut writer_manager)?;
-        vba_project_bin::write(wb, &mut writer_manager)?;
-        jsa_project_bin::write(wb, &mut writer_manager)?;
-        rels::write(wb, &mut writer_manager)?;
-    }
+    doc_props_app::write(wb, &mut writer_manager)?;
+    doc_props_core::write(wb, &mut writer_manager)?;
+    doc_props_custom::write(wb, &mut writer_manager)?;
+    vba_project_bin::write(wb, &mut writer_manager)?;
+    jsa_project_bin::write(wb, &mut writer_manager)?;
+    rels::write(wb, &mut writer_manager)?;
     theme::write(wb.theme(), &mut writer_manager)?;
-    if whole {
-        person::write(wb, &mut writer_manager)?;
-    }
+    person::write(wb, &mut writer_manager)?;
 
-    let mut shared_string_table = crate::structs::SharedStringTable::default();
+    let mut shared_string_table = crate::structs::SharedStrings::default();
     let mut stylesheet = wb.stylesheet().clone();
     // The cell metadata the written cells refer to.
     let mut cell_metadata = wb.cell_metadata().for_writing();
     for (index, worksheet) in wb.sheet_collection().iter().enumerate() {
-        if drawings_of.is_some_and(|sheets| !sheets.contains(&index)) {
-            continue;
-        }
         write_sheet(
-            wb,
             index + 1,
             worksheet,
             SheetWriting {
@@ -93,31 +79,27 @@ fn write_package<W: io::Write + io::Seek>(
     writer_manager.set_sheets_written();
 
     let mut parts = workbook::WorkbookParts::default();
-    if whole {
-        writer_manager.file_list_sort();
-        shared_strings::write(&shared_string_table, &mut writer_manager)?;
-        parts.shared_strings = shared_string_table.has_value();
-        styles::write(&stylesheet, &mut writer_manager)?;
-        // The rich values, when cells still refer to them.
-        parts.rich_data = cell_metadata.has_values() && !wb.rich_data().is_empty();
-        if parts.rich_data {
-            wb.rich_data().write(&mut writer_manager)?;
-        }
-        parts.cell_metadata = metadata::write(&cell_metadata, &mut writer_manager)?;
-        // The calculation chain read, of the cells that still have formulas.
-        if let Some(xml) = wb.calc_chain().xml(wb) {
-            writer_manager.add_bin_part(
-                crate::helper::const_str::PKG_CALC_CHAIN,
-                crate::helper::const_str::CALC_CHAIN_TYPE,
-                &xml,
-            )?;
-            parts.calc_chain = true;
-        }
+    writer_manager.file_list_sort();
+    shared_strings::write(&shared_string_table, &mut writer_manager)?;
+    parts.shared_strings = shared_string_table.has_value();
+    styles::write(&stylesheet, &mut writer_manager)?;
+    // The rich values, when cells still refer to them.
+    parts.rich_data = cell_metadata.has_values() && !wb.rich_data().is_empty();
+    if parts.rich_data {
+        wb.rich_data().write(&mut writer_manager)?;
+    }
+    parts.cell_metadata = metadata::write(&cell_metadata, &mut writer_manager)?;
+    // The calculation chain read, of the cells that still have formulas.
+    if let Some(xml) = wb.calc_chain().xml(wb) {
+        writer_manager.add_bin_part(
+            crate::helper::const_str::PKG_CALC_CHAIN,
+            crate::helper::const_str::CALC_CHAIN_TYPE,
+            &xml,
+        )?;
+        parts.calc_chain = true;
     }
     workbook::write(wb, parts, &mut writer_manager)?;
-    if whole {
-        content_types::write(wb, &mut writer_manager)?;
-    }
+    content_types::write(wb, &mut writer_manager)?;
 
     writer_manager.finish()?;
     Ok(())
@@ -125,7 +107,7 @@ fn write_package<W: io::Write + io::Seek>(
 
 /// What the sheets of a workbook are written with.
 pub(crate) struct SheetWriting<'a> {
-    pub(crate) shared_string_table: &'a mut crate::structs::SharedStringTable,
+    pub(crate) shared_string_table: &'a mut crate::structs::SharedStrings,
     pub(crate) has_macros:          bool,
 }
 
@@ -134,7 +116,6 @@ pub(crate) struct SheetWriting<'a> {
 /// objects, pictures, printer settings, tables and pivot tables), then the
 /// sheet and its relationships.
 pub(crate) fn write_sheet<W: io::Write + io::Seek>(
-    wb: &Workbook,
     worksheet_no: usize,
     worksheet: &Worksheet,
     writing: SheetWriting<'_>,
@@ -142,7 +123,7 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
     cell_metadata: &mut crate::structs::CellMetadata,
     writer_manager: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    let parts = write_sheet_objects(wb, worksheet, writer_manager)?;
+    let parts = write_sheet_objects(worksheet, writer_manager)?;
     worksheet::write(
         worksheet_no.try_into().unwrap(),
         worksheet,
@@ -157,22 +138,12 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
 /// Writes the parts of the objects of the sheet `worksheet`; returns their
 /// names relative to the sheet.
 fn write_sheet_objects<W: io::Write + io::Seek>(
-    wb: &Workbook,
     worksheet: &Worksheet,
     writer_manager: &mut WriterManager<W>,
 ) -> Result<worksheet::SheetParts, XlsxError> {
     let some = |no: String, path: &dyn Fn(&str) -> String| (!no.is_empty()).then(|| path(&no));
 
-    // The charts, and the drawing that refers to them.
-    let charts = worksheet
-        .worksheet_drawing()
-        .charts_to_write()
-        .map(|chart| {
-            chart::write(chart.chart_space(), wb, writer_manager)
-                .map(|no| format!("../charts/chart{no}.xml"))
-        })
-        .collect::<Result<Vec<_>, XlsxError>>()?;
-    let drawing = some(drawing::write(worksheet, charts, writer_manager)?, &|no| {
+    let drawing = some(drawing::write(worksheet, writer_manager)?, &|no| {
         format!("../drawings/drawing{no}.xml")
     });
     let vml_drawing = some(vml_drawing::write(worksheet, writer_manager)?, &|no| {
@@ -186,10 +157,8 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
     });
     let ole_objects = embeddings::write(worksheet, writer_manager)?;
     media::write(worksheet, writer_manager)?;
-    let printer_settings = match worksheet.page_setup().object_data() {
-        Some(_) => some(printer_settings::write(worksheet, writer_manager)?, &|no| {
-            format!("../printerSettings/printerSettings{no}.bin")
-        }),
+    let printer_settings = match worksheet.page_setup().object_part() {
+        Some(_) => Some(printer_settings::write(worksheet, writer_manager)?),
         None => None,
     };
     let tables = table::write(worksheet, writer_manager)?
@@ -207,30 +176,9 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
     })
 }
 
-/// The parts the drawings of the sheets `sheets` (indexes) are read from, as
-/// a workbook file (zip) of them: the workbook and its relationships, the
-/// theme, those sheets without their rows and cells (their `controls`,
-/// `oleObjects`, `legacyDrawing`, ...) and the parts of their objects
-/// (drawings, charts, VML drawings, pictures, controls). The objects as the
-/// model has them now, written as [`write_writer`] writes them; quicker for
-/// it, as no cell is written.
-///
-/// # Errors
-///
-/// As [`write_writer`].
-///
-/// # Panics
-///
-/// With more sheets than `i32` counts.
-pub fn write_drawing_parts(wb: &Workbook, sheets: &[usize]) -> Result<Vec<u8>, XlsxError> {
-    let mut cursor = io::Cursor::new(Vec::new());
-    write_package(wb, &mut cursor, true, Some(sheets))?;
-    Ok(cursor.into_inner())
-}
-
 fn make_buffer(wb: &Workbook, is_light: bool) -> Result<Vec<u8>, XlsxError> {
     let mut cursor = io::Cursor::new(Vec::new());
-    write_package(wb, &mut cursor, is_light, None)?;
+    write_package(wb, &mut cursor, is_light)?;
     Ok(cursor.into_inner())
 }
 
@@ -281,12 +229,7 @@ pub fn write<P: AsRef<Path>>(wb: &Workbook, path: P) -> Result<(), XlsxError> {
     let path_tmp = path
         .as_ref()
         .with_extension(format!("{}{}", extension, "tmp"));
-    if let Err(v) = write_package(
-        wb,
-        io::BufWriter::new(File::create(&path_tmp)?),
-        false,
-        None,
-    ) {
+    if let Err(v) = write_package(wb, io::BufWriter::new(File::create(&path_tmp)?), false) {
         fs::remove_file(path_tmp)?;
         return Err(v);
     }
@@ -311,7 +254,7 @@ pub fn write_light<P: AsRef<Path>>(wb: &Workbook, path: P) -> Result<(), XlsxErr
     let path_tmp = path
         .as_ref()
         .with_extension(format!("{}{}", extension, "tmp"));
-    if let Err(v) = write_package(wb, io::BufWriter::new(File::create(&path_tmp)?), true, None) {
+    if let Err(v) = write_package(wb, io::BufWriter::new(File::create(&path_tmp)?), true) {
         fs::remove_file(path_tmp)?;
         return Err(v);
     }

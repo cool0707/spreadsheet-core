@@ -1,11 +1,5 @@
 // si
-use std::{
-    hash::{
-        DefaultHasher,
-        Hasher,
-    },
-    io::Cursor,
-};
+use std::io::Cursor;
 
 use quick_xml::{
     Reader,
@@ -107,20 +101,12 @@ impl SharedStringItem {
         }
     }
 
-    pub(crate) fn hash_u64(&self) -> u64 {
-        let mut h = DefaultHasher::default();
-        let content = format!(
-            "{}{}{}",
-            self.phonetic.as_deref().unwrap_or(""),
-            self.text
-                .as_ref()
-                .map_or(String::from("NONE"), Text::hash_code),
-            self.rich_text
-                .as_ref()
-                .map_or(String::from("NONE"), RichText::hash_code)
-        );
-        h.write(content.as_bytes());
-        h.finish()
+    /// Writes an item of the text `text` alone.
+    pub(crate) fn write_plain(text: &str, writer: &mut Writer<Cursor<Vec<u8>>>) {
+        write_start_tag(writer, "si", vec![], false);
+        Text::write_value(text, writer);
+        write_start_tag(writer, "phoneticPr", vec![("fontId", "1").into()], true);
+        write_end_tag(writer, "si");
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

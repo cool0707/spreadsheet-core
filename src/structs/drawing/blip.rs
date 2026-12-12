@@ -103,6 +103,13 @@ impl Blip {
         &mut self.unknown
     }
 
+    /// Written with what it keeps only, as one read is (not with the
+    /// `a14:useLocalDpi` of a new one).
+    pub(crate) fn set_plain(&mut self) -> &mut Self {
+        self.read = true;
+        self
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

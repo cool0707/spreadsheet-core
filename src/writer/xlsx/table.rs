@@ -167,7 +167,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         // The parts kept as read (the query table).
         let mut rels = PartRelationships::new();
         table
-            .kept_relationships()
+            .kept_content()
             .add_relationships(&mut rels, writer_mng)?;
         rels.write(
             &crate::structs::relationships_path(&format!("xl/tables/table{table_no}.xml")),

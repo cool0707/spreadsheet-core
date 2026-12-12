@@ -2,13 +2,13 @@
 //! and `_xlpm.` prefixes ([`fmla`]), the functions that take them ([`tables`]) and the reading of
 //! legacy formulas, which Excel evaluates with implicit intersection (`array_formula`).
 //!
-//! What a host calls of the modules is exported here ([`apply_legacy_in`] for the formulas of a
+//! What a host calls of the modules is exported here ([`apply_legacy`] for the formulas of a
 //! file, [`save_as`] and [`legacy_reading`] for the formulas scripts write and read).
 #![forbid(unsafe_code)]
 
 use gridcraft_core::CellRef;
 use gridcraft_formula::Expr;
-use gridcraft_calc::Outline;
+use gridcraft_calc::BookInfo;
 use gridcraft_model::Formula;
 
 mod array_formula;
@@ -39,10 +39,10 @@ impl Default for FunctionInfo {
 /// reading, with `@` where Excel intersects: a formula saved without dynamic-array metadata shows
 /// one value, and the evaluator gives that value only with the `@` written out. Call it once the
 /// workbook's names and tables are in place. The formulas are read and replaced through
-/// [`gridcraft_calc::Cells`]; the names and tables are asked of it too
-/// ([`gridcraft_calc::Outline`]).
-pub fn apply_legacy_in<B: gridcraft_calc::Cells>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
-    array_formula::apply_legacy_in(book, cells, functions);
+/// [`gridcraft_calc::BookWrite`]; the names and tables are asked of it too
+/// ([`gridcraft_calc::BookInfo`]).
+pub fn apply_legacy<B: gridcraft_calc::BookWrite>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
+    array_formula::apply_legacy(book, cells, functions);
 }
 
 /// The defined names analysed so far for [`save_as`] and [`legacy_reading`]: each is analysed once
@@ -62,10 +62,10 @@ pub enum SaveAs {
     Dynamic,
 }
 
-/// How the formula of the cell `at` is saved (the writer's half of `array_formula`). `wb` is
+/// How the formula of the cell `at` is saved (the writer's half of `array_formula`). `book` is
 /// asked for the names, tables and sheets the formula refers to (a `&Workbook` is one).
-pub fn save_as(wb: &dyn Outline, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut Names) -> SaveAs {
-    match array_formula::export(wb, sheet, at, formula, functions, &mut names.0) {
+pub fn save_as(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut Names) -> SaveAs {
+    match array_formula::export(book, sheet, at, formula, functions, &mut names.0) {
         array_formula::Export::Unchanged => SaveAs::Unchanged,
         array_formula::Export::Legacy(e) => SaveAs::Legacy(e),
         array_formula::Export::Dynamic => SaveAs::Dynamic,
@@ -74,6 +74,6 @@ pub fn save_as(wb: &dyn Outline, sheet: usize, at: CellRef, formula: &Formula, f
 
 /// The dynamic-array reading of a formula saved without dynamic-array metadata, as Excel shows
 /// it (with `@` where it intersects), when it differs from the formula as saved.
-pub fn legacy_reading(wb: &dyn Outline, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut Names) -> Option<Formula> {
-    array_formula::legacy(wb, sheet, at, formula, functions, &mut names.0)
+pub fn legacy_reading(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut Names) -> Option<Formula> {
+    array_formula::legacy(book, sheet, at, formula, functions, &mut names.0)
 }

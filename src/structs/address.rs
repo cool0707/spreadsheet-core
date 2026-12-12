@@ -1,15 +1,5 @@
 use super::Range;
-use crate::{
-    helper::{
-        address::split_address,
-        coordinate::index_from_coordinate,
-        utils::compile_regex,
-    },
-    traits::{
-        AdjustmentCoordinate,
-        AdjustmentCoordinateWithSheet,
-    },
-};
+use crate::helper::address::split_address;
 
 #[derive(Clone, Default, Debug)]
 pub struct Address {
@@ -80,7 +70,7 @@ impl Address {
     #[inline]
     #[must_use]
     pub fn address(&self) -> String {
-        self.address_crate(false)
+        crate::helper::address::join_address(&self.sheet_name, &self.range.range())
     }
 
     #[inline]
@@ -88,104 +78,5 @@ impl Address {
     #[deprecated(since = "3.0.0", note = "Use address()")]
     pub fn get_address(&self) -> String {
         self.address()
-    }
-
-    #[inline]
-    pub(crate) fn address_ptn2(&self) -> String {
-        self.address_crate(true)
-    }
-
-    pub(crate) fn address_crate(&self, is_ptn2: bool) -> String {
-        let range = self.range.range();
-        if self.sheet_name.is_empty() {
-            return range;
-        }
-        let mut with_space_char = "";
-        let mut sheet_name = self.sheet_name.clone();
-        if sheet_name.contains(char::is_whitespace) {
-            with_space_char = "'";
-        }
-        if is_ptn2 {
-            if sheet_name.contains('!') {
-                with_space_char = "'";
-            }
-            if sheet_name.contains('\'') {
-                with_space_char = "'";
-                sheet_name = sheet_name.replace('\'', "''").into_boxed_str();
-            }
-            if sheet_name.contains('"') {
-                with_space_char = "'";
-            }
-            if with_space_char.is_empty()
-                && compile_regex!(r"[^0-9a-zA-Z]")
-                    .is_match(&sheet_name)
-                    .unwrap_or(false)
-            {
-                with_space_char = "'";
-            }
-            if with_space_char.is_empty()
-                && (None, None, None, None) != index_from_coordinate(&sheet_name)
-            {
-                with_space_char = "'";
-            }
-        }
-        format!("{with_space_char}{sheet_name}{with_space_char}!{range}")
-    }
-}
-impl AdjustmentCoordinateWithSheet for Address {
-    #[inline]
-    fn adjustment_insert_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if &*self.sheet_name == sheet_name {
-            self.range.adjustment_insert_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn adjustment_remove_coordinate_with_sheet(
-        &mut self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) {
-        if &*self.sheet_name == sheet_name {
-            self.range.adjustment_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            );
-        }
-    }
-
-    #[inline]
-    fn is_remove_coordinate_with_sheet(
-        &self,
-        sheet_name: &str,
-        root_col_num: u32,
-        offset_col_num: u32,
-        root_row_num: u32,
-        offset_row_num: u32,
-    ) -> bool {
-        &*self.sheet_name == sheet_name
-            && self.range.is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            )
     }
 }
