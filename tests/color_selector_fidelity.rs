@@ -317,7 +317,7 @@ fn check(colors: Vec<Color>, wants: Vec<Attributes>) {
         let original = save(&fixture(&colors, gradient));
         assert_projection(&original, &wants, gradient);
         for input in [original.clone(), expanded_colors(&original)] {
-            let reopened = umya::reader::xlsx::read_reader(Cursor::new(input), true).unwrap();
+            let reopened = umya::reader::xlsx::read_reader(Cursor::new(input)).unwrap();
             assert_projection(&save(&reopened), &wants, gradient);
         }
     }

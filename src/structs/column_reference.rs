@@ -100,12 +100,6 @@ impl ColumnReference {
             string_from_column_index(self.num),
         )
     }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate()")]
-    pub(crate) fn get_coordinate(&self) -> String {
-        self.coordinate()
-    }
 }
 impl AdjustmentValue for ColumnReference {
     #[inline]

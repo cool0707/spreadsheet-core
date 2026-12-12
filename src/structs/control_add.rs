@@ -30,14 +30,15 @@ use crate::{
         control_edit::{
             ControlError,
             FORM_KINDS,
+            vml_anchor,
         },
         drawing::spreadsheet::{
             AlternateContent,
             Bx,
-            EMU_PX,
             ObjectPlace,
             WorksheetDrawing,
             box_of,
+            emu,
             marker_at,
         },
         sheet_controls::{
@@ -59,7 +60,6 @@ const CONTROL_SHAPETYPE: &str = "<v:shapetype id=\"_x0000_t201\" coordsize=\"216
                                  strokeok=\"f\" fillok=\"f\" o:connecttype=\"rect\"/><o:lock \
                                  v:ext=\"edit\" shapetype=\"t\"/></v:shapetype>";
 
-const CTRL_PROP_TYPE: &str = "application/vnd.ms-excel.controlproperties+xml";
 const ACTIVEX_TYPE: &str = "application/vnd.ms-office.activeX+xml";
 const ACTIVEX_BIN_TYPE: &str = "application/vnd.ms-office.activeX";
 const ACTIVEX_BINARY: &str =
@@ -218,34 +218,13 @@ struct NewShape {
     z:    usize,
 }
 
-fn emu(px: f64) -> i64 {
-    #[allow(clippy::cast_possible_truncation)]
-    let v = (px * EMU_PX).round() as i64;
-    v
-}
-
 /// A marker of an anchor (`from`, `to`) at a point, its children prefixed
 /// `xdr:`; the element named `tag`.
-fn marker_xml(tag: &str, sizes: &Sizes, x: f64, y: f64) -> String {
+pub(crate) fn marker_xml(tag: &str, sizes: &Sizes, x: f64, y: f64) -> String {
     let (col, dx, row, dy) = marker_at(sizes, x, y);
     format!(
         "<{tag}><xdr:col>{col}</xdr:col><xdr:colOff>{dx}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:\
          rowOff>{dy}</xdr:rowOff></{tag}>"
-    )
-}
-
-/// A VML anchor: the columns and rows with the offsets in pixels.
-#[allow(clippy::cast_possible_truncation)]
-fn vml_anchor(sizes: &Sizes, b: Bx) -> String {
-    let (c1, dx1, r1, dy1) = sizes.marker(b.0, b.1);
-    let (c2, dx2, r2, dy2) = sizes.marker(b.2, b.3);
-    let r = |v: f64| v.round() as i64;
-    format!(
-        "{c1}, {}, {r1}, {}, {c2}, {}, {r2}, {}",
-        r(dx1),
-        r(dy1),
-        r(dx2),
-        r(dy2)
     )
 }
 
@@ -1037,7 +1016,7 @@ impl Workbook {
     /// The block of shape numbers a VML drawing made for a sheet has: the one
     /// after those of the drawings of the workbook.
     fn new_vml_block(&self) -> u32 {
-        self.sheet_collection_no_check()
+        self.sheet_collection()
             .iter()
             .filter(|ws| ws.has_legacy_drawing())
             .flat_map(Worksheet::vml_blocks)

@@ -34,12 +34,6 @@ impl BordersCrate {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use borders()")]
-    pub(crate) fn get_borders(&self) -> &[Borders] {
-        self.borders()
-    }
-
-    #[inline]
     #[allow(dead_code)]
     pub(crate) fn borders_mut(&mut self) -> &mut Vec<Borders> {
         &mut self.borders

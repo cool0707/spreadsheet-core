@@ -73,12 +73,8 @@ pub use self::add::{
     picture_info,
     shape_size,
 };
-
-/// EMU in a pixel (at 96 dpi).
-pub const EMU_PX: f64 = 9525.0;
-
-/// EMU in a point.
-const EMU_PT: f64 = 12700.0;
+use crate::drawingml::EMU_PT;
+pub use crate::drawingml::EMU_PX;
 
 /// A box on the sheet in pixels: left, top, right, bottom.
 pub(crate) type Bx = (f64, f64, f64, f64);
@@ -304,7 +300,7 @@ impl std::error::Error for EditError {}
 
 /// EMU of pixels.
 #[allow(clippy::cast_possible_truncation)]
-fn emu(px: f64) -> i64 {
+pub(crate) fn emu(px: f64) -> i64 {
     (px * EMU_PX).round() as i64
 }
 
@@ -600,10 +596,6 @@ fn two_nv(a: &TwoCellAnchor) -> Option<&NonVisualDrawingProperties> {
     content_nv(&a.content)
 }
 
-fn one_nv(a: &OneCellAnchor) -> Option<&NonVisualDrawingProperties> {
-    content_nv(&a.content)
-}
-
 /// The `cNvPr` of an object kept as read (that of its non-visual
 /// properties, the first).
 fn tree_c_nv_pr(tree: &Tree) -> Option<Node> {
@@ -635,30 +627,6 @@ fn content_id_name(c: &super::AnchorContent) -> Option<(u32, String)> {
 
 // Anchors.
 
-/// An anchor, of the model or as read, as an edit changes it.
-trait AnchorEdit {
-    /// What its object is.
-    fn kind(&mut self) -> Option<Kind>;
-    /// Its box on the sheet.
-    fn bx(&mut self, sizes: &Sizes) -> Option<Bx>;
-    /// Its markers (or position and size) written for a box.
-    fn set_bx(&mut self, sizes: &Sizes, b: Bx);
-    /// The rotation of its object (degrees).
-    fn rot(&mut self) -> f64;
-    /// The offset and size of its object's transform written for a box.
-    fn set_xfrm(&mut self, b: Bx);
-    /// オブジェクトの位置関係 (an anchor of two cells').
-    fn set_edit_as(&mut self, value: &EditAsValues);
-    /// オブジェクトを印刷する, ロック.
-    fn set_client(&mut self, print: Option<bool>, locked: Option<bool>);
-    fn set_hidden(&mut self, hidden: bool);
-    fn set_name(&mut self, name: &str);
-    fn set_macro(&mut self, name: &str);
-    fn set_locks_text(&mut self, on: bool);
-    /// Whether it is an anchor of two cells.
-    fn is_two_cell(&mut self) -> bool;
-}
-
 /// An anchor of the model.
 enum Model<'a> {
     Two(&'a mut TwoCellAnchor),
@@ -687,13 +655,15 @@ impl Model<'_> {
     }
 }
 
-impl AnchorEdit for Model<'_> {
+impl Model<'_> {
+    /// What its object is.
     fn kind(&mut self) -> Option<Kind> {
         self.obj().map(|o| o.kind())
     }
 
-    fn bx(&mut self, sizes: &Sizes) -> Option<Bx> {
-        Some(match self {
+    /// Its box on the sheet.
+    fn bx(&mut self, sizes: &Sizes) -> Bx {
+        match self {
             Self::Two(anchor) => {
                 let start = marker_xy(sizes, anchor.from_marker());
                 let end = marker_xy(sizes, anchor.to_marker());
@@ -719,9 +689,10 @@ impl AnchorEdit for Model<'_> {
                 );
                 (x, y, x + width, y + height)
             }
-        })
+        }
     }
 
+    /// Its markers (or position and size) written for a box.
     fn set_bx(&mut self, sizes: &Sizes, b: Bx) {
         let b = on_sheet(b);
         match self {
@@ -742,10 +713,12 @@ impl AnchorEdit for Model<'_> {
         }
     }
 
+    /// The rotation of its object (degrees).
     fn rot(&mut self) -> f64 {
         self.obj().map_or(0.0, |mut o| o.rot())
     }
 
+    /// The offset and size of its object's transform written for a box.
     fn set_xfrm(&mut self, b: Bx) {
         let Some(mut obj) = self.obj() else { return };
         if let Some(x) = obj.xfrm() {
@@ -753,6 +726,7 @@ impl AnchorEdit for Model<'_> {
         }
     }
 
+    /// オブジェクトの位置関係 (an anchor of two cells').
     fn set_edit_as(&mut self, value: &EditAsValues) {
         if let Self::Two(a) = self {
             match value {
@@ -762,6 +736,7 @@ impl AnchorEdit for Model<'_> {
         }
     }
 
+    /// オブジェクトを印刷する, ロック.
     fn set_client(&mut self, print: Option<bool>, locked: Option<bool>) {
         let data = &mut self.content().client_data;
         if let Some(on) = print {
@@ -803,10 +778,6 @@ impl AnchorEdit for Model<'_> {
             s.set_locks_text((!on).then_some(false));
         }
     }
-
-    fn is_two_cell(&mut self) -> bool {
-        matches!(self, Self::Two(_))
-    }
 }
 
 /// The offset and size of a transform written for a box.
@@ -829,23 +800,19 @@ fn child(tree: &Tree, node: Node, local: &str) -> Option<Node> {
 /// Moved and sized (the anchor of a shape turned sideways is its box
 /// turned, as Excel has it); its transform says the same in EMU (a chart's
 /// frame keeps its own).
-fn place(a: &mut dyn AnchorEdit, sizes: &Sizes, place: &ObjectPlace) -> Result<(), EditError> {
+fn place(a: &mut Model<'_>, sizes: &Sizes, place: &ObjectPlace) {
     let rot = a.rot();
-    let now = a
-        .bx(sizes)
-        .map(|b| turn_box(b, rot))
-        .ok_or(EditError::NoPosition)?;
+    let now = turn_box(a.bx(sizes), rot);
     let new = box_of(sizes, place, (now.2 - now.0, now.3 - now.1));
     a.set_bx(sizes, turn_box(new, rot));
     if a.kind() != Some(Kind::Frame) {
         a.set_xfrm(new);
     }
-    Ok(())
 }
 
 /// Its properties, as the anchor has them: オブジェクトの位置関係 (an anchor of
 /// two cells'), 印刷, ロック, テキストのロック, its macro, 表示.
-fn properties(a: &mut dyn AnchorEdit, edit: &ObjectEdit) -> Result<(), EditError> {
+fn properties(a: &mut Model<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
     let kind = a.kind();
     if edit.lock_text.is_some() && kind != Some(Kind::Shape) {
         return Err(EditError::NoTextBox);
@@ -875,7 +842,7 @@ fn properties(a: &mut dyn AnchorEdit, edit: &ObjectEdit) -> Result<(), EditError
 /// for `placement`), its order and its deletion.
 fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), EditError> {
     if let Some(p) = &edit.place {
-        place(a, sizes, p)?;
+        place(a, sizes, p);
     }
     let old_rot = a.rot();
     if let Some(mut obj) = a.obj() {
@@ -893,9 +860,8 @@ fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(),
     // Turned to or from sideways: the anchor turns with it.
     if let Some(deg) = edit.rotation {
         if sideways(old_rot) != sideways(deg) {
-            if let Some(b) = a.bx(sizes) {
-                a.set_bx(sizes, turn_box(turn_box(b, old_rot), deg));
-            }
+            let b = a.bx(sizes);
+            a.set_bx(sizes, turn_box(turn_box(b, old_rot), deg));
         }
     }
     properties(a, edit)?;
@@ -1545,7 +1511,7 @@ fn edit_member(
     let (groups, member) = path.split_at(path.len() - 1);
     let member = member[0];
     if let Some(p) = &edit.place {
-        let top_box = anchor.bx(sizes).ok_or(EditError::NoPosition)?;
+        let top_box = anchor.bx(sizes);
         let Some(Obj::Group(top)) = anchor.obj() else {
             return Err(EditError::NotFound);
         };
@@ -1870,7 +1836,7 @@ impl WorksheetDrawing {
                     edit_model(&mut Model::One(a), sizes, edit)?;
                     if edit.placement.is_some() {
                         let one = image.take_one_cell_anchor().unwrap_or_default();
-                        let mut two = to_two_cell(one, sizes)?;
+                        let mut two = to_two_cell(one, sizes);
                         if let Some(p) = &edit.placement {
                             Model::Two(&mut two).set_edit_as(p);
                         }
@@ -1890,7 +1856,7 @@ impl WorksheetDrawing {
                 if edit.placement.is_some() {
                     // An object whose オブジェクトの位置関係 is set is saved
                     // with an anchor of two cells, as Excel saves it.
-                    let mut two = to_two_cell(a, sizes)?;
+                    let mut two = to_two_cell(a, sizes);
                     if let Some(p) = &edit.placement {
                         Model::Two(&mut two).set_edit_as(p);
                     }
@@ -1906,9 +1872,7 @@ impl WorksheetDrawing {
                 if edit.placement.is_some() {
                     // Placed with the cells: over the cells it is over, as
                     // an anchor of one cell.
-                    let b = Model::Absolute(&mut a)
-                        .bx(sizes)
-                        .ok_or(EditError::NoPosition)?;
+                    let b = Model::Absolute(&mut a).bx(sizes);
                     let mut two = two_cell_at(sizes, b, |from, to| a.into_two_cell(from, to));
                     if let Some(p) = &edit.placement {
                         Model::Two(&mut two).set_edit_as(p);
@@ -1925,7 +1889,7 @@ impl WorksheetDrawing {
                 for anchor in alternate.anchors_mut() {
                     edit_model(&mut anchor_model(anchor), sizes, edit)?;
                     if let Some(p) = &edit.placement {
-                        make_two_cell(anchor, sizes)?;
+                        make_two_cell(anchor, sizes);
                         anchor_model(anchor).set_edit_as(p);
                     }
                 }
@@ -2095,14 +2059,10 @@ impl WorksheetDrawing {
 }
 
 /// An anchor of one cell made one of two cells over the same box.
-fn to_two_cell(one: OneCellAnchor, sizes: &Sizes) -> Result<TwoCellAnchor, EditError> {
+fn to_two_cell(one: OneCellAnchor, sizes: &Sizes) -> TwoCellAnchor {
     let mut one = one;
-    let b = Model::One(&mut one)
-        .bx(sizes)
-        .ok_or(EditError::NoPosition)?;
-    Ok(two_cell_at(sizes, b, |from, to| {
-        one.into_two_cell(from, to)
-    }))
+    let b = Model::One(&mut one).bx(sizes);
+    two_cell_at(sizes, b, |from, to| one.into_two_cell(from, to))
 }
 
 /// An anchor of two cells over the box `b` (on the sheet), made by `make`
@@ -2130,20 +2090,17 @@ fn anchor_model(a: &mut DrawingAnchor) -> Model<'_> {
 
 /// An anchor of one cell or at a point of the sheet made one of two cells
 /// over the same box.
-fn make_two_cell(a: &mut DrawingAnchor, sizes: &Sizes) -> Result<(), EditError> {
+fn make_two_cell(a: &mut DrawingAnchor, sizes: &Sizes) {
     let two = match a {
-        DrawingAnchor::Two(_) => return Ok(()),
-        DrawingAnchor::One(one) => to_two_cell(std::mem::take(one), sizes)?,
+        DrawingAnchor::Two(_) => return,
+        DrawingAnchor::One(one) => to_two_cell(std::mem::take(one), sizes),
         DrawingAnchor::Absolute(abs) => {
-            let b = Model::Absolute(abs)
-                .bx(sizes)
-                .ok_or(EditError::NoPosition)?;
+            let b = Model::Absolute(abs).bx(sizes);
             let abs = std::mem::take(abs);
             two_cell_at(sizes, b, |from, to| abs.into_two_cell(from, to))
         }
     };
     *a = DrawingAnchor::Two(two);
-    Ok(())
 }
 
 /// The object at `path` of the group `top` taken away, with the groups it
@@ -2193,17 +2150,6 @@ fn group_names(g: &GroupShape, out: &mut Vec<String>) {
     }
 }
 
-/// Where the mirror of a control is in a drawing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ControlMirror {
-    /// It has none.
-    None,
-    /// An `mc:AlternateContent` (of `alternate_content_collection`), as
-    /// Excel 2010 and later write it (those written without one are read
-    /// into one).
-    Alternate(usize),
-}
-
 /// The settings of a control's mirror changed: オブジェクトの位置関係 (an
 /// anchor of two cells'), 印刷, ロック, テキストのロック.
 #[derive(Clone, Copy, Debug, Default)]
@@ -2225,13 +2171,14 @@ fn mirrors_id(c: &super::AnchorContent, id: u32) -> bool {
 }
 
 impl WorksheetDrawing {
-    /// The mirror of the control whose shape is `id` (1025 of
-    /// `_x0000_s1025`).
-    pub(crate) fn control_mirror(&self, id: u32) -> ControlMirror {
+    /// Where the mirror of the control whose shape is `id` (1025 of
+    /// `_x0000_s1025`) is: the `mc:AlternateContent` (of
+    /// `alternate_content_collection`) Excel 2010 and later write it in
+    /// (those written without one are read into one).
+    pub(crate) fn control_mirror(&self, id: u32) -> Option<usize> {
         self.alternate_content_collection()
             .iter()
             .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
-            .map_or(ControlMirror::None, ControlMirror::Alternate)
     }
 
     /// The number of the shape of the control whose mirror in the drawing
@@ -2264,10 +2211,10 @@ impl WorksheetDrawing {
     }
 
     /// Each anchor of the mirror `m` of the control `id` changed with `f`.
-    fn each_mirror_anchor(&mut self, m: ControlMirror, id: u32, f: &mut dyn FnMut(&mut Model<'_>)) {
+    fn each_mirror_anchor(&mut self, m: Option<usize>, id: u32, f: &mut dyn FnMut(&mut Model<'_>)) {
         match m {
-            ControlMirror::None => {}
-            ControlMirror::Alternate(i) => {
+            None => {}
+            Some(i) => {
                 let Some(alternate) = self.alternate_content_collection_mut().get_mut(i) else {
                     return;
                 };
@@ -2282,7 +2229,7 @@ impl WorksheetDrawing {
 
     /// The mirror `m` of the control `id` moved and sized to the box `b`
     /// (px): every anchor of it, and the transforms of their objects.
-    pub(crate) fn place_mirror(&mut self, m: ControlMirror, id: u32, sizes: &Sizes, b: Bx) {
+    pub(crate) fn place_mirror(&mut self, m: Option<usize>, id: u32, sizes: &Sizes, b: Bx) {
         self.each_mirror_anchor(m, id, &mut |a| {
             a.set_bx(sizes, b);
             a.set_xfrm(b);
@@ -2290,7 +2237,7 @@ impl WorksheetDrawing {
     }
 
     /// The names the mirror `m` of the control `id` has.
-    pub(crate) fn mirror_names(&mut self, m: ControlMirror, id: u32) -> Vec<String> {
+    pub(crate) fn mirror_names(&mut self, m: Option<usize>, id: u32) -> Vec<String> {
         let mut out = Vec::new();
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(mut o) = a.obj() {
@@ -2301,13 +2248,13 @@ impl WorksheetDrawing {
     }
 
     /// The mirror `m` of the control `id` named `name`.
-    pub(crate) fn rename_mirror(&mut self, m: ControlMirror, id: u32, name: &str) {
+    pub(crate) fn rename_mirror(&mut self, m: Option<usize>, id: u32, name: &str) {
         self.each_mirror_anchor(m, id, &mut |a| a.set_name(name));
     }
 
     /// The text of the mirror `m` of the control `id` replaced (its
     /// shapes').
-    pub(crate) fn mirror_text(&mut self, m: ControlMirror, id: u32, text: &str) {
+    pub(crate) fn mirror_text(&mut self, m: Option<usize>, id: u32, text: &str) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(Obj::Shape(sp)) = a.obj() {
                 set_text(sp, text);
@@ -2319,7 +2266,7 @@ impl WorksheetDrawing {
     /// anchor's `editAs` (of two cells), its `clientData`'s
     /// `fPrintsWithSheet` and `fLocksWithSheet`, its shape's `fLocksText`
     /// ("0" when off).
-    pub(crate) fn mirror_settings(&mut self, m: ControlMirror, id: u32, s: MirrorSettings<'_>) {
+    pub(crate) fn mirror_settings(&mut self, m: Option<usize>, id: u32, s: MirrorSettings<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(p) = s.placement {
                 a.set_edit_as(p);
@@ -2338,7 +2285,7 @@ impl WorksheetDrawing {
     /// The text of the mirror `m` of the form button `id` formatted as its
     /// VML text box: its runs' font, its paragraphs' alignment, its body's
     /// vertical anchor and insets.
-    pub(crate) fn mirror_format(&mut self, m: ControlMirror, id: u32, f: &MirrorFormat<'_>) {
+    pub(crate) fn mirror_format(&mut self, m: Option<usize>, id: u32, f: &MirrorFormat<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(Obj::Shape(sp)) = a.obj() {
                 if let Some(body) = sp.text_body_mut() {
@@ -2349,10 +2296,10 @@ impl WorksheetDrawing {
     }
 
     /// The mirror `m` taken away.
-    pub(crate) fn remove_mirror(&mut self, m: ControlMirror) {
+    pub(crate) fn remove_mirror(&mut self, m: Option<usize>) {
         match m {
-            ControlMirror::None => {}
-            ControlMirror::Alternate(i) => {
+            None => {}
+            Some(i) => {
                 if i < self.alternate_content_collection().len() {
                     self.alternate_content_collection_mut().remove(i);
                 }
@@ -2362,10 +2309,10 @@ impl WorksheetDrawing {
 
     /// The mirror `m` put elsewhere among the objects drawn over one
     /// another.
-    pub(crate) fn reorder_mirror(&mut self, m: ControlMirror, order: Order) {
+    pub(crate) fn reorder_mirror(&mut self, m: Option<usize>, order: Order) {
         let slot = match m {
-            ControlMirror::None => return,
-            ControlMirror::Alternate(i) => Slot::Alternate(i),
+            None => return,
+            Some(i) => Slot::Alternate(i),
         };
         let slots = self.slots();
         if let Some(at) = slots.iter().position(|&s| s == slot) {

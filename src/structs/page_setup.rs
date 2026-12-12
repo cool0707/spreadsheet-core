@@ -16,7 +16,7 @@ use crate::{
         EnumValue,
         OrientationValues,
         UInt32Value,
-        raw::RawRelationships,
+        Relationships,
     },
     writer::driver::write_start_tag,
 };
@@ -365,7 +365,7 @@ impl PageSetup {
         &mut self,
         _reader: &mut Reader<R>,
         e: &BytesStart,
-        relationships: Option<&RawRelationships>,
+        relationships: Option<&Relationships<'_>>,
     ) {
         set_string_from_xml!(self, e, paper_size, "paperSize");
         set_string_from_xml!(self, e, orientation, "orientation");
@@ -386,11 +386,9 @@ impl PageSetup {
         }
 
         if let Some(r_id) = get_attribute(e, b"r:id") {
-            let attached_file = relationships
-                .unwrap()
-                .relationship_by_rid(&r_id)
-                .raw_file();
-            self.set_object_data(attached_file.file_data());
+            if let Some(related) = relationships.and_then(|rels| rels.related(&r_id)) {
+                self.set_object_data(related.data);
+            }
         }
     }
 

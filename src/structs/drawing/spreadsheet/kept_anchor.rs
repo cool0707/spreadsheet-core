@@ -17,6 +17,7 @@ use quick_xml::{
 use crate::{
     structs::{
         Chart,
+        Relationships,
         WriterManager,
         XlsxError,
         drawing::spreadsheet::{
@@ -28,7 +29,6 @@ use crate::{
             PartStore,
             Shift,
         },
-        raw::RawRelationships,
     },
     tree::{
         Context,
@@ -37,20 +37,6 @@ use crate::{
     },
     writer::relationships::PartRelationships,
 };
-
-/// The `uri` of the `a:graphicData` of a chart, of a chart of the newer
-/// kinds (chartEx: waterfall, treemap, sunburst, histogram, box and whisker,
-/// funnel, map), of the frames of slicers (of a pivot table, of a table)
-/// and timelines, and of `SmartArt` diagrams, which the model has no part for
-/// either.
-const CHART_URIS: [&[u8]; 6] = [
-    b"http://schemas.openxmlformats.org/drawingml/2006/chart",
-    b"http://schemas.microsoft.com/office/drawing/2014/chartex",
-    b"http://schemas.microsoft.com/office/drawing/2010/slicer",
-    b"http://schemas.microsoft.com/office/drawing/2012/slicer",
-    b"http://schemas.microsoft.com/office/drawing/2012/timeslicer",
-    b"http://schemas.openxmlformats.org/drawingml/2006/diagram",
-];
 
 impl DrawingAnchor {
     /// Whether it holds a chart's frame the model reads (whose chart is
@@ -104,30 +90,18 @@ struct KeptAnchorRelationship {
 /// name in the package).
 type DrawingRelationships = Vec<(String, String, String, bool, String)>;
 
-fn drawing_relationships(rels: Option<&RawRelationships>) -> DrawingRelationships {
+fn drawing_relationships(rels: Option<&Relationships<'_>>) -> DrawingRelationships {
     let Some(rels) = rels else {
         return Vec::new();
     };
-    let dir = rels
-        .file_target()
-        .rsplit_once("/_rels/")
-        .map_or("", |(dir, _)| dir)
-        .to_string();
-    rels.relationship_list()
-        .iter()
+    rels.iter()
         .map(|r| {
-            let external = r.target_mode() == "External";
-            let path = if external {
-                String::new()
-            } else {
-                crate::reader::driver::join_paths(&dir, r.target())
-            };
             (
-                r.id().to_string(),
-                r.get_type().to_string(),
-                r.target().to_string(),
-                external,
-                path,
+                r.id.clone(),
+                r.rel_type.clone(),
+                r.target.clone(),
+                r.external,
+                rels.path(r),
             )
         })
         .collect()
@@ -145,7 +119,7 @@ fn drawing_relationships(rels: Option<&RawRelationships>) -> DrawingRelationship
 /// root.
 pub(crate) fn read_drawing(
     data: &[u8],
-    rels: Option<&RawRelationships>,
+    rels: Option<&Relationships<'_>>,
     store: &PartStore,
 ) -> Option<WorksheetDrawing> {
     let relationships = drawing_relationships(rels);
@@ -209,8 +183,8 @@ struct Read<'a> {
     /// The namespaces the root of the drawing declares.
     root_namespaces: Context,
     relationships:   DrawingRelationships,
-    rels:            Option<&'a RawRelationships>,
-    store:           &'a PartStore,
+    rels:            Option<&'a Relationships<'a>>,
+    store:           &'a PartStore<'a>,
 }
 
 impl Read<'_> {
@@ -329,7 +303,7 @@ impl Read<'_> {
 
 /// An anchor read into the model from its XML (`xml`). `None` for one the
 /// model does not read.
-fn model_anchor(xml: &[u8], rels: Option<&RawRelationships>) -> Option<DrawingAnchor> {
+fn model_anchor(xml: &[u8], rels: Option<&Relationships<'_>>) -> Option<DrawingAnchor> {
     let mut reader = Reader::from_reader(xml);
     reader.config_mut().trim_text(true);
     let start = loop {
@@ -348,7 +322,7 @@ fn model_anchor(xml: &[u8], rels: Option<&RawRelationships>) -> Option<DrawingAn
 fn read_anchor<R: io::BufRead>(
     reader: &mut Reader<R>,
     start: &quick_xml::events::BytesStart<'_>,
-    rels: Option<&RawRelationships>,
+    rels: Option<&Relationships<'_>>,
     charts: bool,
 ) -> Option<DrawingAnchor> {
     let _scope = crate::tree::NamespaceScope::enter(start);
@@ -401,13 +375,6 @@ impl KeptShape {
         self.0 = Some(Box::new((kept, Some(hash))));
     }
 
-    /// The anchor as it was read, while the model (whose hash is `hash`) is
-    /// what it was then.
-    pub(crate) fn unchanged(&self, hash: u64) -> Option<&KeptAnchor> {
-        let kept = self.0.as_deref()?;
-        (kept.1 == Some(hash)).then_some(&kept.0)
-    }
-
     /// [`Self::unchanged`] of the model `model`, whose hash is worked out
     /// only when an anchor was read.
     pub(crate) fn unchanged_of<T: std::fmt::Debug>(&self, model: &T) -> Option<&KeptAnchor> {
@@ -454,7 +421,7 @@ impl KeptAnchor {
         root_namespaces: &Context,
         relationships: &DrawingRelationships,
         store: &PartStore,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
         model_images: &[&str],
     ) -> Option<Self> {
         let mut tree = Tree::parse(raw).ok()?;
@@ -482,21 +449,22 @@ impl KeptAnchor {
                 let file = path.rsplit('/').next().unwrap_or(path);
                 let part = if *external {
                     None
-                } else if let Some(part) = store.part(path) {
-                    Some(part)
                 } else if rel_type.ends_with("/image") && model_images.contains(&file) {
                     // Written by the model, which reads the picture too.
                     model_image = Some(file.to_string());
                     None
+                } else if let Some(part) = store.part(path) {
+                    // A chart, or a picture of what the model does not read,
+                    // or another part (the HD photo of a picture with
+                    // artistic effects, `a14:imgLayer`), with what it refers
+                    // to.
+                    Some(part)
                 } else {
-                    // A picture of what the model does not read, or another
-                    // part (the HD photo of a picture with artistic effects,
-                    // `a14:imgLayer`): a part of its own.
+                    // A part the package does not have.
                     let file = rels
-                        .and_then(|x| x.find_relationship_by_rid(id))
-                        .map(crate::structs::raw::RawRelationship::raw_file)
-                        .filter(|f| !f.file_target().is_empty())?;
-                    Some(store.part_of(file.file_target(), file.file_data().to_vec()))
+                        .and_then(|x| x.related(id))
+                        .filter(|f| !f.path.is_empty())?;
+                    Some(store.part_of(&file.path, file.data))
                 };
                 list.push(KeptAnchorRelationship {
                     id: id.to_string(),
@@ -620,7 +588,7 @@ impl KeptAnchor {
     #[allow(clippy::result_large_err, reason = "the anchor is given back")]
     pub(crate) fn into_model_shape(
         self,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
     ) -> Result<DrawingAnchor, Self> {
         let xml = self.tree.to_xml();
         match model_anchor(xml.as_bytes(), rels) {
@@ -760,12 +728,6 @@ impl KeptAnchor {
         Ok(renamed)
     }
 
-    /// For each relationship, the name of the file of the picture the model
-    /// writes for it, when it is one.
-    pub(crate) fn model_images(&self) -> impl Iterator<Item = Option<&str>> {
-        self.relationships.iter().map(|r| r.model_image.as_deref())
-    }
-
     /// Writes the anchor as it was read (with the ids of its relationships
     /// as [`Self::add_relationships`] renamed them).
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -857,17 +819,6 @@ impl KeptAnchor {
     #[must_use]
     pub fn tree(&self) -> &Tree {
         &self.tree
-    }
-
-    /// The anchor as it was read, to change it as Excel does (its
-    /// attributes and texts: the nodes its relationships are in stay).
-    pub(crate) fn tree_mut(&mut self) -> &mut Tree {
-        &mut self.tree
-    }
-
-    #[cfg(test)]
-    pub(crate) fn part(&self, n: usize) -> Option<&KeptPart> {
-        self.relationships.get(n)?.part.as_ref()
     }
 }
 
@@ -973,7 +924,7 @@ mod tests {
         }
         let data = out.finish().unwrap().into_inner();
 
-        let mut book = crate::reader::xlsx::read_reader(Cursor::new(data), true).unwrap();
+        let mut book = crate::reader::xlsx::read_reader(Cursor::new(data)).unwrap();
         let sheet = book.sheet_mut(0).unwrap();
         let drawing = sheet.worksheet_drawing_mut();
         // (The model reads its anchor, and keeps the diagram as read.)

@@ -34,20 +34,8 @@ impl MergeCells {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use range_collection()")]
-    pub(crate) fn get_range_collection(&self) -> &[Range] {
-        self.range_collection()
-    }
-
-    #[inline]
     pub(crate) fn range_collection_mut(&mut self) -> &mut Vec<Range> {
         &mut self.range
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use range_collection_mut()")]
-    pub(crate) fn get_range_collection_mut(&mut self) -> &mut Vec<Range> {
-        self.range_collection_mut()
     }
 
     #[inline]
@@ -56,22 +44,6 @@ impl MergeCells {
         obj.set_range(range);
         self.range.push(obj);
         self
-    }
-
-    pub(crate) fn has_vertical(&self, row_num: u32) -> bool {
-        self.range_collection().iter().any(|range| {
-            let start_num = match range.coordinate_start_row() {
-                Some(v) => v.num() <= row_num,
-                None => true,
-            };
-
-            let end_num = match range.coordinate_end_row() {
-                Some(v) => v.num() >= row_num,
-                None => true,
-            };
-
-            start_num && end_num && start_num != end_num
-        })
     }
 
     pub(crate) fn has_horizontal(&self, col_num: u32) -> bool {

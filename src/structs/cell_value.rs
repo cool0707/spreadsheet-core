@@ -57,9 +57,7 @@ impl CellValue {
     pub(crate) fn data_type_crate(&self) -> &str {
         match &self.formula {
             Some(_) => match &self.raw_value {
-                CellRawValue::String(_) | CellRawValue::RichText(_) | CellRawValue::Lazy(_) => {
-                    "str"
-                }
+                CellRawValue::String(_) | CellRawValue::RichText(_) => "str",
                 CellRawValue::Bool(_) => "b",
                 CellRawValue::Error(_) => "e",
                 CellRawValue::Numeric(_) => "n",
@@ -67,12 +65,6 @@ impl CellValue {
             },
             None => self.raw_value.data_type(),
         }
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use data_type_crate()")]
-    pub(crate) fn get_data_type_crate(&self) -> &str {
-        self.data_type_crate()
     }
 
     #[inline]
@@ -102,40 +94,13 @@ impl CellValue {
     }
 
     #[inline]
-    pub fn value_lazy(&mut self) -> Cow<'static, str> {
-        if let CellRawValue::Lazy(v) = &self.raw_value {
-            self.raw_value = Self::guess_typed_data(v);
-        }
-        self.remove_formula();
-        self.raw_value.to_string().into()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_lazy()")]
-    pub fn get_value_lazy(&mut self) -> Cow<'static, str> {
-        self.value_lazy()
-    }
-
-    #[inline]
     pub(crate) fn text(&self) -> Option<Text> {
         self.raw_value.text()
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub(crate) fn get_text(&self) -> Option<Text> {
-        self.text()
-    }
-
-    #[inline]
     pub(crate) fn rich_text(&self) -> Option<RichText> {
         self.raw_value.rich_text()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use rich_text()")]
-    pub(crate) fn get_rich_text(&self) -> Option<RichText> {
-        self.rich_text()
     }
 
     /// Set the raw value after trying to convert `value` into one of the
@@ -158,12 +123,6 @@ impl CellValue {
     #[inline]
     pub(crate) fn set_value_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.raw_value = Self::guess_typed_data(&value.into());
-        self
-    }
-
-    #[inline]
-    pub fn set_value_lazy<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.raw_value = CellRawValue::Lazy(value.into().into_boxed_str());
         self
     }
 

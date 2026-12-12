@@ -23,7 +23,7 @@ use crate::{
         get_attribute,
         xml_read_loop,
     },
-    structs::raw::RawRelationships,
+    structs::Relationships,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -164,7 +164,7 @@ impl AbsoluteAnchor {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         xml_read_loop!(
             reader,

@@ -13,7 +13,6 @@ pub enum CellRawValue {
     /// share it too.
     String(std::sync::Arc<str>),
     RichText(RichText),
-    Lazy(Box<str>),
     Numeric(f64),
     Bool(bool),
     Error(CellErrorType),
@@ -29,7 +28,7 @@ impl fmt::Display for CellRawValue {
             Self::Numeric(v) => write!(f, "{v}"),
             Self::Bool(v) => write!(f, "{}", if *v { "TRUE" } else { "FALSE" }),
             Self::Error(e) => write!(f, "{e}"),
-            _ => write!(f, ""),
+            Self::Empty => write!(f, ""),
         }
     }
 }
@@ -43,7 +42,7 @@ impl CellRawValue {
             Self::Numeric(_) => "n",
             Self::Bool(_) => "b",
             Self::Error(_) => "e",
-            _ => "",
+            Self::Empty => "",
         }
     }
 
@@ -69,23 +68,11 @@ impl CellRawValue {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub(crate) fn get_text(&self) -> Option<Text> {
-        self.text()
-    }
-
-    #[inline]
     pub(crate) fn number(&self) -> Option<f64> {
         match self {
             Self::Numeric(number) => Some(*number),
             _ => None,
         }
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use number()")]
-    pub(crate) fn get_number(&self) -> Option<f64> {
-        self.number()
     }
 
     #[inline]

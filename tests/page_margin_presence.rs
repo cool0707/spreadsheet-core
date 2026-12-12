@@ -25,7 +25,7 @@ fn explicit_zero_margins_survive_round_trip() {
         .set_footer(0.0);
     let mut bytes = Vec::new();
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let sheet = reopened.sheet(0).unwrap();
     assert_eq!(sheet.value("A1"), "Borderless report");
     let margins = sheet.page_margins();
@@ -51,7 +51,7 @@ fn unset_margins_keep_excel_defaults_on_write() {
         .set_value("Default report");
     let mut bytes = Vec::new();
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let margins = reopened.sheet(0).unwrap().page_margins();
     assert_eq!(
         [
@@ -87,7 +87,7 @@ fn individually_set_margins_preserve_zero_and_default_only_unset_fields() {
     assert!(!margins.has_header());
     let mut bytes = Vec::new();
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let margins = reopened.sheet(0).unwrap().page_margins();
     assert_eq!(
         [
@@ -136,7 +136,7 @@ fn absent_page_margins_remain_unset_after_reading() {
         output.write_all(&bytes).unwrap();
     }
     let bytes = output.finish().unwrap().into_inner();
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let sheet = reopened.sheet(0).unwrap();
     assert_eq!(sheet.value("A1"), "No print metadata");
     let margins = sheet.page_margins();

@@ -40,20 +40,8 @@ impl Columns {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_collection()")]
-    pub(crate) fn get_column_collection(&self) -> &[Column] {
-        self.column_collection()
-    }
-
-    #[inline]
     pub(crate) fn column_collection_mut(&mut self) -> &mut Vec<Column> {
         &mut self.column
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_collection_mut()")]
-    pub(crate) fn get_column_collection_mut(&mut self) -> &mut Vec<Column> {
-        self.column_collection_mut()
     }
 
     #[inline]
@@ -61,12 +49,6 @@ impl Columns {
         self.column
             .iter()
             .find(|&column| value == column.col_num())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column()")]
-    pub(crate) fn get_column(&self, value: u32) -> Option<&Column> {
-        self.column(value)
     }
 
     #[inline]
@@ -84,12 +66,6 @@ impl Columns {
         panic!("Column not found.");
     }
     
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_mut()")]
-    pub(crate) fn get_column_mut(&mut self, value: u32) -> &mut Column {
-        self.column_mut(value)
-    }
-
     #[inline]
     pub(crate) fn set_column(&mut self, value: Column) -> &mut Self {
         self.column.push(value);

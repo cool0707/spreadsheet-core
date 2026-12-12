@@ -8,7 +8,6 @@ use crate::{
         ARC_CUSTOM,
         COREPROPS_REL,
         CUSTOM_PROPS_REL,
-        CUSTOMUI_NS,
         OFCDOC_NS,
         PKG_WORKBOOK,
         XPROPS_REL,
@@ -39,10 +38,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         .is_empty()
     {
         rels.add(CUSTOM_PROPS_REL, ARC_CUSTOM);
-    }
-    // a custom UI in workbook ?
-    if wb.has_ribbon() {
-        rels.add(CUSTOMUI_NS, "xl/todo.xml"); // TODO
     }
 
     rels.write("_rels/.rels", writer_mng)

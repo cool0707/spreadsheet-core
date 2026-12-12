@@ -62,7 +62,7 @@ fn book() -> Workbook {
     );
     let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
     let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
-    reader::xlsx::read_reader(Cursor::new(file), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(file)).unwrap()
 }
 
 /// Columns 64 px wide, rows 20 px high.
@@ -556,7 +556,7 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
     );
     let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
     let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
-    let mut book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+    let mut book = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
     let text = |t: &str| ObjectEdit {
         text: Some(t.into()),
         ..Default::default()
@@ -649,7 +649,7 @@ fn objects_anchored_to_the_sheet_with_relationships_are_formatted_and_moved() {
         "xl/drawings/_rels/drawing1.xml.rels",
         rels.as_bytes(),
     );
-    let mut book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+    let mut book = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
 
     // The shape's line and text: its picture fill and its link kept.
     let lined = ObjectEdit {
@@ -747,7 +747,7 @@ fn book_with_alternate() -> Workbook {
     );
     let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
     let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
-    reader::xlsx::read_reader(Cursor::new(file), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(file)).unwrap()
 }
 
 #[test]

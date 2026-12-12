@@ -8,7 +8,7 @@ pub(crate) fn format_as_fraction(value: f64, format: &str) -> String {
         .parse::<f64>()
         .unwrap();
     let decimal_length = decimal_part.to_string().len();
-    let decimal_divisor = 10f64.powi(num_traits::cast(decimal_length).unwrap());
+    let decimal_divisor = 10f64.powi(i32::try_from(decimal_length).unwrap());
 
     let gcd = gcd(decimal_part, decimal_divisor);
 

@@ -41,7 +41,7 @@ fn parts(file: &[u8]) -> Vec<(String, String)> {
 #[test]
 fn references_follow_a_renamed_sheet() {
     let data = std::fs::read("./tests/test_files/rename_sheet.xlsx").unwrap();
-    let mut book = reader::xlsx::read_reader(Cursor::new(&data), true).unwrap();
+    let mut book = reader::xlsx::read_reader(Cursor::new(&data)).unwrap();
     book.set_sheet_name(0, "元 データ").unwrap();
     let out = write(&book);
     let parts = parts(&out);

@@ -17,7 +17,7 @@ mod lambda;
 mod reference_fns;
 mod special;
 
-use array::map_unary;
+use array::{binary_scalar_snapped, map_unary};
 pub use array::{binary_values, zip2};
 pub use format::r1c1_to_a1;
 pub use special::{SPECIAL_FUNCTIONS, is_known_function, precedents, precedents_shifted, resized_sum_range};
@@ -63,6 +63,28 @@ pub struct Lambda {
     pub shift: gridcraft_formula::Shift,
 }
 
+/// What the tail of a LAMBDA body came to.
+enum Tail {
+    Done(Ev),
+    /// A call to make in place of the current one, its arguments evaluated.
+    Call(Arc<Lambda>, Vec<(String, Ev)>),
+}
+
+/// A tail call can pass a closure that captures the previous one, thousands deep. Releasing the
+/// chain is a loop, not a recursion, so it cannot overflow the native stack.
+impl Drop for Lambda {
+    fn drop(&mut self) {
+        let mut pending = std::mem::take(&mut self.env);
+        while let Some((_, ev)) = pending.pop() {
+            if let Ev::L(l) = ev
+                && let Ok(mut inner) = Arc::try_unwrap(l)
+            {
+                pending.append(&mut inner.env);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Ev {
     V(Value),
@@ -85,6 +107,11 @@ fn err(e: CellError) -> Ev {
 /// calls in progress, so it still runs.
 const MAX_LAMBDA_CALLS: usize = 140;
 
+/// Tail calls one LAMBDA call may chain. They run in a loop on one native frame, so this only keeps
+/// an endless tail recursion finite. Excel computes a tail countdown to 5,459 and answers `#NUM!`
+/// for 5,460, which is 5,460 invocations in the chain.
+const MAX_TAIL_CALLS: usize = 5460;
+
 /// Native stack, in bytes, that one formula's evaluation may use below its first `eval`. Past it,
 /// `eval` answers `#NUM!`. It guards the stack and leaves 128 KiB of a 1 MiB thread for the frames
 /// above the formula. A cell that another cell's formula computes on demand shares the budget of the
@@ -100,21 +127,14 @@ pub(crate) fn stack_position() -> usize {
 
 /// What the evaluator needs from its surroundings.
 pub trait Host {
-    // xljs: `workbook() -> &Workbook` was here; `book` (which defaulted to it) is what a host
-    // gives now, and `outline` is read where the workbook was.
     /// The cells the evaluator reads apart from their values (the formula of a cell, a spill
-    /// area, the used range), and with them what is not a cell ([`crate::Outline`]).
+    /// area, the used range), and with them what is not a cell ([`crate::Outline`], the
+    /// supertrait of [`crate::Cells`]).
     fn book(&self) -> &dyn crate::Cells;
-    /// What the evaluator reads of the workbook apart from its cells: that of `book`.
-    fn outline(&self) -> &dyn crate::Outline {
-        self.book()
-    }
     /// The current value of a cell (evaluating it first if it is dirty).
     fn cell_value(&mut self, sheet: usize, c: CellRef) -> Value;
     fn now_serial(&self) -> f64;
     fn random(&mut self) -> f64;
-    /// Called when a volatile or dynamic-reference function is used.
-    fn note_volatile(&mut self) {}
     /// The spill range of the dynamic array anchored at `anchor` (`None`: it doesn't spill).
     fn spill_range(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef> {
         // xljs: through `book`.
@@ -123,6 +143,11 @@ pub trait Host {
     /// Values of a block, row-major. Hosts can override with a sparse fast path.
     fn range_values(&mut self, sheet: usize, range: RangeRef) -> Vec<Value> {
         range.iter().map(|c| self.cell_value(sheet, c)).collect()
+    }
+    /// Finds the smallest rectangle covering the non-empty cells of a block without reading its
+    /// full grid. The outer `None` leaves the read to `range_values`. `Some(None)` means all blank.
+    fn range_nonempty_bounds(&mut self, _sheet: usize, _range: RangeRef) -> Option<Option<RangeRef>> {
+        None
     }
     /// The sheet's used range (`Sheet::used_range`, which walks every stored row). Hosts that
     /// keep the workbook unchanged while evaluating can remember it.
@@ -210,7 +235,7 @@ struct FnCtx<'a, 'h> {
 
 impl Ctx for FnCtx<'_, '_> {
     fn date_system(&self) -> gridcraft_core::DateSystem {
-        self.ev.host.outline().date_system()
+        self.ev.host.book().date_system()
     }
     fn now_serial(&self) -> f64 {
         self.ev.host.now_serial()
@@ -318,6 +343,17 @@ impl<'h> Evaluator<'h> {
         r
     }
 
+    /// Gives this evaluation `work` units instead of [`EVAL_WORK`] (never more than that).
+    pub fn with_work(mut self, work: u64) -> Self {
+        self.work = work.min(EVAL_WORK);
+        self
+    }
+
+    /// Whether a spend found too little work left (the formula stopped with `#CALC!`).
+    pub fn is_exhausted(&self) -> bool {
+        self.exhausted
+    }
+
     /// Spends `units` of this cell's work; `false` (and nothing left) when there isn't enough.
     pub(crate) fn spend(&mut self, units: u64) -> bool {
         match self.work.checked_sub(units) {
@@ -347,8 +383,29 @@ impl<'h> Evaluator<'h> {
         self.deref(ev)
     }
 
+    /// Evaluates the root of a formula. Excel snaps a near-cancelling add or subtract to exactly 0
+    /// only here (and in the last addition of a `SUM`), never inside parentheses, unary signs,
+    /// `IF` branches or an inner step: `=A1-B1` is 0 over two numbers one ulp apart, `=(A1-B1)` is not.
+    pub fn value_root(&mut self, e: &Expr) -> Value {
+        match e {
+            Expr::Binary(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+                // The root skips `eval`, so it must pass `eval`'s guards itself: a name that refers to
+                // itself (directly or through cells) is bounded only by them.
+                if let Err(x) = self.enter() {
+                    return Value::Error(x);
+                }
+                let x = self.value(a);
+                let y = self.value(b);
+                self.depth -= 1;
+                let sys = self.host.book().date_system();
+                zip2(&x, &y, |l, r| binary_scalar_snapped(*op, l, r, sys))
+            }
+            _ => self.value(e),
+        }
+    }
+
     fn resolve_sheet(&self, s: &SheetSel) -> Result<Vec<usize>, CellError> {
-        let wb = self.host.outline();
+        let wb = self.host.book();
         match s {
             SheetSel::Current => Ok(vec![self.sheet]),
             SheetSel::Named(n) => wb.sheet_index(n).map(|i| vec![i]).ok_or(CellError::Ref),
@@ -440,7 +497,7 @@ impl<'h> Evaluator<'h> {
     /// Trims the bottom/right of an area to the sheet's used range (keeps the top-left so
     /// positions stay right).
     pub fn trim(&mut self, a: &Area) -> RangeRef {
-        if a.sheet >= self.host.outline().sheet_count() {
+        if a.sheet >= self.host.book().sheet_count() {
             return a.range;
         }
         let used = self.host.used_range(a.sheet);
@@ -459,25 +516,34 @@ impl<'h> Evaluator<'h> {
     }
 
     pub fn eval(&mut self, e: &Expr) -> Ev {
+        if let Err(x) = self.enter() {
+            return err(x);
+        }
+        let r = self.eval_inner(e);
+        self.depth -= 1;
+        r
+    }
+
+    /// `eval`'s guards, shared with [`Self::value_root`]: the stack budget and the nesting depth.
+    /// On `Ok` the depth is one level deeper, and the caller steps it back.
+    fn enter(&mut self) -> Result<(), CellError> {
         let here = stack_position();
         if self.depth == 0 {
             self.stack_top = self.host.stack_top().unwrap_or(here);
         }
         if self.stack_top.abs_diff(here) > STACK_BUDGET {
             self.host.stack_exhausted();
-            return err(CellError::Num);
+            return Err(CellError::Num);
         }
         if !self.spend(1) {
-            return err(CellError::Calc);
+            return Err(CellError::Calc);
         }
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             self.depth -= 1;
-            return err(CellError::Num);
+            return Err(CellError::Num);
         }
-        let r = self.eval_inner(e);
-        self.depth -= 1;
-        r
+        Ok(())
     }
 
     fn eval_inner(&mut self, e: &Expr) -> Ev {
@@ -526,21 +592,14 @@ impl<'h> Evaluator<'h> {
     }
 
     fn name(&mut self, n: &str) -> Ev {
-        if let Some((_, v)) = self.env.iter().rev().find(|(k, _)| gridcraft_formula::same_name(k, n)) {
+        let workbook_name = n.starts_with(gridcraft_formula::WORKBOOK_NAME_PREFIX);
+        if !workbook_name && let Some((_, v)) = self.env.iter().rev().find(|(k, _)| gridcraft_formula::same_name(k, n)) {
             return v.clone();
         }
-        let wb = self.host.outline();
-        // Sheet-qualified `Sheet1!Name`. The parser stores the sheet unquoted, so it is used as
-        // is (`' Sales '` keeps its spaces) and split at the last `!` (`'a!b'!Name`).
-        let (scope_sheet, bare) = match n.rsplit_once('!') {
-            Some((s, b)) => match wb.sheet_index(s) {
-                Some(i) => (i, b),
-                None => return err(CellError::Name),
-            },
-            None => (self.sheet, n),
-        };
+        let wb = self.host.book();
         // xljs: the name from the outline, which may build it for the call.
-        if let Some((text, scope)) = wb.name(bare, scope_sheet).map(|def| (def.formula.clone(), def.scope)) {
+        let Some((bare, definition)) = crate::outline::name_reference(wb, self.sheet, n) else { return err(CellError::Name) };
+        if let Some((text, scope)) = definition.map(|def| (def.formula.clone(), def.scope)) {
             let scope = scope.unwrap_or(self.sheet);
             // Each use parses and evaluates the definition again: names that each use the one
             // before twice double the work per name, so it is charged.
@@ -559,8 +618,19 @@ impl<'h> Evaluator<'h> {
                     let saved = self.sheet;
                     // Unqualified references in a name refer to the scope sheet.
                     self.sheet = scope;
-                    // xljs: the name's tree is not the formula's.
-                    let r = self.eval_unshifted(&expr);
+                    // A defined formula starts its own LET and LAMBDA scope.
+                    let caller_env = std::mem::take(&mut self.env);
+                    // xljs: the name's tree is not the formula's (it has no shift).
+                    let shift = std::mem::replace(&mut self.shift, gridcraft_formula::Shift::NONE);
+                    // A name's body is a formula of its own, so Excel snaps it by the root rule wherever
+                    // the name is used (name probe, observed on Windows Excel 16.0.20430). Only a
+                    // value-producing add or subtract needs it; any other body, a range included, stays as it is.
+                    let r = match &expr {
+                        Expr::Binary(BinOp::Add | BinOp::Sub, ..) => Ev::V(self.value_root(&expr)),
+                        _ => self.eval(&expr),
+                    };
+                    self.shift = shift;
+                    self.env = caller_env;
                     self.sheet = saved;
                     r
                 }
@@ -568,7 +638,8 @@ impl<'h> Evaluator<'h> {
             };
         }
         // A table name alone means its data body.
-        if let Some((si, t)) = wb.table(bare)
+        if !workbook_name
+            && let Some((si, t)) = wb.table(bare)
             && let Some(d) = t.data_range()
         {
             return Ev::R(vec![Area { sheet: si, range: d }]);
@@ -578,7 +649,7 @@ impl<'h> Evaluator<'h> {
 
     fn structured(&mut self, s: &StructRef) -> Ev {
         // xljs: the table itself from the outline, not its place in a sheet's list.
-        let wb = self.host.outline();
+        let wb = self.host.book();
         let found = if s.table.is_empty() { wb.table_at(self.sheet, self.at).map(|t| (self.sheet, t)) } else { wb.table(&s.table) };
         let Some((si, t)) = found else { return err(CellError::Ref) };
         let mut r0 = t.range.start.row;
@@ -679,7 +750,7 @@ impl<'h> Evaluator<'h> {
             };
         }
         let v = self.value(x);
-        let sys = self.host.outline().date_system();
+        let sys = self.host.book().date_system();
         Ev::V(map_unary(
             &v,
             &|n| match op {
@@ -790,7 +861,7 @@ impl<'h> Evaluator<'h> {
                 let mut acc = self.value(left);
                 while let Some((o, r)) = rest.pop() {
                     let y = self.value(r);
-                    acc = binary_values(o, &acc, &y, self.host.outline().date_system());
+                    acc = binary_values(o, &acc, &y, self.host.book().date_system());
                 }
                 Ev::V(acc)
             }

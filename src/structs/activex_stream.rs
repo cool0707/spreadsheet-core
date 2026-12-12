@@ -365,12 +365,6 @@ impl Stream {
         self.strings.insert(key, raw);
     }
 
-    /// The size (HIMETRIC: hundredths of a millimeter).
-    #[cfg(test)]
-    pub(crate) fn size(&self) -> Option<(i32, i32)> {
-        self.size
-    }
-
     /// The size set.
     pub(crate) fn set_size(&mut self, w: i32, h: i32) {
         if let Some((bit, _)) = self.field(SIZE) {

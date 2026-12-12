@@ -14,7 +14,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use gridcraft_core::{CellRef, DateSystem, RangeRef};
+use gridcraft_core::{CellError, CellRef, DateSystem, RangeRef, Value};
 use gridcraft_model::{CalcSettings, DefinedName, PhoneticString, Table, Workbook};
 
 /// Everything of a workbook the engine reads that is not a cell.
@@ -51,7 +51,9 @@ pub trait Outline {
     /// The defined name `name` as a formula on sheet `sheet` sees it: the one scoped to that
     /// sheet, or else the one of the workbook. A name scoped to another sheet is not seen. ASCII
     /// letters match in either case (`eq_ignore_ascii_case`). `name` has no sheet prefix: for
-    /// `Sheet2!Total` the engine asks for `Total` with the number of `Sheet2`.
+    /// `Sheet2!Total` the engine asks for `Total` with the number of `Sheet2`, and for
+    /// `[0]!Total` (the workbook's name, whatever the sheet defines) with a number no sheet has
+    /// (`usize::MAX`), which must answer the workbook's name.
     ///
     /// The engine reads `formula` (without a leading `=`) and `scope` of the answer: the
     /// definition is evaluated on the sheet of `scope`, and on the sheet of the formula that uses
@@ -127,6 +129,41 @@ pub trait Outline {
     /// when several are. `None`: there is none, and PHONETIC gives the text itself as katakana.
     fn phonetic(&self, _text: &str) -> Option<Cow<'_, PhoneticString>> {
         None
+    }
+
+    /// The area of the PivotTable report that `range` of the sheet reaches into: a formula with
+    /// `GETPIVOTDATA(…, range, …)` depends on all of it. `None`: no report there (a host without
+    /// PivotTable reports answers so), and the formula is calculated on every change.
+    fn pivot_report(&self, _sheet: usize, _range: RangeRef) -> Option<RangeRef> {
+        None
+    }
+
+    /// GETPIVOTDATA: the cell of the PivotTable report `range` of the sheet reaches into that
+    /// shows the value of the value field `data_field` (its caption or its source column) for
+    /// the items of `pairs` (field, item); the function gives what that cell shows. The error is
+    /// the function's result: `#REF!` when there is no report there, no such field or item, or
+    /// the report does not show the value (which is what a host without PivotTable reports
+    /// answers, as Excel does for a reference that is not in a report).
+    fn pivot_data(&self, _sheet: usize, _range: RangeRef, _data_field: &str, _pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
+        Err(CellError::Ref)
+    }
+}
+
+/// The defined name the spelling of a parsed name (`Expr::Name`) means in a formula on `sheet`:
+/// the bare name and its definition, if there is one. `[0]!Name` is the workbook's name, whatever
+/// the sheet defines; `Sheet2!Name` is the name as `Sheet2` sees it (the parser has unquoted the
+/// sheet, so it is used as is and split at the last `!`). `None`: the sheet named does not exist.
+pub fn name_reference<'n, 'o, O: Outline + ?Sized>(outline: &'o O, sheet: usize, name: &'n str) -> Option<(&'n str, Option<Cow<'o, DefinedName>>)> {
+    if let Some(bare) = name.strip_prefix(gridcraft_formula::WORKBOOK_NAME_PREFIX) {
+        // A sheet that does not exist sees the workbook's names only.
+        return Some((bare, outline.name(bare, usize::MAX).filter(|def| def.scope.is_none())));
+    }
+    match name.rsplit_once('!') {
+        Some((qualifier, bare)) => {
+            let at = outline.sheet_index(qualifier)?;
+            Some((bare, outline.name(bare, at)))
+        }
+        None => Some((name, outline.name(name, sheet))),
     }
 }
 
@@ -215,5 +252,13 @@ impl Outline for Workbook {
 
     fn phonetic(&self, text: &str) -> Option<Cow<'_, PhoneticString>> {
         self.phonetics.iter().find(|p| p.text == text).map(Cow::Borrowed)
+    }
+
+    fn pivot_report(&self, sheet: usize, range: RangeRef) -> Option<RangeRef> {
+        self.sheet(sheet)?.pivots.iter().find_map(|p| p.last_range.filter(|lr| lr.intersects(&range)))
+    }
+
+    fn pivot_data(&self, sheet: usize, range: RangeRef, data_field: &str, pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
+        crate::pivotdata::workbook_pivot_cell(self, sheet, range, data_field, pairs)
     }
 }

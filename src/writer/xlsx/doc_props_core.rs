@@ -38,5 +38,5 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // cp:coreProperties
     wb.properties().write_to_core(&mut writer);
 
-    writer_mng.add_writer(ARC_CORE, writer)
+    writer_mng.add_part(ARC_CORE, crate::helper::const_str::CORE_PROPS_TYPE, writer)
 }

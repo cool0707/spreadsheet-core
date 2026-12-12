@@ -107,10 +107,6 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 impl<R: BufRead> WorksheetNamespaceReader<R> {
-    pub(super) fn new(source: R) -> Self {
-        Self::with_plain_names(source, false)
-    }
-
     /// `plain`: `source` is read as it is (the caller found that
     /// [`names_are_plain`]): reading a large sheet through the namespaces
     /// took a fifth of the time of reading the workbook.
@@ -238,7 +234,7 @@ mod tests {
         let xml = format!(
             r#"<s:worksheet xmlns:s="{SHEET_MAIN_NS}"><s:sheetData><s:row r="1"><s:c r="A1"><s:v>7</s:v></s:c></s:row><s:row xmlns:s="urn:foreign" r="2"><s:c/></s:row><alias:row xmlns:alias="{SHEET_MAIN_NS}" r="3"/></s:sheetData><s:headerFooter><s:oddHeader>&amp;CResearch &amp; Development<![CDATA[<literal>]]></s:oddHeader></s:headerFooter></s:worksheet>"#
         );
-        let mut reader = WorksheetNamespaceReader::new(xml.as_bytes());
+        let mut reader = WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), false);
         let mut normalized = String::new();
         reader.read_to_string(&mut normalized).unwrap();
         assert!(normalized.contains("<row r=\"1\"><c r=\"A1\"><v>7</v></c></row>"));
@@ -253,8 +249,9 @@ mod tests {
         let xml = format!(
             r#"<s:worksheet xmlns:s="{SHEET_MAIN_NS}"><s:sheetData><s:row r="1"/><row xmlns="urn:foreign" r="2"/><s:row r="3"/></s:sheetData></s:worksheet>"#
         );
-        let mut reader =
-            quick_xml::Reader::from_reader(WorksheetNamespaceReader::new(xml.as_bytes()));
+        let mut reader = quick_xml::Reader::from_reader(
+            WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), false),
+        );
         let mut buffer = Vec::new();
         let mut rows = Vec::new();
         loop {
@@ -283,7 +280,8 @@ mod tests {
             "<s:worksheet xmlns:s=\"{SHEET_MAIN_NS}\"><s:sheetData>{}</s:sheetData></s:worksheet>",
             "<s:row r=\"1\"><s:c r=\"A1\"><s:v>1</s:v></s:c></s:row>".repeat(20_000),
         );
-        let mut reader = WorksheetNamespaceReader::new(io::Cursor::new(xml.as_bytes()));
+        let mut reader =
+            WorksheetNamespaceReader::with_plain_names(io::Cursor::new(xml.as_bytes()), false);
         assert!(reader.fill_buf().unwrap().starts_with(b"<worksheet "));
         assert!(reader.reader.get_ref().position() < 256);
         assert!(reader.input.len() < 256);
@@ -333,7 +331,7 @@ mod tests {
         WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), true)
             .read_to_string(&mut plain)
             .unwrap();
-        WorksheetNamespaceReader::new(xml.as_bytes())
+        WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), false)
             .read_to_string(&mut resolved)
             .unwrap();
         assert_eq!(plain, xml);

@@ -46,9 +46,6 @@ API の説明は `cargo doc --open` で見る（docs.rs のものは本家のも
 let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 let mut book = umya_spreadsheet::reader::xlsx::read(path).unwrap();
 
-// シートを使うときまで読み込みを遅らせる（大きいファイル向け）
-let mut book = umya_spreadsheet::reader::xlsx::lazy_read(path).unwrap();
-
 // 新しいブック
 let mut book = umya_spreadsheet::new_file();
 

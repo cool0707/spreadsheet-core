@@ -9,11 +9,11 @@ use crate::{
     structs::Workbook,
 };
 
-pub(crate) fn read<R: Read + io::Seek>(
-    arv: &mut zip::ZipArchive<R>,
+pub(crate) fn read(
+    store: &crate::structs::PartStore<'_>,
     wb: &mut Workbook,
 ) -> Result<(), XlsxError> {
-    let mut r = io::BufReader::new(match super::driver::zip_by_name(arv, PKG_VBA_PROJECT) {
+    let mut r = io::BufReader::new(match store.part_reader(PKG_VBA_PROJECT) {
         Ok(v) => v,
         Err(zip::result::ZipError::FileNotFound) => {
             return Ok(());
@@ -29,18 +29,12 @@ pub(crate) fn read<R: Read + io::Seek>(
     wb.set_macros_code(buf);
 
     // Its signatures (vbaProjectSignature.bin, ...Agile.bin, ...V3.bin).
-    let mut signatures = Vec::new();
-    if let Some(rels) = crate::structs::read_part(arv, "xl/_rels/vbaProject.bin.rels") {
-        for rel in crate::structs::read_relationships(&rels) {
-            if rel.external || !rel.rel_type.contains("vbaProjectSignature") {
-                continue;
-            }
-            let path = super::driver::join_paths("xl", &rel.target);
-            if let Some(data) = crate::structs::read_part(arv, &path) {
-                signatures.push((rel.rel_type, path, data));
-            }
-        }
-    }
+    let rels = store.relationships(PKG_VBA_PROJECT);
+    let signatures = rels
+        .iter()
+        .filter(|rel| !rel.external && rel.rel_type.contains("vbaProjectSignature"))
+        .filter_map(|rel| Some((rel.rel_type.clone(), store.part(&rels.path(rel))?)))
+        .collect();
     wb.set_vba_signatures(signatures);
 
     Ok(())

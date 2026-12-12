@@ -313,7 +313,7 @@ fn counts(file: &[u8]) -> BTreeMap<String, usize> {
 
 /// What writing `file` again drops: `path before->after`, sorted.
 fn drops(file: &[u8]) -> Result<Vec<String>, String> {
-    let book = reader::xlsx::read_reader(Cursor::new(file), true).map_err(|e| e.to_string())?;
+    let book = reader::xlsx::read_reader(Cursor::new(file)).map_err(|e| e.to_string())?;
     let mut written = Vec::new();
     writer::xlsx::write_writer(&book, Cursor::new(&mut written)).map_err(|e| e.to_string())?;
     let before = counts(file);
@@ -391,7 +391,7 @@ fn a_workbook_named_with_a_prefix_keeps_its_sheets() {
         assert_eq!(book.sheet(0).unwrap().name(), name, "{file}");
         let mut written = Vec::new();
         writer::xlsx::write_writer(&book, Cursor::new(&mut written)).unwrap();
-        let again = reader::xlsx::read_reader(Cursor::new(&written), true).unwrap();
+        let again = reader::xlsx::read_reader(Cursor::new(&written)).unwrap();
         assert_eq!(again.sheet(0).unwrap().name(), name, "{file}");
     }
     // (The cells of the first: those of the other are listed,

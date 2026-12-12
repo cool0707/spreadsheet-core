@@ -15,12 +15,6 @@
 //! let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 //! let mut book = reader::xlsx::read(path).unwrap();
 //!
-//! // Lazy Reader
-//! // Delays loading of worksheets until they are needed.
-//! // Can improve performance when loading large files.
-//! let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-//! let mut book = reader::xlsx::lazy_read(path).unwrap();
-//!
 //! // New file
 //! let mut book = new_file();
 //! ```
@@ -196,7 +190,6 @@
     unused_qualifications,
     variant_size_differences
 )]
-#![allow(dead_code, unused_macros)]
 #![deny(clippy::correctness, clippy::trivially_copy_pass_by_ref)]
 #![warn(
     clippy::style,
@@ -216,24 +209,6 @@
     clippy::collapsible_match
 )]
 
-extern crate chrono;
-extern crate fancy_regex;
-extern crate imagesize;
-extern crate md5;
-extern crate quick_xml;
-extern crate thousands;
-extern crate zip;
-
-extern crate aes;
-extern crate base64;
-extern crate byteorder;
-extern crate cbc;
-extern crate cfb;
-extern crate hmac;
-extern crate html5gum;
-extern crate rand;
-extern crate sha2;
-
 pub mod drawingml;
 pub mod helper;
 pub mod reader;
@@ -241,12 +216,8 @@ pub mod structs;
 pub mod traits;
 pub mod tree;
 pub mod vba;
-mod version;
 pub mod writer;
 pub mod xml_tree;
-
-#[allow(unused_imports)]
-pub use version::*;
 
 pub use self::structs::*;
 

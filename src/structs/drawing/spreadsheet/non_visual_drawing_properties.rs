@@ -165,17 +165,11 @@ impl NonVisualDrawingProperties {
         self.name
             .set_value_string(get_attribute(e, b"name").unwrap());
         set_string_from_xml!(self, e, hidden, "hidden");
-        // As written (escaped): the writer escapes it again.
-        let unescaped = |v: String| {
-            quick_xml::escape::unescape(&v)
-                .map(std::borrow::Cow::into_owned)
-                .unwrap_or(v)
-        };
         if let Some(v) = get_attribute(e, b"descr") {
-            self.descr.set_value(unescaped(v));
+            self.descr.set_value(v);
         }
         if let Some(v) = get_attribute(e, b"title") {
-            self.title.set_value(unescaped(v));
+            self.title.set_value(v);
         }
         self.unknown
             .read_attributes(e, &[b"id", b"name", b"hidden", b"descr", b"title"]);

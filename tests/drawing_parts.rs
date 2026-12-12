@@ -92,7 +92,7 @@ impl Package for Files {
 }
 
 fn read(bytes: &[u8]) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn the_parts_of_the_drawings_are_those_of_the_workbook_written() {
         let mut whole = Vec::new();
         writer::xlsx::write_writer(&book, &mut whole).unwrap();
         let whole = Files::of(&whole);
-        for (i, ws) in book.sheet_collection_no_check().iter().enumerate() {
+        for (i, ws) in book.sheet_collection().iter().enumerate() {
             let parts = Files::of(&writer::xlsx::write_drawing_parts(&book, &[i]).unwrap());
             let sheet = ws.name();
             let got = parts.reached(sheet);
@@ -173,7 +173,7 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
         let mut whole = Vec::new();
         writer::xlsx::write_writer(&book, &mut whole).unwrap();
         let whole = Files::of(&whole);
-        for ws in book.sheet_collection_no_check() {
+        for ws in book.sheet_collection() {
             let sheet = ws.name();
             let part = whole.sheet_part(sheet).unwrap();
             let written = |kind: &str| {

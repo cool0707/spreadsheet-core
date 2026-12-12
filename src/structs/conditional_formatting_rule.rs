@@ -497,9 +497,6 @@ impl ConditionalFormattingRule {
         set_string_from_xml!(self, e, r#type, "type");
         set_string_from_xml!(self, e, operator, "operator");
         if let Some(v) = get_attribute(e, b"text") {
-            // The attribute as written (&#12406; ...): unescaped, since the
-            // writer escapes it again.
-            let v = quick_xml::escape::unescape(&v).map_or(v.clone(), |u| u.to_string());
             self.text.set_value(v);
         }
 

@@ -8,6 +8,7 @@ pub mod cells;
 pub mod eval;
 // xljs: what the engine reads of a workbook apart from its cells.
 pub mod outline;
+mod pivotdata;
 mod precision;
 pub mod recalc;
 mod spill_index;
@@ -19,7 +20,7 @@ pub use cells::{CellView, Cells, FormulaData, with_cell};
 pub use outline::Outline;
 pub use eval::{Area, SPECIAL_FUNCTIONS, is_known_function};
 pub use precision::DisplayedPrecision;
-pub use recalc::{Calc, Key, evaluate, now_serial};
+pub use recalc::{Bounded, Calc, Key, evaluate_bounded_in, evaluate_expr_in, evaluate_in, now_serial};
 pub use user::{UserArg, UserCall, UserFunctions, UserFunctionsSlot};
 
 // xljs: formulas that read the same block many times.

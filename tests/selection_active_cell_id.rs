@@ -47,7 +47,7 @@ fn set_selection(book: &mut Workbook, active_cell: &str, sqref: &str) {
 fn roundtrip_selection(active_cell: &str, sqref: &str) -> String {
     let mut book = umya_spreadsheet::new_file();
     set_selection(&mut book, active_cell, sqref);
-    let book = reader::xlsx::read_reader(Cursor::new(write(&book)), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(write(&book))).unwrap();
     selection_xml(&write(&book))
 }
 

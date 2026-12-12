@@ -13,6 +13,7 @@
 //! timelines with their caches, the properties of form controls, custom XML.
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
     io::{
         self,
@@ -44,7 +45,6 @@ use crate::{
     reader::driver::{
         get_attribute,
         join_paths,
-        zip_by_name,
     },
     structs::{
         WriterManager,
@@ -56,134 +56,157 @@ use crate::{
 /// How deep the parts a chart refers to are followed.
 const MAX_DEPTH: usize = 8;
 
-/// The folders of the parts kept as they were read (and what those refer to).
-const KEPT_FOLDERS: [&str; 13] = [
-    "xl/queryTables/",
-    "xl/charts/",
-    "xl/pivotTables/",
-    "xl/pivotCache/",
-    "xl/externalLinks/",
-    "xl/slicerCaches/",
-    "xl/slicers/",
-    "xl/timelineCaches/",
-    "xl/timelines/",
-    "xl/ctrlProps/",
-    "xl/activeX/",
-    "xl/diagrams/",
-    "customXml/",
-];
+/// What a package is read from.
+trait Package {
+    /// The content of the entry named `path`.
+    fn read(&self, path: &str) -> Result<Vec<u8>, zip::result::ZipError>;
+}
 
-/// The parts of the file read that the charts are made of: everything in
-/// `xl/charts/` and what those refer to, with their content types. Read when
-/// the workbook is opened, for the drawings of the sheets (which may be read
-/// later) to take their charts from.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct PartStore {
-    /// Name in the package -> content.
-    files:     HashMap<String, Vec<u8>>,
+/// A zip archive, with the names of its entries.
+struct Archive<R> {
+    arv:   RefCell<zip::ZipArchive<R>>,
+    /// Name -> index.
+    exact: HashMap<String, usize>,
+    /// Name with `/` for `\` and in lower case -> index (the first of them):
+    /// files written by other tools name their entries so.
+    loose: HashMap<String, usize>,
+}
+
+impl<R: Read + io::Seek> Archive<R> {
+    fn new(reader: R) -> Result<Self, zip::result::ZipError> {
+        let mut arv = zip::ZipArchive::new(reader)?;
+        let mut exact = HashMap::new();
+        let mut loose = HashMap::new();
+        for i in 0..arv.len() {
+            let Ok(name) = arv.by_index_raw(i).map(|f| f.name().to_string()) else {
+                continue;
+            };
+            loose
+                .entry(name.replace('\\', "/").to_ascii_lowercase())
+                .or_insert(i);
+            exact.entry(name).or_insert(i);
+        }
+        Ok(Self {
+            arv: RefCell::new(arv),
+            exact,
+            loose,
+        })
+    }
+}
+
+impl<R: Read + io::Seek> Package for Archive<R> {
+    fn read(&self, path: &str) -> Result<Vec<u8>, zip::result::ZipError> {
+        let index = self
+            .exact
+            .get(path)
+            .or_else(|| {
+                self.loose
+                    .get(&path.replace('\\', "/").to_ascii_lowercase())
+            })
+            .copied()
+            .ok_or(zip::result::ZipError::FileNotFound)?;
+        let mut arv = self.arv.borrow_mut();
+        let mut file = arv.by_index(index)?;
+        let mut data = Vec::new();
+        file.read_to_end(&mut data)?;
+        Ok(data)
+    }
+}
+
+/// Parts held in memory.
+struct Held(HashMap<String, Vec<u8>>);
+
+impl Package for Held {
+    fn read(&self, path: &str) -> Result<Vec<u8>, zip::result::ZipError> {
+        self.0
+            .get(path)
+            .cloned()
+            .ok_or(zip::result::ZipError::FileNotFound)
+    }
+}
+
+/// The package being read: the one place its parts are read from, with
+/// their content types. A part is read when the reader of what refers to it
+/// asks for it, and nothing of the package stays once the workbook is read.
+pub(crate) struct PartStore<'a> {
+    package:   Box<dyn Package + 'a>,
     /// `Override` of `[Content_Types].xml`: part name (`/xl/...`) -> type.
     overrides: HashMap<String, String>,
     /// `Default` of `[Content_Types].xml`: extension (lower case) -> type.
     defaults:  HashMap<String, String>,
+    /// The same as they were read, in their order: (extension, type).
+    extension_types: Vec<(String, String)>,
 }
 
-/// Where parts kept may be named: the relationships part, the folder of the
-/// parts it refers to, which relationships go to parts kept.
-type Seed<'a> = (&'a str, &'a str, fn(&str) -> bool);
-
-impl PartStore {
-    pub(crate) fn read<R: Read + io::Seek>(arv: &mut zip::read::ZipArchive<R>) -> Self {
-        let mut store = PartStore::default();
-        let charts: Vec<String> = arv
-            .file_names()
-            .filter(|name| {
-                KEPT_FOLDERS.iter().any(|folder| {
-                    name.strip_prefix(folder).is_some_and(|rest| {
-                        !rest.contains('/') && extension(rest).eq_ignore_ascii_case("xml")
-                    })
-                })
-            })
-            .map(str::to_string)
-            .collect();
-        // What elements of the sheets kept as read may refer to: the pictures
-        // of the ActiveX controls (what Excel shows in their place: the `r:id`
-        // of their `controlPr`) and the background picture (`picture`), the
-        // printer settings of custom views, custom properties.
-        let mut pictures = Vec::new();
-        let sheet_rels: Vec<String> = arv
-            .file_names()
-            .filter(|n| n.starts_with("xl/worksheets/_rels/") && extension(n).eq_ignore_ascii_case("rels"))
-            .map(str::to_string)
-            .collect();
-        for name in sheet_rels {
-            let Some(rels) = read_part(arv, &name) else { continue };
-            for rel in read_relationships(&rels) {
-                if !rel.external && is_sheet_kept_target(&rel.rel_type) {
-                    pictures.push((join_paths("xl/worksheets", &rel.target), 0));
-                }
-            }
-        }
-        // The parts of the workbook and of the package kept (in folders of
-        // their own or not: `xl/connections.xml`, `docMetadata/LabelInfo.xml`),
-        // the query tables of the tables.
-        let seeds: [Seed<'_>; 2] = [
-            ("xl/_rels/workbook.xml.rels", "xl", KeptRelationships::is_kept_type),
-            ("_rels/.rels", "", is_package_kept_type),
-        ];
-        for (rels_name, dir, kept) in seeds {
-            let Some(rels) = read_part(arv, rels_name) else { continue };
-            for rel in read_relationships(&rels) {
-                if !rel.external && kept(&rel.rel_type) {
-                    pictures.push((join_part(dir, &rel.target), 0));
-                }
-            }
-        }
-        let table_rels: Vec<String> = arv
-            .file_names()
-            .filter(|n| n.starts_with("xl/tables/_rels/") && extension(n).eq_ignore_ascii_case("rels"))
-            .map(str::to_string)
-            .collect();
-        for name in table_rels {
-            let Some(rels) = read_part(arv, &name) else { continue };
-            let list = read_relationships(&rels);
-            if !list.iter().any(|r| KeptRelationships::is_kept_type(&r.rel_type)) {
-                continue;
-            }
-            for rel in list.iter().filter(|r| !r.external && KeptRelationships::is_kept_type(&r.rel_type)) {
-                pictures.push((join_paths("xl/tables", &rel.target), 0));
-            }
-            store.files.insert(name, rels);
-        }
-        if charts.is_empty() && pictures.is_empty() {
-            return store;
-        }
-        if let Some(data) = read_part(arv, CONTENT_TYPES) {
+impl<'a> PartStore<'a> {
+    /// The package in `reader`.
+    pub(crate) fn open<R: Read + io::Seek + 'a>(reader: R) -> Result<Self, XlsxError> {
+        let mut store = Self {
+            package:   Box::new(Archive::new(reader)?),
+            overrides: HashMap::new(),
+            defaults:  HashMap::new(),
+            extension_types: Vec::new(),
+        };
+        if let Some(data) = store.bytes(CONTENT_TYPES) {
             store.read_content_types(&data);
         }
-        let mut pending: Vec<(String, usize)> = charts.into_iter().map(|c| (c, 0)).collect();
-        pending.extend(pictures);
-        while let Some((path, depth)) = pending.pop() {
-            if store.files.contains_key(&path) {
-                continue;
-            }
-            let Some(data) = read_part(arv, &path) else {
-                continue;
-            };
-            store.files.insert(path.clone(), data);
-            let rels_path = rels_path(&path);
-            let Some(rels) = read_part(arv, &rels_path) else {
-                continue;
-            };
-            if depth < MAX_DEPTH {
-                for rel in read_relationships(&rels) {
-                    if !rel.external {
-                        pending.push((join_paths(directory(&path), &rel.target), depth + 1));
-                    }
-                }
-            }
-            store.files.insert(rels_path, rels);
+        Ok(store)
+    }
+
+    /// A package of the parts given (name, content): what an object made
+    /// here is read from, as one of a file is.
+    pub(crate) fn of_parts(parts: Vec<(String, Vec<u8>)>) -> PartStore<'static> {
+        PartStore {
+            package:   Box::new(Held(parts.into_iter().collect())),
+            overrides: HashMap::new(),
+            defaults:  HashMap::new(),
+            extension_types: Vec::new(),
         }
-        store
+    }
+
+    /// The relationships given, as those of the part at `path`.
+    pub(crate) fn relationships_made(
+        &self,
+        path: &str,
+        list: Vec<ReadRelationship>,
+    ) -> Relationships<'_> {
+        Relationships {
+            store: self,
+            dir: directory(path).to_string(),
+            list,
+        }
+    }
+
+    /// The part at `path`, to read from: an error when it is not there or
+    /// cannot be read.
+    pub(crate) fn part_reader(
+        &self,
+        path: &str,
+    ) -> Result<io::Cursor<Vec<u8>>, zip::result::ZipError> {
+        self.package.read(path).map(io::Cursor::new)
+    }
+
+    /// The content of the part at `path`, when it is there.
+    pub(crate) fn bytes(&self, path: &str) -> Option<Vec<u8>> {
+        self.package.read(path).ok()
+    }
+
+    /// The content of the XML part at `path` as UTF-8.
+    pub(crate) fn xml(&self, path: &str) -> Option<Vec<u8>> {
+        self.bytes(path).map(crate::reader::driver::xml_as_utf8)
+    }
+
+    /// The relationships of the part at `path` (none when it has no
+    /// relationships part); of the package with `""`.
+    pub(crate) fn relationships(&self, path: &str) -> Relationships<'_> {
+        Relationships {
+            store: self,
+            dir:   directory(path).to_string(),
+            list:  self
+                .bytes(&rels_path(path))
+                .map(|data| read_relationships(&data))
+                .unwrap_or_default(),
+        }
     }
 
     fn read_content_types(&mut self, data: &[u8]) {
@@ -207,7 +230,8 @@ impl PartStore {
                             get_attribute(&e, b"Extension"),
                             get_attribute(&e, b"ContentType"),
                         ) {
-                            self.defaults.insert(ext.to_ascii_lowercase(), t);
+                            self.defaults.insert(ext.to_ascii_lowercase(), t.clone());
+                            self.extension_types.push((ext, t));
                         }
                     }
                     _ => {}
@@ -216,6 +240,21 @@ impl PartStore {
                 Ok(_) => {}
             }
         }
+    }
+
+    /// The type `[Content_Types].xml` gives the part at `path` by its name
+    /// (an `Override`; names are compared without regard to case).
+    pub(crate) fn override_type(&self, path: &str) -> Option<String> {
+        let name = format!("/{path}");
+        self.overrides
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+            .map(|(_, t)| t.clone())
+    }
+
+    /// The types `[Content_Types].xml` gives by extension, as read.
+    pub(crate) fn extension_types(&self) -> &[(String, String)] {
+        &self.extension_types
     }
 
     /// A part of the content `data` named `path`, of the type the package
@@ -243,8 +282,8 @@ impl PartStore {
     /// The relationships of the part at `path` (a table) of types kept, read
     /// from the file: (id, type, the part they go to).
     pub(crate) fn kept_relationships_of(&self, path: &str) -> Vec<(String, String, String)> {
-        let Some(rels) = self.files.get(&rels_path(path)) else { return Vec::new() };
-        read_relationships(rels)
+        let Some(rels) = self.bytes(&rels_path(path)) else { return Vec::new() };
+        read_relationships(&rels)
             .into_iter()
             .filter(|r| !r.external && KeptRelationships::is_kept_type(&r.rel_type))
             .map(|r| {
@@ -260,10 +299,10 @@ impl PartStore {
     }
 
     fn part_at(&self, path: &str, depth: usize) -> Option<KeptPart> {
-        let data = self.files.get(path)?.clone();
+        let data = self.bytes(path)?;
         let mut relationships = Vec::new();
-        if let Some(rels) = self.files.get(&rels_path(path)) {
-            for rel in read_relationships(rels) {
+        if let Some(rels) = self.bytes(&rels_path(path)) {
+            for rel in read_relationships(&rels) {
                 let part = if rel.external || depth >= MAX_DEPTH {
                     None
                 } else {
@@ -409,7 +448,15 @@ impl KeptPart {
         let mut targets = Vec::with_capacity(self.relationships.len());
         for relationship in &self.relationships {
             targets.push(match &relationship.part {
-                Some(part) => format!("/{}", part.write(writer_mng)?),
+                Some(part) => {
+                    let written = part.write(writer_mng)?;
+                    // (As read, when it is written where it was read.)
+                    if written == part.path && path == self.path {
+                        relationship.target.clone()
+                    } else {
+                        format!("/{written}")
+                    }
+                }
                 None => relationship.target.clone(),
             });
         }
@@ -681,10 +728,6 @@ impl KeptRelationships {
     /// Keeps the element `tree` (named `name`).
     pub(crate) fn add_tree(&mut self, name: &str, tree: crate::tree::Tree) {
         self.xml.push((name.to_string(), tree));
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.list.is_empty() && self.xml.is_empty()
     }
 
     /// Renames a sheet in the parts and the elements kept.
@@ -1090,19 +1133,23 @@ impl std::fmt::Display for CellRef {
 }
 
 /// The name to write a part under: its own when it is free, or the next
-/// free one like it (`chart3.xml` -> `chart4.xml`). Pictures get names of
-/// their own (`xl/media/chartImage1.png`), as the pictures of the sheets are
-/// written after the drawings and would take theirs.
+/// free one like it (`chart3.xml` -> `chart4.xml`). While the sheets are
+/// written, pictures get names of their own (`xl/media/chartImage1.png`), as
+/// the pictures of the sheets are written after the drawings and would take
+/// theirs; once they are, a picture keeps its name when it is free.
 fn free_name<W: io::Seek + io::Write>(writer_mng: &mut WriterManager<W>, path: &str) -> String {
     let dir = directory(path);
     let ext = extension(path);
     let name = file_name(path);
     let stem = name.strip_suffix(&format!(".{ext}")).unwrap_or(name);
     let is_media = dir == PKG_MEDIA;
-    if !is_media && !writer_mng.check_file_exist(path) {
+    let settled = writer_mng.sheets_written();
+    if (!is_media || settled) && !writer_mng.check_file_exist(path) {
         return path.to_string();
     }
-    let stem = if is_media {
+    let stem = if is_media && settled {
+        "image"
+    } else if is_media {
         "chartImage"
     } else {
         stem.trim_end_matches(|c: char| c.is_ascii_digit())
@@ -1128,15 +1175,6 @@ pub(crate) fn relationships_path(path: &str) -> String {
     rels_path(path)
 }
 
-pub(crate) fn read_part<R: Read + io::Seek>(
-    arv: &mut zip::read::ZipArchive<R>,
-    path: &str,
-) -> Option<Vec<u8>> {
-    let mut data = Vec::new();
-    zip_by_name(arv, path).ok()?.read_to_end(&mut data).ok()?;
-    Some(data)
-}
-
 fn directory(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
@@ -1155,6 +1193,67 @@ fn rels_path(path: &str) -> String {
         format!("_rels/{}.rels", file_name(path))
     } else {
         format!("{dir}/_rels/{}.rels", file_name(path))
+    }
+}
+
+/// The relationships of a part, as read.
+pub(crate) struct Relationships<'s> {
+    store: &'s PartStore<'s>,
+    /// The folder of the part they are of.
+    dir:   String,
+    list:  Vec<ReadRelationship>,
+}
+
+/// The part a relationship goes to.
+pub(crate) struct Related {
+    /// Its name in the package.
+    pub(crate) path: String,
+    /// Its content (empty when the package has no such part).
+    pub(crate) data: Vec<u8>,
+}
+
+impl Related {
+    /// The name of its file (`image1.png`).
+    pub(crate) fn file_name(&self) -> &str {
+        file_name(&self.path)
+    }
+
+    /// The extension of its file, in lower case.
+    pub(crate) fn extension(&self) -> String {
+        extension(&self.path).to_lowercase()
+    }
+}
+
+impl Relationships<'_> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &ReadRelationship> {
+        self.list.iter()
+    }
+
+    pub(crate) fn find(&self, id: &str) -> Option<&ReadRelationship> {
+        self.list.iter().find(|r| r.id == id)
+    }
+
+    /// The name in the package of the part a relationship goes to (empty
+    /// for what is outside the package).
+    pub(crate) fn path(&self, rel: &ReadRelationship) -> String {
+        if rel.external {
+            String::new()
+        } else {
+            join_part(&self.dir, &rel.target)
+        }
+    }
+
+    /// The part the relationship `id` goes to, read.
+    pub(crate) fn related(&self, id: &str) -> Option<Related> {
+        let rel = self.find(id).filter(|r| !r.external)?;
+        let path = self.path(rel);
+        let data = self.store.xml(&path).unwrap_or_default();
+        Some(Related { path, data })
+    }
+
+    /// The package they were read from.
+    pub(crate) fn store(&self) -> &PartStore<'_> {
+        self.store
     }
 }
 

@@ -89,7 +89,7 @@ fn threaded_comments_round_trip() {
         "{types}"
     );
 
-    let back = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let back = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     assert_eq!(back.persons(), book.persons());
     let ws = back.sheet(0).unwrap();
     let list = ws.threaded_comments();

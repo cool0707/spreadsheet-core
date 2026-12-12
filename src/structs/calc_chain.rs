@@ -86,7 +86,7 @@ impl CalcChain {
         if self.entries.is_empty() {
             return None;
         }
-        let sheets = wb.sheet_collection_no_check();
+        let sheets = wb.sheet_collection();
         let mut writer = Writer::new(Cursor::new(Vec::new()));
         let mut any = false;
         for entry in &self.entries {
@@ -99,7 +99,7 @@ impl CalcChain {
             // (A cell without a formula, or an array formula that is no longer
             // one or the other way round: Excel does not open such a chain.)
             let sheet = &sheets[index];
-            if sheet.is_deserialized() {
+            {
                 let Some(formula) = sheet
                     .cell(&*entry.cell)
                     .filter(|c| c.is_formula())

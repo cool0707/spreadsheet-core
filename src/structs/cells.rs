@@ -262,12 +262,6 @@ impl Cells {
         self.iter_mut().collect()
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use collection_mut()")]
-    pub(crate) fn get_collection_mut(&mut self) -> Vec<&mut Cell> {
-        self.collection_mut()
-    }
-
     /// Iterates all rows cells in a given column, sorted by the row index.
     #[inline]
     pub fn iter_rows_with_cells_by_column(

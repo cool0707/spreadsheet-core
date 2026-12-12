@@ -66,7 +66,7 @@ fn changed(
 }
 
 fn written_again(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let mut out = Cursor::new(Vec::new());
     writer::xlsx::write_writer(&book, &mut out).unwrap();
     parts(&out.into_inner())

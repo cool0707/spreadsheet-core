@@ -111,27 +111,7 @@ impl Fill {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use default_value()")]
-    pub(crate) fn get_default_value() -> Self {
-        let mut def = Self::default();
-        let mut pfill = PatternFill::default();
-        pfill.set_pattern_type(PatternValues::None);
-        def.set_pattern_fill(pfill);
-        def
-    }
-
-    #[inline]
     pub(crate) fn default_value_2() -> Self {
-        let mut def = Self::default();
-        let mut pfill = PatternFill::default();
-        pfill.set_pattern_type(PatternValues::Gray125);
-        def.set_pattern_fill(pfill);
-        def
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use default_value_2()")]
-    pub(crate) fn get_default_value_2() -> Self {
         let mut def = Self::default();
         let mut pfill = PatternFill::default();
         pfill.set_pattern_type(PatternValues::Gray125);
@@ -159,11 +139,6 @@ impl Fill {
                 }
             },
         ))
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
     }
 
     // When opened in software such as Excel, it is visually blank.

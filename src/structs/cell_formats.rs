@@ -31,23 +31,6 @@ impl CellFormats {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_format()")]
-    pub(crate) fn get_cell_format(&self) -> &[CellFormat] {
-        self.cell_format()
-    }
-
-    #[inline]
-    pub(crate) fn cell_format_mut(&mut self) -> &mut Vec<CellFormat> {
-        &mut self.cell_format
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_format_mut()")]
-    pub(crate) fn get_cell_format_mut(&mut self) -> &mut Vec<CellFormat> {
-        self.cell_format_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_cell_format(&mut self, value: CellFormat) -> &mut Self {
         self.cell_format.push(value);
         self

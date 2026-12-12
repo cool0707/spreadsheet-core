@@ -24,7 +24,7 @@ use super::{
 use crate::{
     structs::{
         MediaObject,
-        raw::RawRelationships,
+        Relationships,
     },
     tree::Tree,
     writer::driver::write_start_tag,
@@ -71,7 +71,7 @@ impl AnchorContent {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty: bool,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
         charts: bool,
     ) -> bool {
         let local = e.local_name().into_inner().to_vec();
@@ -178,12 +178,6 @@ impl AnchorContent {
             v.images(out);
         }
     }
-
-    /// Whether it holds a picture or a group (what the drawing lists as an
-    /// image).
-    pub(crate) fn is_image(&self) -> bool {
-        self.picture.is_some() || self.group_shape.is_some()
-    }
 }
 
 /// Whether a frame read holds a chart of the kind the model reads.
@@ -195,7 +189,7 @@ fn is_chart(tree: &Tree) -> bool {
 
 /// A chart's frame read into the model from its tree (`None` when the
 /// model cannot read it).
-fn model_frame(tree: &Tree, rels: Option<&RawRelationships>) -> Option<GraphicFrame> {
+fn model_frame(tree: &Tree, rels: Option<&Relationships<'_>>) -> Option<GraphicFrame> {
     rels?;
     let xml = tree.to_xml();
     let mut reader = Reader::from_reader(xml.as_bytes());

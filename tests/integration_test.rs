@@ -1,8 +1,6 @@
 #![allow(warnings)]
 #![allow(clippy::all)]
 
-extern crate chrono;
-extern crate umya_spreadsheet;
 use std::{
     env,
     ffi::c_void,
@@ -205,18 +203,6 @@ fn wite_with_password() {
 }
 
 #[test]
-fn lazy_read_and_wite() {
-    // reader
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
-    read_and_wite_method(&mut book);
-
-    // writer
-    let path = std::path::Path::new("./tests/result_files/bbb_lazy.xlsx");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
 fn read_and_wite_libre2() {
     // reader
     let path = std::path::Path::new("./tests/test_files/libre2.xlsx");
@@ -231,36 +217,8 @@ fn read_and_wite_libre2() {
 fn read_large_string() {
     // reader
     let path = std::path::Path::new("./tests/test_files/aaa_large_string.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
     // let _ns = book.sheet_by_name_mut("Sheet1").unwrap();
-}
-
-#[test]
-fn lazy_read_and_wite_large_string() {
-    // reader
-    let start = Instant::now();
-    let path = std::path::Path::new("./tests/test_files/aaa_large_string.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
-    let ns = book.new_sheet("new sheet").unwrap();
-    let end = start.elapsed();
-    println!("read:{}.{:03}sec.", end.as_secs(), end.subsec_millis());
-
-    let start = Instant::now();
-    for r in 1..5000 {
-        for c in 1..30 {
-            let cell = ns.cell_mut((c, r));
-            let _unused = cell.set_value_string(format!("r{}c{}", r, c));
-        }
-    }
-    let end = start.elapsed();
-    println!("edit:{}.{:03}sec.", end.as_secs(), end.subsec_millis());
-
-    // writer
-    let start = Instant::now();
-    let path = std::path::Path::new("./tests/result_files/bbb_large_string.xlsx");
-    let _unused = writer::xlsx::write(&book, path);
-    let end = start.elapsed();
-    println!("write:{}.{:03}sec.", end.as_secs(), end.subsec_millis());
 }
 
 #[test]
@@ -271,12 +229,11 @@ fn profile_large_string_memory() {
 
     let path = profile_input_path();
     println!("profile_file:{}", path.display());
-    let mut book = reader::xlsx::lazy_read(&path).unwrap();
+    let mut book = reader::xlsx::read(&path).unwrap();
     print_large_file_checkpoint("lazy_read", total);
 
     if env::var_os("UMYA_PROFILE_DESERIALIZE").is_some() {
         let sheet_name = env::var("UMYA_PROFILE_SHEET").unwrap_or_else(|_| "Sheet1".to_string());
-        book.read_sheet_by_name(&sheet_name);
         print_large_file_checkpoint("deserialize_sheet", total);
     }
 
@@ -303,45 +260,6 @@ fn profile_large_string_memory() {
         _ => writer::xlsx::write(&book, &output_path).unwrap(),
     }
     print_large_file_checkpoint("write", total);
-}
-
-#[test]
-#[ignore]
-fn profile_large_string_stream_memory() {
-    let total = Instant::now();
-    print_large_file_checkpoint("start", total);
-
-    let path = profile_input_path();
-    let sheet_name = env::var("UMYA_PROFILE_SHEET").unwrap_or_else(|_| "Sheet1".to_string());
-    println!("profile_file:{}", path.display());
-    println!("profile_sheet:{sheet_name}");
-
-    let mut cell_count = 0usize;
-    reader::xlsx::read_sheet_by_name_stream(&path, &sheet_name, |_| {
-        cell_count += 1;
-        if cell_count % 500_000 == 0 {
-            print_large_file_checkpoint(&format!("stream_cells_{cell_count}"), total);
-        }
-    })
-    .unwrap();
-
-    println!("stream_cell_count:{cell_count}");
-    print_large_file_checkpoint("stream_done", total);
-}
-
-#[test]
-fn lazy_read_and_wite_no_edit() {
-    // reader
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let book = reader::xlsx::lazy_read(path).unwrap();
-
-    let cells = book.lazy_read_sheet_cells(0).unwrap();
-    assert_eq!("英語", cells.cell_value((5, 12)).value());
-    assert_eq!("英語", cells.cell_value("E12").value());
-
-    // writer
-    let path = std::path::Path::new("./tests/result_files/bbb_lazy_no_edit.xlsx");
-    let _unused = writer::xlsx::write(&book, path);
 }
 
 fn read_and_wite_method(book: &mut Workbook) {
@@ -451,17 +369,6 @@ fn read_and_wite_by_empty() {
 }
 
 #[test]
-fn lazy_read_and_wite_by_empty() {
-    // reader
-    let path = std::path::Path::new("./tests/test_files/aaa_empty.xlsx");
-    let book = reader::xlsx::lazy_read(path).unwrap();
-
-    // writer
-    let path = std::path::Path::new("./tests/result_files/bbb_lazy_empty.xlsx");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
 fn read_and_wite_xlsm() {
     // reader
     let path = std::path::Path::new("./tests/test_files/aaa.xlsm");
@@ -470,44 +377,6 @@ fn read_and_wite_xlsm() {
 
     // writer
     let path = std::path::Path::new("./tests/result_files/bbb.xlsm");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
-fn lazy_read_and_wite_xlsm() {
-    // reader
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsm");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
-    read_and_wite_xlsm_method(&mut book);
-
-    // writer
-    let path = std::path::Path::new("./tests/result_files/bbb_lazy.xlsm");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
-fn lazy_read_and_wite_xlsm2() {
-    // reader
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsm");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
-
-    let sheet = book.sheet_by_name_mut("Sheet1").unwrap();
-    let cell = sheet.cell_mut((1, 2));
-    cell.set_value("test");
-
-    // writer
-    let path = std::path::Path::new("./tests/result_files/bbb_lazy2.xlsm");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
-fn lazy_read_and_wite_xlsm_no_edit() {
-    // reader
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsm");
-    let book = reader::xlsx::lazy_read(path).unwrap();
-
-    // writer
-    let path = std::path::Path::new("./tests/result_files/bbb_lazy_no_edit.xlsm");
     let _unused = writer::xlsx::write(&book, path);
 }
 
@@ -888,7 +757,7 @@ fn new_sheet_and_edit() {
     const TEST_SHEET: &str = "Sheet2233";
 
     let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
 
     // set cell value
     let sheet = book.new_sheet(TEST_SHEET).unwrap();
@@ -903,7 +772,7 @@ fn new_sheet_and_edit() {
     let path = std::path::Path::new("./tests/result_files/bbb_new_sheet_value.xlsx");
     let _unused = writer::xlsx::write(&book, path);
 
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
     let a2_value = book
         .sheet_by_name_mut(TEST_SHEET)
         .unwrap()
@@ -945,7 +814,7 @@ fn three_digit_hex_color_with_hash() {
     const TEST_SHEET: &str = "Sheet2233";
 
     let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
 
     // set cell value
     let sheet = book.new_sheet(TEST_SHEET).unwrap();
@@ -960,7 +829,7 @@ fn three_digit_hex_color_with_hash() {
     let path = std::path::Path::new("./tests/result_files/three_digit_hex_color_with_hash.xlsx");
     let _unused = writer::xlsx::write(&book, path);
 
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
     let a2_value = book
         .sheet_by_name_mut(TEST_SHEET)
         .unwrap()
@@ -1002,7 +871,7 @@ fn three_digit_hex_color_without_hash() {
     const TEST_SHEET: &str = "Sheet2233";
 
     let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
 
     // set cell value
     let sheet = book.new_sheet(TEST_SHEET).unwrap();
@@ -1017,7 +886,7 @@ fn three_digit_hex_color_without_hash() {
     let path = std::path::Path::new("./tests/result_files/three_digit_hex_color_without_hash.xlsx");
     let _unused = writer::xlsx::write(&book, path);
 
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
     let a2_value = book
         .sheet_by_name_mut(TEST_SHEET)
         .unwrap()
@@ -1509,26 +1378,6 @@ fn issue_147() {
 }
 
 #[test]
-fn html_to_richtext_test() {
-    let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::read(path).unwrap();
-    let mut sheet = book.sheet_by_name_mut("Sheet1").unwrap();
-
-    let html = r##"<font color="red">test</font><br><font class="test" color="#48D1CC">TE<b>S</b>T<br/>TEST</font>"##;
-    let richtext = helper::html::html_to_richtext(html).unwrap();
-
-    sheet.cell_mut("G16").set_rich_text(richtext);
-    sheet
-        .cell_mut("G16")
-        .style_mut()
-        .alignment_mut()
-        .set_wrap_text(true);
-
-    let path = std::path::Path::new("./tests/result_files/bbb_html_to_richtext.xlsx");
-    let _unused = writer::xlsx::write(&book, path);
-}
-
-#[test]
 fn issue_162() {
     let path = std::path::Path::new("./tests/test_files/issue_162.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
@@ -1728,7 +1577,7 @@ fn issue_194() {
 fn issue_200() {
     let input_buffer = std::fs::read("./tests/test_files/issue_200.xlsx").unwrap();
     let cursor = std::io::Cursor::new(input_buffer);
-    let workbook = reader::xlsx::read_reader(cursor, true).unwrap();
+    let workbook = reader::xlsx::read_reader(cursor).unwrap();
     let output_file = std::fs::File::create("./tests/result_files/issue_200.xlsx").unwrap();
     writer::xlsx::write_writer(&workbook, output_file).unwrap();
 }
@@ -2019,8 +1868,7 @@ fn issue_225() {
 #[test]
 fn issue_227() {
     let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
-    book.read_sheet_by_name("Sheet2");
+    let mut book = reader::xlsx::read(path).unwrap();
     let sheet = book.sheet_by_name("Sheet2").unwrap();
     assert_eq!("3", sheet.cell("B6").unwrap().value());
 }
@@ -2040,7 +1888,7 @@ fn issue_230() {
 #[test]
 fn issue_232() {
     let path = std::path::Path::new("./tests/test_files/issue_232.xlsx");
-    let mut book = reader::xlsx::lazy_read(path).unwrap();
+    let mut book = reader::xlsx::read(path).unwrap();
 
     let path = std::path::Path::new("./tests/result_files/issue_232.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -2347,7 +2195,7 @@ fn issue_297() {
 fn issue_298() {
     // reader
     let path = std::path::Path::new("./tests/test_files/issue_298.xlsx");
-    // let book = reader::xlsx::lazy_read(path).unwrap();
+    // let book = reader::xlsx::read(path).unwrap();
     let book = reader::xlsx::read(path).unwrap();
 
     // let cells = book.lazy_read_sheet_cells(0).unwrap();
@@ -2383,7 +2231,7 @@ fn row_thick_top_roundtrips() {
     let sheet_xml = zip_entry_to_string(&xlsx, "xl/worksheets/sheet1.xml");
     assert!(sheet_xml.contains("thickTop=\"1\""));
 
-    let roundtrip = reader::xlsx::read_reader(std::io::Cursor::new(xlsx), true).unwrap();
+    let roundtrip = reader::xlsx::read_reader(std::io::Cursor::new(xlsx)).unwrap();
     assert!(
         roundtrip
             .sheet(0)
@@ -2589,7 +2437,7 @@ fn theme_and_indexed_styles_do_not_alias_in_cell_row_column_or_dxf() {
     // referenced IDs.
     assert!(styles.matches(r#"theme="1""#).count() >= 4, "{styles}");
     assert!(styles.matches(r#"indexed="1""#).count() >= 3, "{styles}");
-    let reopened = reader::xlsx::read_reader(std::io::Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(std::io::Cursor::new(bytes)).unwrap();
     let sheet = reopened.sheet(0).unwrap();
     let consumers = [
         sheet.style("A1"),
@@ -2692,11 +2540,9 @@ fn expanded_font_and_fill_colours_survive_all_style_consumers() {
             .unwrap();
         std::io::Write::write_all(&mut out, &data).unwrap();
     }
-    let reopened = reader::xlsx::read_reader(
-        std::io::Cursor::new(out.finish().unwrap().into_inner()),
-        true,
-    )
-    .unwrap();
+    let reopened =
+        reader::xlsx::read_reader(std::io::Cursor::new(out.finish().unwrap().into_inner()))
+            .unwrap();
     let sheet = reopened.sheet(0).unwrap();
     for style in [
         sheet.style("A1"),
@@ -2773,11 +2619,9 @@ fn border_colours_import_on_all_sides_from_expanded_xml() {
             .unwrap();
         std::io::Write::write_all(&mut out, &data).unwrap();
     }
-    let reopened = reader::xlsx::read_reader(
-        std::io::Cursor::new(out.finish().unwrap().into_inner()),
-        true,
-    )
-    .unwrap();
+    let reopened =
+        reader::xlsx::read_reader(std::io::Cursor::new(out.finish().unwrap().into_inner()))
+            .unwrap();
     let borders = reopened.sheet(0).unwrap().style("C3").borders().unwrap();
     assert!(borders.diagonal_up());
     for border in [
@@ -2844,7 +2688,7 @@ fn formula_cached_values_are_written_with_typed_xml_and_roundtrip() {
     let a5 = cell_fragment(&sheet_xml, "A5");
     assert!(a5.contains("<v/>"));
 
-    let roundtrip = reader::xlsx::read_reader(std::io::Cursor::new(xlsx), true).unwrap();
+    let roundtrip = reader::xlsx::read_reader(std::io::Cursor::new(xlsx)).unwrap();
     let roundtrip_sheet = roundtrip.sheet(0).unwrap();
 
     let a1_cell = roundtrip_sheet.cell("A1").unwrap();
@@ -2875,7 +2719,7 @@ fn write_keeps_shared_formula_metadata_stable() {
     let source_shared = shared_formula_signatures(&source_sheet_xml);
     assert!(!source_shared.is_empty());
 
-    let workbook = reader::xlsx::read_reader(std::io::Cursor::new(source_bytes), true).unwrap();
+    let workbook = reader::xlsx::read_reader(std::io::Cursor::new(source_bytes)).unwrap();
     let rewritten = workbook_to_xlsx_bytes(&workbook);
     let rewritten_sheet_xml = zip_entry_to_string(&rewritten, "xl/worksheets/sheet1.xml");
     let rewritten_shared = shared_formula_signatures(&rewritten_sheet_xml);

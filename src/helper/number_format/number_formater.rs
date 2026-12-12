@@ -28,7 +28,7 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
         for ite in scale_regex.captures(&format).ok().flatten().unwrap().iter() {
             matches.push(ite.unwrap().as_str());
         }
-        scale = f64::from(1000i32.pow(num_traits::cast(matches[2].len()).unwrap()));
+        scale = f64::from(1000i32.pow(u32::try_from(matches[2].len()).unwrap()));
 
         format = trailing_comma_regex.replace_all(&format, "$1").into();
     }

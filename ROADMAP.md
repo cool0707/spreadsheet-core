@@ -1,0 +1,263 @@
+# ロードマップ: モデルを正にする
+
+2026-12-12 のコードレビューで決めた整理の道筋。
+方針は 1 つ: **ブック（umya-spreadsheet の `Workbook`）を正とし、読み込み・編集・計算・書き出しをすべてその上で行う。**
+モデルの外に同じものの写しを持たない。モデルの前後でファイルのバイトや XML を直に触らない。
+
+行数は 2026-12-12 時点の概数。「ホスト」は xljs と RAS。
+
+## 決めたこと
+
+| # | 決定 |
+|---|---|
+| D1 | umya-spreadsheet は `gridcraft-core`・`gridcraft-formula`・`gridcraft-numfmt` に依存する。数式の解析と書き換え・A1 参照・表示形式はそこに 1 つだけ持つ。 |
+| D2 | GridCraft 本家の変更（取り込み元 `8bde636`・2026-11-14 より後）を取り込んでから、追従をやめる。以後 `gridcraft/` は自分のコードとして削り、変える。 |
+| D3 | umya のブックに対する `Cells`/`Outline` の実装（アダプタ）を、このリポジトリの 1 つのクレートにする。解析済みの数式・計算結果・スピルはブックが持つ。 |
+| D4 | 遅延読み込み（`lazy_read`）は廃止する。 |
+| D5 | 型付きのグラフのモデル（`structs/drawing/charts/`・`structs/chart.rs`）は消す。グラフは「枠のアンカー + グラフの部品の木」の 1 つの形で持つ。作成と変更は RAS の `patch/chart.rs` を移した API（XML を作って `add_object`・`set_chart_xml`）で行い、RAS もそれを使う。既存の `new_chart` との互換は取らない。 |
+| D6 | 今の `new_chart` で作れて RAS の実装で作れないもの（3-D・バブル・補助円付き円・軸のタイトルなど）は、型付きのモデルを消す前に、移した API に足す（M5）。旧い出力とテストを比べる相手にできるのは消す前だけなので。 |
+| D7 | xljs は後から合わせる。RAS は各段階で一緒に直す。 |
+
+## 進め方
+
+- 作業は統合ブランチ（`model-first`）で進め、段階ごとに `main` に入れるかはその都度決める。
+  xljs は `main` を見ているので、公開 API を消す段階（M2 以降）を `main` に入れるのは、xljs が合わせられるときにする（それまで xljs は今の `main` か、リビジョンの固定で動く）。
+- RAS は同じ名前のブランチで一緒に直す（`tools/core-branch.sh` の仕組み）。
+- 各段階の終わりに: `cargo test --workspace`、M0 の往復テスト、RAS のテスト。
+- 命名の整理は、その領域を触る段階で一緒に行う（末尾の表）。
+- 段階を終えたら README の該当する節と、この文書の状態を直す。
+
+## 状態（2026-12-12）
+
+ブランチ `claude/practical-cannon-eqzlq1`。M0・M1・M2 を実施した。RAS と xljs はまだ合わせていない。
+
+| 段階 | 状態 | 持ち越したもの |
+|---|---|---|
+| M0 | 済み | `#[deprecated] get_*` の別名（約 1,900。RAS の置き換えが先）。`OleObject::two_cell_anchor` と `ole_id` の引数（M6 へ）。`vml_style` は 2 つのまま（引数の意味が違う。M6 へ）。`extern crate` 2 行。`byteorder`。 |
+| M1 | 済み | 本家 `a13d6261`（v0.20.0）まで取り込み、追従を終えた。`Calc::circular`・手動計算・表示桁の精度は残した。 |
+| M2 | 1・2・4・5・7 と、3 のうち `RichData`・`vba_signatures` は済み | 3 の `PageSetup.object_data`・`OleObject.object_data`（M6 へ）。3 のピボットのキャッシュの共有と `WriterManager.shared_parts`（部品を共有して持つ形が要る。M3 と一緒に）。6 の `helper/prefixes.rs`（型付きの描画の読み手を全部名前空間で読む形に変える仕事。M6 へ。往復テストの `SETTLES_LATER` の例外もそのとき外す）。 |
+
+M2 の計測（リリースビルド、M0 の時点 `a794fcd` と比べる）:
+
+| ファイル | 読む時間 | 読んだ後のメモリ | 書く時間 | 書くときのメモリ |
+|---|---|---|---|---|
+| `aaa_large_string.xlsx` | 613–623 ms → 612–621 ms | 199 MB → 199 MB | 1,085 ms → 1,110 ms | 207 MB → 223 MB |
+| `issue_188_2.xlsx` | 122 ms → 83 ms | 32 MB → 28 MB | | |
+
+書くときの +16 MB は、共有文字列の表を書くたびに作り直すことの代価（セルごとに項目を作っている）。`SharedStringTable::set_cell` が `Arc<str>` を共有すれば減る（M4 で）。
+
+出力の変わったところ（往復は安定）: `xl/sharedStrings.xml` の並びとセルの `<v>` の番号。運んだ部品の `.rels` の Target は読んだときの形（相対）。セルの画像のメディアに Override が付く。`/_rels/.rels` への余分な Override は書かない。
+
+### ホスト側で合わせるところ
+
+umya-spreadsheet:
+
+- `reader::xlsx::read_reader(reader)` は引数 1 つ（真偽値はない）。`lazy_read` は `read` に。
+- なくなったもの: `read_sheet*`・`read_sheet_collection`・`sheet_collection_no_check`・`lazy_read_sheet_cells`・`read_sheet_by_name_stream`・`XlsxError::NotDeserialized`、`CellRawValue::Lazy`・`set_value_lazy`・`value_lazy`、`helper::html`、chrono の日付の関数（`excel_to_date_time_chrono`・`excel_to_date_time_object`）、旧い HLS の色の関数、`streaming_writer`、型付きのピボットの構造体、`structs::raw`、`Workbook::ribbon_xml_data`、`trait AnchorEdit`（`Model` のメソッドに）。
+- `ARGB8` は `rgb` クレートの型ではなく自前の構造体。
+
+gridcraft:
+
+- `Cells`: `python_result`・`stored`・`has_formula` はない。`CellView.python` はない。
+- `Outline`: `pivot_report`・`pivot_data` が増えた（既定の実装あり）。`name()` のシートに `usize::MAX` が来ることがある。
+- `Host::outline()`・`note_volatile()`、`FnSpec::volatile` はない。
+- `Calc::rebuild`・`recalc_all`・`cells_changed`、`recalc::evaluate`・`evaluate_expr`、`last_recalc_cells` はない（`_in` の付く方を使う）。`evaluate_bounded_in`・`Bounded` が増えた。
+- `xlsx_formulas::apply_legacy`、`FormulaLocale`・`parse_input`・`print_input`、`gridcraft_core::region` はない。
+- `gridcraft_model` の型は計算が読む欄だけになった（`Table`・`TableColumn`・`Sheet`・`Workbook`・`Style`。`CalcSettings` は `indirect_reference_syntax` が増え `r1c1` が消えた。serde の derive はない）。構造体リテラルで消えた欄を書いている所を直す（xljs `src/api/xlsx_calc.rs`、RAS `book/beside.rs`）。
+
+## 段階の依存
+
+```
+M0 ─┬─ M1 ─── M3 ─┬─ M5 ── M6
+    │             └─ M7 ──┐
+    ├─ M2 ────────────────┼─ M8
+    └─ M4                 │
+                 M6 ──────┘
+```
+
+M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gridcraft-core` を使う）。M8 は最後。
+
+---
+
+## M0 安全網と、挙動を変えない削除
+
+**目的**: 以降の段階を検証できるようにし、誰も通らないコードを先に除く。公開 API はホストが使っていないものだけを消す。
+
+1. **往復テストを足す**: `tests/test_files` の全ファイルを 読む → 書く → 読む → 書く とし、2 回の出力で部品の一覧・各部品の XML・リレーション・Content Types が一致すること。Excel が保存したファイルを増やす（グラフ・SmartArt・コントロール・ピボット・外部リンク）。
+2. `src/lib.rs` の `#![allow(dead_code, unused_macros)]` を外し、警告（130 件）をなくす。
+3. 消すもの:
+   - 型付きのピボット: 構造体 25 ファイル、`reader/xlsx/pivot_table.rs`・`pivot_cache.rs`、`writer/xlsx/pivot_table.rs`・`pivot_cache.rs`、`WriterManager` と `RawWorksheet` のピボットの欄、`Workbook.pivot_caches` と `reader/xlsx/workbook.rs` の `pivotCache` の分岐（約 4,500 行。ピボットは `KeptPart` で運んでいる）。
+   - モジュールの木に入っていないファイル: `structs/tab_color.rs`、`structs/diagonal_border.rs`、`structs/drawing/pictures.rs`、`structs/drawing/spreadsheet/from_marker.rs`。
+   - `helper/html.rs`、`helper/date.rs` の chrono 側と呼ばれない関数、`helper/color.rs` の旧い HLS、`helper/string_helper.rs`、`helper/time_zone.rs`、`version.rs`、`writer/streaming_writer.rs`、`reader/xlsx/rels.rs`。
+   - `Workbook.ribbon_xml_data`、`CellRawValue::Lazy` と `set_value_lazy`、`handle_scientific_notation` の届かない分岐、`trait AnchorEdit`（実装は 1 つ）、`ControlMirror`（`Option<usize>` にする）、`OleObject::two_cell_anchor` と各 `write_to` の `ole_id` の引数。
+   - 2 つずつある小さい関数を 1 つにする: `vml_anchor`・`vml_style`・`marker_xml`・`emu`・`EMU_PX`/`EMU_PT`・`CTRL_PROP_TYPE`・`ACTIVEX_BINARY`。
+   - 依存: `thousands`・`chrono`・`rgb`・`num-traits`・`html5gum`。`extern crate` の行。
+   - 本家 umya を指したままのもの: `USS.code-workspace`、`.github/FUNDING.yml`、`images/`。
+4. `#[deprecated] get_*` の別名（約 2,200）: RAS の呼び出しを置き換えてから一括で消す（xljs の分は D7 により後で）。
+
+**残すもの**: パスワード付きの書き出し（`helper/crypt/*`、`aes`・`cbc`・`hmac`）。パスワード付きのファイルの読み込みをいずれ実装するので、復号側の分岐（`algo.rs` の `encrypt: bool`）も残す。`byteorder` はその 1 か所のために残すか、`from_le_bytes` に替えて外す。
+
+**完了の条件**: 警告 0。往復テストが全ファイルで通る。
+
+## M1 GridCraft 本家の取り込みと、追従の終了
+
+**目的**: 本家の修正を入れてから `gridcraft/` を自分のものにする（D2）。umya が依存する前に API を新しい方にそろえる。
+
+1. 本家の HEAD までを取り込む（エンジンの部分で calc 86・functions 63・core 57・formula 12・numfmt 8 コミット）。
+   - 中身: スピルの重なりの順と以前の範囲の扱い、LAMBDA の末尾呼び出しと名前の隔離、32,767 文字の上限、IRR・XIRR・XNPV・RATE、MINVERSE、INDIRECT、TRIMRANGE、GETPIVOTDATA、数式の参照の一括の書き換え（#4136）、出力の方言（#4135）。
+   - 難所は `calc/src/recalc.rs`・`recalc/pass_host.rs`・`eval.rs`（こちらの変更が大きい）。本家のスピルの変更は `Cells` トレイト越しに書き直す。
+   - `xljs:` の印の付いた変更（和暦・漢数字・バイト単位の関数・`Cells`/`Outline`・数式の木の共有・範囲のキャッシュ）が残っていることをテストで確かめる。
+2. 追従をやめる。`gridcraft/README.md` を「取り込んだ最後のコミット」と「以後は自分のコード」に書き直す。`xljs:` の印は足さなくてよい。
+3. 削る:
+   - `gridcraft-model`: `macros.rs`・`python.rs`（使う定数を除く）・`preserved.rs`・`password.rs`・`b64.rs`・`cellmap.rs`・`math.rs`、`features.rs` のうち計算が読まないもの、`features/pivot.rs`、`style.rs` のフォント・塗り・罫線・テーマ、`store.rs` と `sheet.rs` の元に戻す系・`LineIndex`（約 4,000 行）。依存の `serde_json`・`sha2`。
+   - `gridcraft-core/src/region.rs`、`gridcraft-formula/src/input.rs`（と lexer・parser の `locale` の引数）、`xlsx-formulas/src/fmla.rs` の Google スプレッドシート向けの部分。
+   - Python セルの経路（`CellView.python`・`python_result`・`recalc.rs` と `pass_host.rs` の分岐）。
+   - `FnSpec::volatile` と `Host::note_volatile`（揮発性は `eval/special.rs` の一覧だけにする）、`Host::outline()`（`book()` に 1 本化）、`Cells::stored`・`has_formula`、`recalc.rs` の空の `if full {}` と `GRIDCRAFT_PROFILE` の出力。
+   - `DisplayedPrecision.formats`（`parse_cached` と同じキーのキャッシュ）。
+4. **残すもの**: `gridcraft_model::Workbook` とその `Cells`/`Outline` の実装は、エンジンのテスト（約 4,700 行）の土台として残す。`_in` の付かない入口は消し、`_in` の付く方から接尾辞を取る（M7 で）。
+
+**残すもの（M7 でブックの設定につなぐ）**: エンジンの手動計算（`CalcMode::Manual`）と表示桁の精度（`precision.rs`）。今はどちらのホストのアダプタも `CalcSettings` に反復計算の設定しか入れないので、エンジンのこの 2 つには届いていない。
+- 手動計算: RAS は自前のフラグ（`Book::manual`）で、再計算を呼ぶかどうかを決め、手動のときに入力した数式だけを自分で評価している（`book.rs:2097`）。エンジンの `Manual` の分岐と同じ仕事の二重。
+- 表示桁の精度: RAS は `PrecisionAsDisplayed` の名前を知っているだけで、実装はない。umya は `fullPrecision` を読んでいる（`CalculationProperties::full_precision`）。
+
+`Calc::circular`（循環参照の一覧）も残す: RAS が後で循環参照の警告に使う。`last_recalc_cells` は消す。
+
+**完了の条件**: `cargo test --workspace` が通る。RAS の計算のテストが通る。
+
+## M2 読み込みと書き出しの一本化
+
+**目的**: zip を読むのは 1 か所、各部品は 1 回、「読んだまま運ぶ」形は 1 つ。
+
+1. **遅延読み込みを廃止する（D4）**: `lazy_read`・`read_sheet*`・`lazy_read_sheet_cells`・`read_sheet_by_name_stream`、`Worksheet.raw_data_of_worksheet` と `is_deserialized`、`Workbook` の `read_sheet_collection()` の確認、`sheet_collection_no_check`、生シートの書き出し（`writer/xlsx.rs` の `has_raw_sheets`）、`RawFile` の `source_file` と `add_raw_copy`、`Arc<RwLock<SharedStringTable>>`、`read_lite_from_reader`・`read_cells_stream*`。
+2. **部品の入れ物を 1 つにする**: `PartStore` がリレーションをたどって各部品を 1 回だけ読む（フォルダ名での先読み `KEPT_FOLDERS` をやめる）。`RawWorksheet`・`RawFile`・`RawRelationships` はなくす（読み手は入れ物から部品を借りる）。読み終えたら生バイトを持ち続けない。
+3. **「読んだまま運ぶ」は `KeptPart` だけ**: `RichData`、`Workbook.vba_signatures`、`PageSetup.object_data`、`OleObject.object_data` を移す。ピボットのキャッシュは部品のグラフの上で共有し、複製と `WriterManager.shared_parts` をなくす。
+4. **`.rels`**: 読み手 1 つ、書き手は `PartRelationships` だけ（`vba_project_bin.rs` の文字列の連結もやめる）。
+5. **Content Types**: 読むのは 1 回、書くときの解決は 1 通り（部品が自分の型を持つ）。`backup_context_types` と名前の先頭での推定の表をなくす。
+6. `helper/prefixes.rs` を消す（描画の読み手を名前空間で読むようにする）。
+7. `write_zip_to_writer` と `write_drawing_parts` の書く順を 1 つの関数にする（`write_drawing_parts` 自体は M6 で消す）。
+
+**完了の条件**: 往復テストが通る。読み込みの時間とメモリを M0 の時点と比べ、悪くなっていない。
+
+## M3 数式・参照・編集の一本化
+
+**目的**: 数式を扱うコードは `gridcraft-formula` だけ（D1）。行・列の編集の経路は 1 本。
+
+1. `Cargo.toml` に `gridcraft-core`・`gridcraft-formula`・`gridcraft-numfmt` を足す。
+2. **数式の書き換え**: 行・列の編集、シート名の変更、シートの削除（`#REF!`）、シートの複製、共有数式の展開を `gridcraft_formula::adjust` で行う。ホストがコールバック（`FormulaFn`）を渡す形をやめ、umya が自分で書き換える（`CellFormula::parsed` を持つ数式も、その木を書き換えて文字列と一緒に保つ）。
+   - 消す: `helper/formula.rs`、`SheetRename` の走査、`ref_error`、`kept_parts::adjust_formula`・`adjust_range`・`CellRef`、`is_address` の正規表現（`fancy-regex` もここで外れる）。
+3. **行・列の編集は `Workbook::edit_lines` だけ**: `insert_new_row*`・`insert_new_column*`・`remove_row*`・`remove_column*`、`AdjustmentCoordinate`・`WithSheet`・`With2Sheet` のトレイトと実装、`Worksheet::shift_kept_elements` を消す。編集の表現は `LineEdit` だけ（4 つ組の引数と `kept_parts::Shift` をなくす）。テストを `edit_lines` に移す。
+4. **シート名の変更**を `rewrite_formulas` と同じ巡回に載せる（13 の型にある `rename_sheet` の系列を消す）。
+5. **A1 参照**: セルと範囲の型は `gridcraft_core` の `CellRef`・`RangeRef` に寄せ、`helper/coordinate.rs`・`helper/range.rs`・`rewrite::parse_point` などの解析と、シート名の引用の 3 通りの規則を 1 つにする。`Coordinate`・`Range` は公開の型として残すか、この段階の最初に決める。
+6. **数式の持ち方**:
+   - 名前・条件付き書式・入力規則の数式は文字列だけ（`Address` との二本立てをやめる）。
+   - 名前の定義は `Workbook` の 1 つのリストにスコープ付きで持つ（`Worksheet.defined_names` をなくす）。
+   - `CellFormula` の文字列は `text` だけ。共有数式は読むときに展開し、書くときにまとめ直す。`text_view` をなくす。
+7. **表示形式**: `Cell::formatted_value` と列の幅の自動調整を `gridcraft-numfmt` に替え、`helper/number_format*` を消す（`jiff` も外れる）。日付のシリアル値は `gridcraft_core::date` に寄せ、`helper/date.rs` の残りを消す。
+8. `SheetAreas`・`areas`・`restore_areas`（テストだけが使う）: RAS の元に戻す処理で使う予定がなければ消す。
+
+**完了の条件**: 行・列の編集、シート名の変更、シートの削除・複製のテストが、ホストのコールバックなしで通る。RAS の `book/edit.rs` と `book.rs` から、同じ書き換えの二度がけがなくなる。
+
+## M4 セル・スタイル・共有文字列の書き出し
+
+**目的**: 同じものの索引を 2 つ持たない。書くたびの作り直しをやめる。M1〜M3 と独立。
+
+1. **行**: 書き出しは `Cells` の行の束を歩き、行の寸法は引くだけにする。`cell_mut`・`set_cell` がセルごとに行と列の寸法を作るのをやめる。`Columns` の線形の検索を直す。
+2. **スタイル**: 重複の除去は `Hash` を導出して `HashMap` で引く。md5 の `hash_code`・`get_hash_code`・`hash_string` と `maked_style_list` の線形の検索を消す（`md-5` が外れる）。使われない `Stylesheet` の設定の関数を消す。
+3. **共有文字列**: 書き手のローカルな表にし、文字列そのもの（`Arc<str>`）をキーにする。ブックの表を書き出しで変えない。セルごとの `SharedStringItem` の作り直しをやめる。
+4. **セル**: `Worksheet.active_cell` と `sheet_state` を消す（RAS は `state` を使う）。同じ結果を返す反復の API（`cells`・`cells_sorted`・`collection`・`collection_sorted`…）を 1 つにし、呼び出し元のないもの約 10 個を消す。`collection_mut` を `iter_mut` に替える。`set_fast`、`_crate` の付く双子を整理する。
+5. `Cell.coordinate` を置き場所から求めるようにできるか調べる（できれば `Cells::reindex` の同期がなくなる。`$` の固定の欄はセルには要らない）。
+
+**完了の条件**: 往復テストが通る。60 万セルの書き出しの時間が悪くなっていない（README 2.9 の測り方）。
+
+## M5 グラフ（D5・D6）
+
+**目的**: グラフの形を 1 つにする。作成と変更の API を RAS から移し、足りない種類を足してから、型付きのモデルを消す。
+
+1. **移す**: RAS `ras-workbook/src/patch/chart.rs` の型（`Chart`・`ChartKind` 25 種・`ChartSeries`・`ChartTitle`）、XML を作る `xml()`、読み戻す `read()`、元データの範囲から系列を決める規則（`chart_doc()` の中身）。
+   - 木は `tree::Tree`、キャッシュの値は `drawingml::chart` の型、範囲は `gridcraft_core::RangeRef` に替える。キャッシュの値はモデルのセルから埋める。
+   - API（名前は仮）: `ChartSpec`、`ChartSpec::from_source(&Workbook, sheet, range, by_rows, kind)`、`Workbook::add_chart(sheet, &Sizes, &ChartSpec, place, name) -> id`、`Worksheet::chart(id) -> Option<ChartSpec>`、`Workbook::set_chart(sheet, id, &ChartSpec)`。言語（既定のタイトルと `c:lang`）は引数。
+2. **足す（消す前に）**: 今の `new_chart` にあって移した API にないもの。
+   - 種類: 3-D の縦棒・横棒・折れ線・円・面、バブル、補助円付き円（`ofPie`）。
+   - 設定: 縦軸・横軸のタイトル、系列の名前を文字列で与える、データ点の名前。
+   - 比べる相手: Excel が保存したファイルの XML（正）と、旧い `new_chart` の出力（要素の並びの確認用）。旧いテスト（`integration_test.rs` のグラフ、`chart_fidelity.rs`）を新しい API で書き直し、両方が通る状態を一度作る。
+3. **RAS を替える**: `book/drawn.rs` のグラフの作成と変更を新しい API にし、`patch/chart.rs` の型と XML の生成を消す（`ChartEdit` からの変換だけ残る）。
+4. **消す**: `structs/drawing/charts/`（147 ファイル）と `structs/chart.rs`（約 2 万行）、`reader/xlsx/chart.rs`・`writer/xlsx/chart.rs`、`chart_collection`、`is_support`、`kept_space` のハッシュ、`Slot::Chart`、README の `new_chart` の例。
+   - 読んだグラフも作ったグラフも「枠の `TwoCellAnchor`（か `AlternateContent`）+ 部品の木」になる。
+
+**完了の条件**: グラフのあるファイルの往復テストが通る。新しい API で作った各種類のグラフを Excel が修復なしで開く（手で確かめ、結果のファイルをテスト用に置く）。
+
+## M6 描画とコントロール
+
+**目的**: アンカーの持ち方を 1 つにし、型付きの構造体を XML に書いて直す往復をなくす。モデルを読む側はモデルを直に読む。
+
+1. **アンカー**: 文書の順の `Vec<DrawingAnchor>` 1 本にする。画像・1 つのセル・2 つのセル・シート・`AlternateContent` の各コレクションと、`Place` での並べ替え（`to_write`・`slots`）、`Slot`・`ToWrite`・`Model` の選び分けをなくす。`Image` は「絵かグループを持つアンカー」の見方にする。
+2. **「読んだまま」のハッシュ**: モデルが読まない中身（SmartArt など）の部品の持ち主としての役割だけを残し、名前を分ける。読むときの `written_alike`（書いて読み直して比べる）、保存のたびの 4 回のハッシュ、行・列の編集でのモデルと木の両方の更新（`adjust_both`・`move_both`）をなくす。`Theme` の `KeptTheme` も同じ方針で、型付きか木かのどちらか 1 つにする。
+3. **型付きの編集**: `object_edit.rs` の効果（`effects`）と文字の書式（`format_text`・`format_tree_text`）を構造体の上で行う。`add_object` は XML の文字列と偽の `RawFile` を作らず、構造体を直に組み立てる。
+4. **VML**: 1 つの `v:shape` を 2 通りに解析して片方を捨てるのをやめる。メモの枠の「型 + 木 + ハッシュ」を 1 つにする。図形の番号の割り当てを 1 か所にする（書き手と `control_add.rs` の両方にある）。
+5. **モデルを読む側**:
+   - `Workbook::theme_colors` は `ColorScheme::color_map` から返す。テーマの色の表と色合いの計算を 1 実装にする（`drawingml/color.rs`・`helper/color.rs`・`gridcraft-model` の 3 つある）。
+   - `drawingml::controls::sheet_controls` は `KeptVmlShape` と `ActiveXPart` の木を直に読む。MS-OFORMS の解析は `structs/activex_stream.rs` の 1 本にする。
+   - 木の型は `tree::Tree` に寄せ、`xml_tree::Node` は検索の補助を移してから消す（ホストの再エクスポートも替える）。
+   - `Worksheet::drawing_tree`・`vml_tree` は、描く側（RAS の表示、xljs の印刷）への窓口として残す。
+6. **RAS を替えてから消す**: 表示を `drawing_tree`・`vml_tree`・`sheet_controls`・`chart_xml` に寄せ、`view/drawing.rs` の `Parts::read`、`drawn.rs` の `write_drawing_parts` の経路をやめる。その後 `drawingml::controls::controls(pkg, part)`、`Package::bytes`・`sheet_element`、`writer::xlsx::write_drawing_parts` と `set_drawings_only` を消す。`Sizes::of`・`DefaultFont`（呼び出し元なし）は、RAS の `Sizes` の計算をこちらに移して生かすか、消す。
+
+**完了の条件**: 往復テストと `tests/drawing_*.rs`・`control_*.rs` が通る。RAS の表示のテストが通る。
+
+## M7 計算をモデルに載せる（D3）
+
+**目的**: 読む → 編集する → 計算する → 書く が同じブックの上で完結する。
+
+1. **アダプタのクレートを作る**（`spreadsheet-calc`。umya-spreadsheet と `gridcraft-calc` に依存する）: RAS の `book/grid.rs`・`book/beside.rs` を土台に、`Cells`/`Outline` の umya 向けの実装を置く。値とエラーの変換、名前・テーブル・フィルターの変換とそのキャッシュを含む。
+2. **状態をブックに持つ**:
+   - 解析済みの数式は `CellFormula::parsed`（M3 で編集に追従する）。
+   - 計算結果はセルに直に書く（`existing_cell_mut`）。
+   - スピルの範囲と値は `Worksheet` が持つ（保存では今と同じくセルの値として書く。保存の前に書き込み、後で戻す手順をなくす）。
+   - ファイルが持てないエラー（`#SPILL!` など）もブックが持つ。
+3. **計算の設定をブックから答える**: アダプタの `calc_settings` が、ブックの `calcPr` の計算方法（`calc_mode`）と表示桁の精度（`full_precision` の逆）も入れる。手動計算はエンジンの `CalcMode::Manual` に任せ、RAS の `Book::manual` と、手動のときに入力した数式を自分で評価する処理をなくす（`Application.Calculation` はブックの `calc_mode` を読み書きする）。
+4. **エンジンの入口を直す**: `_in` の接尾辞を取る（M1 で `Workbook` 専用の入口を消した後）。`evaluate_expr` は読むだけのトレイトを受け、`Calc` の種・時刻・ユーザー関数を通す（ホストの書き込みの空実装 5 つと、xljs の自前の `Host` が要らなくなる）。`set_dbcs` は `Calc` の設定にする。
+5. **`Outline` の答えの型**: 名前・テーブルを `gridcraft_model` の型で返すために変換とキャッシュが要る。umya の型から直に答えられる形に変える（変換のキャッシュがなくなる）。
+6. **RAS を移す**: 自前のアダプタ、`gm::Cell` を作る中間の表現（`grid.rs` の `taken()` など）を消す。
+7. xljs は後で合わせる（D7）: `SheetState.formulas`・`pending`・`store()`・`calc_reset` が要らなくなる。`book.calculate()` まで保存された値を見せる仕様なら、その見せ方は xljs 側で決める。
+
+**完了の条件**: RAS の計算・並べ替え・ユーザー関数のテストが通る。エンジンのテスト（`cells_tests.rs`）がアダプタでも同じ結果になる。
+
+## M8 ホスト側の迂回をなくす
+
+**目的**: ホストが zip や XML を自分で開く理由を、モデルの側でなくす。
+
+1. **モデルに足す**（今、迂回の理由になっているもの）:
+   - 外部リンクの型付きの API（RAS `book/ext_links.rs` が保存の後に書き足している）。
+   - ヘッダー・フッターの絵（`legacyDrawingHF`。RAS `print.rs`）。
+   - ファイルが定義する表示形式の一覧（RAS `book.rs` の `own_formats` が zip を開き直して探している）。
+   - セルの中の画像（richData。xljs `xlsx_cellimage.rs`）。
+   - 列の幅: RAS が読み込みの後と保存の前後で全列を書き換えている理由を調べ、モデルの側で吸収する。
+2. **RAS から外す**:
+   - 保存の後処理（`write_links`・`write_saved_ops`・`deferred`）と、読んだ後に zip を開き直す処理。
+   - `ras-workbook/src/patch*`（約 3.3 万行）のバイト編集。`ras book edit` を `Book::edit_objects`・`edit_lines`・セルの編集に載せ替える。`patch/structure.rs`・`controls.rs`・`drawing.rs`・`headers.rs`・`styles.rs` の順に、対応するモデルの API があるものから外す。
+   - `crates/ras-ovba` のバイトを保つ操作（`pack`/`unpack`、`.xlsb`）は対象外（README 2.2）。
+3. **xljs（後で）**: `fresh_parts`（変更のたびにブック全体を書いて読み直す）を `drawing_tree`・`chart_xml`・`theme_colors` に替える。`vba/sheets.rs` は `Worksheet::code_name` に替える。`src/book/`（zip を自分で読む別の読み手、約 4 千行）は、残している理由を確かめてから決める。`api/numfmt.rs` は `gridcraft-numfmt` に替える。
+
+**完了の条件**: RAS が `umya_spreadsheet::reader`・`writer` の前後でファイルのバイトを触らない（`ras-ovba` を除く）。
+
+---
+
+## 命名の整理（触る段階で一緒に）
+
+| 今 | 直す先 | 段階 |
+|---|---|---|
+| `Workbook.chart_parts`・`set_chart_parts`（中身は読んだまま運ぶ全部品） | 部品の入れ物の名前（`parts`） | M2 |
+| `backup_context_types`・`make_context_type_override`・`overrides`・`content_types` | `content_types` に統一 | M2 |
+| `Raw*`・`Kept*`・`Unknown`・`backup_*`・`other_attributes`（どれも「読んだまま」） | 部品と要素は `Kept*`、構造体の読まない子と属性は `Unknown`。`Raw*` は M2 でなくなる | M2・M6 |
+| `KeptRelationships`（XML の要素と名前空間も持つ） | 中身に合う名前 | M2 |
+| `KeptAnchor`・`KeptShape`（写しと、部品の持ち主の 2 役）、`KeptVmlShape`（正本なのに `Kept`） | 役割ごとに分ける。コントロールの VML の図形は `Kept` を取る | M6 |
+| `adjustment_*`・`adjust_*`・`shift_*`・`edit_lines`・`insert_new_row`、`root_*`/`offset_*` | `edit_lines`・`LineEdit` と `at`/`count` | M3 |
+| `rewrite_formulas`・`rewrite_xml`・`rewrite_tree`・`rewrite_kept`・`rewrite_parts`・`rewrite_elements` | 1 つの名前 | M3 |
+| `coordinate`（セル・行列の番号・動かせるもの）、`Range`・`area`・`sqref`・`reference`・`address` | セルは `CellRef`、範囲は `RangeRef`（M3 の 5） | M3 |
+| `Cell::value()`（文字列）・`cell_value()`・`raw_value()`、`cells()`・`cell_collection()`・`cells_crate()`、`_crate` の 2 つの意味 | 1 つの概念に 1 つの名前 | M4 |
+| `Place`（重なり順）と `ObjectPlace`・`place()`（位置）・`placement`（`editAs`） | 重なり順は `order` | M6 |
+| `shape_id`・`spid`・`control_shape_id`・`read_number`・`ole_id`、`edit_object` の id と `edit_control` の id | VML の図形番号と `cNvPr` の id を型で分ける | M6 |
+| `mirror`・copy・写し、`CopyOf` | `mirror` に統一 | M6 |
+| `Worksheet::sheet_controls()` と `drawingml::controls::sheet_controls(ws)`、`xml_tree::Node` と `tree::Node` | 片方を改名（`Node` は M6 で 1 つになる） | M6 |
+| `gridcraft_calc::Cells`（トレイト）と `structs::Cells`（入れ物）、`Outline`（ホストでは行・列のグループ化） | トレイトの側を改名 | M7 |
+| `Host`・`PassHost`・`book()`・`outline()`・変数の `wb`、`_in` の接尾辞 | `book` に統一。`_in` を取る | M1・M7 |
+| `Block`・`Cover`（それぞれ 2 つの別の意味）、`functions/src/block.rs` の `Table` | 片方を改名 | M7 |

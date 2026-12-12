@@ -155,11 +155,6 @@ impl PatternFill {
         ))
     }
 
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
-    }
-
     // When opened in software such as Excel, it is visually blank.
     pub(crate) fn is_visually_empty(&self) -> bool {
         !(self.pattern_type.value() != &PatternValues::None

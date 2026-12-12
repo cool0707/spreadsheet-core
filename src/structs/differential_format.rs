@@ -40,53 +40,9 @@ pub(crate) struct DifferentialFormat {
 
 impl DifferentialFormat {
     #[inline]
-    pub(crate) fn font(&self) -> Option<&Font> {
-        self.font.as_deref()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use font()")]
-    pub(crate) fn get_font(&self) -> Option<&Font> {
-        self.font()
-    }
-
-    #[inline]
-    pub(crate) fn font_mut(&mut self) -> Option<&mut Font> {
-        self.font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use font_mut()")]
-    pub(crate) fn get_font_mut(&mut self) -> Option<&mut Font> {
-        self.font_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_font(&mut self, value: Font) -> &mut Self {
         self.font = Some(Box::new(value));
         self
-    }
-
-    #[inline]
-    pub(crate) fn fill(&self) -> Option<&Fill> {
-        self.fill.as_ref()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fill()")]
-    pub(crate) fn get_fill(&self) -> Option<&Fill> {
-        self.fill()
-    }
-
-    #[inline]
-    pub(crate) fn fill_mut(&mut self) -> Option<&mut Fill> {
-        self.fill.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fill_mut()")]
-    pub(crate) fn get_fill_mut(&mut self) -> Option<&mut Fill> {
-        self.fill_mut()
     }
 
     #[inline]
@@ -96,53 +52,9 @@ impl DifferentialFormat {
     }
 
     #[inline]
-    pub(crate) fn borders(&self) -> Option<&Borders> {
-        self.borders.as_deref()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use borders()")]
-    pub(crate) fn get_borders(&self) -> Option<&Borders> {
-        self.borders()
-    }
-
-    #[inline]
-    pub(crate) fn borders_mut(&mut self) -> Option<&mut Borders> {
-        self.borders.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use borders_mut()")]
-    pub(crate) fn get_borders_mut(&mut self) -> Option<&mut Borders> {
-        self.borders_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_borders(&mut self, value: Borders) -> &mut Self {
         self.borders = Some(Box::new(value));
         self
-    }
-
-    #[inline]
-    pub(crate) fn alignment(&self) -> Option<&Alignment> {
-        self.alignment.as_ref()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alignment()")]
-    pub(crate) fn get_alignment(&self) -> Option<&Alignment> {
-        self.alignment()
-    }
-
-    #[inline]
-    pub(crate) fn alignment_mut(&mut self) -> Option<&mut Alignment> {
-        self.alignment.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alignment_mut()")]
-    pub(crate) fn get_alignment_mut(&mut self) -> Option<&mut Alignment> {
-        self.alignment_mut()
     }
 
     #[inline]
@@ -162,12 +74,6 @@ impl DifferentialFormat {
             style.set_numbering_format(v.clone());
         }
         style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub(crate) fn get_style(&self) -> Style {
-        self.style()
     }
 
     #[inline]
@@ -223,11 +129,6 @@ impl DifferentialFormat {
                 }
             },
         ))
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -291,8 +192,7 @@ impl DifferentialFormat {
     /// `<numFmt numFmtId=".." formatCode=".."/>` of a dxf.
     fn numbering_format_of(e: &BytesStart) -> Option<NumberingFormat> {
         let id = get_attribute(e, b"numFmtId").and_then(|v| v.parse::<u32>().ok());
-        let code = get_attribute(e, b"formatCode")
-            .and_then(|v| quick_xml::escape::unescape(&v).ok().map(|c| c.to_string()));
+        let code = get_attribute(e, b"formatCode");
         let mut obj = NumberingFormat::default();
         match (id, code) {
             (Some(id), Some(code)) => {
@@ -311,10 +211,6 @@ impl DifferentialFormat {
             (None, None) => return None,
         }
         Some(obj)
-    }
-
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        self.write_to_tag(writer, "dxf", 0);
     }
 
     /// Writes the format as `tag` (dxf, x14:dxf); a number format of its own

@@ -84,11 +84,6 @@ impl RichText {
         crate::helper::utils::md5_hash(&value)
     }
 
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
-    }
-
     #[inline]
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // r

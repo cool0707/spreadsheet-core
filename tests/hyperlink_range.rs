@@ -47,7 +47,7 @@ fn patch_sheet(bytes: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
 }
 
 fn read(bytes: Vec<u8>) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 fn book_with_link_on_merged_cell() -> Workbook {

@@ -38,7 +38,7 @@ fn all_parts(file: &[u8]) -> String {
 
 fn open() -> Workbook {
     let data = std::fs::read("./tests/test_files/rename_sheet.xlsx").unwrap();
-    reader::xlsx::read_reader(Cursor::new(&data), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(&data)).unwrap()
 }
 
 /// The rows (at or below `at`) of the references to `sheet` moved by `by`:
@@ -206,7 +206,7 @@ fn a_copy_refers_to_itself() {
     // Formulas keep the sheets they name.
     assert_eq!(copy.cell("A2").unwrap().formula(), "SUM(元!$B$2:$B$5)");
     let out = write(&book);
-    let reread = reader::xlsx::read_reader(Cursor::new(&out), true).unwrap();
+    let reread = reader::xlsx::read_reader(Cursor::new(&out)).unwrap();
     assert_eq!(reread.sheet_collection().len(), 3);
     let all = all_parts(&out);
     assert_eq!(all.matches("tabSelected=\"1\"").count(), 1);

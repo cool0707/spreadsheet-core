@@ -58,24 +58,21 @@ impl FormulaData for Formula {
 /// visit.
 #[derive(Clone, Copy)]
 pub struct CellView<'a> {
-    /// The constant, or the last result of the formula or the Python code.
+    /// The constant, or the last result of the formula.
     pub value: &'a Value,
     pub formula: Option<&'a dyn FormulaData>,
-    /// Whether it is a Python cell (which has no formula); [`Cells::python_result`] has its
-    /// result.
-    pub python: bool,
 }
 
 impl CellView<'_> {
-    /// Whether the cell holds a value, a formula or Python code (formats aside).
+    /// Whether the cell holds a value or a formula (formats aside).
     pub fn has_content(&self) -> bool {
-        !self.value.is_empty() || self.formula.is_some() || self.python
+        !self.value.is_empty() || self.formula.is_some()
     }
 }
 
 /// The cells of a workbook, by sheet index and position, with the values dynamic arrays spilled.
 ///
-/// *Stored cells* are the ones the host holds something for: a value, a formula, Python code, or
+/// *Stored cells* are the ones the host holds something for: a value, a formula, or
 /// only a format (such a cell has an empty value). *Spilled values* are kept apart from them: the
 /// cells a dynamic array fills beside its anchor hold nothing of their own. Each spilling formula
 /// has a *spill area*, the range its array covers, anchor included. Every cell of a spill area
@@ -103,12 +100,6 @@ pub trait Cells: crate::Outline {
     /// it has neither.
     fn used_range(&self, sheet: usize) -> Option<RangeRef>;
 
-    /// The kept result of the Python cell at `c`, as the cell shows it (an array spills from the
-    /// cell). `None`: not a Python cell, or it has no result yet.
-    fn python_result(&self, _sheet: usize, _c: CellRef) -> Option<Value> {
-        None
-    }
-
     /// The value spilled into `c` by the last calculation (it may be empty). `None`: nothing was
     /// spilled there.
     fn spilled(&self, sheet: usize, c: CellRef) -> Option<Value>;
@@ -117,15 +108,14 @@ pub trait Cells: crate::Outline {
     /// `false`. The cost should follow the values inside the range, not all the sheet has.
     fn walk_spilled(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool);
 
-    /// The spill area of the formula (or Python cell) at `anchor`. `None`: it spills nothing.
+    /// The spill area of the formula at `anchor`. `None`: it spills nothing.
     fn spill_area(&self, sheet: usize, anchor: CellRef) -> Option<RangeRef>;
 
     /// Calls `f` with each spill area of the sheet (anchor, area) in the order of the anchors
     /// (row by row), until it returns `false`.
     fn walk_spill_areas(&self, sheet: usize, f: &mut dyn FnMut(CellRef, RangeRef) -> bool);
 
-    /// Stores `value` as the value of the cell stored at `c`: the result of its formula or of
-    /// its Python code. `None`: no cell is stored there, and nothing is written. Otherwise
+    /// Stores `value` as the value of the cell stored at `c`: the result of its formula. `None`: no cell is stored there, and nothing is written. Otherwise
     /// whether the value differs from the one the cell had.
     fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool>;
 
@@ -156,19 +146,9 @@ pub trait Cells: crate::Outline {
         own.or_else(|| self.spilled(sheet, c)).unwrap_or_default()
     }
 
-    /// The value of the cell stored at `c`. `None`: no cell is stored there.
-    fn stored(&self, sheet: usize, c: CellRef) -> Option<Value> {
-        with_cell(self, sheet, c, |v| v.value.clone())
-    }
-
-    /// Whether a cell with a value, a formula or Python code is stored at `c`.
+    /// Whether a cell with a value or a formula is stored at `c`.
     fn has_content(&self, sheet: usize, c: CellRef) -> bool {
         with_cell(self, sheet, c, |v| v.has_content()).unwrap_or(false)
-    }
-
-    /// Whether the cell at `c` has a formula (one that does not parse too).
-    fn has_formula(&self, sheet: usize, c: CellRef) -> bool {
-        with_cell(self, sheet, c, |v| v.formula.is_some()).unwrap_or(false)
     }
 
     /// The parsed formula of the cell at `c`. `None`: no formula, or one that does not parse.
@@ -212,7 +192,7 @@ pub(crate) fn spill_looks() -> usize {
 }
 
 fn view(cell: &Cell) -> CellView<'_> {
-    CellView { value: &cell.value, formula: cell.formula.as_deref().map(|f| f as &dyn FormulaData), python: cell.py.is_some() }
+    CellView { value: &cell.value, formula: cell.formula.as_deref().map(|f| f as &dyn FormulaData) }
 }
 
 /// The model's own workbook holds the cells in its sheets: a cell store, a map of the spilled
@@ -247,10 +227,6 @@ impl Cells for Workbook {
 
     fn used_range(&self, sheet: usize) -> Option<RangeRef> {
         self.sheet(sheet).and_then(|s| s.used_range())
-    }
-
-    fn python_result(&self, sheet: usize, c: CellRef) -> Option<Value> {
-        self.sheet(sheet)?.cells.get(c)?.py.as_ref()?.result_value()
     }
 
     fn spilled(&self, sheet: usize, c: CellRef) -> Option<Value> {

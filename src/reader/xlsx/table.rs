@@ -14,11 +14,10 @@ use crate::structs::{
     TableColumn,
     TableStyleInfo,
     Worksheet,
-    raw::RawFile,
 };
 
-pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<(), XlsxError> {
-    let data = std::io::Cursor::new(table_file.file_data());
+pub(crate) fn read(worksheet: &mut Worksheet, table_file: &[u8]) -> Result<(), XlsxError> {
+    let data = std::io::Cursor::new(table_file);
     let mut reader = Reader::from_reader(data);
     reader.config_mut().trim_text(false);
     let mut buf = Vec::new();

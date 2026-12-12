@@ -21,22 +21,10 @@ impl Rows {
         self.rows.values().map(Box::as_ref).collect()
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions()")]
-    pub(crate) fn get_row_dimensions(&self) -> Vec<&Row> {
-        self.row_dimensions()
-    }
-
     /// Get Row Dimension List in mutable.
     #[inline]
     pub(crate) fn row_dimensions_mut(&mut self) -> Vec<&mut Row> {
         self.rows.values_mut().map(Box::as_mut).collect()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_mut()")]
-    pub(crate) fn get_row_dimensions_mut(&mut self) -> Vec<&mut Row> {
-        self.row_dimensions_mut()
     }
 
     /// Get Row Dimension convert Hashmap.
@@ -46,32 +34,14 @@ impl Rows {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_to_hashmap()")]
-    pub(crate) fn get_row_dimensions_to_hashmap(&self) -> &HashMap<u32, Box<Row>> {
-        self.row_dimensions_to_hashmap()
-    }
-
-    #[inline]
     pub(crate) fn row_dimensions_to_hashmap_mut(&mut self) -> &mut HashMap<u32, Box<Row>> {
         &mut self.rows
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_to_hashmap_mut()")]
-    pub(crate) fn get_row_dimensions_to_hashmap_mut(&mut self) -> &mut HashMap<u32, Box<Row>> {
-        self.row_dimensions_to_hashmap_mut()
     }
 
     /// Get Row Dimension.
     #[inline]
     pub(crate) fn row_dimension(&self, row: u32) -> Option<&Row> {
         self.rows.get(&row).map(Box::as_ref)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimension()")]
-    pub(crate) fn get_row_dimension(&self, row: u32) -> Option<&Row> {
-        self.row_dimension(row)
     }
 
     /// Get Row Dimension in mutable.
@@ -82,12 +52,6 @@ impl Rows {
             obj.set_row_num(row);
             Box::new(obj)
         })
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimension_mut()")]
-    pub(crate) fn get_row_dimension_mut(&mut self, row: u32) -> &mut Row {
-        self.row_dimension_mut(row)
     }
 
     /// (This method is crate only.)

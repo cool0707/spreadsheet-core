@@ -538,10 +538,10 @@ impl CellFormula {
                     // master's relative cells (e.g. C1 rendered as `A1+1`
                     // instead of `B1+1`). `adjustment_formula_coordinate` is
                     // the translate-to-new-origin primitive.
-                    let offset_col_num: i32 = num_traits::cast::<_, i32>(self_col_num).unwrap()
-                        - num_traits::cast::<_, i32>(parent_col_num).unwrap();
-                    let offset_row_num: i32 = num_traits::cast::<_, i32>(self_row_num).unwrap()
-                        - num_traits::cast::<_, i32>(parent_row_num).unwrap();
+                    let offset_col_num: i32 = i32::try_from(self_col_num).unwrap()
+                        - i32::try_from(parent_col_num).unwrap();
+                    let offset_row_num: i32 = i32::try_from(self_row_num).unwrap()
+                        - i32::try_from(parent_row_num).unwrap();
 
                     let mut token_new = token.clone();
                     adjustment_formula_coordinate(&mut token_new, offset_col_num, offset_row_num);

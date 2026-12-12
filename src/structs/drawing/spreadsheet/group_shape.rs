@@ -21,7 +21,7 @@ use crate::{
     reader::driver::xml_read_loop,
     structs::{
         MediaObject,
-        raw::RawRelationships,
+        Relationships,
     },
     writer::driver::{
         write_end_tag,
@@ -219,7 +219,7 @@ impl GroupShape {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         xml_read_loop!(
             reader,

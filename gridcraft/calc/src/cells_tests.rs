@@ -14,11 +14,11 @@ use std::sync::Arc;
 use gridcraft_core::{Array, CellError, CellRef, DateSystem, RangeRef, Value};
 use gridcraft_formula::Expr;
 use gridcraft_model::{
-    CalcSettings, Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn, TotalsFn,
+    CalcSettings, Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn,
     Workbook,
 };
 
-use crate::cells::{CellView, Cells, FormulaData};
+use crate::cells::{CellView, Cells, FormulaData, with_cell};
 use crate::{Calc, Key, Outline};
 
 /// A value as `MapBook` keeps it.
@@ -120,7 +120,7 @@ impl MapBook {
     fn visit(&self, k: Key, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) -> bool {
         let Some(slot) = self.slots.get(&k) else { return true };
         let v = value(slot.value.as_ref());
-        f(k.1, CellView { value: &v, formula: slot.rule.as_ref().map(|r| r as &dyn FormulaData), python: false })
+        f(k.1, CellView { value: &v, formula: slot.rule.as_ref().map(|r| r as &dyn FormulaData) })
     }
 
     /// The stored cells of `sheet` that `keep` takes, row by row.
@@ -134,23 +134,14 @@ impl MapBook {
 /// The table of the story, as the model has it. The engine reads its range, its header and
 /// totals rows and its columns.
 fn sales(name: &str, range: RangeRef, columns: &[&str], filter: Vec<(u32, FilterCriterion)>) -> Table {
-    let column = |name: &&str| TableColumn { name: name.to_string(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None };
+    let column = |name: &&str| TableColumn { name: name.to_string() };
     Table {
-        id: 1,
         name: name.to_string(),
         range,
         header_row: true,
         totals_row: false,
         columns: columns.iter().map(column).collect(),
-        style: String::new(),
-        banded_rows: false,
-        banded_cols: false,
-        first_col: false,
-        last_col: false,
-        filter_button: true,
         filter,
-        table_type: None,
-        connection_id: None,
     }
 }
 
@@ -632,7 +623,7 @@ fn the_provided_lookups_agree_with_the_models() {
     wb.put(0, at("B1"), "=SUM(", None);
     wb.put(0, at("C1"), "text", None);
     wb.put(0, at("D1"), "=A1:A2", Some(RangeRef::new(at("D1"), at("D2"))));
-    Calc::new().recalc_all(&mut wb);
+    Calc::new().recalc_all_in(&mut wb);
     /// The workbook through the required methods only.
     struct Bare(Workbook);
     impl Outline for Bare {
@@ -735,22 +726,22 @@ fn the_provided_lookups_agree_with_the_models() {
         let cell = wb.sheet(0).and_then(|s| s.cell(c));
         assert_eq!(bare.value(0, c), wb.sheet(0).map(|s| s.value(c)).unwrap_or_default(), "{name}");
         assert_eq!(bare.value(0, c), wb.value(0, c), "{name}");
-        assert_eq!(bare.stored(0, c), cell.map(|x| x.value.clone()), "{name}");
+        assert_eq!(with_cell(&bare, 0, c, |x| x.value.clone()), cell.map(|x| x.value.clone()), "{name}");
         assert_eq!(bare.has_content(0, c), cell.is_some_and(Cell::has_content), "{name}");
-        assert_eq!(bare.has_formula(0, c), cell.is_some_and(|x| x.formula.is_some()), "{name}");
+        assert_eq!(with_cell(&bare, 0, c, |x| x.formula.is_some()).unwrap_or(false), cell.is_some_and(|x| x.formula.is_some()), "{name}");
         assert_eq!(bare.formula_expr(0, c), cell.and_then(|x| x.formula.as_ref()).and_then(|f| f.expr_arc()), "{name}");
         assert_eq!(bare.formula_text(0, c), cell.and_then(|x| x.formula.as_ref()).map(|f| f.text.clone()), "{name}");
         assert_eq!(bare.formula_array(0, c), cell.and_then(|x| x.formula.as_ref()).and_then(|f| f.array), "{name}");
     }
     assert_eq!(bare.value(0, at("A2")), Value::Number(2.0));
-    assert!(bare.has_formula(0, at("B1")) && bare.formula_expr(0, at("B1")).is_none());
+    assert!(with_cell(&bare, 0, at("B1"), |x| x.formula.is_some()) == Some(true) && bare.formula_expr(0, at("B1")).is_none());
     assert_eq!(bare.value(5, at("A1")), Value::Empty, "a sheet that does not exist has no cells");
 }
 
 /// Probe: the cost of the paths that read and write cells.
 /// `cargo test -p gridcraft-calc --release -- --ignored --nocapture cell_access_probe`
 #[test]
-#[ignore]
+#[ignore = "a measurement"]
 #[allow(clippy::disallowed_methods)]
 fn cell_access_probe() {
     use std::time::Instant;
@@ -774,13 +765,13 @@ fn cell_access_probe() {
     let mut calc = Calc::new();
     let t = best(5, || {
         let s = Instant::now();
-        calc.rebuild(&wb);
+        calc.rebuild_in(&wb);
         s.elapsed()
     });
     eprintln!("rebuild, 400k formulas: {t:?}");
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all(&mut wb);
+        calc.recalc_all_in(&mut wb);
         s.elapsed()
     });
     eprintln!("recalc_all, 400k formulas: {t:?}");
@@ -792,7 +783,7 @@ fn cell_access_probe() {
             wb.sheet_mut(0).unwrap().cells.set(k.1, Cell::value(Value::Number(n)));
         }
         let s = Instant::now();
-        calc.cells_changed(&mut wb, &changed);
+        calc.cells_changed_in(&mut wb, &changed);
         s.elapsed()
     });
     eprintln!("cells_changed, 200k values: {t:?}");
@@ -800,7 +791,7 @@ fn cell_access_probe() {
         n += 1.0;
         put(&mut wb, 0, 0, &format!("{n}"));
         let s = Instant::now();
-        calc.cells_changed(&mut wb, &[(0, CellRef::new(0, 0))]);
+        calc.cells_changed_in(&mut wb, &[(0, CellRef::new(0, 0))]);
         s.elapsed()
     });
     eprintln!("cells_changed, one value above a 200k chain: {t:?}");
@@ -817,7 +808,7 @@ fn cell_access_probe() {
     let mut calc = Calc::new();
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all(&mut wb);
+        calc.recalc_all_in(&mut wb);
         s.elapsed()
     });
     eprintln!("recalc_all, 16k range formulas over 4k rows: {t:?}");
@@ -828,17 +819,17 @@ fn cell_access_probe() {
     put(&mut wb, 1, 600, "=COUNT(A1#)");
     let mut calc = Calc::new();
     let s = Instant::now();
-    calc.recalc_all(&mut wb);
+    calc.recalc_all_in(&mut wb);
     eprintln!("recalc_all, a 500k spill, first: {:?}", s.elapsed());
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all(&mut wb);
+        calc.recalc_all_in(&mut wb);
         s.elapsed()
     });
     eprintln!("recalc_all, a 500k spill, again: {t:?}");
     let t = best(5, || {
         let s = Instant::now();
-        calc.cells_changed(&mut wb, &[(0, CellRef::new(0, 0))]);
+        calc.cells_changed_in(&mut wb, &[(0, CellRef::new(0, 0))]);
         s.elapsed()
     });
     eprintln!("cells_changed, the anchor of a 500k spill: {t:?}");
@@ -863,7 +854,7 @@ fn cell_access_probe() {
     let mut calc = Calc::new();
     let t = best(5, || {
         let s = Instant::now();
-        calc.recalc_all(&mut wb);
+        calc.recalc_all_in(&mut wb);
         s.elapsed()
     });
     eprintln!("recalc_all, 20 SUBTOTALs of 200k rows, 20k names, 20k sheet references: {t:?}");
@@ -872,7 +863,7 @@ fn cell_access_probe() {
 /// Probe: precision as displayed, which asks for the format of each result.
 /// `cargo test -p gridcraft-calc --release -- --ignored --nocapture precision_probe`
 #[test]
-#[ignore]
+#[ignore = "a measurement"]
 #[allow(clippy::disallowed_methods)]
 fn precision_probe() {
     let rows = 200_000u32;
@@ -889,7 +880,7 @@ fn precision_probe() {
     let t = (0..7)
         .map(|_| {
             let s = std::time::Instant::now();
-            calc.recalc_all(&mut wb);
+            calc.recalc_all_in(&mut wb);
             s.elapsed()
         })
         .min()

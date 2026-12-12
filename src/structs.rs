@@ -16,7 +16,6 @@ pub mod drawing;
 pub mod office;
 pub mod office2010;
 pub mod office2019;
-pub mod raw;
 pub mod vml;
 
 mod activex_stream;
@@ -74,9 +73,6 @@ pub_mod_use![
     pub border_style_values,
     pub border,
     pub byte_value,
-    pub cache_field,
-    pub cache_fields,
-    pub cache_source,
     pub calculate_mode_values,
     pub calculation_properties,
     pub cell_formula_values,
@@ -93,8 +89,6 @@ pub_mod_use![
     pub color_scale,
     pub color,
     pub column_breaks,
-    pub column_fields,
-    pub column_items,
     pub column_reference,
     pub column,
     pub comment,
@@ -109,8 +103,6 @@ pub_mod_use![
     pub csv_encode_values,
     pub csv_writer_option,
     pub data_bar,
-    pub data_field,
-    pub data_fields,
     pub date_time_value,
     pub data_validation_error_style_values,
     pub data_validation_ime_mode_values,
@@ -124,7 +116,6 @@ pub_mod_use![
     pub enum_trait,
     pub enum_value,
     pub error,
-    pub field,
     pub fill,
     pub filter_column,
     pub font_char_set,
@@ -149,11 +140,6 @@ pub_mod_use![
     pub int32_value,
     pub int64_value,
     pub italic,
-    pub item,
-    pub items,
-    pub item_values,
-    pub location,
-    pub member_property_index,
     pub numbering_format,
     pub object_anchor,
     pub odd_footer,
@@ -168,13 +154,6 @@ pub_mod_use![
     pub pane,
     pub pattern_fill,
     pub pattern_values,
-    pub pivot_cache_definition,
-    pub pivot_field,
-    pub pivot_fields,
-    pub pivot_table_axis_values,
-    pub pivot_table_definition,
-    pub pivot_table_style,
-    pub pivot_table,
     pub print_options,
     pub properties,
     pub protection,
@@ -185,15 +164,11 @@ pub_mod_use![
     pub(crate) kept_parts,
     pub rich_text,
     pub row_breaks,
-    pub row_fields,
-    pub row_item,
-    pub row_items,
     pub row_reference,
     pub row,
     pub s_byte_value,
     pub selection,
     pub sequence_of_references,
-    pub shared_items,
     pub sheet_controls,
     pub sheet_format_properties,
     pub sheet_protection,
@@ -223,7 +198,6 @@ pub_mod_use![
     pub workbook_protection,
     pub workbook_view,
     pub workbook,
-    pub worksheet_source,
     pub worksheet,
     pub writer_manager
 ];

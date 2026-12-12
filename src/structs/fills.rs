@@ -34,12 +34,6 @@ impl Fills {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fill()")]
-    pub(crate) fn get_fill(&self) -> &[Fill] {
-        self.fill()
-    }
-
-    #[inline]
     #[allow(dead_code)]
     pub(crate) fn fill_mut(&mut self) -> &mut Vec<Fill> {
         &mut self.fill

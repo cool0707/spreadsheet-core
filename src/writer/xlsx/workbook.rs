@@ -22,7 +22,6 @@ use crate::{
         MC_IGNORABLE_WB,
         MC_NS,
         PERSION_NS,
-        PIVOT_CACHE_DEF_NS,
         PKG_WORKBOOK,
         PKG_WORKBOOK_RELS,
         REL_OFC_NS,
@@ -162,7 +161,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // // sheets
     write_start_tag(&mut writer, "sheets", vec![], false);
 
-    for (index, worksheet) in (1..).zip(wb.sheet_collection_no_check()) {
+    for (index, worksheet) in (1..).zip(wb.sheet_collection()) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let id = index.to_string();
         let r_id = rels.add(WORKSHEET_NS, &format!("worksheets/sheet{index}.xml"));
@@ -191,7 +190,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         for defined_name in wb.defined_names() {
             defined_name.write_to(&mut writer);
         }
-        for sheet in wb.sheet_collection_no_check() {
+        for sheet in wb.sheet_collection() {
             for defined_name in sheet.defined_names() {
                 defined_name.write_to(&mut writer);
             }
@@ -206,22 +205,6 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // oleSize, customWorkbookViews (kept as read)
     write_kept(wb, &mut writer, "oleSize");
     write_kept(wb, &mut writer, "customWorkbookViews");
-
-    // pivotCaches
-    let pivot_cache_definition_collection = wb.pivot_caches();
-    if !pivot_cache_definition_collection.is_empty() {
-        write_start_tag(&mut writer, "pivotCaches", vec![], false);
-        for (_, val2, target) in pivot_cache_definition_collection {
-            let r_id = rels.add(PIVOT_CACHE_DEF_NS, &target);
-            write_start_tag(
-                &mut writer,
-                "pivotCache",
-                vec![("cacheId", &val2).into(), ("r:id", &r_id).into()],
-                true,
-            );
-        }
-        write_end_tag(&mut writer, "pivotCaches");
-    }
 
     // pivotCaches (kept as read, with the pivot tables)
     write_kept(wb, &mut writer, "pivotCaches");
@@ -242,7 +225,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_end_tag(&mut writer, "workbook");
 
-    writer_mng.add_writer(PKG_WORKBOOK, writer)?;
+    writer_mng.add_part(PKG_WORKBOOK, workbook_type(wb), writer)?;
 
     // The parts the workbook does not refer to.
     rels.add(STYLES_NS, "styles.xml");
@@ -276,4 +259,35 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 /// Writes the elements named `name` kept as they were read.
 fn write_kept(wb: &Workbook, writer: &mut Writer<io::Cursor<Vec<u8>>>, name: &str) {
     wb.kept_relationships().write_trees(name, writer);
+}
+
+/// The type of the workbook part: the one it was read with (it is that of
+/// the file's extension: Excel does not open an `.xlsm` without a VBA
+/// project written as an `.xlsx`, nor a template written as a workbook),
+/// its macro-enabled form when it has a VBA project.
+fn workbook_type(wb: &Workbook) -> &str {
+    use crate::helper::const_str::{
+        WORKBOOK_MACRO_TYPE,
+        WORKBOOK_TYPE,
+    };
+    const TEMPLATE: &str =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml";
+    const TEMPLATE_MACRO: &str = "application/vnd.ms-excel.template.macroEnabled.main+xml";
+    const ADDIN: &str = "application/vnd.ms-excel.addin.macroEnabled.main+xml";
+    let read = wb.content_type_read().filter(|t| {
+        [
+            WORKBOOK_TYPE,
+            WORKBOOK_MACRO_TYPE,
+            TEMPLATE,
+            TEMPLATE_MACRO,
+            ADDIN,
+        ]
+        .contains(t)
+    });
+    match (read, wb.has_macros()) {
+        (Some(TEMPLATE | TEMPLATE_MACRO), true) => TEMPLATE_MACRO,
+        (Some(t @ ADDIN), true) | (Some(t), false) => t,
+        (_, true) => WORKBOOK_MACRO_TYPE,
+        (None, false) => WORKBOOK_TYPE,
+    }
 }

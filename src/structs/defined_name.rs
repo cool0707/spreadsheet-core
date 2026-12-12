@@ -107,12 +107,6 @@ impl DefinedName {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use address_obj()")]
-    pub(crate) fn get_address_obj(&self) -> &[Address] {
-        self.address_obj()
-    }
-
-    #[inline]
     pub(crate) fn set_string_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.address.clear();
         self.string_value.set_value(value);

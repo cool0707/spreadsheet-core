@@ -5,10 +5,7 @@ use quick_xml::{
     events::Event,
 };
 
-use super::{
-    XlsxError,
-    driver::get_attribute,
-};
+use super::XlsxError;
 use crate::{
     helper::const_str::PKG_WORKBOOK,
     structs::{
@@ -22,14 +19,9 @@ use crate::{
     xml_read_loop,
 };
 
-pub(crate) fn read<R: io::Read + io::Seek>(
-    arv: &mut zip::read::ZipArchive<R>,
-) -> Result<Workbook, XlsxError> {
+pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, XlsxError> {
     let mut source = Vec::new();
-    io::Read::read_to_end(
-        &mut super::driver::zip_by_name(arv, PKG_WORKBOOK)?,
-        &mut source,
-    )?;
+    io::Read::read_to_end(&mut store.part_reader(PKG_WORKBOOK)?, &mut source)?;
     // (Read through the namespaces when its names are not those of Excel:
     // `<x:workbook>`, as the Open XML SDK writes it.)
     let plain = super::worksheet_namespace::names_are_plain(&source);
@@ -88,11 +80,6 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                     let mut obj = CalculationProperties::default();
                     obj.set_attributes(&mut reader, e);
                     wb.set_calculation_properties(obj);
-                }
-                b"pivotCache" => {
-                    let cache_id = get_attribute(e, b"cacheId").unwrap();
-                    let r_id = get_attribute(e, b"r:id").unwrap();
-                    wb.add_pivot_caches((r_id, cache_id, String::new()));
                 }
                 b"workbook" => {
                     wb.kept_relationships_mut().set_namespaces(e);

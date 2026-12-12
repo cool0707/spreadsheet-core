@@ -64,8 +64,7 @@ fn the_criteria_of_a_filter_survive_a_round_trip() {
         "{xml}"
     );
 
-    let mut read = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
-    read.read_sheet_collection();
+    let read = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let columns = read
         .sheet(0)
         .unwrap()

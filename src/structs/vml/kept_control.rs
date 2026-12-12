@@ -12,8 +12,8 @@ use quick_xml::Writer;
 use crate::{
     structs::{
         MediaObject,
+        Relationships,
         kept_parts::Shift,
-        raw::RawRelationships,
     },
     tree::{
         Context,
@@ -52,7 +52,7 @@ impl KeptVmlShape {
     pub(crate) fn new(
         xml: &str,
         namespaces: &Context,
-        rels: Option<&RawRelationships>,
+        rels: Option<&Relationships<'_>>,
     ) -> Option<Self> {
         let mut tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true }).ok()?;
         tree.set_context(namespaces.clone());
@@ -66,10 +66,10 @@ impl KeptVmlShape {
             let Some(id) = tree.attribute(node, "o:relid") else {
                 continue;
             };
-            if let Some(r) = rels.and_then(|r| r.find_relationship_by_rid(id)) {
+            if let Some(related) = rels.and_then(|r| r.related(id)) {
                 let mut image = MediaObject::default();
-                image.set_image_name(r.raw_file().file_name());
-                image.set_image_data(r.raw_file().file_data());
+                image.set_image_name(related.file_name());
+                image.set_image_data(related.data);
                 images.push((node, image));
             }
         }

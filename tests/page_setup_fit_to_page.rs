@@ -55,7 +55,7 @@ fn fit_to_page_survives_round_trip() {
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
     assert!(sheet_xml(&bytes).contains(r#"<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>"#));
 
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let page_setup = reopened.sheet(0).unwrap().page_setup();
     assert!(page_setup.fit_to_page());
     assert_eq!(page_setup.fit_to_width(), 1);
@@ -77,7 +77,7 @@ fn fit_to_page_from_another_application_is_kept_on_save() {
         xml.insert_str(end, r#"<pageSetup fitToWidth="2" fitToHeight="3"/>"#);
     });
 
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let page_setup = book.sheet(0).unwrap().page_setup();
     assert!(page_setup.fit_to_page());
     assert_eq!(page_setup.fit_to_width(), 2);

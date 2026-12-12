@@ -77,7 +77,7 @@ fn a_rewritten_project_is_saved_with_the_workbook() {
 
     let mut saved = Cursor::new(Vec::new());
     writer::xlsx::write_writer(&book, &mut saved).unwrap();
-    let back = reader::xlsx::read_reader(Cursor::new(saved.into_inner()), true).unwrap();
+    let back = reader::xlsx::read_reader(Cursor::new(saved.into_inner())).unwrap();
     assert_eq!(back.macros_code().unwrap(), built.bytes.as_slice());
     let project = VbaProject::read(back.macros_code().unwrap()).unwrap();
     assert_eq!(
@@ -216,8 +216,7 @@ fn the_signature_of_the_project_is_kept() {
         umya_spreadsheet::writer::xlsx::write_writer(book, &mut out).unwrap();
         out
     };
-    let mut book =
-        umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(&original), true).unwrap();
+    let mut book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(&original)).unwrap();
     assert!(book.has_vba_signature());
     let saved = write(&book);
     assert_eq!(

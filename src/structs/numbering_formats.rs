@@ -37,32 +37,9 @@ impl NumberingFormats {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use numbering_format()")]
-    pub(crate) fn get_numbering_format(&self) -> &HashMap<u32, NumberingFormat> {
-        self.numbering_format()
-    }
-
-    #[inline]
-    pub(crate) fn numbering_format_mut(&mut self) -> &mut HashMap<u32, NumberingFormat> {
-        &mut self.numbering_format
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use numbering_format_mut()")]
-    pub(crate) fn get_numbering_format_mut(&mut self) -> &mut HashMap<u32, NumberingFormat> {
-        self.numbering_format_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_numbering_format(&mut self, value: NumberingFormat) -> &mut Self {
         let number_format_id = value.number_format_id();
         self.numbering_format.insert(number_format_id, value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn init_setup(&mut self) -> &mut Self {
-        self.build_in_formats();
         self
     }
 
@@ -73,11 +50,6 @@ impl NumberingFormats {
                 .set_format_code_crate(code.to_owned());
             self.set_numbering_format(obj);
         }
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use build_in_formats()")]
-    pub(crate) fn get_build_in_formats(&mut self) {
-        self.build_in_formats();
     }
 
     pub(crate) fn set_style(&mut self, style: &Style) -> u32 {
@@ -145,6 +117,9 @@ impl NumberingFormats {
         let cnt_str = cnt.to_string();
         write_start_tag(writer, "numFmts", vec![("count", &cnt_str).into()], false);
 
+        // (In the order of their ids: the same file every time.)
+        let mut formats_to_write: Vec<_> = formats_to_write.into_iter().collect();
+        formats_to_write.sort_by_key(|(index, _)| **index);
         for (index, numbering_format) in formats_to_write {
             numbering_format.write_to(writer, *index);
         }

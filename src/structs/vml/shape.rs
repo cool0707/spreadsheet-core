@@ -28,9 +28,9 @@ use crate::{
     structs::{
         EnumValue,
         Int32Value,
+        Relationships,
         StringValue,
         TrueFalseValue,
-        raw::RawRelationships,
     },
     traits::AdjustmentCoordinate,
     writer::driver::{
@@ -414,7 +414,7 @@ impl Shape {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         set_string_from_xml!(self, e, r_type, "type");
         set_string_from_xml!(self, e, style, "style");

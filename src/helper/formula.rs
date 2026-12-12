@@ -15,7 +15,6 @@ use crate::{
             get_join_range,
             get_split_range,
         },
-        utils::compile_regex,
     },
     structs::StringValue,
 };
@@ -122,7 +121,6 @@ const WHITESPACE: char = ' ';
 const COMMA: char = ',';
 const ERROR_START: char = '#';
 
-const OPERATORS_SN: &str = "+-";
 const OPERATORS_INFIX: &str = "+-*/^&=><";
 const OPERATORS_POSTFIX: &str = "%";
 
@@ -201,10 +199,6 @@ fn parse_into_intermediate_tokens(formula: &str) -> (Vec<FormulaToken>, Vec<Form
         }
 
         // scientific notation check
-        if handle_scientific_notation(formula, &mut index, &mut value) {
-            continue;
-        }
-
         // handle special characters
         if handle_special_characters(
             formula,
@@ -406,22 +400,6 @@ fn handle_in_error(
         tokens.push(obj);
         value.clear();
     }
-}
-
-fn handle_scientific_notation(formula: &str, index: &mut usize, value: &mut String) -> bool {
-    if let Some(current_char) = formula.chars().nth(*index) {
-        if OPERATORS_SN.contains(current_char)
-            && value.len() > 1
-            && compile_regex!(r"/^[1-9]{1}(\\.\\d+)?E{1}$/")
-                .is_match(&current_char.to_string())
-                .unwrap_or(false)
-        {
-            value.push(current_char);
-            *index += 1;
-            return true;
-        }
-    }
-    false
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -889,24 +867,22 @@ pub fn adjustment_formula_coordinate(
                 if col_num.is_some() || row_num.is_some() {
                     if let Some(col_num) = col_num.as_mut() {
                         if !is_lock_col.unwrap_or_default() {
-                            let calc_col_num =
-                                num_traits::cast::<_, i32>(*col_num).unwrap() + offset_col_num;
+                            let calc_col_num = i32::try_from(*col_num).unwrap() + offset_col_num;
                             if calc_col_num < 1 {
                                 has_error = true;
                                 break;
                             }
-                            *col_num = num_traits::cast::<_, u32>(calc_col_num).unwrap();
+                            *col_num = u32::try_from(calc_col_num).unwrap();
                         }
                     }
                     if let Some(row_num) = row_num.as_mut() {
                         if !is_lock_row.unwrap_or_default() {
-                            let calc_row_num =
-                                num_traits::cast::<_, i32>(*row_num).unwrap() + offset_row_num;
+                            let calc_row_num = i32::try_from(*row_num).unwrap() + offset_row_num;
                             if calc_row_num < 1 {
                                 has_error = true;
                                 break;
                             }
-                            *row_num = num_traits::cast::<_, u32>(calc_row_num).unwrap();
+                            *row_num = u32::try_from(calc_row_num).unwrap();
                         }
                     }
                     let mut new_coordinate = String::new();

@@ -380,8 +380,7 @@ impl DataValidation {
             self.show_error_message.set_value_string(v);
         }
 
-        // As written (`&#25968;`, `&amp;`): the writer escapes them again.
-        let unescaped = |v: String| quick_xml::escape::unescape(&v).map_or_else(|_| v.clone(), std::borrow::Cow::into_owned);
+        let unescaped = |v: String| v;
         if let Some(v) = get_attribute(e, b"errorTitle") {
             self.error_title.set_value_string(unescaped(v));
         }

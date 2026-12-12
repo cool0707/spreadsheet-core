@@ -42,7 +42,7 @@ fn non_finite_strings_are_stored_as_text() {
         assert!(!xml.contains(&format!("<v>{text}</v>")), "{text}");
     }
 
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let sheet = reopened.sheet(0).unwrap();
     for (row, text) in (1..).zip(NON_FINITE) {
         assert_eq!(sheet.value((1, row)), text);
@@ -76,7 +76,7 @@ fn non_finite_numbers_are_stored_as_num_error() {
     assert!(!xml.contains("<v>inf</v>"));
     assert!(!xml.contains("<v>-inf</v>"));
 
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let sheet = reopened.sheet(0).unwrap();
     for row in 1..=3 {
         for col in 1..=2 {

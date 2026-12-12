@@ -238,12 +238,6 @@ impl Anchor {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use number()")]
-    fn get_number(value: Option<&str>) -> u32 {
-        Self::number(value)
-    }
-
-    #[inline]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

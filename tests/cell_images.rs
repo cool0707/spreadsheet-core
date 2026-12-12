@@ -48,7 +48,7 @@ fn write(book: &Workbook) -> Vec<u8> {
 }
 
 fn read(bytes: &[u8]) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 fn bytes(file: &[u8], name: &str) -> Option<Vec<u8>> {
@@ -345,7 +345,7 @@ fn value_metadata_and_dynamic_arrays_share_the_metadata() {
 fn sheets_written_as_read_keep_their_pictures() {
     // Not deserialized: the sheets are written back as their XML was.
     let original = file();
-    let book = reader::xlsx::read_reader(Cursor::new(&original), false).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(&original)).unwrap();
     let saved = write(&book);
     assert!(
         part(&saved, SHEET)

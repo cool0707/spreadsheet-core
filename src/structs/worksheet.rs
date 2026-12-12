@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use quick_xml::{
-    escape,
     Reader,
     events::BytesStart,
     events::Event,
@@ -15,7 +14,6 @@ use crate::{
 use crate::{
     StringValue,
     helper::{
-        const_str::PIVOT_CACHE_DEF_NS,
         coordinate::{
             CellCoordinates,
             column_index_from_string,
@@ -27,7 +25,6 @@ use crate::{
             get_start_and_end_point,
         },
     },
-    reader::xlsx::worksheet::read_lite,
     structs::{
         AutoFilter,
         Cell,
@@ -53,24 +50,20 @@ use crate::{
         OleObjects,
         PageMargins,
         PageSetup,
-        PivotTable,
         PrintOptions,
         Range,
         Row,
         RowBreaks,
         Rows,
-        SharedStringTable,
         SheetFormatProperties,
         SheetProtection,
         SheetStateValues,
         SheetViews,
         Style,
-        Stylesheet,
         Table,
         drawing::spreadsheet::WorksheetDrawing,
         office2010::excel::DataValidations as DataValidations2010,
         office2019::threaded_comment::ThreadedComment,
-        raw::RawWorksheet,
     },
     traits::{
         AdjustmentCoordinate,
@@ -83,7 +76,6 @@ use crate::{
 /// A Worksheet Object.
 #[derive(Clone, Debug, Default)]
 pub struct Worksheet {
-    raw_data_of_worksheet:             Option<RawWorksheet>,
     kept_relationships:                crate::structs::KeptRelationships,
     /// The attributes of `sheetPr` read that the model has nothing for
     /// (`filterMode`, `enableFormatConditionsCalculation`...).
@@ -130,7 +122,6 @@ pub struct Worksheet {
     column_breaks:                     ColumnBreaks,
     row_breaks:                        RowBreaks,
     tables:                            Vec<Table>,
-    pivot_tables:                      Vec<PivotTable>,
     data_validations:                  Option<DataValidations>,
     data_validations_2010:             Option<DataValidations2010>,
     sheet_format_properties:           SheetFormatProperties,
@@ -281,29 +272,6 @@ impl Worksheet {
         self.cells_mut()
     }
 
-    pub(crate) fn cells_stream(
-        &self,
-        shared_string_table: &SharedStringTable,
-        stylesheet: &Stylesheet,
-    ) -> Cells {
-        assert!(!self.is_deserialized(), "This Worksheet is Deserialized.");
-
-        read_lite(
-            self.raw_data_of_worksheet.as_ref().unwrap(),
-            shared_string_table,
-            stylesheet,
-        )
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use cells_stream()")]
-    pub(crate) fn get_cells_stream(
-        &self,
-        shared_string_table: &SharedStringTable,
-        stylesheet: &Stylesheet,
-    ) -> Cells {
-        self.cells_stream(shared_string_table, stylesheet)
-    }
-
     /// The cells as the sheet holds them, by row and then by column: to
     /// walk a block or a column in order ([`Cells::iter_block`]) without
     /// collecting the cells.
@@ -320,23 +288,11 @@ impl Worksheet {
         &self.cells
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cells_crate()")]
-    pub(crate) fn get_cells_crate(&self) -> &Cells {
-        self.cells_crate()
-    }
-
     /// (This method is crate only.)
     /// Get Cells in mutable.
     #[inline]
     pub(crate) fn cells_crate_mut(&mut self) -> &mut Cells {
         &mut self.cells
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cells_crate_mut()")]
-    pub(crate) fn get_cells_crate_mut(&mut self) -> &mut Cells {
-        self.cells_crate_mut()
     }
 
     /// Get cell.
@@ -973,11 +929,6 @@ impl Worksheet {
         result
     }
 
-    #[deprecated(since = "3.0.0", note = "Use hyperlink_collection()")]
-    pub(crate) fn get_hyperlink_collection(&self) -> Vec<(String, &Hyperlink)> {
-        self.hyperlink_collection()
-    }
-
     /// (This method is crate only.)
     /// Has Hyperlink
     #[inline]
@@ -1036,23 +987,11 @@ impl Worksheet {
         &self.merge_cells
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use merge_cells_crate()")]
-    pub(crate) fn get_merge_cells_crate(&self) -> &MergeCells {
-        self.merge_cells_crate()
-    }
-
     /// (This method is crate only.)
     // Get Merge Cells Object in mutable.
     #[inline]
     pub(crate) fn merge_cells_crate_mut(&mut self) -> &mut MergeCells {
         &mut self.merge_cells
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use merge_cells_crate_mut()")]
-    pub(crate) fn get_merge_cells_crate_mut(&mut self) -> &mut MergeCells {
-        self.merge_cells_crate_mut()
     }
 
     // ************************
@@ -1217,23 +1156,11 @@ impl Worksheet {
         &self.columns
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_dimensions_crate()")]
-    pub(crate) fn get_column_dimensions_crate(&self) -> &Columns {
-        self.column_dimensions_crate()
-    }
-
     /// (This method is crate only.)
     /// Get Column Dimension in mutable.
     #[inline]
     pub(crate) fn column_dimensions_crate_mut(&mut self) -> &mut Columns {
         &mut self.columns
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_dimensions_crate_mut()")]
-    pub(crate) fn get_column_dimensions_crate_mut(&mut self) -> &mut Columns {
-        self.column_dimensions_crate_mut()
     }
 
     /// (This method is crate only.)
@@ -1346,23 +1273,11 @@ impl Worksheet {
         &mut self.rows
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_crate_mut()")]
-    pub(crate) fn get_row_dimensions_crate_mut(&mut self) -> &mut Rows {
-        self.row_dimensions_crate_mut()
-    }
-
     /// (This method is crate only.)
     /// Get Row Dimension.
     #[inline]
     pub(crate) fn row_dimensions_crate(&self) -> &Rows {
         &self.rows
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_crate()")]
-    pub(crate) fn get_row_dimensions_crate(&self) -> &Rows {
-        self.row_dimensions_crate()
     }
 
     // ************************
@@ -1669,12 +1584,6 @@ impl Worksheet {
         &self.r_id
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use r_id()")]
-    pub(crate) fn get_r_id(&self) -> &str {
-        self.r_id()
-    }
-
     /// (This method is crate only.)
     /// Set r Id.
     #[inline]
@@ -1972,20 +1881,8 @@ impl Worksheet {
         self.state.value_string()
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use state_str()")]
-    pub(crate) fn get_state_str(&self) -> &str {
-        self.state_str()
-    }
-
     pub fn set_state(&mut self, value: SheetStateValues) -> &mut Self {
         self.state.set_value(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn set_state_str(&mut self, value: &str) -> &mut Self {
-        self.state.set_value_string(value);
         self
     }
 
@@ -2346,41 +2243,6 @@ impl Worksheet {
     #[deprecated(since = "3.0.0", note = "Use tables_mut()")]
     pub fn get_tables_mut(&mut self) -> &mut Vec<Table> {
         self.tables_mut()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn has_pivot_table(&self) -> bool {
-        !self.pivot_tables.is_empty()
-    }
-
-    #[inline]
-    pub fn add_pivot_table(&mut self, pivot_table: PivotTable) {
-        self.pivot_tables.push(pivot_table);
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn pivot_tables(&self) -> &[PivotTable] {
-        &self.pivot_tables
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pivot_tables()")]
-    pub fn get_pivot_tables(&self) -> &[PivotTable] {
-        self.pivot_tables()
-    }
-
-    #[inline]
-    pub fn pivot_tables_mut(&mut self) -> &mut Vec<PivotTable> {
-        &mut self.pivot_tables
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use pivot_tables_mut()")]
-    pub fn get_pivot_tables_mut(&mut self) -> &mut Vec<PivotTable> {
-        self.pivot_tables_mut()
     }
 
     #[inline]
@@ -2776,40 +2638,11 @@ impl Worksheet {
         list
     }
 
-    #[deprecated(since = "3.0.0", note = "Use media_object_collection()")]
-    pub(crate) fn get_media_object_collection(&self) -> Vec<&MediaObject> {
-        self.media_object_collection()
-    }
-
-    pub(crate) fn pivot_cache_definition_collection(&self) -> Vec<&str> {
-        let mut result: Vec<&str> = Vec::new();
-        if let Some(raw_data) = &self.raw_data_of_worksheet {
-            for relationships in raw_data.relationships_list() {
-                for row in relationships.relationship_list() {
-                    if row.get_type() == PIVOT_CACHE_DEF_NS {
-                        result.push(row.raw_file().file_target());
-                    }
-                }
-            }
-        }
-        result
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use pivot_cache_definition_collection()")]
-    pub(crate) fn get_pivot_cache_definition_collection(&self) -> Vec<&str> {
-        self.pivot_cache_definition_collection()
-    }
-
     /// (This method is crate only.)
     /// Has Defined Names.
     #[inline]
     pub(crate) fn has_defined_names(&self) -> bool {
         !self.defined_names().is_empty()
-    }
-
-    #[inline]
-    pub(crate) fn is_deserialized(&self) -> bool {
-        self.raw_data_of_worksheet.is_none()
     }
 
     /// Rewrites every formula of the sheet: of the cells, the names, the
@@ -3265,13 +3098,6 @@ impl Worksheet {
                 column.rename_sheet(rename);
             }
         }
-        for pivot in &mut self.pivot_tables {
-            if let Some(source) = pivot.pivot_cache_definition_mut().cache_source_mut().worksheet_source_mut() {
-                if rename.matches(source.address().sheet_name()) {
-                    source.address_mut().set_sheet_name(rename.new_name());
-                }
-            }
-        }
         self.worksheet_drawing.rename_sheet(rename);
         self.kept_relationships.rename_sheet(rename);
         for control in &mut self.vml_controls {
@@ -3290,39 +3116,6 @@ impl Worksheet {
     #[inline]
     pub(crate) fn kept_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
         &mut self.kept_relationships
-    }
-
-
-    #[inline]
-    pub(crate) fn raw_data_of_worksheet(&self) -> &RawWorksheet {
-        self.raw_data_of_worksheet
-            .as_ref()
-            .expect("Not found at raw data of worksheet.")
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use raw_data_of_worksheet()")]
-    pub(crate) fn get_raw_data_of_worksheet(&self) -> &RawWorksheet {
-        self.raw_data_of_worksheet()
-    }
-
-    #[inline]
-    pub(crate) fn set_raw_data_of_worksheet(&mut self, value: RawWorksheet) -> &mut Self {
-        self.raw_data_of_worksheet = Some(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn take_raw_data_of_worksheet(&mut self) -> RawWorksheet {
-        self.raw_data_of_worksheet
-            .take()
-            .expect("Not found at raw data of worksheet.")
-    }
-
-    #[inline]
-    pub(crate) fn remove_raw_data_of_worksheet(&mut self) -> &mut Self {
-        self.raw_data_of_worksheet = None;
-        self
     }
 
     #[inline]
@@ -3444,10 +3237,10 @@ impl Worksheet {
         // Check to ensure coordinates to move are within range (eg: moving A1 cells to
         // the left is impossible)
         let (row_start, row_end, col_start, col_end) = get_start_and_end_point(range);
-        if (num_traits::cast::<_, i32>(col_start).unwrap() + column) < 1
-            || (num_traits::cast::<_, i32>(row_start).unwrap() + row) < 1
-            || (num_traits::cast::<_, i32>(col_end).unwrap() + column) > 16384
-            || (num_traits::cast::<_, i32>(row_end).unwrap() + row) > 1_048_576
+        if (i32::try_from(col_start).unwrap() + column) < 1
+            || (i32::try_from(row_start).unwrap() + row) < 1
+            || (i32::try_from(col_end).unwrap() + column) > 16384
+            || (i32::try_from(row_end).unwrap() + row) > 1_048_576
         {
             panic!("Out of Range.");
         }
@@ -3465,8 +3258,8 @@ impl Worksheet {
             for (col_num, row_num) in &get_coordinate_list(range) {
                 self.cells.remove(*col_num, *row_num);
                 self.cells.remove(
-                    *col_num + num_traits::cast::<_, u32>(column).unwrap(),
-                    *row_num + num_traits::cast::<_, u32>(row).unwrap(),
+                    *col_num + u32::try_from(column).unwrap(),
+                    *row_num + u32::try_from(row).unwrap(),
                 );
             }
         }
@@ -3594,7 +3387,7 @@ impl Worksheet {
         let sheet_id_value = get_attribute(e, b"sheetId").unwrap();
         self.set_sheet_id(sheet_id_value);
         let name_value = get_attribute(e, b"name").unwrap();
-        self.set_name(escape::unescape(&name_value).unwrap());
+        self.set_name(name_value);
         set_string_from_xml!(self, e, state, "state");
 
         if empty_flag {
@@ -3638,7 +3431,6 @@ pub struct SheetAreas {
     worksheet_drawing:     WorksheetDrawing,
     vml_controls:          Vec<crate::structs::vml::KeptVmlShape>,
     sheet_controls:        crate::structs::SheetControls,
-    pivot_tables:          Vec<PivotTable>,
     ignored_errors:        Vec<crate::structs::IgnoredError>,
     kept_relationships:    crate::structs::KeptRelationships,
 }
@@ -3684,7 +3476,6 @@ impl Worksheet {
             worksheet_drawing:     self.worksheet_drawing.clone(),
             vml_controls:          self.vml_controls.clone(),
             sheet_controls:        self.sheet_controls.clone(),
-            pivot_tables:          self.pivot_tables.clone(),
             ignored_errors:        self.ignored_errors.clone(),
             kept_relationships:    self.kept_relationships.clone(),
         }
@@ -3710,7 +3501,6 @@ impl Worksheet {
         self.worksheet_drawing = areas.worksheet_drawing;
         self.vml_controls = areas.vml_controls;
         self.sheet_controls = areas.sheet_controls;
-        self.pivot_tables = areas.pivot_tables;
         self.ignored_errors = areas.ignored_errors;
         self.kept_relationships = areas.kept_relationships;
         now

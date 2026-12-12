@@ -13,7 +13,7 @@ use quick_xml::{
 use super::OleObject;
 use crate::{
     reader::driver::xml_read_loop,
-    structs::raw::RawRelationships,
+    structs::Relationships,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -60,7 +60,7 @@ impl OleObjects {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-        relationships: &RawRelationships,
+        relationships: &Relationships<'_>,
     ) {
         xml_read_loop!(
             reader,

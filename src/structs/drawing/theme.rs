@@ -600,11 +600,6 @@ impl Theme {
         def
     }
 
-    #[deprecated(since = "3.0.0", note = "Use default_value()")]
-    pub(crate) fn get_default_value() -> Theme {
-        Self::default_value()
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

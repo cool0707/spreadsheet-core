@@ -273,25 +273,6 @@ impl Column {
         *self.style != Style::default()
     }
 
-    #[inline]
-    pub(crate) fn hash_code(&self) -> String {
-        crate::helper::utils::md5_hash(format!(
-            "{}{}{}{}{}{}",
-            self.width.value_string(),
-            self.hidden.value_string(),
-            self.best_fit.value_string(),
-            self.outline_level.value_string(),
-            self.collapsed.value_string(),
-            self.phonetic.value_string(),
-        ))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
-    }
-
     /// Whether the two columns have what [`Column::hash_code`] hashes the same
     /// (everything but their numbers and styles), without hashing: the writer
     /// asks this of every column next to another, and a sheet whose file gives

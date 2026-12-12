@@ -34,12 +34,6 @@ impl Fonts {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use font()")]
-    pub(crate) fn get_font(&self) -> &[Font] {
-        self.font()
-    }
-
-    #[inline]
     #[allow(dead_code)]
     pub(crate) fn font_mut(&mut self) -> &mut Vec<Font> {
         &mut self.font

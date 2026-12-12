@@ -25,12 +25,6 @@ impl ThreadedCommentText {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub(crate) fn get_value(&self) -> &str {
-        self.value()
-    }
-
-    #[inline]
     pub(crate) fn set_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.value = value.into().into_boxed_str();
         self

@@ -77,7 +77,7 @@ const CALC_PR: &str = r#"<calcPr calcId="191029" calcMode="manual" fullCalcOnLoa
 #[test]
 fn calculation_properties_are_read() {
     let bytes = book_with_calc_pr(CALC_PR);
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let calc_pr = book.calculation_properties();
     assert_eq!(calc_pr.calc_mode(), &CalculateModeValues::Manual);
     assert!(calc_pr.full_calc_on_load());
@@ -96,7 +96,7 @@ fn calculation_properties_are_read() {
 #[test]
 fn missing_attributes_use_defaults() {
     let bytes = book_with_calc_pr(r#"<calcPr calcId="191029"/>"#);
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let calc_pr = book.calculation_properties();
     assert_eq!(calc_pr.calc_mode(), &CalculateModeValues::Auto);
     assert!(!calc_pr.full_calc_on_load());
@@ -118,7 +118,7 @@ fn missing_attributes_use_defaults() {
 #[test]
 fn calculation_properties_are_written_back() {
     let bytes = book_with_calc_pr(CALC_PR);
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let calc_pr = calc_pr_xml(&workbook_xml(&write(&book)));
     for (name, value) in [
         ("calcMode", "manual"),
@@ -139,7 +139,7 @@ fn calculation_properties_are_written_back() {
     // The old calcId is kept so that Excel recalculates the formulas.
     assert!(has_attribute(&calc_pr, "calcId", "122211"), "{calc_pr}");
 
-    let book = reader::xlsx::read_reader(Cursor::new(write(&book)), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(write(&book))).unwrap();
     assert_eq!(
         book.calculation_properties().calc_mode(),
         &CalculateModeValues::Manual

@@ -24,7 +24,7 @@ use crate::{
         set_string_from_xml,
         xml_read_loop,
     },
-    structs::raw::RawRelationships,
+    structs::Relationships,
     traits::AdjustmentCoordinateWithSheet,
     writer::driver::{
         write_end_tag,
@@ -166,7 +166,7 @@ impl GraphicFrame {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         set_string_from_xml!(self, e, r#macro, "macro");
         self.unknown.read_attributes(e, &[b"macro"]);

@@ -340,11 +340,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::helper::utils::{
-        assert_sha256,
-        print_hex,
-        print_sha256_hex,
-    };
+    use crate::helper::utils::assert_sha256;
 
     #[test]
     fn test_encrypt_package() {

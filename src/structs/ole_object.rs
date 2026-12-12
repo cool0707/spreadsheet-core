@@ -26,7 +26,7 @@ use crate::{
             DrawingAnchor,
             TwoCellAnchor,
         },
-        raw::RawRelationships,
+        Relationships,
         vml::Shape,
     },
     writer::driver::{
@@ -263,7 +263,7 @@ impl OleObject {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-        relationships: &RawRelationships,
+        relationships: &Relationships<'_>,
     ) {
         let mut alternate_content: &str = "";
 
@@ -287,10 +287,10 @@ impl OleObject {
                                 .set_value_string(get_attribute(e, b"progId").unwrap());
 
                             let r_id = get_attribute(e, b"r:id").unwrap();
-                            let attached_file =
-                                relationships.relationship_by_rid(&r_id).raw_file();
-                            self.set_object_extension(attached_file.extension());
-                            self.set_object_data(attached_file.file_data());
+                            if let Some(related) = relationships.related(&r_id) {
+                                self.set_object_extension(related.extension());
+                                self.set_object_data(related.data);
+                            }
                         }
                     }
                     b"objectPr" => {

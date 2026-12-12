@@ -55,7 +55,7 @@ fn the_references_of_the_drawings_written_are_to_their_kinds() {
         "charts_one_cell_anchor.xlsx",
     ] {
         let file = std::fs::read(format!("./tests/test_files/{name}")).unwrap();
-        let book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+        let book = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
         let mut out = Vec::new();
         writer::xlsx::write_writer(&book, &mut out).unwrap();
         let all = parts(&out);

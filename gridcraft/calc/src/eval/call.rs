@@ -5,6 +5,17 @@ use super::{Area, Arg, Array, CellError, Ev, Evaluator, Expr, FnCtx, Lambda, Pip
 use std::sync::Arc;
 
 impl<'h> Evaluator<'h> {
+    /// `IF` with an array condition: element-wise.
+    pub(super) fn if_elementwise(&mut self, arr: &Array, args: &[Expr]) -> Ev {
+        let t = self.arg_val(args, 1).unwrap_or(Value::Bool(true));
+        let f = if args.len() > 2 { self.arg_val(args, 2).unwrap_or(Value::Bool(false)) } else { Value::Bool(false) };
+        Ev::V(zip3(arr, &t, &f, |c, t, f| match c.to_bool() {
+            Ok(true) => t.clone(),
+            Ok(false) => f.clone(),
+            Err(e) => Value::Error(e),
+        }))
+    }
+
     pub(super) fn call(&mut self, name: &str, args: &[Expr]) -> Ev {
         match name {
             "IF" => self.if_call(args),
@@ -52,16 +63,15 @@ impl<'h> Evaluator<'h> {
             "ISFORMULA" | "FORMULATEXT" => {
                 let Some(Ev::R(a)) = args.first().map(|a| self.eval(a)) else { return err(CellError::NA) };
                 let Some(a) = a.first() else { return err(CellError::NA) };
-                // xljs: the formula through `Host::book`.
-                let f = self.host.book().formula_text(a.sheet, a.range.start);
-                // xljs: the protection through `Host::outline`.
-                let wb = self.host.outline();
-                // A formula formatted Hidden on a protected sheet stays hidden from FORMULATEXT too.
-                let hidden = wb.sheet_protected(a.sheet) && wb.formula_hidden(a.sheet, a.range.start);
+                let wb = self.host.book();
                 if name == "ISFORMULA" {
-                    Ev::V(Value::Bool(f.is_some()))
+                    // The cell is asked whether it has a formula; its text is not read.
+                    let formula = crate::cells::with_cell(wb, a.sheet, a.range.start, |cell| cell.formula.is_some()).unwrap_or(false);
+                    Ev::V(Value::Bool(formula))
                 } else {
-                    match f {
+                    // A formula formatted Hidden on a protected sheet stays hidden from FORMULATEXT too.
+                    let hidden = wb.sheet_protected(a.sheet) && wb.formula_hidden(a.sheet, a.range.start);
+                    match wb.formula_text(a.sheet, a.range.start) {
                         Some(f) if !hidden => Ev::V(Value::text(format!("={f}"))),
                         _ => err(CellError::NA),
                     }
@@ -75,6 +85,7 @@ impl<'h> Evaluator<'h> {
             "CELL" => self.cell_info(args),
             "PHONETIC" => self.phonetic(args),
             "TRIMRANGE" => self.trimrange(args),
+            "GETPIVOTDATA" => self.getpivotdata(args),
             "SUBTOTAL" | "AGGREGATE" => self.subtotal(name, args),
             "TEXT" => {
                 if args.len() != 2 {
@@ -82,7 +93,7 @@ impl<'h> Evaluator<'h> {
                 }
                 let v = self.arg_val(args, 0).unwrap_or_default();
                 let f = self.arg_val(args, 1).unwrap_or_default();
-                let sys = self.host.outline().date_system();
+                let sys = self.host.book().date_system();
                 let one = |v: &Value, f: &Value| -> Value {
                     if let Value::Error(e) = v {
                         return Value::Error(*e);
@@ -133,7 +144,6 @@ impl<'h> Evaluator<'h> {
                 }
             }
             "NOW" | "TODAY" | "RAND" | "RANDBETWEEN" | "RANDARRAY" => {
-                self.host.note_volatile();
                 self.builtin(name, args)
             }
             _ => self.builtin(name, args),
@@ -273,7 +283,7 @@ impl<'h> Evaluator<'h> {
     fn sheet_call(&mut self, name: &str, args: &[Expr]) -> Ev {
         let is_sheet = name == "SHEET";
         if args.is_empty() {
-            let count = if is_sheet { self.sheet + 1 } else { self.host.outline().sheet_count() };
+            let count = if is_sheet { self.sheet + 1 } else { self.host.book().sheet_count() };
             return Ev::V(Value::number(count as f64));
         }
         match self.eval(&args[0]) {
@@ -284,7 +294,7 @@ impl<'h> Evaluator<'h> {
                 Ev::V(Value::number(sheets.len() as f64))
             }
             Ev::V(Value::Text(name)) if is_sheet => {
-                self.host.outline().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
+                self.host.book().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
             }
             _ => err(CellError::NA),
         }
@@ -426,13 +436,13 @@ impl<'h> Evaluator<'h> {
     /// Adds one area to `acc`; `Err` is the result the function ends with.
     fn aggregate_area(&mut self, kind: Agg, a: &Area, acc: &mut Acc) -> Result<(), Ev> {
         if !a.range.is_single() {
-            // Adding the block's remembered sum to anything but +0.0 would add in another order.
-            // COUNT never reads the sum, so it may reuse every block.
-            if (kind == Agg::Count || acc.sum.to_bits() == 0)
-                && let Some((sum, count)) = self.host.range_sum(a.sheet, a.range)
+            // COUNT never reads the sum, so it may reuse every block's remembered count.
+            // SUM and AVERAGE must walk so SUM can snap only its last addition (the remembered
+            // block sum does not keep that last add).
+            if kind == Agg::Count
+                && let Some((_sum, count)) = self.host.range_sum(a.sheet, a.range)
             {
-                acc.sum = sum;
-                acc.count = acc.count.saturating_add(count);
+                acc.add_range_sum(0.0, count);
                 return Ok(());
             }
             // Folded without building an array, but still walked: the part inside the used
@@ -457,20 +467,21 @@ impl<'h> Evaluator<'h> {
         self.aggregate_value(kind, value, true, acc)
     }
 
-    /// Adds one argument's value by calling `SUM` and `COUNT` on it, so coercion and error rules
-    /// stay in one place (`AVERAGE` of an argument is its `SUM` over its `COUNT`).
+    /// Adds one argument's value with `SUM`'s numbers and a call to `COUNT`, so coercion and error
+    /// rules stay in one place (`AVERAGE` of an argument is its `SUM` over its `COUNT`). The numbers
+    /// are added one by one so `SUM` can snap only its last addition.
     fn aggregate_value(&mut self, kind: Agg, value: Value, from_ref: bool, acc: &mut Acc) -> Result<(), Ev> {
         if !from_ref && !self.spend_on(&value) {
             return Err(err(CellError::Calc));
         }
-        let (Some(sum), Some(count)) = (gridcraft_functions::lookup("SUM"), gridcraft_functions::lookup("COUNT")) else {
+        let Some(count) = gridcraft_functions::lookup("COUNT") else {
             return Err(err(CellError::Name));
         };
         let args = [Arg { value, from_ref, blank_value: false, block: None, window: None }];
         if kind != Agg::Count {
-            match gridcraft_functions::call(sum, &args, &mut FnCtx { ev: self, criteria: None, lambda: None }) {
-                Value::Number(n) => acc.sum += n,
-                other => return Err(Ev::V(other)),
+            match gridcraft_functions::numbers(&args) {
+                Ok(ns) => ns.into_iter().for_each(|n| acc.add(n)),
+                Err(e) => return Err(err(e)),
             }
         }
         if kind != Agg::Sum {
@@ -487,7 +498,7 @@ impl<'h> Evaluator<'h> {
     /// that name.
     pub(super) fn function_by_name(&self, e: &Expr) -> Option<String> {
         let Expr::Name(n) = e else { return None };
-        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.host.outline().name(n, self.sheet).is_some() {
+        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.host.book().name(n, self.sheet).is_some() {
             return None;
         }
         let u = n.to_ascii_uppercase();

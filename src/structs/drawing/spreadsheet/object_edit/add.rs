@@ -10,7 +10,6 @@ use std::collections::{
 use quick_xml::escape::escape;
 
 use super::{
-    AnchorEdit,
     EditError,
     GroupShape,
     Model,
@@ -25,7 +24,6 @@ use super::{
     content_obj,
     emu,
     item_obj,
-    marker_at,
     one_obj,
     two_obj,
 };
@@ -37,6 +35,9 @@ use crate::{
     },
     structs::{
         Image,
+        PartStore,
+        ReadRelationship,
+        control_add::marker_xml,
         drawing::spreadsheet::{
             DrawingAnchor,
             GroupItem,
@@ -44,11 +45,6 @@ use crate::{
             Place,
         },
         kept_parts::KeptPart,
-        raw::{
-            RawFile,
-            RawRelationship,
-            RawRelationships,
-        },
     },
     tree::{
         Context,
@@ -291,15 +287,6 @@ pub struct CopyOf<'a> {
     /// The id and name of the object copied.
     pub id:       u32,
     pub name:     &'a str,
-}
-
-/// A marker of an anchor at a point of the sheet.
-fn marker_xml(tag: &str, sizes: &Sizes, px: f64, py: f64) -> String {
-    let (col, dx, row, dy) = marker_at(sizes, px, py);
-    format!(
-        "<xdr:{tag}><xdr:col>{col}</xdr:col><xdr:colOff>{dx}</xdr:colOff><xdr:row>{row}</xdr:\
-         row><xdr:rowOff>{dy}</xdr:rowOff></xdr:{tag}>"
-    )
 }
 
 /// The paragraphs of a text, one a line, as Excel writes those typed into a
@@ -783,8 +770,8 @@ impl WorksheetDrawing {
         }
         let markers = format!(
             "{}{}",
-            marker_xml("from", sizes, x0, y0),
-            marker_xml("to", sizes, x1, y1)
+            marker_xml("xdr:from", sizes, x0, y0),
+            marker_xml("xdr:to", sizes, x1, y1)
         );
         let xfrm = |flips: &str| {
             format!(
@@ -883,16 +870,16 @@ impl WorksheetDrawing {
                      xdr:twoCellAnchor>",
                     xfrm("")
                 );
-                let mut file = RawFile::default();
-                file.set_file_target(format!("xl/media/{media}"));
-                file.set_file_data(data);
-                let mut rel = RawRelationship::default();
-                rel.set_id("rId1");
-                rel.set_type(IMAGE_REL);
-                rel.set_target(format!("../media/{media}"));
-                rel.set_raw_file(file);
-                let mut rels = RawRelationships::default();
-                rels.add_relationship_list(rel);
+                let store = PartStore::of_parts(vec![(format!("xl/media/{media}"), data.clone())]);
+                let rels = store.relationships_made(
+                    "xl/drawings/drawing.xml",
+                    vec![ReadRelationship {
+                        id:       "rId1".to_string(),
+                        rel_type: IMAGE_REL.to_string(),
+                        target:   format!("../media/{media}"),
+                        external: false,
+                    }],
+                );
                 let kept = KeptAnchor::made(anchor_tree(&xml)?);
                 let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(Some(&rels)) else {
                     return Err(AddError::Xml);
@@ -988,14 +975,14 @@ impl WorksheetDrawing {
             Slot::Image(i) => {
                 let mut image = self.image_collection()[i].clone();
                 if let Some(a) = image.two_cell_anchor_mut() {
-                    b = Model::Two(a).bx(sizes);
+                    b = Some(Model::Two(a).bx(sizes));
                     copy_objects(two_obj(a), &mut renumber)?;
                     if let Some(o) = two_obj(a) {
                         renumber.joins(o);
                     }
                     a.place = at;
                 } else if let Some(a) = image.one_cell_anchor_mut() {
-                    b = Model::One(a).bx(sizes);
+                    b = Some(Model::One(a).bx(sizes));
                     copy_objects(one_obj(a), &mut renumber)?;
                     if let Some(o) = one_obj(a) {
                         renumber.joins(o);
@@ -1006,7 +993,7 @@ impl WorksheetDrawing {
             }
             Slot::Two(i) => {
                 let mut a = self.two_cell_anchor_collection()[i].clone();
-                b = Model::Two(&mut a).bx(sizes);
+                b = Some(Model::Two(&mut a).bx(sizes));
                 copy_objects(two_obj(&mut a), &mut renumber)?;
                 if let Some(o) = two_obj(&mut a) {
                     renumber.joins(o);
@@ -1016,7 +1003,7 @@ impl WorksheetDrawing {
             }
             Slot::One(i) => {
                 let mut a = self.one_cell_anchor_collection()[i].clone();
-                b = Model::One(&mut a).bx(sizes);
+                b = Some(Model::One(&mut a).bx(sizes));
                 copy_objects(one_obj(&mut a), &mut renumber)?;
                 if let Some(o) = one_obj(&mut a) {
                     renumber.joins(o);
@@ -1026,7 +1013,7 @@ impl WorksheetDrawing {
             }
             Slot::Absolute(i) => {
                 let mut a = self.absolute_anchor_collection()[i].clone();
-                b = Model::Absolute(&mut a).bx(sizes);
+                b = Some(Model::Absolute(&mut a).bx(sizes));
                 copy_objects(content_obj(&mut a.content), &mut renumber)?;
                 if let Some(o) = content_obj(&mut a.content) {
                     renumber.joins(o);

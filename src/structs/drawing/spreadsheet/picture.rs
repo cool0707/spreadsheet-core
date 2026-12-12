@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     reader::driver::xml_read_loop,
-    structs::raw::RawRelationships,
+    structs::Relationships,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -137,14 +137,10 @@ impl Picture {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
-        // As written (escaped): the writer escapes it again.
-        self.r#macro = crate::reader::driver::get_attribute(e, b"macro").map(|v| {
-            quick_xml::escape::unescape(&v)
-                .map_or_else(|_| v.clone(), std::borrow::Cow::into_owned)
-                .into_boxed_str()
-        });
+        self.r#macro =
+            crate::reader::driver::get_attribute(e, b"macro").map(String::into_boxed_str);
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {

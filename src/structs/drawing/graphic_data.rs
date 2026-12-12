@@ -23,7 +23,7 @@ use crate::{
         },
         xlsx::chart,
     },
-    structs::raw::RawRelationships,
+    structs::Relationships,
     traits::AdjustmentCoordinateWithSheet,
     writer::driver::{
         write_end_tag,
@@ -71,17 +71,18 @@ impl GraphicData {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-        drawing_relationships: Option<&RawRelationships>,
+        drawing_relationships: Option<&Relationships<'_>>,
     ) {
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
                 if e.name().into_inner() == b"c:chart" {
                     let chart_id = get_attribute(e, b"r:id").unwrap();
-                    let relationship = drawing_relationships
-                        .unwrap()
-                        .relationship_by_rid(&chart_id);
-                    chart::read(relationship.raw_file(), &mut self.chart_space);
+                    if let Some(related) =
+                        drawing_relationships.and_then(|rels| rels.related(&chart_id))
+                    {
+                        chart::read(&related.data, &mut self.chart_space);
+                    }
                 }
             },
             Event::End(ref e) => {

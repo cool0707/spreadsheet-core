@@ -1,7 +1,3 @@
-use std::sync::{
-    Arc,
-    RwLock,
-};
 
 use crate::{
     StringValue,
@@ -10,18 +6,14 @@ use crate::{
         address::split_address,
         coordinate::column_index_from_string,
     },
-    reader::xlsx::raw_to_deserialize_by_worksheet,
     structs::{
         Address,
         CalculationProperties,
         CellMetadata,
-        PartStore,
         RichData,
         CellValue,
-        Cells,
         DefinedName,
         Properties,
-        SharedStringTable,
         Stylesheet,
         WorkbookProtection,
         WorkbookView,
@@ -43,19 +35,19 @@ pub struct Workbook {
     macros_code:           Option<Vec<u8>>,
     /// The digital signatures of the VBA project read (the relationships of
     /// `xl/vbaProject.bin`): (relationship type, part name, content).
-    vba_signatures:        Vec<(String, String, Vec<u8>)>,
+    vba_signatures:        Vec<(String, crate::structs::KeptPart)>,
     jsa_macros_code:       Option<Vec<u8>>,
     code_name:             StringValue,
-    ribbon_xml_data:       StringValue,
     theme:                 Theme,
     stylesheet:            Stylesheet,
-    shared_string_table:   Arc<RwLock<SharedStringTable>>,
     workbook_view:         WorkbookView,
-    backup_context_types:  Vec<(Box<str>, Box<str>)>,
+    /// The type the workbook part was read with.
+    content_type_read:     Option<Box<str>>,
+    /// The type the JSA macros were read with.
+    jsa_content_type:      Option<Box<str>>,
     /// The types the file read gives by extension (`Default`): (extension,
     /// type).
-    backup_default_types:  Vec<(Box<str>, Box<str>)>,
-    pivot_caches:          Vec<(Box<str>, Box<str>, Box<str>)>,
+    extension_types:  Vec<(Box<str>, Box<str>)>,
     workbook_protection:   Option<Box<WorkbookProtection>>,
     defined_names:         Vec<DefinedName>,
     date1904:              bool,
@@ -64,7 +56,6 @@ pub struct Workbook {
     /// The calculation chain of the file read.
     calc_chain:            super::CalcChain,
     rich_data:             RichData,
-    chart_parts:           PartStore,
     kept_relationships:    crate::structs::KeptRelationships,
     persons:               Vec<crate::structs::office2019::person::Person>,
     /// The attributes of `workbookPr` read that the model has nothing for
@@ -224,12 +215,6 @@ impl Workbook {
             .cell_value_by_range(&address.range().range())
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_by_address_crate()")]
-    pub(crate) fn get_cell_value_by_address_crate(&self, address: &Address) -> Vec<&CellValue> {
-        self.cell_value_by_address_crate(address)
-    }
-
     /// Get Theme.
     #[inline]
     #[must_use]
@@ -344,15 +329,14 @@ impl Workbook {
         !self.vba_signatures.is_empty()
     }
 
-    /// The signatures of the VBA project: (relationship type, part name,
-    /// content).
+    /// The signatures of the VBA project: (relationship type, part).
     #[inline]
-    pub(crate) fn vba_signatures(&self) -> &[(String, String, Vec<u8>)] {
+    pub(crate) fn vba_signatures(&self) -> &[(String, crate::structs::KeptPart)] {
         &self.vba_signatures
     }
 
     #[inline]
-    pub(crate) fn set_vba_signatures(&mut self, value: Vec<(String, String, Vec<u8>)>) {
+    pub(crate) fn set_vba_signatures(&mut self, value: Vec<(String, crate::structs::KeptPart)>) {
         self.vba_signatures = value;
     }
 
@@ -526,19 +510,6 @@ impl Workbook {
     }
 
     /// (This method is crate only.)
-    /// Get Stylesheet.
-    #[inline]
-    pub(crate) fn stylesheet_mut(&mut self) -> &mut Stylesheet {
-        &mut self.stylesheet
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use stylesheet()")]
-    pub(crate) fn get_stylesheet(&self) -> &Stylesheet {
-        self.stylesheet()
-    }
-
-    /// (This method is crate only.)
     /// Set Stylesheet.
     /// # Arguments
     /// * `value` - Stylesheet
@@ -553,29 +524,6 @@ impl Workbook {
     #[inline]
     pub(crate) fn set_stylesheet_default_value(&mut self) -> &mut Self {
         self.stylesheet.set_defalut_value();
-        self
-    }
-
-    /// (This method is crate only.)
-    /// Get Shared String Table.
-    #[inline]
-    pub(crate) fn shared_string_table(&self) -> Arc<RwLock<SharedStringTable>> {
-        self.shared_string_table.clone()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shared_string_table()")]
-    pub(crate) fn get_shared_string_table(&self) -> Arc<RwLock<SharedStringTable>> {
-        self.shared_string_table()
-    }
-
-    /// (This method is crate only.)
-    /// Set Shared String Table.
-    /// # Arguments
-    /// * `value` - Shared String Table
-    #[inline]
-    pub(crate) fn set_shared_string_table(&mut self, value: SharedStringTable) -> &mut Self {
-        self.shared_string_table = Arc::new(RwLock::new(value));
         self
     }
 
@@ -606,13 +554,6 @@ impl Workbook {
     /// Get Work Sheet List.
     #[must_use]
     pub fn sheet_collection(&self) -> &[Worksheet] {
-        for worksheet in &self.work_sheet_collection {
-            assert!(
-                worksheet.is_deserialized(),
-                "This Worksheet is Not Deserialized. Please exec to read_sheet(&mut self, index: \
-                 usize);"
-            );
-        }
         &self.work_sheet_collection
     }
 
@@ -622,25 +563,9 @@ impl Workbook {
         self.sheet_collection()
     }
 
-    /// Get Work Sheet List.
-    /// No check deserialized.
-    #[inline]
-    #[must_use]
-    pub fn sheet_collection_no_check(&self) -> &[Worksheet] {
-        &self.work_sheet_collection
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_collection_no_check()")]
-    pub fn get_sheet_collection_no_check(&self) -> &[Worksheet] {
-        self.sheet_collection_no_check()
-    }
-
     /// Get Work Sheet List in mutable.
     #[inline]
     pub fn sheet_collection_mut(&mut self) -> &mut [Worksheet] {
-        self.read_sheet_collection();
         &mut self.work_sheet_collection
     }
 
@@ -666,61 +591,6 @@ impl Workbook {
         self.sheet_count()
     }
 
-    /// deserialize by all worksheet.
-    #[inline]
-    pub fn read_sheet_collection(&mut self) -> &mut Self {
-        if self
-            .work_sheet_collection
-            .iter()
-            .all(Worksheet::is_deserialized)
-        {
-            return self;
-        }
-        let shared_string_table = self.shared_string_table();
-        let stylesheet = self.stylesheet().clone();
-        let cell_metadata = &self.cell_metadata;
-        let chart_parts = &self.chart_parts;
-        for worksheet in &mut self.work_sheet_collection {
-            if !worksheet.is_deserialized() {
-                raw_to_deserialize_by_worksheet(
-                    worksheet,
-                    &shared_string_table,
-                    &stylesheet,
-                    cell_metadata,
-                    chart_parts,
-                );
-            }
-        }
-        self
-    }
-
-    /// deserialize a worksheet.
-    #[inline]
-    pub fn read_sheet(&mut self, index: usize) -> &mut Self {
-        let is_deserialized = self.work_sheet_collection.get(index).unwrap().is_deserialized();
-        if is_deserialized {
-            return self;
-        }
-        let shared_string_table = self.shared_string_table();
-        let stylesheet = self.stylesheet().clone();
-        let worksheet = self.work_sheet_collection.get_mut(index).unwrap();
-        raw_to_deserialize_by_worksheet(
-            worksheet,
-            &shared_string_table,
-            &stylesheet,
-            &self.cell_metadata,
-            &self.chart_parts,
-        );
-        self
-    }
-
-    /// deserialize a worksheet.
-    #[inline]
-    pub fn read_sheet_by_name(&mut self, sheet_name: &str) -> &mut Self {
-        let index = self.find_sheet_index_by_name(sheet_name).unwrap();
-        self.read_sheet(index)
-    }
-
     #[inline]
     pub(crate) fn find_sheet_index_by_name(&self, sheet_name: &str) -> Result<usize, XlsxError> {
         self.work_sheet_collection
@@ -737,13 +607,7 @@ impl Workbook {
     #[inline]
     pub fn sheet(&self, index: usize) -> Result<&Worksheet, XlsxError> {
         match self.work_sheet_collection.get(index) {
-            Some(v) => {
-                if v.is_deserialized() {
-                    Ok(v)
-                } else {
-                    Err(XlsxError::NotDeserialized())
-                }
-            }
+            Some(v) => Ok(v),
             None => Err(XlsxError::NotFound()),
         }
     }
@@ -771,44 +635,15 @@ impl Workbook {
         self.sheet_by_name(sheet_name)
     }
 
-    pub fn lazy_read_sheet_cells(&self, index: usize) -> Result<Cells, XlsxError> {
-        let shared_string_table = self.shared_string_table();
-        self.work_sheet_collection
-            .get(index)
-            .map(|v| v.cells_stream(&shared_string_table.read().unwrap(), self.stylesheet()))
-            .ok_or(XlsxError::NotFound())
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use lazy_read_sheet_cells()")]
-    pub fn get_lazy_read_sheet_cells(&self, index: &usize) -> Result<Cells, XlsxError> {
-        self.lazy_read_sheet_cells(*index)
-    }
-
     /// Get Work Sheet in mutable.
     /// # Arguments
     /// * `index` - sheet index
     /// # Return value
     /// * `Result<&mut Worksheet, XlsxError>`.
     pub fn sheet_mut(&mut self, index: usize) -> Result<&mut Worksheet, XlsxError> {
-        let is_deserialized = self
-            .work_sheet_collection
-            .get(index)
-            .map(Worksheet::is_deserialized)
-            .ok_or(XlsxError::NotFound())?;
-        if is_deserialized {
-            return Ok(self.work_sheet_collection.get_mut(index).unwrap());
-        }
-        let shared_string_table = self.shared_string_table();
-        let stylesheet = self.stylesheet().clone();
-        let worksheet = self.work_sheet_collection.get_mut(index).unwrap();
-        raw_to_deserialize_by_worksheet(
-            worksheet,
-            &shared_string_table,
-            &stylesheet,
-            &self.cell_metadata,
-            &self.chart_parts,
-        );
-        Ok(worksheet)
+        self.work_sheet_collection
+            .get_mut(index)
+            .ok_or(XlsxError::NotFound())
     }
 
     #[deprecated(since = "3.0.0", note = "Use sheet_mut()")]
@@ -882,14 +717,6 @@ impl Workbook {
         Workbook::check_sheet_name(self, title)?;
         self.work_sheet_collection.push(value);
         Ok(self.work_sheet_collection.last_mut().unwrap())
-    }
-
-    /// Remove and return all worksheets, leaving the collection empty.
-    /// Used by the streaming writer to take ownership of pre-built sheets while
-    /// keeping the workbook-level configuration.
-    #[inline]
-    pub(crate) fn take_all_sheets(&mut self) -> Vec<Worksheet> {
-        std::mem::take(&mut self.work_sheet_collection)
     }
 
     /// Remove Work Sheet.
@@ -999,7 +826,6 @@ impl Workbook {
     /// it) and the formula as the file holds it (no `=`), and returns the
     /// new formula or `None` to leave it as it is.
     pub fn rewrite_formulas(&mut self, f: &mut crate::helper::rewrite::FormulaFn<'_>) {
-        self.read_sheet_collection();
         self.rewrite_all(f, None);
     }
 
@@ -1035,7 +861,6 @@ impl Workbook {
         edit: &crate::helper::rewrite::LineEdit,
         f: &mut crate::helper::rewrite::FormulaFn<'_>,
     ) -> Result<(), XlsxError> {
-        self.read_sheet_collection();
         let index = self
             .work_sheet_collection
             .iter()
@@ -1065,7 +890,6 @@ impl Workbook {
     /// name can not be a sheet's.
     pub fn copy_sheet(&mut self, index: usize, sheet_name: &str, position: usize) -> Result<&mut Worksheet, XlsxError> {
         Workbook::check_sheet_name(self, sheet_name)?;
-        self.read_sheet_collection();
         let source = self.work_sheet_collection.get(index).ok_or(XlsxError::NotFound())?;
         let old = source.name().to_string();
         let mut copy = source.clone();
@@ -1132,7 +956,6 @@ impl Workbook {
             return Err(XlsxError::NotFound());
         }
         // What refers to the sheet is renamed too, as in Excel.
-        self.read_sheet_collection();
         let old = self.work_sheet_collection[index].name().to_string();
         self.work_sheet_collection[index].set_name(sheet_name_str);
         let rename = crate::helper::sheet_rename::SheetRename::new(&old, self.work_sheet_collection[index].name());
@@ -1158,13 +981,6 @@ impl Workbook {
         } else {
             Ok(())
         }
-    }
-
-    /// (This method is crate only.)
-    /// Has Ribbon XML Data.
-    #[inline]
-    pub(crate) fn has_ribbon(&self) -> bool {
-        self.ribbon_xml_data.has_value()
     }
 
     /// Get Workbook View.
@@ -1209,111 +1025,41 @@ impl Workbook {
         if !self.defined_names.is_empty() {
             return true;
         }
-        self.sheet_collection_no_check()
+        self.sheet_collection()
             .iter()
             .any(Worksheet::has_defined_names)
     }
 
+    /// The type the workbook part was read with.
     #[inline]
-    pub(crate) fn backup_context_types(&self) -> &[(Box<str>, Box<str>)] {
-        &self.backup_context_types
+    pub(crate) fn content_type_read(&self) -> Option<&str> {
+        self.content_type_read.as_deref()
+    }
+
+    /// The type the file read gives the JSA macros by their name (none:
+    /// that of their extension).
+    #[inline]
+    pub(crate) fn jsa_content_type(&self) -> Option<&str> {
+        self.jsa_content_type.as_deref()
+    }
+
+    /// The types the file read gives the workbook part and the JSA macros.
+    pub(crate) fn set_types_read(&mut self, workbook: Option<String>, jsa: Option<String>) {
+        self.content_type_read = workbook.map(String::into_boxed_str);
+        self.jsa_content_type = jsa.map(String::into_boxed_str);
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use backup_context_types()")]
-    pub(crate) fn get_backup_context_types(&self) -> &[(Box<str>, Box<str>)] {
-        self.backup_context_types()
+    pub(crate) fn extension_types(&self) -> &[(Box<str>, Box<str>)] {
+        &self.extension_types
     }
 
     #[inline]
-    pub(crate) fn backup_default_types(&self) -> &[(Box<str>, Box<str>)] {
-        &self.backup_default_types
-    }
-
-    #[inline]
-    pub(crate) fn set_backup_default_types(&mut self, value: Vec<(String, String)>) {
-        self.backup_default_types = value
+    pub(crate) fn set_extension_types(&mut self, value: Vec<(String, String)>) {
+        self.extension_types = value
             .into_iter()
             .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
             .collect();
-    }
-
-    #[inline]
-    pub(crate) fn set_backup_context_types(
-        &mut self,
-        value: impl Into<Vec<(String, String)>>,
-    ) -> &mut Self {
-        self.backup_context_types = value
-            .into()
-            .into_iter()
-            .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
-            .collect();
-        self
-    }
-
-    #[must_use]
-    pub fn pivot_caches(&self) -> Vec<(String, String, String)> {
-        let mut result: Vec<(String, String, String)> = Vec::new();
-        for (val1, val2, val3) in &self.pivot_caches {
-            let val3_up = format!("xl/{val3}");
-
-            // Check if this cache is referenced by any worksheet's pivot cache definitions
-            // (for existing files)
-            let mut found_in_raw_data = false;
-            for worksheet in self.sheet_collection_no_check() {
-                for pivot_cache_definition in worksheet.pivot_cache_definition_collection() {
-                    if val3_up == pivot_cache_definition
-                        && !result.iter().any(|(_, _, r_val3)| r_val3 == &**val3)
-                    {
-                        result.push((val1.to_string(), val2.to_string(), val3.to_string()));
-                        found_in_raw_data = true;
-                        break;
-                    }
-                }
-                if found_in_raw_data {
-                    break;
-                }
-            }
-
-            // If not found in raw data, check if any worksheet has pivot tables (for newly
-            // created pivot tables)
-            if !found_in_raw_data {
-                for worksheet in self.sheet_collection_no_check() {
-                    if !worksheet.pivot_tables().is_empty()
-                        && !result.iter().any(|(_, _, r_val3)| r_val3 == &**val3)
-                    {
-                        result.push((val1.to_string(), val2.to_string(), val3.to_string()));
-                        break;
-                    }
-                }
-            }
-        }
-        result
-    }
-
-    #[deprecated(since = "3.0.0", note = "Use pivot_caches()")]
-    pub(crate) fn get_pivot_caches(&self) -> Vec<(String, String, String)> {
-        self.pivot_caches()
-    }
-
-    #[inline]
-    pub fn add_pivot_caches(&mut self, value: (String, String, String)) -> &mut Self {
-        self.pivot_caches.push((
-            value.0.into_boxed_str(),
-            value.1.into_boxed_str(),
-            value.2.into_boxed_str(),
-        ));
-        self
-    }
-
-    #[inline]
-    pub fn update_pivot_caches(&mut self, key: &str, value: &str) -> &mut Self {
-        self.pivot_caches.iter_mut().for_each(|(val1, _, val3)| {
-            if &**val1 == key {
-                *val3 = value.to_owned().into_boxed_str();
-            }
-        });
-        self
     }
 
     #[inline]
@@ -1517,14 +1263,6 @@ impl Workbook {
         &mut self.kept_relationships
     }
 
-    /// The parts of the file read that its charts are made of, for the
-    /// drawings of the sheets to keep their charts as they were.
-    #[inline]
-    pub(crate) fn set_chart_parts(&mut self, value: PartStore) -> &mut Self {
-        self.chart_parts = value;
-        self
-    }
-
     /// Get Defined Name (Vec).
     #[inline]
     #[must_use]
@@ -1690,7 +1428,6 @@ impl AdjustmentCoordinateWithSheet for Workbook {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        self.read_sheet_collection();
         for worksheet in &mut self.work_sheet_collection {
             worksheet.adjustment_insert_coordinate(
                 root_col_num,
@@ -1716,7 +1453,6 @@ impl AdjustmentCoordinateWithSheet for Workbook {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        self.read_sheet_collection();
         for worksheet in &mut self.work_sheet_collection {
             worksheet.adjustment_remove_coordinate(
                 root_col_num,

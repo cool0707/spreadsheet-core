@@ -40,7 +40,7 @@ fn date1904_survives_write_and_read() {
     let bytes = write(&book);
     assert!(workbook_xml(&bytes).contains(r#"date1904="1""#));
 
-    let reread = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reread = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     assert!(reread.date1904());
 
     // and a second save keeps it: a 1904 workbook must not silently become a
@@ -74,6 +74,6 @@ fn date1904_true_spelling_is_read() {
     }
     let bytes = out.finish().unwrap().into_inner();
 
-    let reread = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reread = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     assert!(reread.date1904());
 }

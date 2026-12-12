@@ -15,12 +15,12 @@ use crate::{
     xml_read_loop,
 };
 
-pub fn read<R: io::Read + io::Seek>(
-    arv: &mut zip::ZipArchive<R>,
+pub(crate) fn read(
+    store: &crate::structs::PartStore<'_>,
     wb: &mut Workbook,
 ) -> Result<(), XlsxError> {
     let mut data = Vec::new();
-    match super::driver::zip_by_name(arv, PKG_STYLES) {
+    match store.part_reader(PKG_STYLES) {
         Ok(mut v) => {
             io::Read::read_to_end(&mut v, &mut data)?;
         }

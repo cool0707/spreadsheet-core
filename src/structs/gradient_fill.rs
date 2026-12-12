@@ -93,11 +93,6 @@ impl GradientFill {
         crate::helper::utils::md5_hash(format!("{}{}", self.degree.value_string(), value))
     }
 
-    #[deprecated(since = "3.0.0", note = "Use hash_code()")]
-    pub(crate) fn get_hash_code(&self) -> String {
-        self.hash_code()
-    }
-
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
