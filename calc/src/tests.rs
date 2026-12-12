@@ -11,27 +11,24 @@ use gridcraft_model::Formula;
 use umya_spreadsheet::{CellRawValue, DefinedName, FilterColumn, Table, TableColumn, Workbook};
 
 use crate::info::book_info;
-use crate::{Errors, Grid, GridRef, Info, Spills, coord, file_formula, parsed, set_raw, value_of};
+use crate::{Grid, GridRef, Info, Supports, coord, file_formula, load, parsed, save_formulas, set_raw, value_of};
 
-/// A workbook with what a host keeps beside it.
+/// A workbook as a host holds it: nothing is kept beside it.
 struct Book {
     book: Workbook,
-    sheets: Vec<Spills>,
-    errors: Errors,
 }
 
 impl Book {
     fn of(book: Workbook) -> Book {
-        let sheets = vec![Spills::default(); book.sheet_count()];
-        Book { book, sheets, errors: Errors::default() }
+        Book { book }
     }
 
     fn view(&self) -> GridRef<'_> {
-        GridRef { book: &self.book, sheets: &self.sheets, errors: &self.errors }
+        GridRef(&self.book)
     }
 
     fn grid(&mut self) -> Grid<'_> {
-        Grid { book: &mut self.book, sheets: &mut self.sheets, errors: &mut self.errors }
+        Grid(&mut self.book)
     }
 
     fn info(&self) -> Info<'_> {
@@ -39,7 +36,7 @@ impl Book {
     }
 
     /// Enters a formula (`=`), a number, a text, or nothing (the cell is emptied), as a host
-    /// does: a formula is given its parsed formula, and the error kept for the cell is forgotten.
+    /// does: a formula is given its parsed formula.
     fn enter(&mut self, sheet: usize, at: CellRef, input: &str, array: Option<RangeRef>) {
         let Ok(ws) = self.book.sheet_mut(sheet) else { return };
         let cell = ws.cell_mut(coord(at));
@@ -51,7 +48,6 @@ impl Book {
             if input.is_empty() { Value::Empty } else { input.parse().map_or_else(|_| Value::text(input), Value::Number) }
         };
         set_raw(cell, &value);
-        self.errors.note(sheet, at, &value);
     }
 
     fn recalc(&mut self) -> Calc {
@@ -176,10 +172,9 @@ impl Edit for Book {
     }
 }
 
-/// The cells of the story whose answers the adapter does not give from the workbook: precision
-/// as displayed (N1, and N2 that reads it), the file of the workbook (E17) and the readings of
-/// texts (E20). All are on the first sheet.
-const NOT_ANSWERED: &[&str] = &["N1", "N2", "E17", "E20"];
+/// The cells of the story whose answers the adapter does not give from the workbook: the file
+/// of the workbook (E17) and the readings of texts (E20). Both are on the first sheet.
+const NOT_ANSWERED: &[&str] = &["E17", "E20"];
 
 #[test]
 fn the_story_of_the_engine_is_the_same_over_a_workbook() {
@@ -218,7 +213,7 @@ fn the_story_of_the_engine_is_the_same_over_a_workbook() {
     assert_eq!(cell(0, 0, "R2"), Value::Error(CellError::Spill), "no array spills from a table");
     assert_eq!(cell(0, 0, "T1"), Value::Error(CellError::Spill), "nor over merged cells");
     // What is not answered from the workbook.
-    assert_eq!(cell(0, 0, "N1"), Value::Number(10.0 / 3.0), "full precision, whatever the workbook says");
+    assert_eq!(cell(0, 0, "N1"), Value::Number(3.3), "the precision the cell shows, as the workbook says");
     assert_eq!(cell(0, 0, "E17"), Value::text(""), "no file");
     assert_eq!(cell(0, 0, "E20"), Value::text("東京pear"), "no readings");
 }
@@ -365,21 +360,20 @@ fn values_go_into_the_cells_and_come_back() {
     assert!(matches!(raw(&b, "A4"), Some(CellRawValue::Bool(true))));
     assert!(matches!(raw(&b, "A5"), Some(CellRawValue::Error(e)) if e.to_string() == "#DIV/0!"));
     assert_eq!(b.shows(0, "A6"), Value::text(""), "the empty text of a formula is a result");
-    assert!(matches!(raw(&b, "B1"), Some(CellRawValue::Numeric(n)) if n == 0.0), "a circular reference is saved as 0");
+    assert!(matches!(raw(&b, "B1").map(|v| v.saved().into_owned()), Some(CellRawValue::Numeric(n)) if n == 0.0), "a circular reference is saved as 0");
     assert_eq!(b.shows(0, "B1"), Value::Error(CellError::Circ));
     assert!(calc.circular.contains(&(0, at("B1"))));
-    assert!(matches!(raw(&b, "C1"), Some(CellRawValue::Error(e)) if e.to_string() == "#VALUE!"), "#SPILL! is saved as #VALUE!");
+    assert!(matches!(raw(&b, "C1").map(|v| v.saved().into_owned()), Some(CellRawValue::Error(e)) if e.to_string() == "#VALUE!"), "#SPILL! is saved as #VALUE!");
     assert_eq!(b.shows(0, "C1"), Value::Error(CellError::Spill));
-    assert_eq!(b.errors.get(0, at("C1")), Some(CellError::Spill));
-    // What was in the way goes: the error is forgotten and the array is beside the workbook.
+    assert_eq!(raw(&b, "C1").and_then(|v| v.calc_error()), Some(CellError::Spill), "the cell holds the error itself");
+    // What was in the way goes: the error is gone and the array is with its sheet.
     b.enter(0, at("C2"), "", None);
     let mut calc = Calc::new();
     calc.rebuild(&b.view());
     calc.cells_changed(&mut b.grid(), &[(0, at("C2"))]);
     assert_eq!((b.shows(0, "C1"), b.shows(0, "C2")), (Value::Number(1.0), Value::Number(2.0)));
-    assert_eq!(b.errors.get(0, at("C1")), None);
     assert!(raw(&b, "C2").is_none_or(|v| v.is_empty()), "a spilled value is not in the cell");
-    assert_eq!(b.sheets[0].spill_anchor(at("C2")), Some(at("C1")));
+    assert_eq!(b.book.sheet_collection()[0].spills().anchor_of(at("C2")), Some(at("C1")));
     assert_eq!(BookRead::used_range(&b.view(), 0), Some(range("A1:C6")));
 
     // A cell with only a format is not a stored cell; a formula without a parsed formula is a
@@ -403,7 +397,7 @@ fn values_go_into_the_cells_and_come_back() {
     rich.set_text("same");
     ws.cell_mut("F1").set_rich_text(rich);
     let cell = ws.cell_mut("F1");
-    assert_eq!(value_of(cell, None), Value::text("same"));
+    assert_eq!(value_of(cell), Value::text("same"));
     set_raw(cell, &Value::text("same"));
     assert!(matches!(cell.raw_value(), CellRawValue::RichText(_)));
     set_raw(cell, &Value::text("other"));
@@ -439,20 +433,167 @@ fn a_formula_the_workbook_rewrites_keeps_its_area() {
 
 /// The example of the README (1.3).
 #[test]
-fn a_host_keeps_the_spills_and_the_errors_beside_the_workbook() {
+fn a_host_calculates_the_workbook_it_holds() {
     let mut book = umya_spreadsheet::new_file();
-    let mut sheets = vec![Spills::default(); book.sheet_count()];
-    let mut errors = Errors::default();
     let ws = book.sheet_mut(0).expect("Sheet1");
     ws.cell_mut("A1").set_value_number(20);
     let f = Arc::new(Formula::new("=SEQUENCE(3)*A1"));
     ws.cell_mut("B1").cell_value_mut().set_formula_obj(file_formula(&f));
 
     let mut calc = Calc::new();
-    calc.recalc_all(&mut Grid { book: &mut book, sheets: &mut sheets[..], errors: &mut errors });
-    let view = GridRef { book: &book, sheets: &sheets[..], errors: &errors };
+    calc.recalc_all(&mut Grid(&mut book));
+    let view = GridRef(&book);
     assert_eq!(view.value(0, CellRef::new(2, 1)), Value::Number(60.0));
     assert_eq!(calc.evaluate(&view, 0, CellRef::new(0, 3), "=SUM(B1#)"), Value::Number(120.0));
     assert_eq!(book.sheet_collection()[0].cell("B1").map(|c| c.value().to_string()).as_deref(), Some("20"));
-    assert!(book.sheet_collection()[0].cell("B3").is_none(), "a spilled value is not in the workbook");
+    assert!(book.sheet_collection()[0].cell("B3").is_none(), "a spilled value is not in a cell");
+    assert_eq!(book.sheet_collection()[0].spills().value(CellRef::new(2, 1)), Some(&Value::Number(60.0)));
+}
+
+const FUNCTIONS: gridcraft_xlsx_formulas::FunctionInfo = gridcraft_xlsx_formulas::FunctionInfo {
+    is_builtin: gridcraft_calc::is_known_function,
+    is_scalar_arg: |_, _| true,
+};
+
+/// Writes the workbook as a host does and reads it again, the engine's once more.
+fn saved_and_read(b: &mut Book) -> (Workbook, Book) {
+    save_formulas(&mut b.book, FUNCTIONS, &mut gridcraft_xlsx_formulas::Names::default());
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(&b.book, &mut bytes).expect("written");
+    let read = || umya_spreadsheet::reader::xlsx::read_reader(std::io::Cursor::new(&bytes[..])).expect("read");
+    let mut again = Book::of(read());
+    let fresh = load(&mut again.book, &mut gridcraft_model::Shapes::default(), &Supports::ENGINE, FUNCTIONS);
+    assert!(fresh.is_empty(), "every formula was saved with its value");
+    (read(), again)
+}
+
+#[test]
+fn a_spill_is_saved_as_cells_and_read_back() {
+    let mut book = umya_spreadsheet::new_file();
+    let ws = book.sheet_mut(0).expect("Sheet1");
+    // The row and a cell the array spills into have formats: the written cells have them.
+    ws.row_dimension_mut(2).style_mut().numbering_format_mut().set_format_code("0.0");
+    ws.style_mut("B3").numbering_format_mut().set_format_code("0.00");
+    let mut b = Book::of(book);
+    b.enter(0, at("A1"), "10", None);
+    b.enter(0, at("B1"), "=SEQUENCE(3,2)*A1", None);
+    b.enter(0, at("E1"), "=SEQUENCE(2)", None);
+    b.enter(0, at("E2"), "x", None);
+    b.enter(0, at("G1"), "=A1:A2+1", Some(range("G1:G2")));
+    b.recalc();
+    assert!(b.book.sheet_collection()[0].cell("C2").is_none(), "the workbook has no cell for a spilled value");
+    assert_eq!(b.book.sheet_collection()[0].calculate_worksheet_dimension(), "A1:G3");
+
+    let (file, again) = saved_and_read(&mut b);
+    // The workbook is as it was: writing took nothing out of it and put nothing in.
+    assert!(b.book.sheet_collection()[0].cell("C2").is_none());
+    assert_eq!(b.shows(0, "C3"), Value::Number(60.0));
+    // The file: the first cell is a dynamic array formula with its range, the others are cells.
+    let ws = &file.sheet_collection()[0];
+    let first = ws.cell("B1").and_then(|c| c.formula_obj()).expect("B1");
+    assert_eq!((first.text(), first.reference(), first.dynamic_array()), ("_xlfn.SEQUENCE(3,2)*A1", "B1:C3", true));
+    assert_eq!(ws.cell("B1").map(|c| c.value().to_string()).as_deref(), Some("10"));
+    assert_eq!(ws.cell("C3").map(|c| (c.value().to_string(), c.is_formula())), Some(("60".to_string(), false)));
+    assert_eq!(ws.cell("C2").map(|c| c.style().numbering_format().map(|f| f.format_code().to_string())), Some(Some("0.0".to_string())), "the format of the row");
+    assert_eq!(ws.cell("B3").map(|c| (c.value().to_string(), c.style().numbering_format().map(|f| f.format_code().to_string()))), Some(("50".to_string(), Some("0.00".to_string()))));
+    assert!(ws.spills().is_empty(), "a file read has its spilled values in the cells");
+    // #SPILL! is in the file as #VALUE!, and the array formula entered as one has its range.
+    assert_eq!(ws.cell("E1").map(|c| (c.value().to_string(), c.data_type().to_string())), Some(("#VALUE!".to_string(), "e".to_string())));
+    assert_eq!(ws.cell("E2").map(|c| c.value().to_string()).as_deref(), Some("x"));
+    let array = ws.cell("G1").and_then(|c| c.formula_obj()).expect("G1");
+    assert_eq!((array.reference(), array.dynamic_array()), ("G1:G2", false));
+    assert_eq!(ws.cell("G2").map(|c| c.value().to_string()).as_deref(), Some("1"));
+    // Made the engine's again: the spilled values are with the sheet, and the cells hold nothing.
+    let ws = &again.book.sheet_collection()[0];
+    assert_eq!(ws.spills().area(at("B1")), Some(range("B1:C3")));
+    assert_eq!(ws.spills().area(at("G1")), Some(range("G1:G2")));
+    assert_eq!(ws.spills().value(at("C3")), Some(&Value::Number(60.0)));
+    assert!(ws.cell("C3").is_none());
+    assert!(["B3", "G2"].iter().all(|c| ws.cell(*c).is_some_and(|c| c.raw_value().is_empty())), "a cell with a format stays, empty");
+    assert_eq!(again.shows(0, "C3"), Value::Number(60.0));
+    assert_eq!(again.shows(0, "E1"), Value::Error(CellError::Value), "what the file had for #SPILL!, until it is calculated");
+    let mut again = again;
+    again.recalc();
+    assert_eq!((again.shows(0, "E1"), again.shows(0, "B3"), again.shows(0, "G2")), (Value::Error(CellError::Spill), Value::Number(50.0), Value::Number(1.0)));
+    // And written again, it is the same file.
+    let (twice, _) = saved_and_read(&mut again);
+    let cells = |book: &Workbook| -> Vec<(String, String, String)> {
+        book.sheet_collection()[0].cells().iter().map(|c| (c.coordinate().to_string(), c.value().to_string(), c.formula().to_string())).collect()
+    };
+    assert_eq!(cells(&file), cells(&twice));
+}
+
+#[test]
+fn a_workbook_only_read_and_saved_keeps_its_spilled_cells() {
+    let mut b = Book::of(umya_spreadsheet::new_file());
+    b.enter(0, at("A1"), "=SEQUENCE(2,2)", None);
+    b.recalc();
+    let (file, _) = saved_and_read(&mut b);
+    // Not made the engine's: the cells are the file's, and are written as they are.
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(&file, &mut bytes).expect("written");
+    let again = umya_spreadsheet::reader::xlsx::read_reader(std::io::Cursor::new(&bytes[..])).expect("read");
+    let ws = &again.sheet_collection()[0];
+    assert_eq!(["A1", "B1", "A2", "B2"].map(|c| ws.value(c)), ["1", "2", "3", "4"]);
+    assert_eq!(ws.cell("A1").and_then(|c| c.formula_obj()).map(|f| (f.reference().to_string(), f.dynamic_array())), Some(("A1:B2".to_string(), true)));
+}
+
+#[test]
+fn how_the_workbook_is_calculated_is_the_workbooks() {
+    use umya_spreadsheet::CalculateModeValues;
+    let mut b = Book::of(umya_spreadsheet::new_file());
+    b.book.sheet_mut(0).expect("Sheet1").style_mut("B1").numbering_format_mut().set_format_code("0.0");
+    b.enter(0, at("A1"), "1", None);
+    b.enter(0, at("B1"), "=A1/3", None);
+    b.enter(0, at("C1"), "=B1*3", None);
+    let mut calc = b.recalc();
+    assert_eq!(b.shows(0, "C1"), Value::Number(1.0));
+    // Manual: a formula is worked out when it is entered, and what reads a changed cell waits.
+    b.book.calculation_properties_mut().set_calc_mode(CalculateModeValues::Manual).set_full_precision(false);
+    assert_eq!(b.info().calc_settings().mode, gridcraft_model::CalcMode::Manual);
+    assert!(b.info().calc_settings().precision_as_displayed);
+    b.enter(0, at("A1"), "2", None);
+    b.enter(0, at("D1"), "=A1*100", None);
+    calc.cells_changed(&mut b.grid(), &[(0, at("A1")), (0, at("D1"))]);
+    assert_eq!((b.shows(0, "B1"), b.shows(0, "D1")), (Value::Number(1.0 / 3.0), Value::Number(200.0)));
+    // Asked to calculate: the cells changed since, with the precision the cells show.
+    calc.calculate_changed(&mut b.grid(), &[(0, at("A1")), (0, at("D1"))]);
+    assert_eq!((b.shows(0, "B1"), b.shows(0, "C1")), (Value::Number(0.7), Value::Number(0.7 * 3.0)));
+    // Saved and read again, the workbook is calculated the same way.
+    let (_, mut again) = saved_and_read(&mut b);
+    let settings = again.info().calc_settings();
+    assert_eq!((settings.mode, settings.precision_as_displayed), (gridcraft_model::CalcMode::Manual, true));
+    let mut calc = Calc::new();
+    calc.rebuild(&again.view());
+    again.enter(0, at("A1"), "4", None);
+    calc.cells_changed(&mut again.grid(), &[(0, at("A1"))]);
+    assert_eq!(again.shows(0, "B1"), Value::Number(0.7), "manual");
+    calc.recalc_all(&mut again.grid());
+    assert_eq!(again.shows(0, "B1"), Value::Number(1.3));
+}
+
+#[test]
+fn what_is_spilled_moves_with_the_rows() {
+    use umya_spreadsheet::helper::rewrite::LineEdit;
+    let mut b = Book::of(umya_spreadsheet::new_file());
+    b.enter(0, at("B2"), "=SEQUENCE(2,2)", None);
+    b.enter(0, at("E5"), "=SEQUENCE(3)", None);
+    b.enter(0, at("G1"), "=1/0+SEQUENCE(2)", None);
+    b.enter(0, at("G2"), "x", None);
+    b.recalc();
+    assert_eq!(b.shows(0, "G1"), Value::Error(CellError::Spill));
+    // A row above the first array, and inside the second.
+    assert!(b.book.edit_lines("Sheet1", &LineEdit::insert_rows(6, 1)).is_ok());
+    assert!(b.book.edit_lines("Sheet1", &LineEdit::insert_rows(1, 2)).is_ok());
+    let ws = &b.book.sheet_collection()[0];
+    assert_eq!(ws.spills().area(at("B4")), Some(range("B4:C5")), "moved as one piece");
+    assert_eq!(ws.spills().value(at("C5")), Some(&Value::Number(4.0)));
+    assert_eq!(ws.spills().areas().len(), 1, "an array the rows cut through is laid out again");
+    assert_eq!(ws.spills().values().len(), 3);
+    assert_eq!(b.shows(0, "G3"), Value::Error(CellError::Spill), "the error moved with its cell");
+    b.recalc();
+    assert_eq!((b.shows(0, "C5"), b.shows(0, "E9")), (Value::Number(4.0), Value::Number(3.0)));
+    // The rows of an array removed: nothing of it is left.
+    assert!(b.book.edit_lines("Sheet1", &LineEdit::remove_rows(4, 2)).is_ok());
+    assert!(b.book.sheet_collection()[0].spills().value(at("C4")).is_none());
 }

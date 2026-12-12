@@ -205,31 +205,33 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 - 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::BookInfo`（シート・名前・テーブルなどセルでないもの）・`BookRead`（セルとスピルの読み取り）・`BookWrite`（計算結果の書き込み）を実装し、`Calc::rebuild`・`recalc_all`・`cells_changed` に渡す。
   数式を保存せずに評価するだけ（条件付き書式・入力規則など）なら `BookRead` までを実装し、`Calc::evaluate`・`evaluate_expr`・`evaluate_bounded` に渡す（時刻・ホストの関数・乱数の状態は `Calc` のものを使い、`Calc` は変えない）。
   エンジンは解析済みの数式と依存関係だけを持つ。
-- **umya-spreadsheet のブックは、この 3 つのトレイトの実装がすでにある**（`spreadsheet-calc`。2.11）。RAS はこれで umya-spreadsheet のブックを直に計算する。ホストが持つのは、シートごとのスピル（`Vec<Spills>`。ブックのシートと同じ順）と、ファイルが持てないエラー（`Errors`）だけ:
+- **umya-spreadsheet のブックは、この 3 つのトレイトの実装がすでにある**（`spreadsheet-calc`。2.11）。RAS はこれで umya-spreadsheet のブックを直に計算する。計算の状態はすべてブックが持つ（結果はセル、解析済みの数式は `CellFormula::parsed`、スピルは `Worksheet::spills`、計算の設定は `calcPr`）。ホストがブックの外に持つものはない:
 
   ```rust
   use std::sync::Arc;
   use gridcraft_calc::{BookRead, Calc};
   use gridcraft_core::{CellRef, Value};
   use gridcraft_model::Formula;
-  use spreadsheet_calc::{Errors, Grid, GridRef, Spills, file_formula};
+  use spreadsheet_calc::{Grid, GridRef, file_formula};
 
   let mut book = umya_spreadsheet::new_file();
-  let mut sheets = vec![Spills::default(); book.sheet_count()];
-  let mut errors = Errors::default();
   // 計算させる数式には、解析済みの数式を持たせる（CellFormula::parsed。2.9）。
+  // ファイルから読んだブックは spreadsheet_calc::load がまとめてそうする。
   let ws = book.sheet_mut(0).unwrap();
   ws.cell_mut("A1").set_value_number(20);
   let f = Arc::new(Formula::new("=SEQUENCE(3)*A1"));
   ws.cell_mut("B1").cell_value_mut().set_formula_obj(file_formula(&f));
 
   let mut calc = Calc::new();
-  calc.recalc_all(&mut Grid { book: &mut book, sheets: &mut sheets[..], errors: &mut errors });
-  // 結果はブックのセルに入る。スピルした値はセルには入らず、`sheets` にある。
-  let view = GridRef { book: &book, sheets: &sheets[..], errors: &errors };
+  calc.recalc_all(&mut Grid(&mut book));
+  // 結果はブックのセルに入る。スピルした値はセルには入らず、シートの `spills()` にある。
+  let view = GridRef(&book);
   assert_eq!(view.value(0, CellRef::new(2, 1)), Value::Number(60.0)); // B3
+  assert!(book.sheet(0).unwrap().cell("B3").is_none());
   // 保存しない評価（条件付き書式など）は GridRef で。
   assert_eq!(calc.evaluate(&view, 0, CellRef::new(0, 3), "=SUM(B1#)"), Value::Number(120.0));
+  // 保存の前に、数式をファイルの形にする（動的配列の印と範囲）。スピルした値は書き出しがセルとして書く。
+  // spreadsheet_calc::save_formulas(&mut book, functions, &mut names);
   ```
 
   名前・テーブル・結合セル・フィルター・行の非表示・書式を変えたときに、アダプタへ知らせることはない（そのつどブックから答える）。エンジンの依存関係は、シート・名前・テーブルを変えたら作り直す（`Calc::rebuild`）。
@@ -424,6 +426,11 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - セルは今までどおり自分の座標を持つ（`Cell::coordinate`）。座標は置き場所と同じに保つ。行・列の挿入と削除は、セルの座標を今までの `adjustment_*`・`shift_within` で書き換えてから `Cells::reindex` で置き直す。行のセルが揃ったまま順に並んでいれば（行・列まるごとの編集の後は必ずそう）、行ごと動かす。
 - 範囲を読むもの: `Cells::iter_block`（ブロックのセルを行・列の順に、場所付きで）、`Cells::visit_block`（同じことを素のループで。数式が範囲を読むときのように大量に読む側はこちら）、列の順は `iter_cells_by_range_sorted_by_column`（セルのある列だけを、行の束から引く）。シートからは `Worksheet::cell_collection`。
 - `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
+- **計算の状態もブックが持つ**（M7。計算するのは `spreadsheet-calc`。2.11）:
+  - **スピル**は `Worksheet::spills()`・`spills_mut()`（`Spills`: 配列の先頭のセルごとの範囲 `areas()` と、先頭以外のセルごとの値 `values()`。位置と値は `gridcraft_core` の `CellRef`・`RangeRef`・`Value`）。ファイルにこの形はない: ファイルでは、配列が埋めたセルはそれぞれ値を持つ普通のセルで、先頭のセルの数式が範囲（`ref`）と動的配列の印（`cm`）を持つ。**読み込みはファイルのとおり**（値はセルに入り、`spills()` は空）。計算するプログラムが、計算する数式の分をセルから取り出して `spills` に移す（`spreadsheet_calc::load`。スピル先のセルは空になり、そこに入力された値とスピルした値を区別できる）。**書き出しは `spills` の値をセルとして書く**（`Worksheet::spilled_cells()`: 値も数式もない既存のセルにはその書式のまま値を入れ、セルがなければ行か列の書式のセルを作る。値か数式のあるセルはそのセルを書く。`<dimension>` もスピルを含む）。ブックは書き出しで変わらない（書き込んで後で戻す手順はない）。読んで保存するだけのブックでは `spills` は空なので、書かれるものは変わらない。
+  - 行・列の編集（`edit_lines`）では、スピルはセルと一緒に動く。範囲がひとかたまりで動かない配列（範囲の中に行を挿入・削除した、先頭のセルが消えた）は範囲と値を忘れる（次の計算が並べ直す）。シートの複製はスピルも写す。
+  - **ファイルが持てないエラー**（`#SPILL!`・`#CALC!`・循環参照など）は、セルがそのまま持つ（`CellRawValue::CalcError(gridcraft_core::CellError)`。`CellRawValue::of_error(e)` が、ファイルが持てるエラーなら `Error`、持てなければ `CalcError` にする。`calc_error()` で読む）。セルと一緒に動き、値を書き換えれば消える。ファイルには持てる形で書く（`CellRawValue::saved()`: `#VALUE!`、`#GETTING_DATA` は `#N/A`、循環参照は数値の 0）。`to_string()`・`data_type()`・`Cell::value()` も保存される形を答える。ファイルを読んだセルがこの値を持つことはない（読み直すと `#VALUE!`。計算し直せば元のエラーになる）。
+  - **計算の設定**は `calcPr`（`CalculationProperties` の `calc_mode`・`full_precision`・`iterate` など）。
 - `Worksheet::cell_mut`・`set_cell` は行と列の寸法を作らない（新しいセルは、行か列に書式があればそれを写す。セルに書いただけの列に `<col>` は出ない）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
 - セルの文字列（`CellRawValue::String`）は `Arc<str>`。共有文字列から読んだセルは、同じ項目の文字列を 1 つだけ持って指し合う（`SharedStringItem` が最初に使われたときに作って覚える）。計算エンジンは文字列を写さずに参照を増やすだけで読める。
 - 数式に、計算するプログラムのもの（解析済みの数式）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。`T` は `helper::formula::ParsedFormula` を実装する: 自分の木を返す `expr` と、書き換えた木から同じものを作る `rewritten`）。比較には入らず、セルと一緒に動き、写される。`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更と削除は、これを持つ数式ではその木を書き換え、文字列と一緒に更新する（プログラムが同じ書き換えをもう一度かける必要はない）。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
@@ -463,16 +470,21 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 
 計算エンジンのブックのトレイト（`gridcraft_calc::BookInfo`・`BookRead`・`BookWrite`）を、umya-spreadsheet の `Workbook` に実装したもの。xljs と RAS がそれぞれ書いていた部分で、RAS の `book/grid.rs`・`book/beside.rs` から移した。umya-spreadsheet と計算エンジンの両方に依存するのは、このクレートだけ（umya-spreadsheet はトレイトに依存せず、エンジンは umya-spreadsheet に依存しない）。使い方は 1.3。
 
+計算の状態はすべてブックが持つ（2.9）。ホストがブックの外に持つものはなく、`Grid`・`GridRef` はブックへの参照だけ。
+
 | 名前 | 何か |
 |---|---|
-| `Grid<'a, S = Spills>`・`GridRef<'a, S = Spills>` | エンジンに渡すブック。`Grid` は読み書き（`BookWrite`。`Calc::recalc_all`・`cells_changed`、`apply_legacy`）、`GridRef` は読むだけ（`BookRead`。`Calc::rebuild`・`evaluate*`、`save_as`）。欄は `book`（`Workbook`）・`sheets`（シートごとのスピル。`S` は `Spills` か、`Borrow<Spills>`（書くなら `BorrowMut<Spills>`）を実装したホストの型）・`errors`（`Errors`）。`Grid::view()` で `GridRef` に、`info()` で `Info` に |
-| `Info<'a>(&'a Workbook)` | セルでないもの（`BookInfo`）。シート、名前（`name`・`defined_name`）、テーブル（`table`・`table_at`・`table_of`・`in_table`）、`merged_in`、`row_hidden`・`col_hidden`・`row_filtered`、`number_format` など。そのつどブックから答え、変換して持っておくものはない |
-| `Spills` | 1 枚のシートのスピル（`spill`: セルごとの値、`spill_ranges`: 先頭のセルごとの範囲。`spill_anchor`・`clear_spill`・`clear`・`walk`・`set`・`remove`）。スピルした値はブックのセルには入れない。保存するときにホストがセルへ書く |
-| `Errors` | ファイルが持てないエラー（`#SPILL!`・`#CALC!`・循環参照など）。セルには保存される形（`#VALUE!`、循環参照は 0）が入り、エンジンはここから読む。セルを自分で書き換えたホストは `note(sheet, at, &value)` で知らせる（`get`・`remove`・`clear`・`is_empty`） |
-| `value_of(&Cell, Option<CellError>)`・`set_raw(&mut Cell, &Value)` | セルの値 ⇄ エンジンの値。数式のない空文字列は空、リッチテキストは同じ文字列なら保つ |
-| `error_of`・`error_to`・`kept_by_file` | エラーの変換と、ファイルがそのまま持てるか |
+| `Grid<'a>(&'a mut Workbook)`・`GridRef<'a>(&'a Workbook)` | エンジンに渡すブック。`Grid` は読み書き（`BookWrite`。`Calc::recalc_all`・`cells_changed`・`calculate_changed`、`apply_legacy`）、`GridRef` は読むだけ（`BookRead`。`Calc::rebuild`・`evaluate*`、`save_as`）。結果はセルに（`existing_cell_mut`。セルも寸法も作らない）、スピルは `Worksheet::spills_mut()` に書く。`Grid::view()` で `GridRef` に、`info()` で `Info` に |
+| `Info<'a>(&'a Workbook)` | セルでないもの（`BookInfo`）。シート、名前（`name`・`defined_name`）、テーブル（`table`・`table_at`・`table_of`・`in_table`）、`merged_in`、`row_hidden`・`col_hidden`・`row_filtered`、`number_format`、計算の設定など。そのつどブックから答え、変換して持っておくものはない |
+| `load(&mut Workbook, &mut Shapes, &Supports, FunctionInfo) -> Vec<Key>` | 読んだブックの数式をエンジンのものにする（1 回）: 数式を解析して `CellFormula::parsed` に持たせ（同じ形の数式は木を共有。`Shapes` はホストが持つ共有の表）、エンジンが Excel と同じに計算できない数式（`unsupported`）はファイルの数式のまま保存された値の定数にし、配列数式が埋めた範囲を `Worksheet::spills` に入れてセルの値をそこへ移し、動的配列の印のない数式を旧来の読み方にする（`apply_legacy`）。返すのは保存された値のない数式（ホストが `Calc::rebuild` の後に計算する） |
+| `Supports { function, name_outside }`・`unsupported(Info, sheet, &Expr, &Supports)` | 計算させない数式を決める規則。ホストが決めるのは、関数を計算させるか（`function`。既定はエンジンの関数 = `Supports::ENGINE`）と、名前の定義が他のブックを指すか（`name_outside`）だけ。ブックにない名前・テーブル、`[` を含むシート名（外部参照）は共通 |
+| `read_formula(&Cell) -> Option<(Formula, Kind)>`・`Kind` | ファイルの数式 1 つをエンジンの数式にし、どう保存されていたか（旧来・動的配列・配列数式と範囲）を返す |
+| `save_formulas(&mut Workbook, FunctionInfo, &mut Names)` | 保存の前に、エンジンが計算する数式をファイルの形にする: 文字列（`_xlfn.` など）と、配列数式か・動的配列の印（`cm`）・範囲（`ref` = 今スピルしている範囲）。解析済みの数式は残るので、そのまま計算を続けられる |
+| `take(&mut Worksheet, CellRef) -> Option<(Value, Option<Arc<Formula>>)>` | セルを空にして、持っていた値と数式を返す（書式は残る。書式もなければセルを消す） |
+| `value_of(&Cell)`・`set_raw(&mut Cell, &Value)` | セルの値 ⇄ エンジンの値。数式のない空文字列は空、リッチテキストは同じ文字列なら保つ。ファイルが持てないエラーは `CellRawValue::CalcError` |
+| `error_of` | umya-spreadsheet のエラー → エンジンのエラー（逆は `CellRawValue::of_error`） |
 | `coord(CellRef) -> (列, 行)`・`at_of(&Cell)` | 位置の変換（エンジンは 0 から、umya-spreadsheet は 1 から） |
-| `Parsed(Arc<Formula>)`・`kept`・`parsed`・`parsed_arc`・`file_formula`・`share` | エンジンの解析済みの数式を `CellFormula::parsed` に持たせる形（`helper::formula::ParsedFormula` の実装。行・列の編集で文字列と一緒に書き換わる）。`file_formula` は数式をファイルの書き方（`_xlfn.` など）の `CellFormula` にする。`share` は同じ形の数式で木を共有する |
+| `Parsed(Arc<Formula>)`・`kept`・`parsed`・`parsed_arc`・`file_formula`・`share` | エンジンの解析済みの数式を `CellFormula::parsed` に持たせる形（`helper::formula::ParsedFormula` の実装。行・列の編集で文字列と一緒に書き換わる）。`file_formula` は入力した数式をファイルの書き方（`_xlfn.` など）の `CellFormula` にする。`share` は同じ形の数式で木を共有する |
 | `seen`・`stored_bounds`・`WHOLE` | セルをエンジンが見る形（`CellView`）で渡す、値か計算する数式のあるセルの範囲、シート全体の範囲 |
 | `range_of`・`merges`・`tables`・`table_info`・`table_name`・`table_range`・`filters`・`filter_hides`・`names`・`name_formula`・`builtin_name`・`style_at`・`locked` | `Info` が答えるのに使う、umya-spreadsheet の型からの読み取り。ホストが自分の用（一覧を作る、など）で同じ読み方をするために公開している |
 
@@ -480,8 +492,9 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - **名前**は、Excel 自身の名前（`_xlnm.` で始まるもの）を除き、シートの番号がブックにないものはブックの名前として読む。同じ名前が 2 つあれば先のもの。定義は使うたびに `gridcraft_formula::file::from_file` でエンジンの書き方に直す（持っておかない）。
 - **テーブル**は、名前と範囲のあるもの（`Table::is_ok`）。見出しの行は `header_row_count() > 0`、集計の行は `totals_row_shown()` か `totals_row_count() > 0`。`TableInfo::index` は `Worksheet::tables()` の中の位置。
 - **フィルターで隠れた行**（`row_filtered`）は、非表示の行のうち、条件のある列を持つシートのフィルターの見出しより下の行か、条件のあるテーブルのデータの行。条件の中身は読まない（`FilterColumn::is_filtered`）。
-- **まだ答えないもの**: 手動計算と表示桁の精度（`calc_settings` は反復計算の設定だけを入れる。ROADMAP の M7 の 3）、ブックのファイル名（`CELL("filename")` は空）、ふりがな（`PHONETIC` は文字列をそのままカタカナにする。文字列からふりがなを引くには全セルを調べた表が要るので、持たない形にするまで答えない）、ピボットテーブル（`GETPIVOTDATA` は `#REF!`）。
-- **テスト**: エンジン自身のテストの筋書き（`gridcraft/calc/src/story.rs`。`gridcraft-calc` の feature `story`）を、エンジンのブックと umya-spreadsheet のブックの両方で走らせ、全ステップでセルの値とエンジンの報告（変わったセル・循環・評価した数）が同じことを確かめる（上の「まだ答えないもの」に当たる 4 つのセルを除く）。ほかに、名前・テーブル・フィルター・結合セルをブックで変えたら次の計算が新しいものを読むこと、値とエラーの往復、保存しない評価、数式の書き換えで配列数式の範囲が残ること。
+- **計算の設定**（`calc_settings`）は `calcPr` から: 計算方法（`calc_mode`: `auto`・`autoNoTable`・`manual`）、反復計算（`iterate`・`iterate_count`・`iterate_delta`）、表示桁の精度（`full_precision` の逆）。**手動計算**はエンジンの `CalcMode::Manual`: `Calc::cells_changed` は渡された数式そのものだけを評価し（入力した数式はその場で計算される）、それに依存するものは待つ。待っている分を計算するのはホストが頼んだとき: 変えたセルを `Calc::calculate_changed`（計算方法に関わらず、依存するものまで計算する）に渡すか、`recalc_all`。変えたセルの一覧はホストが持つ。
+- **まだ答えないもの**: ブックのファイル名（`CELL("filename")` は空。`Workbook` はファイルの場所を持たない）、ふりがな（`PHONETIC` は文字列をそのままカタカナにする。`BookInfo::phonetic` は文字列から引く形で、ブックはふりがなをセルごとに持つ。状態をブックに移しても、文字列から引くには全セルを調べた表が要ることは変わらないので、トレイトをセルで尋ねる形に変えるまで答えない）、ピボットテーブル（`GETPIVOTDATA` は `#REF!`）。
+- **テスト**（`calc/src/tests.rs`）: エンジン自身のテストの筋書き（`gridcraft/calc/src/story.rs`。`gridcraft-calc` の feature `story`）を、エンジンのブックと umya-spreadsheet のブックの両方で走らせ、全ステップでセルの値とエンジンの報告（変わったセル・循環・評価した数）が同じことを確かめる（上の「まだ答えないもの」に当たる 2 つのセル E17・E20 を除く）。ほかに、名前・テーブル・フィルター・結合セルをブックで変えたら次の計算が新しいものを読むこと、値とエラーの往復、保存しない評価、数式の書き換えで配列数式の範囲が残ること、スピル・`#SPILL!`・配列数式のあるブックを保存して読み直すこと（ファイルではセル、読み直して `load` するとスピル。もう一度保存しても同じファイル）、読んで保存するだけのブックでスピル先のセルが残ること、手動計算と表示桁の精度がブックの設定で決まり保存して読み直しても同じこと、行の挿入・削除でスピルが動くこと。
 - 再帰の途中でセルを読むので、開発ビルドでも最適化する（`[profile.dev.package.spreadsheet-calc]`）。
 
 ## 3. 保存で落ちないようにしたもの

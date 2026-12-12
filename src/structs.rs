@@ -172,6 +172,7 @@ pub_mod_use![
     pub sheet_view_values,
     pub sheet_view,
     pub sheet_views,
+    pub spills,
     pub source_values,
     pub strike,
     pub string_value,

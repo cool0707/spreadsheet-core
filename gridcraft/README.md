@@ -129,8 +129,11 @@ What differs from the GridCraft commit above, besides the cuts.
   `BookRead` alone, so a host that only reads has no writes to implement. What is not a cell (sheets, names, tables, merged cells, hidden rows,
   formats, settings) is asked through `BookInfo`, the supertrait of `BookRead` (below). `Workbook` implements the
   traits at the end of the file, which is the only code of `calc` and `xlsx-formulas` (tests aside)
-  that touches the three fields. The entry points take any such book: `Calc::rebuild` (`BookRead`), `recalc_all` and
-  `cells_changed` (`BookWrite`), `Calc::evaluate`, `evaluate_expr`, `evaluate_inner_expr`,
+  that touches the three fields. The entry points take any such book: `Calc::rebuild` (`BookRead`), `recalc_all`,
+  `cells_changed` and `calculate_changed` (`BookWrite`; `cells_changed` evaluates only the changed
+  formulas themselves when the book's `calc_settings().mode` is manual, `calculate_changed` is
+  the same calculation whatever the mode, for a host asked to calculate what waits: the engine
+  keeps no list of the cells that wait), `Calc::evaluate`, `evaluate_expr`, `evaluate_inner_expr`,
   `evaluate_bounded` and `evaluate_expr_bounded` (`BookRead`; they take the time, the
   user-defined functions, the double-byte setting and the state of the random generator from
   the `Calc`, which they do not change), and `apply_legacy` of `xlsx-formulas` (`BookWrite`;

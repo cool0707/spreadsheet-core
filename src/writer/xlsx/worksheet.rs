@@ -330,14 +330,41 @@ fn write_sheet_data(
             cell_metadata,
         );
     };
-    for (row_num, cells_in_row) in cells.iter_rows() {
-        while let Some(before) = bare.next_if(|bare| *bare < row_num) {
-            write_row(before, &mut std::iter::empty(), None);
+    // The cells written for what the arrays spill, among the cells of their rows.
+    let spilled = worksheet.spilled_cells();
+    if spilled.is_empty() {
+        for (row_num, cells_in_row) in cells.iter_rows() {
+            while let Some(before) = bare.next_if(|bare| *bare < row_num) {
+                write_row(before, &mut std::iter::empty(), None);
+            }
+            let first = cells_in_row.clone().next().map(|cell| cell.coordinate().col_num());
+            let last = cells_in_row.clone().last().map(|cell| cell.coordinate().col_num());
+            let mut cells_in_row = cells_in_row;
+            write_row(row_num, &mut cells_in_row, first.zip(last));
         }
-        let first = cells_in_row.clone().next().map(|cell| cell.coordinate().col_num());
-        let last = cells_in_row.clone().last().map(|cell| cell.coordinate().col_num());
-        let mut cells_in_row = cells_in_row;
-        write_row(row_num, &mut cells_in_row, first.zip(last));
+    } else {
+        let mut merged: std::collections::BTreeMap<u32, Vec<&Cell>> = std::collections::BTreeMap::new();
+        for (row_num, cells_in_row) in cells.iter_rows() {
+            merged.insert(row_num, cells_in_row.collect());
+        }
+        for cell in &spilled {
+            let (col, row_num) = (cell.coordinate().col_num(), cell.coordinate().row_num());
+            let row = merged.entry(row_num).or_default();
+            match row.binary_search_by_key(&col, |c| c.coordinate().col_num()) {
+                Ok(i) => row[i] = cell,
+                Err(i) => row.insert(i, cell),
+            }
+        }
+        for (row_num, row) in merged {
+            while let Some(before) = bare.next_if(|bare| *bare <= row_num) {
+                if before < row_num {
+                    write_row(before, &mut std::iter::empty(), None);
+                }
+            }
+            let first = row.first().map(|cell| cell.coordinate().col_num());
+            let last = row.last().map(|cell| cell.coordinate().col_num());
+            write_row(row_num, &mut row.into_iter(), first.zip(last));
+        }
     }
     for after in bare {
         write_row(after, &mut std::iter::empty(), None);

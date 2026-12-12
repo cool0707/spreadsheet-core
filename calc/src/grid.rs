@@ -1,17 +1,15 @@
 //! The cells of the workbook as the engine reads and writes them.
 
-use std::borrow::{Borrow, BorrowMut};
 use std::sync::Arc;
 
 use gridcraft_calc::{BookInfo, BookRead, BookWrite, CellView, FormulaData};
-use gridcraft_core::{Array, CellError, CellRef, RangeRef, Value};
+use gridcraft_core::{Array, CellRef, RangeRef, Value};
 use gridcraft_model::Formula;
-use umya_spreadsheet::{Cell, Workbook};
+use umya_spreadsheet::{Cell, Spills, Workbook, Worksheet};
 
 use crate::formula::{file_formula, parsed};
 use crate::info::{Info, book_info};
-use crate::spills::Spills;
-use crate::value::{Errors, coord, set_raw, value_of};
+use crate::value::{coord, set_raw, value_of};
 
 /// Every cell of a sheet.
 pub const WHOLE: RangeRef = RangeRef {
@@ -20,92 +18,75 @@ pub const WHOLE: RangeRef = RangeRef {
 };
 
 /// Calls `f` with a cell of the workbook as the engine sees it, when it is a stored cell: one
-/// with a value or a formula the engine calculates. `special`: the error kept beside the cell.
+/// with a value or a formula the engine calculates.
 #[inline]
-pub fn seen<R>(c: &Cell, special: Option<CellError>, f: impl FnOnce(CellView<'_>) -> R) -> Option<R> {
+pub fn seen<R>(c: &Cell, f: impl FnOnce(CellView<'_>) -> R) -> Option<R> {
     let formula = parsed(c);
-    let value = value_of(c, special);
+    let value = value_of(c);
     if formula.is_none() && value.is_empty() {
         return None;
     }
     Some(f(CellView { value: &value, formula: formula.map(|f| f as &dyn FormulaData) }))
 }
 
-/// The workbook for the engine, to read and to write: the cells of the workbook, with what is
-/// kept beside them. `sheets` has the spills of each sheet, in the order of the workbook's
-/// sheets (`S` is [`Spills`], or what a host keeps for a sheet that has them).
-pub struct Grid<'a, S = Spills> {
-    pub book: &'a mut Workbook,
-    pub sheets: &'a mut [S],
-    pub errors: &'a mut Errors,
-}
+/// The workbook for the engine, to read and to write. What the engine keeps of a workbook is
+/// all in the workbook: the results in the cells, the parsed formulas with the formulas, what
+/// the arrays spill with each sheet (`Worksheet::spills`).
+pub struct Grid<'a>(pub &'a mut Workbook);
 
 /// [`Grid`] to read only: the engine reads through it and writes nothing (a formula evaluated on
 /// its own).
-pub struct GridRef<'a, S = Spills> {
-    pub book: &'a Workbook,
-    pub sheets: &'a [S],
-    pub errors: &'a Errors,
-}
+#[derive(Clone, Copy)]
+pub struct GridRef<'a>(pub &'a Workbook);
 
-impl<S> Clone for GridRef<'_, S> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<S> Copy for GridRef<'_, S> {}
-
-impl<'a, S: Borrow<Spills>> GridRef<'a, S> {
+impl<'a> GridRef<'a> {
     /// What the workbook has besides its cells.
     #[inline]
     pub fn info(&self) -> Info<'a> {
-        Info(self.book)
+        Info(self.0)
     }
 
     #[inline]
-    fn view(&self) -> GridRef<'a, S> {
+    fn view(&self) -> GridRef<'a> {
         *self
     }
 
     #[inline]
-    fn cells(&self, sheet: usize) -> Option<&'a umya_spreadsheet::structs::Cells> {
-        Some(self.book.sheet_collection().get(sheet)?.cell_collection())
+    fn ws(&self, sheet: usize) -> Option<&'a Worksheet> {
+        self.0.sheet_collection().get(sheet)
     }
 
     #[inline]
     fn spills(&self, sheet: usize) -> Option<&'a Spills> {
-        self.sheets.get(sheet).map(Borrow::borrow)
+        Some(self.ws(sheet)?.spills())
     }
 
     #[inline]
     fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>)) {
-        if let Some(cell) = self.cells(sheet).and_then(|cells| cells.get(coord(c))) {
-            seen(cell, self.errors.get(sheet, c), f);
+        if let Some(cell) = self.ws(sheet).and_then(|ws| ws.cell_collection().get(coord(c))) {
+            seen(cell, f);
         }
     }
 
     #[inline]
     fn walk(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) {
-        let Some(cells) = self.cells(sheet) else { return };
-        let plain = self.errors.is_empty();
-        cells.visit_block(range.start.row + 1, range.end.row.saturating_add(1), range.start.col + 1, range.end.col.saturating_add(1), |col, row, cell| {
+        let Some(ws) = self.ws(sheet) else { return };
+        ws.cell_collection().visit_block(range.start.row + 1, range.end.row.saturating_add(1), range.start.col + 1, range.end.col.saturating_add(1), |col, row, cell| {
             let at = CellRef::new(row - 1, col - 1);
-            let special = if plain { None } else { self.errors.get(sheet, at) };
-            seen(cell, special, |v| f(at, v)).unwrap_or(true)
+            seen(cell, |v| f(at, v)).unwrap_or(true)
         });
     }
 
     fn used_range(&self, sheet: usize) -> Option<RangeRef> {
-        let mut r = stored_bounds(self.cells(sheet)?);
-        for area in self.spills(sheet)?.spill_ranges.values() {
-            r = Some(r.map_or(*area, |x| x.union(area)));
+        let ws = self.ws(sheet)?;
+        match (stored_bounds(ws.cell_collection()), ws.spills().bounds()) {
+            (Some(a), Some(b)) => Some(a.union(&b)),
+            (a, b) => a.or(b),
         }
-        r
     }
 
     fn spilled(&self, sheet: usize, c: CellRef) -> Option<Value> {
-        self.spills(sheet)?.spill.get(&c).cloned()
+        self.spills(sheet)?.value(c).cloned()
     }
 
     fn walk_spilled(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
@@ -115,12 +96,12 @@ impl<'a, S: Borrow<Spills>> GridRef<'a, S> {
     }
 
     fn spill_area(&self, sheet: usize, anchor: CellRef) -> Option<RangeRef> {
-        self.spills(sheet)?.spill_ranges.get(&anchor).copied()
+        self.spills(sheet)?.area(anchor)
     }
 
     fn walk_spill_areas(&self, sheet: usize, f: &mut dyn FnMut(CellRef, RangeRef) -> bool) {
         let Some(sh) = self.spills(sheet) else { return };
-        for (anchor, area) in &sh.spill_ranges {
+        for (anchor, area) in sh.areas() {
             if !f(*anchor, *area) {
                 break;
             }
@@ -129,13 +110,14 @@ impl<'a, S: Borrow<Spills>> GridRef<'a, S> {
 
     /// What the cell shows: its own value, or what a formula spilled into it.
     fn value(&self, sheet: usize, at: CellRef) -> Value {
-        if let Some(c) = self.cells(sheet).and_then(|cells| cells.get(coord(at))) {
-            let v = value_of(c, self.errors.get(sheet, at));
+        let Some(ws) = self.ws(sheet) else { return Value::Empty };
+        if let Some(c) = ws.cell_collection().get(coord(at)) {
+            let v = value_of(c);
             if !v.is_empty() || parsed(c).is_some() {
                 return v;
             }
         }
-        self.spilled(sheet, at).unwrap_or_default()
+        ws.spills().value(at).cloned().unwrap_or_default()
     }
 }
 
@@ -146,25 +128,30 @@ pub fn stored_bounds(cells: &umya_spreadsheet::structs::Cells) -> Option<RangeRe
         .map(|(c0, r0, c1, r1)| RangeRef::new(CellRef::new(r0 - 1, c0 - 1), CellRef::new(r1 - 1, c1 - 1)))
 }
 
-impl<S: Borrow<Spills>> Grid<'_, S> {
+impl Grid<'_> {
     /// The same workbook to read only.
     #[inline]
-    pub fn view(&self) -> GridRef<'_, S> {
-        GridRef { book: self.book, sheets: self.sheets, errors: self.errors }
+    pub fn view(&self) -> GridRef<'_> {
+        GridRef(self.0)
     }
 
     /// What the workbook has besides its cells.
     #[inline]
     pub fn info(&self) -> Info<'_> {
-        Info(self.book)
+        Info(self.0)
+    }
+
+    #[inline]
+    fn spills_mut(&mut self, sheet: usize) -> Option<&mut Spills> {
+        Some(self.0.sheet_collection_mut().get_mut(sheet)?.spills_mut())
     }
 }
 
-impl<S: Borrow<Spills>> BookInfo for GridRef<'_, S> {
+impl BookInfo for GridRef<'_> {
     book_info!();
 }
 
-impl<S: Borrow<Spills>> BookInfo for Grid<'_, S> {
+impl BookInfo for Grid<'_> {
     book_info!();
 }
 
@@ -204,32 +191,30 @@ macro_rules! book_read {
     };
 }
 
-impl<S: Borrow<Spills>> BookRead for GridRef<'_, S> {
+impl BookRead for GridRef<'_> {
     book_read!();
 }
 
-impl<S: Borrow<Spills>> BookRead for Grid<'_, S> {
+impl BookRead for Grid<'_> {
     book_read!();
 }
 
-impl<S: BorrowMut<Spills>> BookWrite for Grid<'_, S> {
+impl BookWrite for Grid<'_> {
     fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool> {
-        let special = self.errors.get(sheet, c);
-        let cell = self.book.sheet_mut(sheet).ok()?.existing_cell_mut(coord(c))?;
+        let cell = self.0.sheet_collection_mut().get_mut(sheet)?.existing_cell_mut(coord(c))?;
         let value = match value {
             Value::Array(_) => value.scalar(),
             v => v,
         };
-        let changed = seen(cell, special, |v| *v.value != value)?;
+        let changed = seen(cell, |v| *v.value != value)?;
         if changed {
             set_raw(cell, &value);
-            self.errors.note(sheet, c, &value);
         }
         Some(changed)
     }
 
     fn set_formula(&mut self, sheet: usize, c: CellRef, formula: Formula) -> bool {
-        let Some(cell) = self.book.sheet_mut(sheet).ok().and_then(|ws| ws.existing_cell_mut(coord(c))) else {
+        let Some(cell) = self.0.sheet_collection_mut().get_mut(sheet).and_then(|ws| ws.existing_cell_mut(coord(c))) else {
             return false;
         };
         if parsed(cell).is_none() && cell.raw_value().is_empty() {
@@ -240,18 +225,18 @@ impl<S: BorrowMut<Spills>> BookWrite for Grid<'_, S> {
     }
 
     fn set_spill(&mut self, sheet: usize, anchor: CellRef, area: RangeRef, values: &Array) {
-        if let Some(sh) = self.sheets.get_mut(sheet) {
-            sh.borrow_mut().set(anchor, area, values);
+        if let Some(sh) = self.spills_mut(sheet) {
+            sh.set(anchor, area, values);
         }
     }
 
     fn remove_spill(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef> {
-        self.sheets.get_mut(sheet)?.borrow_mut().remove(anchor)
+        self.spills_mut(sheet)?.remove(anchor)
     }
 
     fn clear_spills(&mut self, sheet: usize) {
-        if let Some(sh) = self.sheets.get_mut(sheet) {
-            sh.borrow_mut().clear();
+        if let Some(sh) = self.spills_mut(sheet) {
+            sh.clear();
         }
     }
 }

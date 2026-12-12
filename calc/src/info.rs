@@ -6,8 +6,8 @@ use std::borrow::Cow;
 
 use gridcraft_calc::{BookInfo, NameInfo, TableInfo};
 use gridcraft_core::{CellRef, DateSystem, RangeRef};
-use gridcraft_model::CalcSettings;
-use umya_spreadsheet::{AutoFilter, DefinedName, Protection, Range, Style, Table, Workbook, Worksheet};
+use gridcraft_model::{CalcMode, CalcSettings};
+use umya_spreadsheet::{AutoFilter, CalculateModeValues, DefinedName, Protection, Range, Style, Table, Workbook, Worksheet};
 
 use crate::value::coord;
 
@@ -222,12 +222,17 @@ impl<'a> Info<'a> {
         if self.0.date1904() { DateSystem::D1904 } else { DateSystem::D1900 }
     }
 
-    /// Iterative calculation and its limits, from the workbook's calculation properties. The
-    /// rest is the engine's default: formulas are calculated when cells change, at full
-    /// precision.
+    /// How the workbook is calculated, from its calculation properties (`calcPr`): when
+    /// (automatically, or when asked), iterative calculation and its limits, and whether with
+    /// the precision the cells show.
     pub(crate) fn calc_settings(&self) -> CalcSettings {
         let options = self.0.calculation_properties();
-        let mut calc = CalcSettings { iterative: options.iterate(), ..Default::default() };
+        let mode = match options.calc_mode() {
+            CalculateModeValues::Auto => CalcMode::Automatic,
+            CalculateModeValues::AutoNoTable => CalcMode::AutomaticExceptTables,
+            CalculateModeValues::Manual => CalcMode::Manual,
+        };
+        let mut calc = CalcSettings { mode, iterative: options.iterate(), precision_as_displayed: !options.full_precision(), ..Default::default() };
         calc.set_max_iterations(options.iterate_count());
         calc.set_max_change(options.iterate_delta());
         calc

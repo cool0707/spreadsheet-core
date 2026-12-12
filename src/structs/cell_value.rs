@@ -60,6 +60,7 @@ impl CellValue {
                 CellRawValue::Bool(_) => "b",
                 CellRawValue::Error(_) => "e",
                 CellRawValue::Numeric(_) => "n",
+                CellRawValue::CalcError(_) => self.raw_value.data_type(),
                 CellRawValue::Empty => "",
             },
             None => self.raw_value.data_type(),

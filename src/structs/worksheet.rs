@@ -28,6 +28,7 @@ use crate::{
     structs::{
         AutoFilter,
         Cell,
+        CellRawValue,
         CellValue,
         Cells,
         Color,
@@ -83,6 +84,9 @@ pub struct Worksheet {
     title:                             Box<str>,
     state:                             EnumValue<SheetStateValues>,
     cells:                             Cells,
+    /// What the array formulas of the sheet spill, while the workbook is
+    /// calculated ([`Self::spills`]).
+    spills:                            crate::structs::Spills,
     rows:                              Rows,
     columns:                           Columns,
     worksheet_drawing:                 WorksheetDrawing,
@@ -328,18 +332,66 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         let CellCoordinates { col, row } = coordinate.into();
-        let style = self
-            .rows
-            .row_dimension(row)
+        let style = Self::style_of_lines(&self.rows, &self.columns, col, row);
+        self.cells.get_mut((col, row), style)
+    }
+
+    /// The style a new cell takes: its row's, else its column's.
+    fn style_of_lines<'a>(rows: &'a Rows, columns: &'a Columns, col: u32, row: u32) -> Option<&'a Style> {
+        rows.row_dimension(row)
             .filter(|row| row.has_style())
             .map(Row::style)
-            .or_else(|| {
-                self.columns
-                    .column(col)
-                    .filter(|column| column.has_style())
-                    .map(Column::style)
-            });
-        self.cells.get_mut((col, row), style)
+            .or_else(|| columns.column(col).filter(|column| column.has_style()).map(Column::style))
+    }
+
+    /// What the array formulas of the sheet spill, while the workbook is
+    /// calculated ([`Spills`](crate::structs::Spills)): empty for a sheet as
+    /// it is read, where the cells hold what was spilled into them.
+    #[inline]
+    #[must_use]
+    pub fn spills(&self) -> &crate::structs::Spills {
+        &self.spills
+    }
+
+    #[inline]
+    pub fn spills_mut(&mut self) -> &mut crate::structs::Spills {
+        &mut self.spills
+    }
+
+    /// The cells written for the spilled values ([`Self::spills`]), row by
+    /// row: the cell of the sheet with the value, when it holds nothing of
+    /// its own, or a new one with the style of its row or column. A spilled
+    /// value where a cell holds a value or a formula is not written (the
+    /// cell is), and neither is an empty one.
+    #[must_use]
+    pub fn spilled_cells(&self) -> Vec<Cell> {
+        let mut out = Vec::new();
+        for (at, value) in self.spills.values() {
+            let raw = match value {
+                gridcraft_core::Value::Empty => continue,
+                gridcraft_core::Value::Number(n) => CellRawValue::Numeric(*n),
+                gridcraft_core::Value::Bool(b) => CellRawValue::Bool(*b),
+                gridcraft_core::Value::Text(s) => CellRawValue::String(s.clone()),
+                gridcraft_core::Value::Error(e) => CellRawValue::of_error(*e),
+                gridcraft_core::Value::Array(_) => continue,
+            };
+            let (col, row) = (at.col + 1, at.row + 1);
+            let mut cell = match self.cells.get((col, row)) {
+                Some(cell) if !cell.cell_value().is_empty() => continue,
+                Some(cell) => cell.clone(),
+                None => {
+                    let mut cell = Cell::default();
+                    cell.coordinate_mut().set_col_num(col).set_row_num(row);
+                    if let Some(style) = Self::style_of_lines(&self.rows, &self.columns, col, row) {
+                        cell.set_style(style.clone());
+                    }
+                    cell
+                }
+            };
+            cell.cell_value_mut().set_raw_value(raw);
+            out.push(cell);
+        }
+        out
     }
 
     #[deprecated(since = "3.0.0", note = "Use cell_mut()")]
@@ -1089,7 +1141,7 @@ impl Worksheet {
     #[inline]
     #[must_use]
     pub fn has_sheet_data(&self) -> bool {
-        self.rows.has_sheet_data() || !self.cells.is_empty()
+        self.rows.has_sheet_data() || !self.cells.is_empty() || !self.spills.values().is_empty()
     }
 
     /// Get Row Dimension List.
@@ -1457,7 +1509,12 @@ impl Worksheet {
     /// Calculate Worksheet Dimension.
     #[must_use]
     pub fn calculate_worksheet_dimension(&self) -> String {
-        let (column, row) = self.cells.highest_column_and_row();
+        let (mut column, mut row) = self.cells.highest_column_and_row();
+        // (The cells written for what the arrays spill.)
+        for (at, _) in self.spills.values().iter().filter(|(_, value)| !value.is_empty()) {
+            column = column.max(at.col + 1);
+            row = row.max(at.row + 1);
+        }
         if row == 0 {
             return "A1".to_string();
         }
@@ -2149,6 +2206,7 @@ impl Worksheet {
             }
         }
         self.cells.shift_lines(edit);
+        self.shift_spills(edit);
         self.worksheet_drawing.shift_lines(edit);
         self.comments.retain(|x| !x.removed_by(edit));
         for comment in &mut self.comments {
@@ -2207,6 +2265,20 @@ impl Worksheet {
         self.kept_content.rewrite_xml(&mut rw);
         self.kept_content.shift_elements(edit);
         self.shift_ignored_errors(edit);
+    }
+
+    /// What the arrays spill moves with the cells ([`Spills`](crate::structs::Spills)).
+    fn shift_spills(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        use crate::helper::rewrite::LineAxis;
+        self.spills.shift(|at| {
+            let (col, row) = (at.col + 1, at.row + 1);
+            let (col, row) = match edit.axis {
+                LineAxis::Rows if edit.reaches(col) => (col, edit.index(row)?),
+                LineAxis::Columns if edit.reaches(row) => (edit.index(col)?, row),
+                _ => (col, row),
+            };
+            Some(gridcraft_core::CellRef::new(row - 1, col - 1))
+        });
     }
 
     /// The ranges of the sheet moved, narrowed or removed: the merged
@@ -2270,6 +2342,7 @@ impl Worksheet {
             LineEdit,
         };
         self.cells.shift_within(edit);
+        self.shift_spills(edit);
         // The new place of a cell: `None` when it is removed.
         let place = |c: &crate::structs::Coordinate| -> Option<(u32, u32)> {
             let (col, row) = (c.col_num(), c.row_num());

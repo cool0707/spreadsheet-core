@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。M7 は 1（アダプタのクレート `spreadsheet-calc`）・4（エンジンの入口）・5（`BookInfo` の答えの型）と命名の整理の M7 の行を実施した（下の「M7 で決めたこと」）。RAS は同じ名前のブランチで M0〜M6 と M7 のここまでに合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。M7 は 7（xljs）を除いて実施した（下の「M7 で決めたこと」の 3 つ）。RAS は同じ名前のブランチで M0〜M7 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -40,7 +40,7 @@
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
 | M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。VML の図形の番号と `cNvPr` の id を型で分けることは、公開の関数の形が変わるので xljs を合わせるときに（下の「命名の整理の状態」）。 |
-| M7 | 1（アダプタのクレート）・4（エンジンの入口）・5（`BookInfo` の答えの型）と命名の整理の M7 の行は済み | 2（状態をブックに持つ）・3（計算の設定）・6（RAS を移す: `gm::Cell` を作る中間の表現を消す）は残っている。`spreadsheet-calc` がまだ答えないもの（ブックのファイル名、ふりがな、ピボットテーブル）は README の 2.11。RAS の `Cargo.lock` は、このブランチを `main` に取り込んでから進める（`main` に `spreadsheet-calc` がまだないので、今のロックには入っていない）。 |
+| M7 | 済み（7 の xljs を除く） | 7（xljs を合わせる。D7。下の「M7 でホストから見える名前と動きが変わったところ」）。`spreadsheet-calc` がまだ答えないもの（ブックのファイル名、ふりがな、ピボットテーブル）は README の 2.11。RAS に残った (値, 数式) の組（`Held`）と保存しない評価用の `Calc`（`SIDE`）は下の「M7 で決めたこと」（2・3・6）。RAS の `Cargo.lock` は、このブランチを `main` に取り込んでから進める（`main` に `spreadsheet-calc` がまだないので、今のロックには入っていない）。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -157,6 +157,19 @@
 - **umya-spreadsheet は 1 つだけ組み立てられる**: `spreadsheet-calc` は umya-spreadsheet にパスで依存する。ホストが git で取ると、その umya-spreadsheet の出どころはこのリポジトリの同じブランチで、ホストの `[patch.crates-io]` の差し替え先と同じパッケージになる（README の 6.3）。
 - **次の段（2・3・6）への備え**: `Spills` と `Errors` は 2 で `Worksheet` に移り、`Grid`・`GridRef` は `Workbook` への参照だけになる（型引数 `S` と `sheets`・`errors` の欄がなくなる）。`Parsed` は `CellFormula::parsed` に入れる形のまま。`Info::calc_settings` は 3 で `calc_mode` と `full_precision` を入れる。
 
+**M7 で決めたこと**（2・3・6）:
+- **スピルは `Worksheet` が持つ**（`Worksheet::spills()`・`spills_mut()`、`umya_spreadsheet::Spills`。前の `spreadsheet_calc::Spills` を移し、欄は関数にした: `values()`・`areas()`・`value(at)`・`area(anchor)`・`anchor_of(at)`・`bounds()`・`walk`・`set`・`set_area`・`set_value`・`remove`・`clear_values`・`clear`）。位置と値は `gridcraft_core` の型（umya-spreadsheet は M3 から `gridcraft-core`・`-formula` に依存している。`gridcraft-calc` には依存しない）。
+- **ファイルとの対応**: ファイルでは、スピル先は値を持つ普通のセル、先頭のセルの数式が `t="array"`・`ref`（範囲）・`cm`（動的配列の印）を持つ。**読み込みは変えない**（値はセルに入る。`spills` は空）。計算するホストが `spreadsheet_calc::load` を呼ぶと、計算する数式の分だけセルから `spills` に移る（計算させない数式が埋めたセルは定数のまま）。**書き出しが `spills` の値をセルとして書く**（`Worksheet::spilled_cells`）。読み込みで移さないのは、計算しない使い方（読んで `cell.value()` を見る）でスピル先のセルが空に見えないようにするため。読んで保存するだけなら `spills` は空で、書かれるものは前と同じ（往復テストは変わらず通る）。
+- **ファイルが持てないエラーはセルが持つ**（`CellRawValue::CalcError(CellError)`）。シートの外の表（前の `Errors`）にしなかったのは、セルと一緒に動き・写され、値を書き換えれば自動で消えるから（「書き換えたら知らせる」約束 `Errors::note` と、行・列の編集で表を捨てる処理がなくなった）。保存の形（`#VALUE!`・`#N/A`・循環参照は 0）は `CellRawValue::saved()`。`to_string()`・`data_type()`・`value()` は保存の形を答えるので、書き出しとこの値を知らない読み手は前と同じものを見る。`gridcraft_core::CellError` に `PartialOrd`・`Ord` を付けた（`CellRawValue` が `PartialOrd`）。
+- **行・列の編集**（`edit_lines`）: スピルはセルと一緒に動く。ひとかたまりで動かない配列は範囲と値を忘れる（次の計算が並べ直す）。
+- **`Grid`・`GridRef` はブックへの参照だけ**（`Grid(&mut Workbook)`・`GridRef(&Workbook)`。型引数 `S`、`sheets`・`errors` の欄、`Errors`、`error_to`・`kept_by_file` はない）。
+- **読み込みのときの解析をアダプタに移した**（`load`・`read_formula`・`Kind`・`unsupported`・`Supports`・`take`。RAS の `make`・`unsupported`・`settle` と `from_file` の中の処理）。ホストが決めるのは `Supports` の 2 つ（関数を計算させるか、名前の定義が他のブックを指すか）と、木を共有する表（`gridcraft_model::Shapes`。ブックの状態ではなくホストのキャッシュ）。**保存の前の数式の整形も移した**（`save_formulas`。RAS の `store` の数式の部分）。
+- **計算の設定はブックから**: `calc_settings` が `calc_mode`（→ `CalcMode`）と `!full_precision()`（→ `precision_as_displayed`）を入れる。エンジンの筋書きの N1・N2 がアダプタでも同じになった（除くのは E17・E20 だけ）。
+- **手動計算**: エンジンに `Calc::calculate_changed` を足した（`cells_changed` と同じことを、計算方法に関わらず依存するものまで行う。「再計算実行」用）。`cells_changed` は手動なら渡された数式そのものだけを評価する（前からの動き）。エンジンは「待っているセル」を覚えない（一覧はホストが持つ）。
+- **RAS**: `Book::manual`（フラグ）をなくし、`Application.Calculation` はブックの `calc_mode` を読み書きする。手動のときに入力した数式は `Calc::cells_changed`（エンジンの手動計算）が評価し、RAS 自身の評価はなくなった。`Application.Calculate` は `calculate_changed`、シートなどが変わっていれば `recalc_all`。ユーザー関数の結果が届いたときと読み込みのときの計算は、前と同じく計算方法に関わらず行う（`calculate_changed`）。**見える違い**: (1) 手動のときに入力した動的配列の数式は、その場でスピルする（前は先頭の値だけ。Excel はスピルする）。(2) `Application.Calculation` を変えると、保存するブックの `calcMode` も変わる（前はファイルの値のまま。Excel もアプリの計算方法を保存する）。(3) 「表示桁で計算する」で保存されたブックは、その精度で計算される（前は無視）。
+- **RAS から消えたもの**: `Beside.spills`、`Book::extra`（`Errors`）・`spills_stored`・`manual`、`store` のスピルの書き込みと `unspill`、`make`・`Kind`・`unsupported`・`settle`、`grid.rs` の `taken`・`gm::Cell`。**RAS に残したもの**: `grid.rs` は `Book` のメソッドとしてのセルの読み書き（入力・消去・移動。木の共有 `Book::shapes` と、新しいセルが行・列の書式を継ぐこと）と、ブックの外に取り出したセルの中身 `Held { value, formula }`（並べ替え・切り取り・元に戻すが動かす単位。`gm::Cell` ではない RAS の型）、保存しない評価用の `Calc`（`SIDE`。`dbcs` だけを持ち、ユーザー関数を呼ばない: 条件付き書式などの評価で `@udf` を `#NAME?` のままにするため、計算用の `Calc` と分けたまま）。`beside.rs` はシートの id（`Beside::uid`）、VBA に見せるフィルターの条件、名前の一覧（`defined`・`set_defined`）、非表示の行・列の一覧。
+- **決めなかった・残したもの**: `PHONETIC`（E20）と `CELL("filename")`（E17）はアダプタが答えないまま（README の 2.11）。スピルの値を `rich value` のエラー（`_error`。Excel が `#SPILL!` などを `vm` で持つ形）として書くことはしていない（Excel で開くと再計算されるまで `#VALUE!`）。
+
 **M7 でホストから見える名前と動きが変わったところ**（xljs を合わせるときに見る。一覧は `gridcraft/README.md` の「Names」にも）:
 
 | 前 | 今 |
@@ -172,7 +185,12 @@
 | `BookInfo::name` → `Option<Cow<DefinedName>>` | `Option<NameInfo>`（`formula: Cow<str>`・`scope`） |
 | `BookInfo::table` → `Option<(usize, Cow<Table>)>`、`table_at` → `Option<Cow<Table>>` | `Option<TableInfo>`（`sheet`・`index`・`range`・`header_row`・`totals_row`・`columns`） |
 | 答えの `Table::column_index(name)` | `BookInfo::table_column(&TableInfo, name)`（必須のメソッド） |
-| ホストの自前のアダプタ（RAS の `book/grid.rs` の `Grid`・`GridRef`・`Extra`・`Parsed`、`beside.rs` の `About`・`Shape`） | `spreadsheet_calc::Grid`・`GridRef`・`Errors`・`Parsed`・`Info`（`Shape` に当たるものはない） |
+| ホストの自前のアダプタ（RAS の `book/grid.rs` の `Grid`・`GridRef`・`Extra`・`Parsed`、`beside.rs` の `About`・`Shape`） | `spreadsheet_calc::Grid`・`GridRef`・`Parsed`・`Info`（`Shape`・`Extra` に当たるものはない） |
+| ホストが持つシートごとのスピル（xljs の `SheetState`、RAS の `Beside.spills`） | `Worksheet::spills()`（`umya_spreadsheet::Spills`）。`Grid(&mut book)`・`GridRef(&book)` に渡すのはブックだけ |
+| ホストが持つ「ファイルが持てないエラー」の表 | セルの `CellRawValue::CalcError(CellError)`（`CellRawValue` を `match` しているところは腕が 1 つ増える。保存の形は `saved()`） |
+| 保存の前にスピルした値をセルへ書き、後で戻す（xljs の `store()`・`pending`） | 要らない（書き出しが `spills` をセルとして書く）。数式の整形は `spreadsheet_calc::save_formulas` |
+| 読み込みのときの数式の解析と、計算させない数式の判定（ホストごと） | `spreadsheet_calc::load`（`Supports` で関数と外部の名前だけを決める） |
+| `CalcSettings` は反復計算だけ（手動計算・表示桁の精度はホストのフラグ） | `calcPr` の `calc_mode`・`full_precision` がそのまま効く。手動で待たせた分は `Calc::calculate_changed` |
 
 - xljs が `spreadsheet-calc` に替えるとき: `Cargo.toml` に `spreadsheet-calc = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }` を足し、`tools/core-branch.sh` の差し替えに `spreadsheet-calc = { path = "$dir/calc" }` を足す。`xlsx_calc.rs` の `Look`・`LookSheet`・`look_sheet`・`outline!`・`Outlined`・`style_at`・`error_of`・`error_to`・`kept_by_file`・`at_of`・`coord`・`SheetState::clear_spill` は `spreadsheet-calc` のもので足りる。違うところ: xljs は「フィルターの範囲の中に非表示の行があれば、条件がある」と見ていた（`spreadsheet-calc` は列の条件 `FilterColumn::is_filtered` を見る）。名前はシートが持つもの（`Worksheet::defined_names`）も読んでいた（今のモデルはブックの 1 つのリスト）。ふりがな（`Look::phonetics`）は `spreadsheet-calc` が答えないので、自前の `BookInfo` の包みで答えるか、トレイトを変えるまで待つ。`pending`・`filled`（保存された値を `book.calculate()` まで見せる仕組み）は 2 の後で決める。
 - xljs で要らなくなるもの: `GridRef` の書き込みの空実装 5 つ（`BookRead` だけを実装する）、`Reader`（自前の `Host`。`Engine::eval`・`eval_value` は `calc.evaluate_expr_bounded(&view, si, at, e, u64::MAX)`・`calc.evaluate_inner_expr(…)` に替わる）、`engine()` の `set_dbcs` の呼び出し（`calc.dbcs` に入れる）。`PictureHost`（セルの値を差し替える評価）は `eval::Pass` の実装として残る。
@@ -355,15 +373,15 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 **目的**: 読む → 編集する → 計算する → 書く が同じブックの上で完結する。
 
 1. **アダプタのクレートを作る**（済み。上の「M7 で決めたこと」（1 と 5）。`calc/` の `spreadsheet-calc`。umya-spreadsheet と `gridcraft-calc` に依存する）: RAS の `book/grid.rs`・`book/beside.rs` を土台に、`BookInfo`・`BookRead`・`BookWrite`（前の `Outline`・`Cells`）の umya 向けの実装を置く。値とエラーの変換、名前・テーブル・フィルターの変換とそのキャッシュを含む。
-2. **状態をブックに持つ**:
+2. **状態をブックに持つ**（済み。上の「M7 で決めたこと」（2・3・6））:
    - 解析済みの数式は `CellFormula::parsed`（M3 で編集に追従する）。
    - 計算結果はセルに直に書く（`existing_cell_mut`）。
    - スピルの範囲と値は `Worksheet` が持つ（保存では今と同じくセルの値として書く。保存の前に書き込み、後で戻す手順をなくす）。
    - ファイルが持てないエラー（`#SPILL!` など）もブックが持つ。
-3. **計算の設定をブックから答える**: アダプタの `calc_settings` が、ブックの `calcPr` の計算方法（`calc_mode`）と表示桁の精度（`full_precision` の逆）も入れる。手動計算はエンジンの `CalcMode::Manual` に任せ、RAS の `Book::manual` と、手動のときに入力した数式を自分で評価する処理をなくす（`Application.Calculation` はブックの `calc_mode` を読み書きする）。
+3. **計算の設定をブックから答える**（済み）: アダプタの `calc_settings` が、ブックの `calcPr` の計算方法（`calc_mode`）と表示桁の精度（`full_precision` の逆）も入れる。手動計算はエンジンの `CalcMode::Manual` に任せ、RAS の `Book::manual` と、手動のときに入力した数式を自分で評価する処理をなくす（`Application.Calculation` はブックの `calc_mode` を読み書きする）。
 4. **エンジンの入口を直す**（済み。上の「M7 で決めたこと」）: `_in` の接尾辞を取る（M1 で `Workbook` 専用の入口を消した後）。`evaluate_expr` は読むだけのトレイトを受け、`Calc` の種・時刻・ユーザー関数を通す（ホストの書き込みの空実装 5 つと、xljs の自前の `Host` が要らなくなる）。`set_dbcs` は `Calc` の設定にする。
 5. **`BookInfo`（前の `Outline`）の答えの型**（済み。`NameInfo`・`TableInfo`・`table_column`）: 名前・テーブルを `gridcraft_model` の型で返すために変換とキャッシュが要る。umya の型から直に答えられる形に変える（変換のキャッシュがなくなる）。
-6. **RAS を移す**: 自前のアダプタ、`gm::Cell` を作る中間の表現（`grid.rs` の `taken()` など）を消す。
+6. **RAS を移す**（済み。残したものは上の「M7 で決めたこと」（2・3・6））: 自前のアダプタ、`gm::Cell` を作る中間の表現（`grid.rs` の `taken()` など）を消す。
 7. xljs は後で合わせる（D7）: `SheetState.formulas`・`pending`・`store()`・`calc_reset` が要らなくなる。`book.calculate()` まで保存された値を見せる仕様なら、その見せ方は xljs 側で決める。
 
 **完了の条件**: RAS の計算・並べ替え・ユーザー関数のテストが通る。エンジンのテスト（`book_tests.rs`。前の `cells_tests.rs`）がアダプタでも同じ結果になる。

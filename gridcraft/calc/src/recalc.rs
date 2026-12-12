@@ -381,7 +381,21 @@ impl Calc {
     }
 
     /// Updates the graph for cells whose content changed and recalculates what depends on them.
+    /// In manual calculation only the changed formulas themselves are evaluated (as when they are
+    /// entered); what depends on the changed cells waits for [`Calc::calculate_changed`] or
+    /// [`Calc::recalc_all`].
     pub fn cells_changed<B: BookWrite>(&mut self, book: &mut B, changed: &[Key]) {
+        let manual = book.calc_settings().mode == CalcMode::Manual;
+        self.changed(book, changed, manual);
+    }
+
+    /// [`Calc::cells_changed`] whatever the workbook's calculation mode (Calculate Now, for the
+    /// cells changed while calculation was manual: the host keeps their list).
+    pub fn calculate_changed<B: BookWrite>(&mut self, book: &mut B, changed: &[Key]) {
+        self.changed(book, changed, false);
+    }
+
+    fn changed<B: BookWrite>(&mut self, book: &mut B, changed: &[Key], manual: bool) {
         let mut cleared: Vec<(usize, RangeRef)> = Vec::new();
         for &k in changed {
             // xljs: what the cell holds now, in one visit.
@@ -418,7 +432,7 @@ impl Calc {
         if let Some(log) = &mut self.changes {
             log.extend(cleared.iter().copied());
         }
-        if book.calc_settings().mode == CalcMode::Manual {
+        if manual {
             // Only the edited formulas themselves are evaluated.
             let own: Vec<Key> = changed.iter().copied().filter(|k| self.graph.nodes.contains_key(k)).collect();
             self.run(book, own, false);
