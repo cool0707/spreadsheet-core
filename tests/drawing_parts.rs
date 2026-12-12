@@ -257,3 +257,54 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
     assert!(related > 10, "{related}");
     assert!(pictures > 0, "{pictures}");
 }
+
+/// `SheetDrawing` holds the drawing of a sheet as the model has it, with
+/// the content of every part an id of the drawing refers to: that of the
+/// part the workbook written has under the same id.
+#[test]
+fn a_sheet_drawing_holds_the_parts_of_the_workbook_written() {
+    use umya_spreadsheet::drawingml::model::SheetDrawing;
+    let mut parts = 0;
+    for name in [
+        "excel_features.xlsx",
+        "drawing_picture.xlsx",
+        "charts_one_cell_anchor.xlsx",
+        "smartart_object.xlsx",
+    ] {
+        let book = read(&std::fs::read(format!("./tests/test_files/{name}")).unwrap());
+        let mut whole = Vec::new();
+        writer::xlsx::write_writer(&book, &mut whole).unwrap();
+        let whole = Files::of(&whole);
+        let theme = book.theme_colors();
+        for ws in book.sheet_collection() {
+            let sd = SheetDrawing::of(ws, &theme);
+            assert_eq!(sd.theme_colors(), theme);
+            let Some(drawing) = ws.drawing_tree() else {
+                assert!(sd.drawing().is_none());
+                continue;
+            };
+            assert_eq!(sd.drawing(), Some(&drawing), "{name}");
+            let part = whole.sheet_part(ws.name()).unwrap();
+            let written = whole
+                .rels(&part)
+                .into_values()
+                .find(|(k, _)| k.ends_with("/drawing"))
+                .map(|(_, target)| whole.rels(&target))
+                .unwrap();
+            for (id, (kind, part)) in sd.drawing_rels() {
+                if let Some((k, target)) = written.get(&id) {
+                    assert_eq!(&kind, k, "{name} {id}");
+                    if let Some(data) = whole.0.get(target) {
+                        assert_eq!(sd.bytes(&part), Some(data.as_slice()), "{name} {id}");
+                        parts += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(parts > 3, "{parts}");
+    let mut sd = SheetDrawing::default();
+    sd.add_part("a.png", vec![1]);
+    sd.add_part("a.png", vec![2]);
+    assert_eq!(sd.bytes("a.png"), Some(&[1u8][..]));
+}

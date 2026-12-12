@@ -223,6 +223,122 @@ impl Worksheet {
     }
 }
 
+/// The drawing of a sheet as the model has it now, with every part it
+/// refers to (pictures, charts and their styles and colors, the data and the
+/// drawings of diagrams) under a name, as a [`Package`]: what draws a sheet
+/// (RAS's grid, xljs's print layout) reads a part by its name, as from a
+/// file, and nothing of the model is borrowed. Made from
+/// [`Worksheet::drawing_parts`]; no part is written.
+///
+/// [`Package`]: super::package::Package
+#[derive(Clone, Debug, Default)]
+pub struct SheetDrawing {
+    /// `xdr:wsDr`.
+    drawing: Option<Node>,
+    /// The parts referred to, by the names they have in the model (a
+    /// picture's: `xl/media/image1.png`; a second part of the same name
+    /// gets a number in front: `1/xl/media/image1.png`).
+    files:   HashMap<String, Vec<u8>>,
+    /// The relationships of the drawing (under [`SheetDrawing::DRAWING`])
+    /// and of the parts: id -> (type, part).
+    rels:    HashMap<String, HashMap<String, (String, String)>>,
+    theme:   HashMap<String, String>,
+}
+
+impl SheetDrawing {
+    /// The name of the drawing among the parts (its relationships are
+    /// under it).
+    pub const DRAWING: &'static str = "drawing";
+
+    /// The drawing of `ws`; `theme`: the colors of the workbook's theme
+    /// ([`Workbook::theme_colors`]).
+    #[must_use]
+    pub fn of(ws: &Worksheet, theme: &HashMap<String, String>) -> SheetDrawing {
+        let mut out = SheetDrawing {
+            theme: theme.clone(),
+            ..Default::default()
+        };
+        if let Some(d) = ws.drawing_parts() {
+            let rels = out.take(d.relationships);
+            out.rels.insert(Self::DRAWING.into(), rels);
+            out.drawing = Some(d.tree);
+        }
+        out
+    }
+
+    /// The drawing (`xdr:wsDr`: its anchors in the order they are drawn);
+    /// None when the sheet has none.
+    #[must_use]
+    pub fn drawing(&self) -> Option<&Node> {
+        self.drawing.as_ref()
+    }
+
+    /// The relationships of the drawing: id -> (type, part).
+    #[must_use]
+    pub fn drawing_rels(&self) -> HashMap<String, (String, String)> {
+        self.rels.get(Self::DRAWING).cloned().unwrap_or_default()
+    }
+
+    /// The content of a part.
+    #[must_use]
+    pub fn bytes(&self, part: &str) -> Option<&[u8]> {
+        self.files.get(part).map(Vec::as_slice)
+    }
+
+    /// Adds a part that is not one of the drawing's (the picture shown in
+    /// place of a control), unless there is one of that name.
+    pub fn add_part(&mut self, name: &str, data: Vec<u8>) {
+        self.files.entry(name.to_string()).or_insert(data);
+    }
+
+    /// Takes the parts the relationships `rels` go to: id -> (type, the
+    /// name of the part). An address outside the workbook is left out.
+    fn take(&mut self, rels: Relationships) -> HashMap<String, (String, String)> {
+        let mut out = HashMap::new();
+        for (id, r) in rels {
+            let Target::Part(part) = r.target else {
+                continue;
+            };
+            out.insert(id, (r.rel_type, self.put(part)));
+        }
+        out
+    }
+
+    /// Takes `part` with the parts it refers to: the name it is under (its
+    /// own, or its own after a number when another part has that name).
+    fn put(&mut self, part: RelatedPart) -> String {
+        let (mut name, mut n) = (part.name.clone(), 0);
+        while self.files.get(&name).is_some_and(|d| *d != *part.data) {
+            n += 1;
+            name = format!("{n}/{}", part.name);
+        }
+        if !self.files.contains_key(&name) {
+            self.files.insert(name.clone(), part.data.into_owned());
+            let rels = self.take(part.relationships);
+            if !rels.is_empty() {
+                self.rels.insert(name.clone(), rels);
+            }
+        }
+        name
+    }
+}
+
+/// The parts as XML and their relationships, for what reads a part by its
+/// name (the colors of a chart: `AutoColors::of_chart`).
+impl super::package::Package for SheetDrawing {
+    fn xml(&self, part: &str) -> Option<Node> {
+        parse(self.files.get(part)?)
+    }
+
+    fn rels(&self, part: &str) -> HashMap<String, (String, String)> {
+        self.rels.get(part).cloned().unwrap_or_default()
+    }
+
+    fn theme_colors(&self) -> HashMap<String, String> {
+        self.theme.clone()
+    }
+}
+
 impl Workbook {
     /// The theme's colors by name (accent1, dk1, ...) as RRGGBB.
     #[must_use]
