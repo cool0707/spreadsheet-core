@@ -935,7 +935,7 @@ mod tests {
         }
         let data = out.finish().unwrap().into_inner();
 
-        let mut book = crate::reader::xlsx::read_reader(Cursor::new(data), true).unwrap();
+        let mut book = crate::reader::xlsx::read_reader(Cursor::new(data)).unwrap();
         let sheet = book.sheet_mut(0).unwrap();
         let drawing = sheet.worksheet_drawing_mut();
         // (The model reads its anchor, and keeps the diagram as read.)

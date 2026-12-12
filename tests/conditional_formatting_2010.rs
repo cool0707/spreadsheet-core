@@ -103,7 +103,7 @@ fn read_and_round_trip() {
     assert!(xml.contains("<x14:conditionalFormattings>"));
     assert!(xml.contains("<x14:id>{00000000-0000-0000-0000-00000000E0E0}</x14:id>"));
 
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     check(reopened.sheet(0).unwrap());
 }
 
@@ -133,7 +133,7 @@ fn between_and_number_format() {
 
     let mut bytes = Vec::new();
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let r = rule(reopened.sheet(0).unwrap(), "A1:A3");
     let fs: Vec<_> = r
         .formula_collection()

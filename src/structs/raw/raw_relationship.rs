@@ -1,12 +1,10 @@
 use std::{
     io,
-    io::Cursor,
     path::Path,
 };
 
 use quick_xml::{
     Reader,
-    Writer,
     events::BytesStart,
 };
 
@@ -14,11 +12,8 @@ use crate::{
     reader::driver::get_attribute,
     structs::{
         StringValue,
-        WriterManager,
-        XlsxError,
         raw::RawFile,
     },
-    writer::driver::write_start_tag,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -126,24 +121,5 @@ impl RawRelationship {
                 None => self.raw_file_mut().set_attributes(arv, base_path, &target),
             }
         }
-    }
-
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        let mut attributes: crate::structs::AttrCollection = Vec::new();
-        attributes.push(("Id", self.id()).into());
-        attributes.push(("Type", self.get_type()).into());
-        attributes.push(("Target", self.target()).into());
-        if self.target_mode() != "" {
-            attributes.push(("TargetMode", self.target_mode()).into());
-        }
-        write_start_tag(writer, "Relationship", attributes, true);
-    }
-
-    #[inline]
-    pub(crate) fn write_to_bin<W: io::Seek + io::Write>(
-        &self,
-        writer_mng: &mut WriterManager<W>,
-    ) -> Result<(), XlsxError> {
-        self.raw_file().write_to(writer_mng)
     }
 }

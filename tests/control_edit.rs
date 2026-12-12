@@ -32,7 +32,7 @@ fn file(name: &str) -> Vec<u8> {
 }
 
 fn read(bytes: &[u8]) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 /// The parts of the workbook written.

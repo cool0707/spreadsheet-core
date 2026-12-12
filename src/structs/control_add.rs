@@ -1016,7 +1016,7 @@ impl Workbook {
     /// The block of shape numbers a VML drawing made for a sheet has: the one
     /// after those of the drawings of the workbook.
     fn new_vml_block(&self) -> u32 {
-        self.sheet_collection_no_check()
+        self.sheet_collection()
             .iter()
             .filter(|ws| ws.has_legacy_drawing())
             .flat_map(Worksheet::vml_blocks)

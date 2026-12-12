@@ -1,5 +1,4 @@
 use std::{
-    fs::File,
     io,
     io::Read,
     path::{
@@ -9,15 +8,11 @@ use std::{
 };
 
 use crate::{
-    XlsxError,
     reader::driver::{
         join_paths,
         zip_by_name,
     },
-    structs::{
-        StringValue,
-        WriterManager,
-    },
+    structs::StringValue,
 };
 
 #[derive(Clone, Default, Debug)]
@@ -69,16 +64,6 @@ impl RawFile {
     }
 
     #[inline]
-    pub(crate) fn has_file_data(&self) -> bool {
-        !self.file_data.is_empty()
-    }
-
-    #[inline]
-    pub(crate) fn source_file(&self) -> Option<&Path> {
-        self.source_file.as_deref()
-    }
-
-    #[inline]
     pub(crate) fn set_file_data(&mut self, value: &[u8]) -> &mut Self {
         self.file_data = value.into();
         self
@@ -122,42 +107,5 @@ impl RawFile {
     ) {
         self.set_attributes(arv, base_path, target);
         self.set_source_file(source_file);
-    }
-
-    pub(crate) fn load_file_data_from_source(&mut self) -> Result<(), XlsxError> {
-        if !self.file_data.is_empty() || self.file_target().is_empty() {
-            return Ok(());
-        }
-        let Some(source_file) = self.source_file.as_ref() else {
-            return Ok(());
-        };
-
-        let file = File::open(source_file)?;
-        let mut archive = zip::read::ZipArchive::new(file)?;
-        let mut source = zip_by_name(&mut archive, self.file_target())?;
-        let mut buf = Vec::new();
-        source.read_to_end(&mut buf)?;
-        self.file_data = crate::reader::driver::xml_as_utf8(buf);
-        Ok(())
-    }
-
-    pub(crate) fn write_to_target<W: io::Seek + io::Write>(
-        &self,
-        target: &str,
-        writer_mng: &mut WriterManager<W>,
-    ) -> Result<(), XlsxError> {
-        if !self.file_data().is_empty() {
-            writer_mng.add_bin(target, self.file_data())?;
-        } else if let Some(source_file) = self.source_file.as_ref() {
-            writer_mng.add_raw_copy(target, source_file, self.file_target())?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn write_to<W: io::Seek + io::Write>(
-        &self,
-        writer_mng: &mut WriterManager<W>,
-    ) -> Result<(), XlsxError> {
-        self.write_to_target(self.file_target(), writer_mng)
     }
 }

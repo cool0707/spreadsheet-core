@@ -107,7 +107,7 @@ struct Gaps {
 
 impl Gaps {
     fn of(&mut self, name: &str, file: &[u8]) {
-        let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file), true) else {
+        let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file)) else {
             return;
         };
         for sheet in book.sheet_collection_mut() {
@@ -307,7 +307,7 @@ fn the_objects_of_a_drawing_are_written_in_the_order_read() {
             continue;
         }
         for model in [false, true] {
-            let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file), true) else {
+            let Ok(mut book) = reader::xlsx::read_reader(Cursor::new(file)) else {
                 continue;
             };
             if model {
@@ -423,7 +423,7 @@ fn a_shape_written_from_the_model_keeps_its_links() {
         rels.as_bytes(),
     );
     for model in [false, true] {
-        let mut book = reader::xlsx::read_reader(Cursor::new(&file), true).unwrap();
+        let mut book = reader::xlsx::read_reader(Cursor::new(&file)).unwrap();
         if model {
             // Moved: written from the model.
             let sheet = book.sheet_mut(0).unwrap();

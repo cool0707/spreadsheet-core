@@ -15,12 +15,6 @@
 //! let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 //! let mut book = reader::xlsx::read(path).unwrap();
 //!
-//! // Lazy Reader
-//! // Delays loading of worksheets until they are needed.
-//! // Can improve performance when loading large files.
-//! let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
-//! let mut book = reader::xlsx::lazy_read(path).unwrap();
-//!
 //! // New file
 //! let mut book = new_file();
 //! ```

@@ -38,7 +38,7 @@ fn shrink_to_fit_survives_round_trip() {
     writer::xlsx::write_writer(&book, &mut bytes).unwrap();
     assert!(styles_xml(&bytes).contains(r#"shrinkToFit="1""#));
 
-    let reopened = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let sheet = reopened.sheet(0).unwrap();
     let a1 = sheet.cell("A1").unwrap().style().alignment().unwrap();
     assert!(a1.shrink_to_fit());

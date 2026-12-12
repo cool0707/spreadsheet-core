@@ -6,15 +6,10 @@ use std::{
 
 use quick_xml::{
     Reader,
-    Writer,
-    events::{
-        BytesDecl,
-        Event,
-    },
+    events::Event,
 };
 
 use crate::{
-    helper::const_str::REL_NS,
     reader::driver::{
         join_paths,
         xml_read_loop,
@@ -22,14 +17,7 @@ use crate::{
     },
     structs::{
         StringValue,
-        WriterManager,
-        XlsxError,
         raw::RawRelationship,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_new_line,
-        write_start_tag,
     },
 };
 
@@ -54,11 +42,6 @@ impl RawRelationships {
     #[inline]
     pub(crate) fn relationship_list(&self) -> &[RawRelationship] {
         &self.relationship_list
-    }
-
-    #[inline]
-    pub(crate) fn relationship_list_mut(&mut self) -> &mut Vec<RawRelationship> {
-        &mut self.relationship_list
     }
 
     pub(crate) fn relationship_by_rid(&self, r_id: &str) -> &RawRelationship {
@@ -112,52 +95,5 @@ impl RawRelationships {
         );
 
         true
-    }
-
-    pub(crate) fn write_to<W: io::Seek + io::Write>(
-        &self,
-        writer_mng: &mut WriterManager<W>,
-        ather_target: Option<&str>,
-    ) -> Result<(), XlsxError> {
-        if self.relationship_list().is_empty() {
-            return Ok(());
-        }
-
-        let mut writer = Writer::new(io::Cursor::new(Vec::new()));
-        // XML header
-        writer
-            .write_event(Event::Decl(BytesDecl::new(
-                "1.0",
-                Some("UTF-8"),
-                Some("yes"),
-            )))
-            .unwrap();
-        write_new_line(&mut writer);
-
-        // relationships
-        write_start_tag(
-            &mut writer,
-            "Relationships",
-            vec![("xmlns", REL_NS).into()],
-            false,
-        );
-
-        for relationship in self.relationship_list() {
-            relationship.write_to(&mut writer);
-        }
-
-        write_end_tag(&mut writer, "Relationships");
-
-        let target = match ather_target {
-            Some(v) => v,
-            None => self.file_target(),
-        };
-        writer_mng.add_writer(target, writer)?;
-
-        for relationship in self.relationship_list() {
-            relationship.write_to_bin(writer_mng)?;
-        }
-
-        Ok(())
     }
 }

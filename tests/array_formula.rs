@@ -27,7 +27,7 @@ fn write(book: &Workbook) -> Vec<u8> {
 }
 
 fn read(bytes: &[u8]) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 fn part(bytes: &[u8], name: &str) -> Option<String> {
@@ -372,44 +372,3 @@ fn array_range_moves_with_rows_and_columns() {
     );
 }
 
-#[test]
-fn sheets_written_as_read_keep_their_metadata_indices() {
-    let bytes = book_with(
-        r#"<c r="C1" cm="2"><f t="array" ref="C1:C3">A1:A3*2</f><v>2</v></c>"#,
-        r#"<c r="E1" cm="3"><f t="array" ref="E1">SUM(A1:A3*1)</f><v>6</v></c>"#,
-        Some(MIXED_METADATA),
-    );
-    // Not deserialized: the sheet is written back as its XML was.
-    let mut book = reader::xlsx::read_reader(Cursor::new(&bytes), false).unwrap();
-    // A sheet that is, with a dynamic array formula of its own.
-    let sheet = book.new_sheet("Sheet2").unwrap();
-    let mut f = CellFormula::default();
-    f.set_text("Sheet1!A1:A3*3").set_dynamic_array(true);
-    sheet.cell_mut("A1").cell_value_mut().set_formula_obj(f);
-
-    let saved = write(&book);
-    let xml = part(&saved, SHEET).unwrap();
-    assert!(xml.contains(r#"<c r="C1" cm="2">"#), "{xml}");
-    assert!(xml.contains(r#"<c r="E1" cm="3">"#), "{xml}");
-    let sheet2 = part(&saved, "xl/worksheets/sheet2.xml").unwrap();
-    assert!(sheet2.contains(r#"<c r="A1" cm="2">"#), "{sheet2}");
-    let metadata = part(&saved, METADATA).unwrap();
-    // Block 1 was the MDX metadata: it stays a block, one that says nothing.
-    assert!(
-        metadata.contains(r#"<cellMetadata count="3"><bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk><bk><rc t="1" v="2"/></bk></cellMetadata>"#),
-        "{metadata}"
-    );
-    assert!(metadata.contains(r#"<bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="0" fCollapsed="0"/></ext></extLst></bk>"#), "{metadata}");
-
-    let book = read(&saved);
-    assert!(formula(&book, "C1").dynamic_array());
-    assert!(formula(&book, "E1").dynamic_array_collapsed());
-    let f = book
-        .sheet(1)
-        .unwrap()
-        .cell("A1")
-        .unwrap()
-        .formula_obj()
-        .unwrap();
-    assert!(f.dynamic_array() && !f.dynamic_array_collapsed());
-}

@@ -57,7 +57,7 @@ fn book() -> Workbook {
     );
     let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
     let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
-    reader::xlsx::read_reader(Cursor::new(file), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(file)).unwrap()
 }
 
 /// Columns 64 px wide, rows 20 px high.
@@ -186,7 +186,7 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
     assert!(arrow.contains(r#"<a:xfrm flipH="1">"#), "{arrow}");
     assert!(arrow.contains(r#"<a:tailEnd type="triangle"/>"#), "{arrow}");
     // Read back: changed as any other.
-    let mut again = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+    let mut again = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
     let e = ObjectEdit {
         text: Some("C".into()),
         ..Default::default()
@@ -401,7 +401,7 @@ fn the_objects_are_listed_with_their_texts_and_cells() {
     );
     let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
     let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
-    let mut book = reader::xlsx::read_reader(Cursor::new(file), true).unwrap();
+    let mut book = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
     let ws = book.sheet_mut(0).unwrap();
     let add = AddObject {
         object: NewObject::Shape {

@@ -25,7 +25,6 @@ use crate::{
             get_start_and_end_point,
         },
     },
-    reader::xlsx::worksheet::read_lite,
     structs::{
         AutoFilter,
         Cell,
@@ -56,18 +55,15 @@ use crate::{
         Row,
         RowBreaks,
         Rows,
-        SharedStringTable,
         SheetFormatProperties,
         SheetProtection,
         SheetStateValues,
         SheetViews,
         Style,
-        Stylesheet,
         Table,
         drawing::spreadsheet::WorksheetDrawing,
         office2010::excel::DataValidations as DataValidations2010,
         office2019::threaded_comment::ThreadedComment,
-        raw::RawWorksheet,
     },
     traits::{
         AdjustmentCoordinate,
@@ -80,7 +76,6 @@ use crate::{
 /// A Worksheet Object.
 #[derive(Clone, Debug, Default)]
 pub struct Worksheet {
-    raw_data_of_worksheet:             Option<RawWorksheet>,
     kept_relationships:                crate::structs::KeptRelationships,
     /// The attributes of `sheetPr` read that the model has nothing for
     /// (`filterMode`, `enableFormatConditionsCalculation`...).
@@ -275,20 +270,6 @@ impl Worksheet {
     #[deprecated(since = "3.0.0", note = "Use cells_mut()")]
     pub fn get_cells_mut(&mut self) -> Vec<&mut Cell> {
         self.cells_mut()
-    }
-
-    pub(crate) fn cells_stream(
-        &self,
-        shared_string_table: &SharedStringTable,
-        stylesheet: &Stylesheet,
-    ) -> Cells {
-        assert!(!self.is_deserialized(), "This Worksheet is Deserialized.");
-
-        read_lite(
-            self.raw_data_of_worksheet.as_ref().unwrap(),
-            shared_string_table,
-            stylesheet,
-        )
     }
 
     /// The cells as the sheet holds them, by row and then by column: to
@@ -2664,11 +2645,6 @@ impl Worksheet {
         !self.defined_names().is_empty()
     }
 
-    #[inline]
-    pub(crate) fn is_deserialized(&self) -> bool {
-        self.raw_data_of_worksheet.is_none()
-    }
-
     /// Rewrites every formula of the sheet: of the cells, the names, the
     /// data validations, the conditional formats, the tables, the charts and
     /// the parts kept as they were read (sparklines, form controls...). `f`
@@ -3140,26 +3116,6 @@ impl Worksheet {
     #[inline]
     pub(crate) fn kept_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
         &mut self.kept_relationships
-    }
-
-    #[inline]
-    pub(crate) fn raw_data_of_worksheet(&self) -> &RawWorksheet {
-        self.raw_data_of_worksheet
-            .as_ref()
-            .expect("Not found at raw data of worksheet.")
-    }
-
-    #[inline]
-    pub(crate) fn set_raw_data_of_worksheet(&mut self, value: RawWorksheet) -> &mut Self {
-        self.raw_data_of_worksheet = Some(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn take_raw_data_of_worksheet(&mut self) -> RawWorksheet {
-        self.raw_data_of_worksheet
-            .take()
-            .expect("Not found at raw data of worksheet.")
     }
 
     #[inline]

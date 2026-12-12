@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    fs::File,
     io,
 };
 
@@ -16,15 +15,12 @@ use super::{
         get_attribute,
         get_attribute_value,
         xml_read_loop,
-        zip_by_name,
     },
 };
 use crate::{
     AutoFilter,
     helper::formula::FormulaToken,
     structs::{
-        Cell,
-        Cells,
         Columns,
         ConditionalFormatting,
         DataValidations,
@@ -49,26 +45,6 @@ pub(crate) fn read(
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
 ) -> Result<(), XlsxError> {
-    if let Some(source_file) = raw_data_of_worksheet.worksheet_file().source_file() {
-        if !raw_data_of_worksheet.worksheet_file().has_file_data() {
-            let file = File::open(source_file)?;
-            let mut archive = zip::read::ZipArchive::new(file)?;
-            let source = zip_by_name(
-                &mut archive,
-                raw_data_of_worksheet.worksheet_file().file_target(),
-            )?;
-            let reader = crate::reader::driver::utf8_reader(source);
-            return read_from_reader(
-                worksheet,
-                reader,
-                false,
-                raw_data_of_worksheet,
-                shared_string_table,
-                stylesheet,
-            );
-        }
-    }
-
     let source = raw_data_of_worksheet.worksheet_file().file_data();
     let plain = super::worksheet_namespace::names_are_plain(source);
     let data = io::Cursor::new(source);
@@ -374,215 +350,6 @@ fn read_from_reader<R: io::BufRead>(
     );
 
     Ok(())
-}
-
-pub(crate) fn read_lite(
-    raw_data_of_worksheet: &RawWorksheet,
-    shared_string_table: &SharedStringTable,
-    stylesheet: &Stylesheet,
-) -> Cells {
-    if let Some(source_file) = raw_data_of_worksheet.worksheet_file().source_file() {
-        if !raw_data_of_worksheet.worksheet_file().has_file_data() {
-            let file = File::open(source_file).unwrap();
-            let mut archive = zip::read::ZipArchive::new(file).unwrap();
-            let source = zip_by_name(
-                &mut archive,
-                raw_data_of_worksheet.worksheet_file().file_target(),
-            )
-            .unwrap();
-            let reader = crate::reader::driver::utf8_reader(source);
-            return read_lite_from_reader(reader, false, shared_string_table, stylesheet);
-        }
-    }
-
-    let source = raw_data_of_worksheet.worksheet_file().file_data();
-    let plain = super::worksheet_namespace::names_are_plain(source);
-    read_lite_from_reader(
-        io::Cursor::new(source),
-        plain,
-        shared_string_table,
-        stylesheet,
-    )
-}
-
-fn read_lite_from_reader<R: io::BufRead>(
-    data: R,
-    plain: bool,
-    shared_string_table: &SharedStringTable,
-    stylesheet: &Stylesheet,
-) -> Cells {
-    let mut reader = Reader::from_reader(
-        super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
-    );
-    reader.config_mut().trim_text(true);
-
-    let mut cells = Cells::default();
-    let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
-    let mut previous_row = 0;
-    xml_read_loop!(
-        reader,
-        Event::Start(ref e) => {
-            if e.name().into_inner() == b"row" {
-                let mut obj = Row::default();
-                obj.set_attributes(
-                    &mut reader,
-                    e,
-                    &mut cells,
-                    shared_string_table,
-                    stylesheet,
-                    &mut formula_shared_list,
-                    false,
-                    &mut previous_row,
-                );
-            }
-        },
-        Event::Empty(ref e) => {
-            if e.name().into_inner() == b"row" {
-                let mut obj = Row::default();
-                obj.set_attributes(
-                    &mut reader,
-                    e,
-                    &mut cells,
-                    shared_string_table,
-                    stylesheet,
-                    &mut formula_shared_list,
-                    true,
-                    &mut previous_row,
-                );
-            }
-        },
-        Event::Eof => break,
-    );
-
-    cells
-}
-
-pub(crate) fn read_cells_stream<F>(
-    raw_data_of_worksheet: &RawWorksheet,
-    shared_string_table: &SharedStringTable,
-    stylesheet: &Stylesheet,
-    callback: F,
-) -> Result<(), XlsxError>
-where
-    F: FnMut(&Cell),
-{
-    if let Some(source_file) = raw_data_of_worksheet.worksheet_file().source_file() {
-        if !raw_data_of_worksheet.worksheet_file().has_file_data() {
-            let file = File::open(source_file)?;
-            let mut archive = zip::read::ZipArchive::new(file)?;
-            let source = zip_by_name(
-                &mut archive,
-                raw_data_of_worksheet.worksheet_file().file_target(),
-            )?;
-            let reader = crate::reader::driver::utf8_reader(source);
-            read_cells_stream_from_reader(reader, false, shared_string_table, stylesheet, callback);
-            return Ok(());
-        }
-    }
-
-    let source = raw_data_of_worksheet.worksheet_file().file_data();
-    let plain = super::worksheet_namespace::names_are_plain(source);
-    read_cells_stream_from_reader(
-        io::Cursor::new(source),
-        plain,
-        shared_string_table,
-        stylesheet,
-        callback,
-    );
-    Ok(())
-}
-
-fn read_cells_stream_from_reader<R, F>(
-    data: R,
-    plain: bool,
-    shared_string_table: &SharedStringTable,
-    stylesheet: &Stylesheet,
-    mut callback: F,
-) where
-    R: io::BufRead,
-    F: FnMut(&Cell),
-{
-    let mut reader = Reader::from_reader(
-        super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
-    );
-    reader.config_mut().trim_text(true);
-    let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
-    let mut previous_row = 0;
-
-    xml_read_loop!(
-        reader,
-        Event::Start(ref e) => {
-            if e.name().into_inner() == b"row" {
-                previous_row = get_attribute(e, b"r")
-                    .and_then(|v| v.parse::<u32>().ok())
-                    .unwrap_or(previous_row + 1);
-                read_row_cells_stream(
-                    &mut reader,
-                    previous_row,
-                    shared_string_table,
-                    stylesheet,
-                    &mut formula_shared_list,
-                    &mut callback,
-                );
-            }
-        },
-        Event::Eof => break,
-    );
-}
-
-fn read_row_cells_stream<R, F>(
-    reader: &mut Reader<R>,
-    row: u32,
-    shared_string_table: &SharedStringTable,
-    stylesheet: &Stylesheet,
-    formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
-    callback: &mut F,
-) where
-    R: io::BufRead,
-    F: FnMut(&Cell),
-{
-    let mut previous_col = 0;
-    xml_read_loop!(
-        reader,
-        Event::Empty(ref e) => {
-            if e.name().into_inner() == b"c" {
-                let mut obj = Cell::default();
-                obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
-                obj.set_attributes(
-                    reader,
-                    e,
-                    shared_string_table,
-                    stylesheet,
-                    true,
-                    formula_shared_list,
-                );
-                previous_col = obj.coordinate().col_num();
-                callback(&obj);
-            }
-        },
-        Event::Start(ref e) => {
-            if e.name().into_inner() == b"c" {
-                let mut obj = Cell::default();
-                obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
-                obj.set_attributes(
-                    reader,
-                    e,
-                    shared_string_table,
-                    stylesheet,
-                    false,
-                    formula_shared_list,
-                );
-                previous_col = obj.coordinate().col_num();
-                callback(&obj);
-            }
-        },
-        Event::End(ref e) => {
-            if e.name().into_inner() == b"row" {
-                return
-            }
-        },
-        Event::Eof => panic!("Error: Could not find {} end element", "row")
-    );
 }
 
 /// Reads a hyperlink and the cell it belongs to. `ref` can be a range (Excel

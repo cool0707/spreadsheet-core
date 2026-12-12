@@ -63,38 +63,22 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
 
         let shared_string_table = wb.shared_string_table();
         let mut stylesheet = wb.stylesheet().clone();
-        // The cell metadata the written cells refer to. Sheets written as
-        // they were read refer to the blocks of the file read.
-        let has_raw_sheets = wb
-            .sheet_collection_no_check()
-            .iter()
-            .any(|worksheet| !worksheet.is_deserialized());
-        let mut cell_metadata = wb.cell_metadata().for_writing(has_raw_sheets);
+        // The cell metadata the written cells refer to.
+        let mut cell_metadata = wb.cell_metadata().for_writing(false);
 
-        // The sheets written as they were read first (the names of their
-        // parts are taken), then the others with the parts of their objects.
-        for (index, worksheet) in wb.sheet_collection_no_check().iter().enumerate() {
-            if !worksheet.is_deserialized() {
-                worksheet
-                    .raw_data_of_worksheet()
-                    .write((index + 1).try_into().unwrap(), &mut writer_manager)?;
-            }
-        }
-        for (index, worksheet) in wb.sheet_collection_no_check().iter().enumerate() {
-            if worksheet.is_deserialized() {
-                write_sheet(
-                    wb,
-                    index + 1,
-                    worksheet,
-                    &SheetWriting {
-                        shared_string_table: &shared_string_table,
-                        has_macros:          wb.has_macros(),
-                    },
-                    &mut stylesheet,
-                    &mut cell_metadata,
-                    &mut writer_manager,
-                )?;
-            }
+        for (index, worksheet) in wb.sheet_collection().iter().enumerate() {
+            write_sheet(
+                wb,
+                index + 1,
+                worksheet,
+                &SheetWriting {
+                    shared_string_table: &shared_string_table,
+                    has_macros:          wb.has_macros(),
+                },
+                &mut stylesheet,
+                &mut cell_metadata,
+                &mut writer_manager,
+            )?;
         }
 
         // Finalize file list and add remaining components
@@ -237,29 +221,22 @@ pub fn write_drawing_parts(wb: &Workbook, sheets: &[usize]) -> Result<Vec<u8>, X
     let shared_string_table = wb.shared_string_table();
     let mut stylesheet = wb.stylesheet().clone();
     let mut cell_metadata = wb.cell_metadata().for_writing(true);
-    for (index, worksheet) in wb.sheet_collection_no_check().iter().enumerate() {
+    for (index, worksheet) in wb.sheet_collection().iter().enumerate() {
         if !sheets.contains(&index) {
             continue;
         }
-        let worksheet_no = index + 1;
-        if worksheet.is_deserialized() {
-            write_sheet(
-                wb,
-                worksheet_no,
-                worksheet,
-                &SheetWriting {
-                    shared_string_table: &shared_string_table,
-                    has_macros:          wb.has_macros(),
-                },
-                &mut stylesheet,
-                &mut cell_metadata,
-                &mut writer_manager,
-            )?;
-        } else {
-            worksheet
-                .raw_data_of_worksheet()
-                .write(worksheet_no.try_into().unwrap(), &mut writer_manager)?;
-        }
+        write_sheet(
+            wb,
+            index + 1,
+            worksheet,
+            &SheetWriting {
+                shared_string_table: &shared_string_table,
+                has_macros:          wb.has_macros(),
+            },
+            &mut stylesheet,
+            &mut cell_metadata,
+            &mut writer_manager,
+        )?;
     }
     workbook::write(wb, workbook::WorkbookParts::default(), &mut writer_manager)?;
     writer_manager.finish()?;

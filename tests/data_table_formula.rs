@@ -82,7 +82,7 @@ fn one_variable_data_table_keeps_its_range() {
         r#"<f t="dataTable" ref="B3:B5" dt2D="0" dtr="0" r1="A1"/>"#,
     );
 
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let formula = book
         .sheet(0)
         .unwrap()
@@ -102,7 +102,7 @@ fn one_variable_data_table_keeps_its_range() {
     assert!(f.contains(r#"dtr="0""#), "{f}");
     assert!(f.contains(r#"r1="A1""#), "{f}");
 
-    let book = reader::xlsx::read_reader(Cursor::new(write(&book)), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(write(&book))).unwrap();
     let formula = book
         .sheet(0)
         .unwrap()
@@ -120,7 +120,7 @@ fn two_variable_data_table_keeps_its_range() {
         r#"<f t="dataTable" ref="C3:E5" dt2D="1" dtr="1" r1="A1" r2="A2"/>"#,
     );
 
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let xml = sheet_xml(&write(&book));
     let f = formula_xml(&xml, "C3");
     assert!(f.contains(r#"t="dataTable""#), "{f}");

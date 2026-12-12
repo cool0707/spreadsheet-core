@@ -42,7 +42,7 @@ fn comment_shape_stroke_survives_roundtrip() {
     book.sheet_mut(0).unwrap().add_comments(comment);
 
     let bytes = write(&book);
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let shape = book.sheet(0).unwrap().comments()[0].shape();
     assert!(!shape.stroked());
     assert_eq!(shape.stroke_color(), "#ff0000");

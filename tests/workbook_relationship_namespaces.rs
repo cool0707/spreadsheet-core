@@ -59,11 +59,11 @@ fn workbook_with_relationship_prefix(prefix: &str) -> Vec<u8> {
 #[case("pkg")]
 fn workbook_relationship_prefix_preserves_cells_and_styles(#[case] prefix: &str) {
     let bytes = workbook_with_relationship_prefix(prefix);
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     for book in [book.clone(), {
         let mut output = Vec::new();
         writer::xlsx::write_writer(&book, &mut output).unwrap();
-        reader::xlsx::read_reader(Cursor::new(output), true).unwrap()
+        reader::xlsx::read_reader(Cursor::new(output)).unwrap()
     }] {
         let sheet = book.sheet(0).unwrap();
         assert_eq!(sheet.value("A1"), "Namespace regression");

@@ -57,7 +57,7 @@ fn table_without_autofilter_is_written_without_one() {
     assert!(!table_xml(&bytes).contains("<autoFilter"));
 
     // and it stays that way after reading the file back
-    let reread = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reread = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     assert!(!table_xml(&write(&reread)).contains("<autoFilter"));
 }
 
@@ -69,7 +69,7 @@ fn table_autofilter_survives_roundtrip() {
     table.set_auto_filter("A1:B2");
 
     let bytes = write(&book_with_table(table));
-    let reread = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let reread = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let xml = table_xml(&write(&reread));
     assert!(xml.contains(r#"<autoFilter ref="A1:B2"/>"#), "{xml}");
 }

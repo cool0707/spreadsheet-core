@@ -71,7 +71,7 @@ fn with_type(bytes: &[u8], to: &str) -> Vec<u8> {
 }
 
 fn read(bytes: Vec<u8>) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 #[test]

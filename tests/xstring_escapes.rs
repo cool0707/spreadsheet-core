@@ -57,7 +57,7 @@ fn shared_strings_escape_forbidden_characters_and_literal_escapes() {
         "{shared_strings}"
     );
 
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let sheet = book.sheet(0).unwrap();
     for (i, value) in values.iter().enumerate() {
         assert_eq!(sheet.value((1, i as u32 + 1)), *value);
@@ -81,7 +81,7 @@ fn shared_string_escapes_are_read_as_their_characters() {
         "line_x000B_break _x005F_x0041_",
     );
 
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     assert_eq!(book.sheet(0).unwrap().value("A1"), "line\u{b}break _x0041_");
 }
 

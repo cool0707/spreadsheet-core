@@ -6,18 +6,13 @@ use std::{
 use crate::{
     helper::const_str::{
         PKG_DRAWINGS_RELS,
-        PKG_SHEET,
         PKG_SHEET_RELS,
         PKG_VML_DRAWING_RELS,
     },
-    structs::{
-        WriterManager,
-        XlsxError,
-        raw::{
+    structs::raw::{
             RawFile,
             RawRelationships,
         },
-    },
 };
 
 #[derive(Clone, Debug, Default)]
@@ -39,11 +34,6 @@ impl RawWorksheet {
     #[inline]
     pub(crate) fn relationships_list(&self) -> &[RawRelationships] {
         &self.relationships_list
-    }
-
-    #[inline]
-    pub(crate) fn relationships_list_mut(&mut self) -> &mut Vec<RawRelationships> {
-        &mut self.relationships_list
     }
 
     #[inline]
@@ -85,24 +75,6 @@ impl RawWorksheet {
         self.read_rawrelationships(arv, &base_path, &target, None);
     }
 
-    pub(crate) fn read_lazy<R: io::Read + io::Seek, P: AsRef<Path>>(
-        &mut self,
-        arv: &mut zip::read::ZipArchive<R>,
-        target: &str,
-        source_file: P,
-    ) {
-        self.worksheet_file_mut().set_attributes_from_source(
-            arv,
-            "xl",
-            target,
-            source_file.as_ref(),
-        );
-
-        let base_path = self.worksheet_file().path();
-        let target = self.worksheet_file().make_rel_name();
-        self.read_rawrelationships(arv, &base_path, &target, Some(source_file.as_ref()));
-    }
-
     pub(crate) fn read_rawrelationships<R: io::Read + io::Seek>(
         &mut self,
         arv: &mut zip::read::ZipArchive<R>,
@@ -119,31 +91,5 @@ impl RawWorksheet {
             }
             self.set_relationships(obj);
         }
-    }
-
-    pub(crate) fn load_relationship_file_data_from_source(&mut self) -> Result<(), XlsxError> {
-        for relationships in self.relationships_list_mut() {
-            for relationship in relationships.relationship_list_mut() {
-                relationship.raw_file_mut().load_file_data_from_source()?;
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn write<W: io::Seek + io::Write>(
-        &self,
-        sheet_no: i32,
-        writer_mng: &mut WriterManager<W>,
-    ) -> Result<(), XlsxError> {
-        // Add worksheet
-        let target = format!("{PKG_SHEET}{sheet_no}.xml");
-        self.worksheet_file().write_to_target(&target, writer_mng)?;
-
-        // Add worksheet rels
-        for relationships in self.relationships_list() {
-            relationships.write_to(writer_mng, None)?;
-        }
-
-        Ok(())
     }
 }

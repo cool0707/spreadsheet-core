@@ -104,16 +104,12 @@ fn assert_book_contents(book: &umya_spreadsheet::Workbook) {
 
 fn assert_worksheet_contents(prefix: &str) {
     let bytes = workbook_with_worksheet_prefix(prefix);
-    for with_sheet_read in [false, true] {
-        let mut book =
-            reader::xlsx::read_reader(Cursor::new(bytes.clone()), with_sheet_read).unwrap();
-        book.read_sheet(0);
-        assert_book_contents(&book);
-        let mut rewritten = Vec::new();
-        writer::xlsx::write_writer(&book, &mut rewritten).unwrap();
-        let reopened = reader::xlsx::read_reader(Cursor::new(rewritten), true).unwrap();
-        assert_book_contents(&reopened);
-    }
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
+    assert_book_contents(&book);
+    let mut rewritten = Vec::new();
+    writer::xlsx::write_writer(&book, &mut rewritten).unwrap();
+    let reopened = reader::xlsx::read_reader(Cursor::new(rewritten)).unwrap();
+    assert_book_contents(&reopened);
 }
 
 #[test]
@@ -129,44 +125,4 @@ fn short_worksheet_namespace_prefix_preserves_contents() {
 #[test]
 fn long_worksheet_namespace_prefix_preserves_contents() {
     assert_worksheet_contents("spreadsheet");
-}
-
-#[test]
-fn prefixed_worksheet_lazy_file_and_cell_stream_preserve_values() {
-    for prefix in ["s", "spreadsheet"] {
-        let path = std::env::temp_dir().join(format!(
-            "umya-worksheet-namespace-{}-{}-{prefix}.xlsx",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos(),
-        ));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .unwrap();
-        file.write_all(&workbook_with_worksheet_prefix(prefix))
-            .unwrap();
-        drop(file);
-        let mut book = reader::xlsx::lazy_read(&path).unwrap();
-        let cells = book.lazy_read_sheet_cells(0).unwrap();
-        let mut lite_values: Vec<String> = cells
-            .iter_collection()
-            .map(|cell| cell.value().to_string())
-            .collect();
-        lite_values.sort();
-        assert_eq!(lite_values, vec!["240", "Quarterly report"]);
-        book.read_sheet(0);
-        assert_book_contents(&book);
-        let mut values = Vec::new();
-        reader::xlsx::read_sheet_by_name_stream(&path, "Sheet1", |cell| {
-            values.push(cell.value().to_string());
-        })
-        .unwrap();
-        values.sort();
-        assert_eq!(values, vec!["240", "Quarterly report"]);
-        std::fs::remove_file(&path).unwrap();
-    }
 }

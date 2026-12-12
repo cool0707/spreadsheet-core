@@ -154,7 +154,7 @@ fn read_workbooks() -> Workbooks {
         if !has_drawings {
             continue;
         }
-        let Ok(book) = reader::xlsx::read_reader(Cursor::new(&before), true) else {
+        let Ok(book) = reader::xlsx::read_reader(Cursor::new(&before)) else {
             continue;
         };
         let mut after = Vec::new();

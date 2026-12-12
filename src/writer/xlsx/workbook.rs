@@ -161,7 +161,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // // sheets
     write_start_tag(&mut writer, "sheets", vec![], false);
 
-    for (index, worksheet) in (1..).zip(wb.sheet_collection_no_check()) {
+    for (index, worksheet) in (1..).zip(wb.sheet_collection()) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let id = index.to_string();
         let r_id = rels.add(WORKSHEET_NS, &format!("worksheets/sheet{index}.xml"));
@@ -190,7 +190,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         for defined_name in wb.defined_names() {
             defined_name.write_to(&mut writer);
         }
-        for sheet in wb.sheet_collection_no_check() {
+        for sheet in wb.sheet_collection() {
             for defined_name in sheet.defined_names() {
                 defined_name.write_to(&mut writer);
             }

@@ -74,7 +74,7 @@ fn book_with_calculate_cell() -> Vec<u8> {
 
 #[test]
 fn calculate_cell_is_read() {
-    let book = reader::xlsx::read_reader(Cursor::new(book_with_calculate_cell()), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(book_with_calculate_cell())).unwrap();
     let sheet = book.sheet(0).unwrap();
     let a1 = sheet.cell("A1").unwrap().formula_obj().unwrap();
     assert!(a1.calculate_cell());
@@ -84,7 +84,7 @@ fn calculate_cell_is_read() {
 
 #[test]
 fn calculate_cell_is_written_back() {
-    let book = reader::xlsx::read_reader(Cursor::new(book_with_calculate_cell()), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(book_with_calculate_cell())).unwrap();
     let xml = sheet_xml(&write(&book));
     let a1 = formula_xml(&xml, "A1");
     assert!(a1.contains(r#"ca="1""#), "{a1}");
@@ -92,7 +92,7 @@ fn calculate_cell_is_written_back() {
     let a2 = formula_xml(&xml, "A2");
     assert!(!a2.contains("ca="), "{a2}");
 
-    let book = reader::xlsx::read_reader(Cursor::new(write(&book)), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(write(&book))).unwrap();
     let a1 = book
         .sheet(0)
         .unwrap()

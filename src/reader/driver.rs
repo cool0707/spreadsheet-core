@@ -327,31 +327,6 @@ pub(crate) fn collapse_empty_elements(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A part read as it is streamed, or, declared in another encoding than
-/// UTF-8, read whole and as UTF-8 (`xml_as_utf8`).
-pub(crate) fn utf8_reader<'a, R: io::Read + 'a>(source: R) -> Box<dyn io::BufRead + 'a> {
-    let mut reader = io::BufReader::new(source);
-    let head = io::BufRead::fill_buf(&mut reader).map(|b| b[..b.len().min(200)].to_vec());
-    let declared_other = head.is_ok_and(|head| {
-        head.starts_with(b"<?xml")
-            && head.windows(2).position(|w| w == b"?>").is_some_and(|end| {
-                let declaration = String::from_utf8_lossy(&head[..end]).to_ascii_lowercase();
-                declaration.contains("encoding")
-                    && !declaration.contains("utf-8")
-                    && !declaration.contains("utf8")
-                    && !declaration.contains("utf-16")
-            })
-    });
-    if !declared_other {
-        return Box::new(reader);
-    }
-    let mut data = Vec::new();
-    if io::Read::read_to_end(&mut reader, &mut data).is_err() {
-        return Box::new(io::Cursor::new(Vec::new()));
-    }
-    Box::new(io::Cursor::new(xml_as_utf8(data)))
-}
-
 #[cfg(test)]
 mod collapse_tests {
     #[test]

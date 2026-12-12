@@ -36,7 +36,7 @@ fn rewrite(bytes: &[u8], edit: impl Fn(&str, String) -> String) -> Vec<u8> {
 
 /// The drawings of a file written by the model.
 fn drawings_written(bytes: &[u8]) -> Vec<(String, String)> {
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let mut out = Cursor::new(Vec::new());
     writer::xlsx::write_writer(&book, &mut out).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(out.into_inner())).unwrap();

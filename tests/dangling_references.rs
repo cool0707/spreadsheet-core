@@ -51,7 +51,7 @@ fn patch(bytes: &[u8], pick: impl Fn(&str) -> bool, edit: impl Fn(String) -> Str
 }
 
 fn read(bytes: Vec<u8>) -> umya_spreadsheet::Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 #[test]

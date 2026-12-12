@@ -21,7 +21,7 @@ fn write(book: &Workbook) -> Vec<u8> {
 }
 
 fn read(bytes: &[u8]) -> Workbook {
-    reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(bytes)).unwrap()
 }
 
 fn workbook_xml(file: &[u8]) -> String {

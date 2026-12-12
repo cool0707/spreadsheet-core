@@ -57,7 +57,7 @@ fn where_excel_saved_it_is_kept() {
         output.write_all(&data).unwrap();
     }
     let bytes = output.finish().unwrap().into_inner();
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
     let xml = workbook_xml(&write(&book));
     let at = xml
         .find("x15ac:absPath url=\"Z:\\04 技術\\報告書\\\"")

@@ -38,7 +38,7 @@ fn workbooks() -> Vec<(String, Vec<u8>)> {
 }
 
 fn round_trip(bytes: &[u8]) -> Option<Vec<u8>> {
-    let book = reader::xlsx::read_reader(Cursor::new(bytes), true).ok()?;
+    let book = reader::xlsx::read_reader(Cursor::new(bytes)).ok()?;
     let mut out = Vec::new();
     writer::xlsx::write_writer(&book, &mut out).unwrap();
     Some(out)

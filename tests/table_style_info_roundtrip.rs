@@ -22,7 +22,7 @@ fn add_table(book: &mut Workbook, name: &str, area: (&str, &str), style_info: Ta
 fn roundtrip(book: &Workbook) -> Workbook {
     let mut out = Vec::new();
     writer::xlsx::write_writer(book, &mut out).unwrap();
-    reader::xlsx::read_reader(Cursor::new(out), true).unwrap()
+    reader::xlsx::read_reader(Cursor::new(out)).unwrap()
 }
 
 #[test]

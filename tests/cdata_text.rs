@@ -71,7 +71,7 @@ fn header_footer_text_preserves_cdata_and_decodes_only_outside_entities() {
         ("&lt;![CDATA[ordinary]]&gt;", "<![CDATA[ordinary]]>"),
     ] {
         let bytes = workbook_with_header_text(xml);
-        let book = reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+        let book = reader::xlsx::read_reader(Cursor::new(bytes)).unwrap();
         let header_footer = book.sheet(0).unwrap().header_footer();
         assert_eq!(header_footer.odd_header().value(), expected, "{xml}");
         assert_eq!(header_footer.odd_footer().value(), expected, "{xml}");
