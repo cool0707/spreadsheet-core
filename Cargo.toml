@@ -18,21 +18,16 @@ base64 = "0.22.1"
 byteorder = "1.5"
 cbc = "0.2"
 cfb = "0.16"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 encoding_rs = "0.8.35"
 fancy-regex = "0.18"
 hmac = "0.13"
-html5gum = "0.8"
 imagesize = "0.14"
 jiff = { version = "0.2", default-features = false }
 md-5 = "0.11"
-num-traits = "0.2.19"
 phf = { version = "0.14", features = ["macros"] }
 quick-xml = { version = "0.41", features = ["serialize"] }
 rand = "0.10"
-rgb = "0.8"
 sha2 = "0.11"
-thousands = "0.2.0"
 # The CLSIDs of compound file storages (vba); the version cfb uses.
 uuid = "1"
 # The clock of vba (`SystemTime::now`), which also works on wasm32 in the browser; cfb uses it as well.

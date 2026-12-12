@@ -13,7 +13,6 @@ pub enum CellRawValue {
     /// share it too.
     String(std::sync::Arc<str>),
     RichText(RichText),
-    Lazy(Box<str>),
     Numeric(f64),
     Bool(bool),
     Error(CellErrorType),

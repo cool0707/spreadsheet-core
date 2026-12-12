@@ -166,10 +166,10 @@ impl Cell {
         if !formula.is_empty() {
             let org_col_num = self.coordinate.col_num();
             let org_row_num = self.coordinate.row_num();
-            let offset_col_num: i32 = num_traits::cast::<_, i32>(col).unwrap()
-                - num_traits::cast::<_, i32>(org_col_num).unwrap();
-            let offset_row_num: i32 = num_traits::cast::<_, i32>(row).unwrap()
-                - num_traits::cast::<_, i32>(org_row_num).unwrap();
+            let offset_col_num: i32 = i32::try_from(col).unwrap()
+                - i32::try_from(org_col_num).unwrap();
+            let offset_row_num: i32 = i32::try_from(row).unwrap()
+                - i32::try_from(org_row_num).unwrap();
             let mut tokens = parse_to_tokens(format!("={formula}"));
             adjustment_formula_coordinate(&mut tokens, offset_col_num, offset_row_num);
             let result_formula = render(tokens.as_ref());
@@ -312,17 +312,6 @@ impl Cell {
         self.value_number()
     }
 
-    #[inline]
-    pub fn value_lazy(&mut self) -> Cow<'static, str> {
-        self.cell_value.value_lazy()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_lazy()")]
-    pub fn get_value_lazy(&mut self) -> Cow<'static, str> {
-        self.value_lazy()
-    }
-
     /// Set the cell's value after trying to convert `value` into one of the
     /// supported data types. <br />
     /// Types that `value` may be converted to:
@@ -342,12 +331,6 @@ impl Cell {
     #[inline]
     pub(crate) fn set_value_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.cell_value.set_value_crate(value);
-        self
-    }
-
-    #[inline]
-    pub fn set_value_lazy<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.cell_value.set_value_lazy(value);
         self
     }
 

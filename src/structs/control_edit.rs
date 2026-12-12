@@ -33,7 +33,6 @@ use crate::{
         },
         drawing::spreadsheet::{
             Bx,
-            ControlMirror,
             EditAsValues,
             ListedObject,
             MirrorFormat,
@@ -417,7 +416,7 @@ fn new_textbox(text: &str, face: &str, pt: f64) -> String {
 
 /// A VML anchor: the columns and rows with the offsets in pixels.
 #[allow(clippy::cast_possible_truncation)]
-fn vml_anchor(sizes: &Sizes, b: Bx) -> String {
+pub(super) fn vml_anchor(sizes: &Sizes, b: Bx) -> String {
     let (c1, dx1, r1, dy1) = sizes.marker(b.0, b.1);
     let (c2, dx2, r2, dy2) = sizes.marker(b.2, b.3);
     let r = |v: f64| v.round() as i64;
@@ -491,7 +490,7 @@ impl Controls {
         self.vml.iter().position(|s| s.shape_id() == id)
     }
 
-    fn mirror(&self, id: u32) -> ControlMirror {
+    fn mirror(&self, id: u32) -> Option<usize> {
         self.drawing.control_mirror(id)
     }
 
@@ -1241,7 +1240,7 @@ impl Controls {
         );
         let mirror = self.mirror(id);
         let mirror_names = self.drawing.mirror_names(mirror, id);
-        if entry.is_none() && named.is_empty() && mirror == ControlMirror::None {
+        if entry.is_none() && named.is_empty() && mirror == None {
             return Err(ControlError::NoName);
         }
         own.extend(mirror_names);

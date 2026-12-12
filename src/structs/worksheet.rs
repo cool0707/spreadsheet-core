@@ -3281,10 +3281,10 @@ impl Worksheet {
         // Check to ensure coordinates to move are within range (eg: moving A1 cells to
         // the left is impossible)
         let (row_start, row_end, col_start, col_end) = get_start_and_end_point(range);
-        if (num_traits::cast::<_, i32>(col_start).unwrap() + column) < 1
-            || (num_traits::cast::<_, i32>(row_start).unwrap() + row) < 1
-            || (num_traits::cast::<_, i32>(col_end).unwrap() + column) > 16384
-            || (num_traits::cast::<_, i32>(row_end).unwrap() + row) > 1_048_576
+        if (i32::try_from(col_start).unwrap() + column) < 1
+            || (i32::try_from(row_start).unwrap() + row) < 1
+            || (i32::try_from(col_end).unwrap() + column) > 16384
+            || (i32::try_from(row_end).unwrap() + row) > 1_048_576
         {
             panic!("Out of Range.");
         }
@@ -3302,8 +3302,8 @@ impl Worksheet {
             for (col_num, row_num) in &get_coordinate_list(range) {
                 self.cells.remove(*col_num, *row_num);
                 self.cells.remove(
-                    *col_num + num_traits::cast::<_, u32>(column).unwrap(),
-                    *row_num + num_traits::cast::<_, u32>(row).unwrap(),
+                    *col_num + u32::try_from(column).unwrap(),
+                    *row_num + u32::try_from(row).unwrap(),
                 );
             }
         }

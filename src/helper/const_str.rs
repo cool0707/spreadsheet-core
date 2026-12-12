@@ -25,7 +25,6 @@ declare_const_strings! {
     CUSTOM_PROPS_NS      => "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties",
     CUSTOM_PROPS_REL     => "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties",
     CUSTOM_PROPS_TYPE    => "application/vnd.openxmlformats-officedocument.custom-properties+xml",
-    CUSTOMUI_NS          => "http://schemas.microsoft.com/office/2006/relationships/ui/extensibility",
     DCMITYPE_NS          => "http://purl.org/dc/dcmitype/",
     DCORE_NS             => "http://purl.org/dc/elements/1.1/",
     DCTERMS_NS           => "http://purl.org/dc/terms/",

@@ -46,7 +46,6 @@ pub struct Workbook {
     vba_signatures:        Vec<(String, String, Vec<u8>)>,
     jsa_macros_code:       Option<Vec<u8>>,
     code_name:             StringValue,
-    ribbon_xml_data:       StringValue,
     theme:                 Theme,
     stylesheet:            Stylesheet,
     shared_string_table:   Arc<RwLock<SharedStringTable>>,
@@ -1124,13 +1123,6 @@ impl Workbook {
         } else {
             Ok(())
         }
-    }
-
-    /// (This method is crate only.)
-    /// Has Ribbon XML Data.
-    #[inline]
-    pub(crate) fn has_ribbon(&self) -> bool {
-        self.ribbon_xml_data.has_value()
     }
 
     /// Get Workbook View.

@@ -9,8 +9,9 @@ use std::collections::{
 
 use quick_xml::escape::escape;
 
+use crate::structs::control_add::marker_xml;
+
 use super::{
-    AnchorEdit,
     EditError,
     GroupShape,
     Model,
@@ -25,7 +26,6 @@ use super::{
     content_obj,
     emu,
     item_obj,
-    marker_at,
     one_obj,
     two_obj,
 };
@@ -291,15 +291,6 @@ pub struct CopyOf<'a> {
     /// The id and name of the object copied.
     pub id:       u32,
     pub name:     &'a str,
-}
-
-/// A marker of an anchor at a point of the sheet.
-fn marker_xml(tag: &str, sizes: &Sizes, px: f64, py: f64) -> String {
-    let (col, dx, row, dy) = marker_at(sizes, px, py);
-    format!(
-        "<xdr:{tag}><xdr:col>{col}</xdr:col><xdr:colOff>{dx}</xdr:colOff><xdr:row>{row}</xdr:\
-         row><xdr:rowOff>{dy}</xdr:rowOff></xdr:{tag}>"
-    )
 }
 
 /// The paragraphs of a text, one a line, as Excel writes those typed into a
@@ -783,8 +774,8 @@ impl WorksheetDrawing {
         }
         let markers = format!(
             "{}{}",
-            marker_xml("from", sizes, x0, y0),
-            marker_xml("to", sizes, x1, y1)
+            marker_xml("xdr:from", sizes, x0, y0),
+            marker_xml("xdr:to", sizes, x1, y1)
         );
         let xfrm = |flips: &str| {
             format!(

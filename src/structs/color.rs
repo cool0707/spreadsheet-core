@@ -13,7 +13,6 @@ use quick_xml::{
         Event,
     },
 };
-use rgb::Argb;
 
 use crate::{
     helper::color::calc_tint,
@@ -22,7 +21,14 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
-pub type ARGB8 = Argb<u8>;
+/// A colour of the indexed palette: alpha, red, green, blue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ARGB8 {
+    pub a: u8,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
 
 macro_rules! argb {
     ($a:expr, $r:expr, $g:expr, $b:expr) => {
