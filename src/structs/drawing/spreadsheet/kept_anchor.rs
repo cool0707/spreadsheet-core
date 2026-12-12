@@ -36,27 +36,11 @@ use crate::{
     writer::relationships::PartRelationships,
 };
 
-/// Where an anchor was in the drawing read: the number of the child of the
-/// root it was (from 0). The drawing writes its anchors in this order (the
-/// order they are drawn in: the last on top); those without one (added
-/// since) after them. Prints nothing in `Debug`, for the model's `Debug` to
-/// tell whether it was changed without it.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Place(pub(crate) Option<u32>);
-
-impl std::fmt::Debug for Place {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct KeptAnchor {
     /// The element as it was read; the namespaces the root of the drawing
     /// declares are its context.
     tree:             Tree,
-    /// Where it was in the drawing.
-    pub(crate) place: Place,
     relationships:    Vec<KeptAnchorRelationship>,
 }
 
@@ -136,7 +120,6 @@ pub(crate) fn read_drawing(
     // (For what the model keeps as read.)
     let _scope = crate::tree::NamespaceScope::enter(&root);
     let mut drawing = WorksheetDrawing::default();
-    let mut children: u32 = 0;
     loop {
         let start = reader.buffer_position();
         buf.clear();
@@ -161,9 +144,7 @@ pub(crate) fn read_drawing(
         ) else {
             break;
         };
-        let place = Place(Some(children));
-        children += 1;
-        read.child(&mut drawing, &data[start..end], place);
+        read.child(&mut drawing, &data[start..end]);
     }
     Some(drawing)
 }
@@ -178,10 +159,10 @@ struct Read<'a> {
 }
 
 impl Read<'_> {
-    /// The child `raw` of the root of the drawing, which was at `place`,
+    /// The child `raw` of the root of the drawing,
     /// read into `drawing` (left out when the model does not read it: not
     /// an anchor, or not well formed).
-    fn child(&self, drawing: &mut WorksheetDrawing, raw: &[u8], place: Place) {
+    fn child(&self, drawing: &mut WorksheetDrawing, raw: &[u8]) {
         let mut reader = Reader::from_reader(raw);
         reader.config_mut().trim_text(true);
         let start = loop {
@@ -195,7 +176,6 @@ impl Read<'_> {
             let Some(mut alternate) = super::AlternateContent::read(raw, self.rels) else {
                 return;
             };
-            alternate.place = place;
             let mut images = Vec::new();
             for anchor in alternate.anchors() {
                 anchor.content().images(&mut images);
@@ -215,33 +195,29 @@ impl Read<'_> {
             drawing.add_alternate_content(alternate);
             return;
         }
-        let Some(mut anchor) = read_anchor(&mut reader, &start, self.rels) else {
+        let Some(anchor) = read_anchor(&mut reader, &start, self.rels) else {
             return;
         };
         if anchor.content().mirrors_control() {
             // The mirror of a control (or of an embedded object) another
             // program wrote without its `mc:AlternateContent`: wrapped as
             // Excel writes it (for Excel 2010 and later only).
-            anchor.set_place(place);
-            let mut alternate = super::AlternateContent::mirror_of(anchor);
-            alternate.place = place;
+            let alternate = super::AlternateContent::mirror_of(anchor);
             drawing.add_alternate_content(alternate);
             return;
         }
         let mut images = Vec::new();
         anchor.content().images(&mut images);
         let anchor = if let Some(kept) = self.kept(raw, &images) {
-            kept.attach_to(anchor, place)
+            kept.attach_to(anchor)
         } else if anchor.content().other.is_some() {
             // An object kept as read that refers to a part the file does not
             // have: left out.
             return;
         } else {
-            let mut anchor = anchor;
-            anchor.set_place(place);
             anchor
         };
-        drawing.add_shape_anchor(anchor, place);
+        drawing.add_anchor(anchor);
     }
 
     /// The child `raw` of the root as read, with the parts it refers to;
@@ -462,7 +438,6 @@ impl KeptAnchor {
         list.extend(drawings);
         Some(KeptAnchor {
             tree,
-            place: Place::default(),
             relationships: list,
         })
     }
@@ -472,7 +447,6 @@ impl KeptAnchor {
     pub(crate) fn made(tree: Tree) -> Self {
         KeptAnchor {
             tree,
-            place: Place::default(),
             relationships: Vec::new(),
         }
     }
@@ -489,7 +463,6 @@ impl KeptAnchor {
         let id = tree.attribute(node, attr).unwrap_or("rId1").to_string();
         KeptAnchor {
             tree,
-            place: Place::default(),
             relationships: vec![KeptAnchorRelationship {
                 id,
                 rel_type: rel_type.to_string(),
@@ -537,18 +510,15 @@ impl KeptAnchor {
     ) -> Result<DrawingAnchor, Self> {
         let xml = self.tree.to_xml();
         match model_anchor(xml.as_bytes(), rels) {
-            Some(anchor) => {
-                let place = self.place;
-                Ok(self.attach_to(anchor, place))
-            }
+            Some(anchor) => Ok(self.attach_to(anchor)),
             None => Err(self),
         }
     }
 
-    /// The anchor as the model has it, at `place`, its object (a chart's
+    /// The anchor as the model has it, its object (a chart's
     /// frame...) kept as read: this anchor kept for writing it, with the
     /// parts it refers to. `None` for one the model does not read.
-    pub(crate) fn into_model_frame(self, place: Place) -> Option<DrawingAnchor> {
+    pub(crate) fn into_model_frame(self) -> Option<DrawingAnchor> {
         let xml = self.tree.to_xml();
         let mut reader = Reader::from_reader(xml.as_bytes());
         reader.config_mut().trim_text(true);
@@ -560,30 +530,27 @@ impl KeptAnchor {
             }
         };
         let anchor = read_anchor(&mut reader, &start, None)?;
-        Some(self.attach_to(anchor, place))
+        Some(self.attach_to(anchor))
     }
 
-    /// The model's anchor `anchor` of this one, at `place`, with this one
+    /// The model's anchor `anchor` of this one, with this one
     /// kept for writing while the model is not changed, when the model
     /// would not write it as it was read.
-    fn attach_to(self, anchor: DrawingAnchor, place: Place) -> DrawingAnchor {
+    fn attach_to(self, anchor: DrawingAnchor) -> DrawingAnchor {
         match anchor {
             DrawingAnchor::Two(mut anchor) => {
-                anchor.place = place;
                 if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new(), 0)) {
                     anchor.set_kept(self);
                 }
                 DrawingAnchor::Two(anchor)
             }
             DrawingAnchor::One(mut anchor) => {
-                anchor.place = place;
                 if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
                     anchor.set_kept(self);
                 }
                 DrawingAnchor::One(anchor)
             }
             DrawingAnchor::Absolute(mut anchor) => {
-                anchor.place = place;
                 if !self.written_alike(|w| anchor.write_to(w, &mut PartRelationships::new())) {
                     anchor.set_kept(self);
                 }
@@ -860,6 +827,7 @@ mod tests {
                         .any(|r| r.rel_type.ends_with("/diagramData"))
                 })
             })
+            .copied()
             .unwrap()
             .clone();
         drawing.add_two_cell_anchor_collection(diagram);

@@ -20,8 +20,8 @@ use super::{
     AbsoluteAnchor,
     KeptAnchor,
     KeptShape,
+    MarkerType,
     OneCellAnchor,
-    Place,
     TwoCellAnchor,
 };
 use crate::{
@@ -147,13 +147,225 @@ impl DrawingAnchor {
         }
     }
 
-    /// Where it was in the drawing read.
-    pub(crate) fn set_place(&mut self, place: Place) {
+    pub(crate) fn kept(&self) -> Option<&KeptAnchor> {
         match self {
-            Self::Two(a) => a.place = place,
-            Self::One(a) => a.place = place,
-            Self::Absolute(a) => a.place = place,
+            Self::Two(a) => a.kept(),
+            Self::One(a) => a.kept(),
+            Self::Absolute(a) => a.kept(),
         }
+    }
+
+    pub(crate) fn kept_mut(&mut self) -> Option<&mut KeptAnchor> {
+        match self {
+            Self::Two(a) => a.kept_mut(),
+            Self::One(a) => a.kept_mut(),
+            Self::Absolute(a) => a.kept_mut(),
+        }
+    }
+
+    /// The anchor as it was read, while the model has not been changed.
+    pub(crate) fn kept_unchanged(&self) -> Option<&KeptAnchor> {
+        match self {
+            Self::Two(a) => a.kept_unchanged(),
+            Self::One(a) => a.kept_unchanged(),
+            Self::Absolute(a) => a.kept_unchanged(),
+        }
+    }
+
+    /// The anchor as it was read, when the model was changed since.
+    pub(crate) fn kept_changed(&self) -> Option<&KeptAnchor> {
+        match self {
+            Self::Two(a) => a.kept_changed(),
+            Self::One(a) => a.kept_changed(),
+            Self::Absolute(a) => a.kept_changed(),
+        }
+    }
+
+    pub(crate) fn forget_kept(&mut self) {
+        match self {
+            Self::Two(a) => a.forget_kept(),
+            Self::One(a) => a.forget_kept(),
+            Self::Absolute(a) => a.forget_kept(),
+        }
+    }
+
+    /// Moves it with the rows or columns inserted or removed.
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        match self {
+            Self::Two(a) => a.shift_lines(edit),
+            Self::One(a) => a.shift_lines(edit),
+            Self::Absolute(_) => {}
+        }
+    }
+
+    /// Whether it goes with the rows or columns removed.
+    pub(crate) fn removed_by(&self, edit: &crate::helper::rewrite::LineEdit) -> bool {
+        match self {
+            Self::Two(a) => a.removed_by(edit),
+            Self::One(a) => a.removed_by(edit),
+            Self::Absolute(_) => false,
+        }
+    }
+
+    /// The cell of its top left corner (`None` for one at a point of the
+    /// sheet).
+    #[must_use]
+    pub fn from_marker(&self) -> Option<&MarkerType> {
+        match self {
+            Self::Two(a) => Some(a.from_marker()),
+            Self::One(a) => Some(a.from_marker()),
+            Self::Absolute(_) => None,
+        }
+    }
+
+    /// The cell of its bottom right corner (of one over two cells).
+    #[must_use]
+    pub fn to_marker(&self) -> Option<&MarkerType> {
+        match self {
+            Self::Two(a) => Some(a.to_marker()),
+            _ => None,
+        }
+    }
+}
+
+/// Pictures: an anchor that holds a picture, or a group (which the model
+/// keeps with the pictures).
+impl DrawingAnchor {
+    /// Whether it holds a picture or a group.
+    #[must_use]
+    pub fn is_image(&self) -> bool {
+        let c = self.content();
+        c.picture.is_some() || c.group_shape.is_some()
+    }
+
+    /// A picture of the file `path` with its top left corner at `marker`,
+    /// of its own size.
+    ///
+    /// # Panics
+    ///
+    /// When the file cannot be read as a picture.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation)]
+    pub fn new_image(path: &str, marker: MarkerType) -> Self {
+        let path = std::path::Path::new(path);
+        let size = imagesize::size(path).unwrap();
+        let image_name = path.file_name().unwrap().to_str().unwrap();
+        let buf = std::fs::read(path).unwrap();
+        Self::new_image_with_dimensions(size.height as u32, size.width as u32, image_name, buf, marker)
+    }
+
+    /// A picture of the data `bytes` (named `image_name`), `width` ×
+    /// `height` pixels, with its top left corner at `marker`.
+    #[must_use]
+    pub fn new_image_with_dimensions<B: Into<Vec<u8>>>(
+        height: u32,
+        width: u32,
+        image_name: &str,
+        bytes: B,
+        marker: MarkerType,
+    ) -> Self {
+        let mut picture = super::Picture::default();
+        picture
+            .blip_fill_mut()
+            .blip_mut()
+            .set_cstate("print")
+            .image_mut()
+            .set_image_name(image_name)
+            .set_image_data(bytes.into());
+        picture
+            .non_visual_picture_properties_mut()
+            .non_visual_drawing_properties_mut()
+            .set_name(image_name);
+        picture
+            .non_visual_picture_properties_mut()
+            .non_visual_picture_drawing_properties_mut()
+            .set_prefer_relative_resize(false);
+        let mut stretch = crate::structs::drawing::Stretch::default();
+        stretch.set_fill_rectangle(crate::structs::drawing::FillRectangle::default());
+        picture.blip_fill_mut().set_stretch(stretch);
+        picture
+            .shape_properties_mut()
+            .geometry_mut()
+            .set_geometry(crate::structs::drawing::PresetGeometry::GEOMETRY_RECT);
+
+        let mut anchor = OneCellAnchor::default();
+        anchor.set_from_marker(marker);
+        anchor.extent_mut().set_cy(i64::from(height) * 9525);
+        anchor.extent_mut().set_cx(i64::from(width) * 9525);
+        anchor.set_picture(picture);
+        Self::One(anchor)
+    }
+
+    /// Makes it the picture of the file `path`, at the same cell.
+    ///
+    /// # Panics
+    ///
+    /// When the file cannot be read as a picture.
+    pub fn change_image(&mut self, path: &str) {
+        let marker = self.from_marker().cloned().unwrap_or_default();
+        *self = Self::new_image(path, marker);
+    }
+
+    /// Writes the data of its picture to the file `path`.
+    ///
+    /// # Panics
+    ///
+    /// When the file cannot be written.
+    pub fn download_image(&self, path: &str) {
+        std::fs::write(path, self.image_data()).unwrap();
+    }
+
+    /// The pictures it holds: its picture's, its shape's fill's, those of
+    /// its group.
+    pub(crate) fn media_object(&self) -> Vec<&crate::structs::MediaObject> {
+        let mut out = Vec::new();
+        self.content().images(&mut out);
+        out
+    }
+
+    #[must_use]
+    pub fn has_image(&self) -> bool {
+        !self.media_object().is_empty()
+    }
+
+    /// The name of the part of its (first) picture; "" without one.
+    #[must_use]
+    pub fn image_name(&self) -> &str {
+        self.media_object().first().map_or("", |v| v.image_name())
+    }
+
+    /// The data of its (first) picture.
+    #[must_use]
+    pub fn image_data(&self) -> &[u8] {
+        self.media_object().first().map_or(&[], |v| v.image_data())
+    }
+
+    #[must_use]
+    pub fn image_data_base64(&self) -> String {
+        use base64::{
+            Engine as _,
+            engine::general_purpose::STANDARD,
+        };
+        STANDARD.encode(self.image_data())
+    }
+
+    /// The cell of its top left corner (`B3`; "" for one at a point of the
+    /// sheet).
+    #[must_use]
+    pub fn coordinate(&self) -> String {
+        self.from_marker().map(MarkerType::coordinate).unwrap_or_default()
+    }
+
+    /// The column of its top left corner (from 0).
+    #[must_use]
+    pub fn col(&self) -> u32 {
+        self.from_marker().map_or(0, MarkerType::col)
+    }
+
+    /// The row of its top left corner (from 0).
+    #[must_use]
+    pub fn row(&self) -> u32 {
+        self.from_marker().map_or(0, MarkerType::row)
     }
 }
 
@@ -294,8 +506,6 @@ pub struct AlternateContent {
     fallback:         Option<AlternateAnchors>,
     /// It as it was read, written while the model is not changed.
     kept:             KeptShape,
-    /// Where it was in the drawing read.
-    pub(crate) place: Place,
 }
 
 impl AlternateContent {
@@ -358,10 +568,6 @@ impl AlternateContent {
     #[must_use]
     pub fn first(&self) -> Option<&DrawingAnchor> {
         self.anchors().next()
-    }
-
-    pub(crate) fn first_mut(&mut self) -> Option<&mut DrawingAnchor> {
-        self.anchors_mut().next()
     }
 
     /// Reads an `mc:AlternateContent` of a drawing from its XML (`xml`, as

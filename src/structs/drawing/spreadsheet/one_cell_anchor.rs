@@ -34,8 +34,6 @@ pub struct OneCellAnchor {
     pub(crate) content: super::AnchorContent,
     /// The anchor as it was read, written while the model is not changed.
     kept:               super::KeptShape,
-    /// Where it was in the drawing read.
-    pub(crate) place:   super::Place,
 }
 
 impl OneCellAnchor {
@@ -189,11 +187,6 @@ impl OneCellAnchor {
         self
     }
 
-    #[inline]
-    pub(crate) fn is_image(&self) -> bool {
-        self.content.picture.is_some() || self.content.group_shape.is_some()
-    }
-
     /// Whether the object is printed and locked with the sheet.
     #[inline]
     #[must_use]
@@ -220,7 +213,6 @@ impl OneCellAnchor {
         two.set_from_marker(from);
         two.set_to_marker(to);
         two.content = self.content;
-        two.place = self.place;
         two.take_kept_of(&self.kept);
         two
     }

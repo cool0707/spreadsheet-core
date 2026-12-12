@@ -282,7 +282,7 @@ fn a_copy_of_a_control_changed_through_the_model_stays_one() {
     let anchors = sheet
         .worksheet_drawing_mut()
         .alternate_content_collection_mut()
-        .iter_mut()
+        .into_iter()
         .flat_map(|a| a.anchors_mut());
     for anchor in anchors {
         let Some(shape) = anchor.shape_mut() else {

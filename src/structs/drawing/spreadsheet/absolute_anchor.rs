@@ -40,7 +40,6 @@ pub struct AbsoluteAnchor {
     extent:             Extent,
     pub(crate) content: super::AnchorContent,
     kept:               super::KeptShape,
-    pub(crate) place:   super::Place,
 }
 
 impl AbsoluteAnchor {
@@ -155,7 +154,6 @@ impl AbsoluteAnchor {
         two.set_from_marker(from);
         two.set_to_marker(to);
         two.content = self.content;
-        two.place = self.place;
         two.take_kept_of(&self.kept);
         two
     }

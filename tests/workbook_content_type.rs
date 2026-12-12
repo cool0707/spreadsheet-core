@@ -121,9 +121,8 @@ fn with_picture(name: &str) -> Workbook {
     let mut book = umya_spreadsheet::new_file();
     let mut marker = umya_spreadsheet::drawing::spreadsheet::MarkerType::default();
     marker.set_coordinate("B3");
-    let mut image = umya_spreadsheet::Image::default();
     let data = std::fs::read("./images/sample1.png").unwrap();
-    image.new_image_with_dimensions(10, 10, name, data, marker);
+    let image = umya_spreadsheet::drawing::spreadsheet::DrawingAnchor::new_image_with_dimensions(10, 10, name, data, marker);
     book.sheet_mut(0).unwrap().add_image(image);
     book
 }

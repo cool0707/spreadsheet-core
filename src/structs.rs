@@ -133,7 +133,6 @@ pub_mod_use![
     pub horizontal_alignment_values,
     pub hyperlink,
     pub icon_set,
-    pub image,
     pub int16_value,
     pub int32_value,
     pub int64_value,

@@ -12,20 +12,15 @@ use quick_xml::escape::escape;
 use super::{
     EditError,
     GroupShape,
-    Model,
     NonVisualDrawingProperties,
     Obj,
     ObjectEdit,
     ObjectPlace,
-    Slot,
     Which,
     WorksheetDrawing,
     box_of,
-    content_obj,
     emu,
     item_obj,
-    one_obj,
-    two_obj,
 };
 use crate::{
     drawingml::sizes::Sizes,
@@ -34,15 +29,14 @@ use crate::{
         SHEET_DRAWING_NS,
     },
     structs::{
-        Image,
         PartStore,
         ReadRelationship,
         control_add::marker_xml,
         drawing::spreadsheet::{
             DrawingAnchor,
             GroupItem,
+            DrawingItem,
             KeptAnchor,
-            Place,
         },
         kept_parts::KeptPart,
     },
@@ -576,10 +570,10 @@ impl WorksheetDrawing {
     #[must_use]
     pub fn object_ids(&self) -> HashSet<u32> {
         let mut out = HashSet::new();
-        for slot in self.slots() {
-            match self.slot_group(slot) {
+        for item in self.items() {
+            match item.group() {
                 Some(g) => group_ids(g, &mut out),
-                None => out.extend(self.id_name(slot).map(|n| n.0)),
+                None => out.extend(item.id_name().map(|n| n.0)),
             }
         }
         out
@@ -590,21 +584,10 @@ impl WorksheetDrawing {
     /// drawn.
     #[must_use]
     pub fn chart_frames(&self) -> Vec<(u32, String)> {
-        self.slots()
-            .into_iter()
-            .filter(|&s| match s {
-                Slot::Two(i) => {
-                    let a = &self.two_cell_anchor_collection()[i];
-                    frames_chart(&a.content)
-                }
-                Slot::One(i) => frames_chart(&self.one_cell_anchor_collection()[i].content),
-                Slot::Absolute(i) => frames_chart(&self.absolute_anchor_collection()[i].content),
-                Slot::Alternate(i) => self.alternate_content_collection()[i]
-                    .first()
-                    .is_some_and(|a| frames_chart(a.content())),
-                Slot::Image(_) => false,
-            })
-            .filter_map(|s| self.id_name(s))
+        self.items()
+            .iter()
+            .filter(|item| item.first().is_some_and(|a| frames_chart(a.content())))
+            .filter_map(DrawingItem::id_name)
             .collect()
     }
 
@@ -612,7 +595,7 @@ impl WorksheetDrawing {
     /// chart read or put with [`Self::add_object`].
     #[must_use]
     pub fn chart_xml(&self, id: u32) -> Option<String> {
-        let kept = self.slot_kept(self.slot_of(id)?)?;
+        let kept = self.items()[self.index_of(id)?].kept()?;
         Some(kept.chart_part()?.text())
     }
 
@@ -623,45 +606,18 @@ impl WorksheetDrawing {
     ///
     /// When there is no such chart.
     pub fn set_chart_xml(&mut self, id: u32, xml: Vec<u8>) -> Result<(), EditError> {
-        let slot = self.slot_of(id).ok_or(EditError::NotFound)?;
-        self.slot_kept_mut(slot)
+        let at = self.index_of(id).ok_or(EditError::NotFound)?;
+        self.items_mut()[at]
+            .kept_mut()
             .and_then(KeptAnchor::chart_part_mut)
             .ok_or(EditError::NotFound)?
             .set_data(xml);
         Ok(())
     }
 
-    /// The anchor as read an object keeps (with the parts it refers to).
-    fn slot_kept(&self, slot: Slot) -> Option<&KeptAnchor> {
-        match slot {
-            Slot::Image(_) => None,
-            Slot::Two(i) => self.two_cell_anchor_collection()[i].kept(),
-            Slot::One(i) => self.one_cell_anchor_collection()[i].kept(),
-            Slot::Absolute(i) => self.absolute_anchor_collection()[i].kept(),
-            Slot::Alternate(i) => self.alternate_content_collection()[i].kept(),
-        }
-    }
-
-    fn slot_kept_mut(&mut self, slot: Slot) -> Option<&mut KeptAnchor> {
-        match slot {
-            Slot::Image(_) => None,
-            Slot::Two(i) => self.two_cell_anchor_collection_mut()[i].kept_mut(),
-            Slot::One(i) => self.one_cell_anchor_collection_mut()[i].kept_mut(),
-            Slot::Absolute(i) => self.absolute_anchor_collection_mut()[i].kept_mut(),
-            Slot::Alternate(i) => self.alternate_content_collection_mut()[i].kept_mut(),
-        }
-    }
-
-    /// The object of the drawing (not of a group) whose id is `id`.
-    fn slot_of(&self, id: u32) -> Option<Slot> {
-        self.slots()
-            .into_iter()
-            .find(|&s| self.id_name(s).is_some_and(|n| n.0 == id))
-    }
-
     /// The names of the parts the anchors as read refer to.
     pub(crate) fn each_kept_path(&self, f: &mut dyn FnMut(&str)) {
-        for kept in self.to_write().into_iter().filter_map(|w| w.kept()) {
+        for kept in self.items().iter().filter_map(DrawingItem::kept_written) {
             kept.each_part_path(f);
         }
     }
@@ -670,12 +626,6 @@ impl WorksheetDrawing {
     fn free_ids(&self, n: usize) -> Vec<u32> {
         let taken = self.object_ids();
         (2..).filter(|i| !taken.contains(i)).take(n).collect()
-    }
-
-    /// The place a new object gets: over all the others.
-    fn top_place(&mut self) -> Place {
-        self.number_places();
-        Place(u32::try_from(self.slots().len()).ok())
     }
 
     /// An object put on the drawing as Excel 2021 puts it (see
@@ -720,9 +670,9 @@ impl WorksheetDrawing {
         };
         if matches!(add.object, NewObject::Chart { .. }) {
             let named = self
-                .slots()
-                .into_iter()
-                .any(|s| self.id_name(s).is_some_and(|n| n.1 == name));
+                .items()
+                .iter()
+                .any(|item| item.id_name().is_some_and(|n| n.1 == name));
             if name.trim().is_empty() || named {
                 return Err(AddError::NameTaken);
             }
@@ -742,7 +692,6 @@ impl WorksheetDrawing {
             )
         };
         let name = escape(name.as_str()).into_owned();
-        let at = self.top_place();
         match &add.object {
             NewObject::Shape { kind, text, flip } => {
                 let object = match kind.as_str() {
@@ -810,10 +759,9 @@ impl WorksheetDrawing {
                     "<xdr:twoCellAnchor>{markers}{object}<xdr:clientData/></xdr:twoCellAnchor>"
                 );
                 let kept = KeptAnchor::made(anchor_tree(&xml)?);
-                let Ok(DrawingAnchor::Two(mut anchor)) = kept.into_model_shape(None) else {
+                let Ok(DrawingAnchor::Two(anchor)) = kept.into_model_shape(None) else {
                     return Err(AddError::Xml);
                 };
-                anchor.place = at;
                 self.add_two_cell_anchor_collection(anchor);
             }
             NewObject::Picture { data, media } => {
@@ -845,10 +793,7 @@ impl WorksheetDrawing {
                 };
                 // (Written by the model, with the relationship of its picture.)
                 anchor.forget_kept();
-                anchor.place = at;
-                let mut image = Image::default();
-                image.set_two_cell_anchor(anchor);
-                self.add_image(image);
+                self.add_two_cell_anchor_collection(anchor);
             }
             NewObject::Chart { xml: part } => {
                 let xml = format!(
@@ -868,8 +813,8 @@ impl WorksheetDrawing {
                     .ok_or(AddError::Xml)?;
                 let part = KeptPart::new("xl/charts/chart1.xml", CHART_TYPE, part.clone());
                 let kept = KeptAnchor::made_with_part(tree, chart, "r:id", CHART_REL, part);
-                let anchor = kept.into_model_frame(at).ok_or(AddError::Xml)?;
-                self.add_shape_anchor(anchor, at);
+                let anchor = kept.into_model_frame().ok_or(AddError::Xml)?;
+                self.add_anchor(anchor);
             }
         }
         Ok(id)
@@ -896,29 +841,31 @@ impl WorksheetDrawing {
         rename: Option<&str>,
         base: &dyn Fn(&CopyOf<'_>) -> Option<String>,
     ) -> Result<u32, AddError> {
-        let slot = self
-            .slots()
-            .into_iter()
-            .find(|&s| {
-                self.id_name(s).is_some_and(|(id, name)| match which {
+        let at = self
+            .items()
+            .iter()
+            .position(|item| {
+                item.id_name().is_some_and(|(id, name)| match which {
                     Which::Id(n) => id == n,
                     Which::Name(n) => name == n,
                 })
             })
             .ok_or(AddError::NotFound)?;
         // (Nor what is in an `mc:AlternateContent`.)
-        let chart = self
-            .id_name(slot)
-            .is_some_and(|(id, _)| self.chart_frames().iter().any(|c| c.0 == id));
-        if self.is_control(slot) || chart || matches!(slot, Slot::Alternate(_)) {
+        let item = &self.items()[at];
+        let chart = item.first().is_some_and(|a| frames_chart(a.content()));
+        let DrawingItem::Anchor(anchor) = item else {
+            return Err(AddError::NotCopied);
+        };
+        if chart {
             return Err(AddError::NotCopied);
         }
         // The objects and their new ids.
         let count = {
             let mut ids = HashSet::new();
-            match self.slot_group(slot) {
+            match anchor.group_shape() {
                 Some(g) => group_ids(g, &mut ids),
-                None => ids.extend(self.id_name(slot).map(|n| n.0)),
+                None => ids.extend(item.id_name().map(|n| n.0)),
             }
             ids.len().max(1)
         };
@@ -930,61 +877,14 @@ impl WorksheetDrawing {
             base,
         };
         let new_id = renumber.fresh[0];
-        let at = self.top_place();
+        let mut copy = anchor.clone();
         // The box of the original, for the place of the copy.
-        let mut b = None;
-        match slot {
-            Slot::Image(i) => {
-                let mut image = self.image_collection()[i].clone();
-                if let Some(a) = image.two_cell_anchor_mut() {
-                    b = Some(Model::Two(a).bx(sizes));
-                    copy_objects(two_obj(a), &mut renumber)?;
-                    if let Some(o) = two_obj(a) {
-                        renumber.joins(o);
-                    }
-                    a.place = at;
-                } else if let Some(a) = image.one_cell_anchor_mut() {
-                    b = Some(Model::One(a).bx(sizes));
-                    copy_objects(one_obj(a), &mut renumber)?;
-                    if let Some(o) = one_obj(a) {
-                        renumber.joins(o);
-                    }
-                    a.place = at;
-                }
-                self.add_image(image);
-            }
-            Slot::Two(i) => {
-                let mut a = self.two_cell_anchor_collection()[i].clone();
-                b = Some(Model::Two(&mut a).bx(sizes));
-                copy_objects(two_obj(&mut a), &mut renumber)?;
-                if let Some(o) = two_obj(&mut a) {
-                    renumber.joins(o);
-                }
-                a.place = at;
-                self.add_two_cell_anchor_collection(a);
-            }
-            Slot::One(i) => {
-                let mut a = self.one_cell_anchor_collection()[i].clone();
-                b = Some(Model::One(&mut a).bx(sizes));
-                copy_objects(one_obj(&mut a), &mut renumber)?;
-                if let Some(o) = one_obj(&mut a) {
-                    renumber.joins(o);
-                }
-                a.place = at;
-                self.add_one_cell_anchor_collection(a);
-            }
-            Slot::Absolute(i) => {
-                let mut a = self.absolute_anchor_collection()[i].clone();
-                b = Some(Model::Absolute(&mut a).bx(sizes));
-                copy_objects(content_obj(&mut a.content), &mut renumber)?;
-                if let Some(o) = content_obj(&mut a.content) {
-                    renumber.joins(o);
-                }
-                a.place = at;
-                self.absolute_anchor_collection_mut().push(a);
-            }
-            Slot::Alternate(_) => return Err(AddError::NotCopied),
+        let b = Some(copy.bx(sizes));
+        copy_objects(copy.obj(), &mut renumber)?;
+        if let Some(o) = copy.obj() {
+            renumber.joins(o);
         }
+        self.add_anchor(copy);
         let place = if let Some(p) = place {
             p.clone()
         } else {
@@ -1017,8 +917,8 @@ impl WorksheetDrawing {
 
     /// The object `id` (a copy that could not be placed) taken away.
     fn take_back(&mut self, id: u32) {
-        if let Some(slot) = self.slot_of(id) {
-            self.remove_slot(slot);
+        if let Some(at) = self.index_of(id) {
+            self.items_mut().remove(at);
         }
     }
 }

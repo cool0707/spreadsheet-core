@@ -258,11 +258,10 @@ fn text_settings_and_tiled_pictures_stay_when_written_from_the_model() {
         .unwrap()
         .worksheet_drawing_mut()
         .image_collection_mut()[0];
-    image
-        .two_cell_anchor_mut()
-        .unwrap()
-        .from_marker_mut()
-        .set_col(2);
+    let umya_spreadsheet::drawing::spreadsheet::DrawingAnchor::Two(anchor) = image else {
+        panic!("the picture is in an anchor of two cells");
+    };
+    anchor.from_marker_mut().set_col(2);
     let drawing = part(&write(&book), DRAWING);
     assert!(
         drawing.contains("<xdr:from><xdr:col>2</xdr:col>"),

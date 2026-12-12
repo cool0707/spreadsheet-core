@@ -16,7 +16,6 @@ use umya_spreadsheet::{
     Workbook,
     reader,
     structs::{
-        Image,
         drawing::spreadsheet::MarkerType,
     },
     writer,
@@ -371,8 +370,7 @@ fn a_picture_of_a_sheet_with_the_same_name_does_not_replace_one_in_a_cell() {
     let other = bytes(&original, "xl/media/image3.png").unwrap();
     let mut marker = MarkerType::default();
     marker.set_coordinate("F2");
-    let mut image = Image::default();
-    image.new_image_with_dimensions(60, 30, "image1.png", other.clone(), marker);
+    let image = umya_spreadsheet::drawing::spreadsheet::DrawingAnchor::new_image_with_dimensions(60, 30, "image1.png", other.clone(), marker);
     book.sheet_mut(0).unwrap().add_image(image);
 
     let saved = write(&book);

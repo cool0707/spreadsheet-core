@@ -488,8 +488,7 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
     let _unused = book.new_sheet("Sheet Image");
     let mut marker = drawing::spreadsheet::MarkerType::default();
     marker.set_coordinate("B3");
-    let mut image = Image::default();
-    image.new_image("./images/sample1.png", marker);
+    let image = drawing::spreadsheet::DrawingAnchor::new_image("./images/sample1.png", marker);
     book.sheet_by_name_mut("Sheet Image")
         .unwrap()
         .add_image(image);

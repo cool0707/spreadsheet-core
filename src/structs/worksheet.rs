@@ -40,7 +40,6 @@ use crate::{
         EnumValue,
         HeaderFooter,
         Hyperlink,
-        Image,
         MediaObject,
         MergeCells,
         OleObjects,
@@ -1948,42 +1947,28 @@ impl Worksheet {
 
     /// Outputs all images contained in the worksheet.
     /// # Return value
-    /// * `&Vec<Image>` - Image Object List.
+    /// * `Vec<&crate::structs::drawing::spreadsheet::DrawingAnchor>` - the anchors that hold a picture.
     #[inline]
     #[must_use]
-    pub fn image_collection(&self) -> &[Image] {
+    pub fn image_collection(&self) -> Vec<&crate::structs::drawing::spreadsheet::DrawingAnchor> {
         self.worksheet_drawing().image_collection()
     }
 
+    /// The anchors that hold a picture, to be changed.
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use image_collection()")]
-    pub fn get_image_collection(&self) -> &[Image] {
-        self.image_collection()
-    }
-
-    /// Outputs all images contained in the worksheet.
-    /// # Return value
-    /// * `&mut Vec<Image>` - Image Object List.
-    #[inline]
-    pub fn image_collection_mut(&mut self) -> &mut Vec<Image> {
+    pub fn image_collection_mut(&mut self) -> Vec<&mut crate::structs::drawing::spreadsheet::DrawingAnchor> {
         self.worksheet_drawing_mut().image_collection_mut()
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_collection_mut()")]
-    pub fn get_image_collection_mut(&mut self) -> &mut Vec<Image> {
-        self.image_collection_mut()
-    }
 
     #[inline]
-    pub fn add_image(&mut self, value: Image) -> &mut Self {
+    pub fn add_image(&mut self, value: crate::structs::drawing::spreadsheet::DrawingAnchor) -> &mut Self {
         self.worksheet_drawing_mut().add_image(value);
         self
     }
 
     #[inline]
-    pub fn image<T>(&self, coordinate: T) -> Option<&Image>
+    pub fn image<T>(&self, coordinate: T) -> Option<&crate::structs::drawing::spreadsheet::DrawingAnchor>
     where
         T: Into<CellCoordinates>,
     {
@@ -1991,17 +1976,9 @@ impl Worksheet {
         self.worksheet_drawing().image(col, row)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image()")]
-    pub fn get_image<T>(&self, coordinate: T) -> Option<&Image>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.image(coordinate)
-    }
 
     #[inline]
-    pub fn image_mut<T>(&mut self, coordinate: T) -> Option<&mut Image>
+    pub fn image_mut<T>(&mut self, coordinate: T) -> Option<&mut crate::structs::drawing::spreadsheet::DrawingAnchor>
     where
         T: Into<CellCoordinates>,
     {
@@ -2009,28 +1986,15 @@ impl Worksheet {
         self.worksheet_drawing_mut().image_mut(col, row)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_mut()")]
-    pub fn get_image_mut<T>(&mut self, coordinate: T) -> Option<&mut Image>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.image_mut(coordinate)
-    }
 
     #[inline]
-    pub fn image_by_column_and_row_mut(&mut self, col: u32, row: u32) -> Option<&mut Image> {
+    pub fn image_by_column_and_row_mut(&mut self, col: u32, row: u32) -> Option<&mut crate::structs::drawing::spreadsheet::DrawingAnchor> {
         self.worksheet_drawing_mut().image_mut(col, row)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_by_column_and_row_mut()")]
-    pub fn get_image_by_column_and_row_mut(&mut self, col: &u32, row: &u32) -> Option<&mut Image> {
-        self.image_by_column_and_row_mut(*col, *row)
-    }
 
     #[inline]
-    pub fn images<T>(&self, coordinate: T) -> Vec<&Image>
+    pub fn images<T>(&self, coordinate: T) -> Vec<&crate::structs::drawing::spreadsheet::DrawingAnchor>
     where
         T: Into<CellCoordinates>,
     {
@@ -2038,17 +2002,9 @@ impl Worksheet {
         self.worksheet_drawing().images(col, row)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use images()")]
-    pub fn get_images<T>(&self, coordinate: T) -> Vec<&Image>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.images(coordinate)
-    }
 
     #[inline]
-    pub fn images_mut<T>(&mut self, coordinate: T) -> Vec<&mut Image>
+    pub fn images_mut<T>(&mut self, coordinate: T) -> Vec<&mut crate::structs::drawing::spreadsheet::DrawingAnchor>
     where
         T: Into<CellCoordinates>,
     {
@@ -2056,30 +2012,12 @@ impl Worksheet {
         self.worksheet_drawing_mut().images_mut(col, row)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use images_mut()")]
-    pub fn get_images_mut<T>(&mut self, coordinate: T) -> Vec<&mut Image>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.images_mut(coordinate)
-    }
 
     /// Outputs all media contained in the worksheet.
     /// # Return value
     /// * `Vec<&MediaObject>` - Media Object List.
     pub(crate) fn media_object_collection(&self) -> Vec<&MediaObject> {
         let mut list: Vec<&MediaObject> = Vec::new();
-        for image in self.worksheet_drawing().image_collection() {
-            for media_object in image.media_object() {
-                let is_new = !list
-                    .iter()
-                    .any(|v| v.image_name() == media_object.image_name());
-                if is_new {
-                    list.push(media_object);
-                }
-            }
-        }
         for media_object in self.worksheet_drawing().anchor_images() {
             if !list.iter().any(|v| v.image_name() == media_object.image_name()) {
                 list.push(media_object);
