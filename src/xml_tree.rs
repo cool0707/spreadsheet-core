@@ -155,6 +155,72 @@ impl Node {
     }
 }
 
+impl Node {
+    /// The element `node` of `tree` as this tree has it: what [`parse`]
+    /// reads of the element written (local names; texts, `CDATA` sections
+    /// and tails; comments and processing instructions left out), without
+    /// the declarations of namespaces. `lenient`: as [`parse_lenient`]
+    /// reads it, where a `br` has nothing in it (what it holds follows it).
+    /// `None` when `node` is not an element.
+    pub(crate) fn of_tree(
+        tree: &crate::tree::Tree,
+        node: crate::tree::Node,
+        lenient: bool,
+    ) -> Option<Node> {
+        let mut top = Self::start_of(tree, node)?;
+        top.fill(tree, node, lenient, 1);
+        Some(top)
+    }
+
+    /// The element `node` without what is in it.
+    fn start_of(tree: &crate::tree::Tree, node: crate::tree::Node) -> Option<Node> {
+        Some(Node {
+            name: tree.local_name(node)?.to_string(),
+            attrs: tree
+                .attributes(node)
+                .map(|(name, value)| (tree.local(name).to_string(), value.to_string()))
+                .collect(),
+            ..Default::default()
+        })
+    }
+
+    /// Takes what is in the element `from`. `depth`: how deep this element
+    /// is (1 for the top).
+    fn fill(
+        &mut self,
+        tree: &crate::tree::Tree,
+        from: crate::tree::Node,
+        lenient: bool,
+        depth: usize,
+    ) {
+        use crate::tree::Kind;
+        for child in tree.children(from) {
+            match tree.kind(child) {
+                Some(Kind::Text | Kind::CData) => {
+                    let s = tree.content(child).unwrap_or("");
+                    if let Some(last) = self.children.last_mut() {
+                        last.tail.push_str(s);
+                    }
+                    self.text.push_str(s);
+                }
+                Some(Kind::Element) if depth < MAX_DEPTH => {
+                    let Some(mut n) = Self::start_of(tree, child) else {
+                        continue;
+                    };
+                    if lenient && n.name.eq_ignore_ascii_case("br") {
+                        self.children.push(n);
+                        self.fill(tree, child, lenient, depth);
+                    } else {
+                        n.fill(tree, child, lenient, depth + 1);
+                        self.children.push(n);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 fn local(b: &[u8]) -> String {
     let s = String::from_utf8_lossy(b);
     s.rsplit(':').next().unwrap_or("").to_string()
@@ -359,6 +425,43 @@ mod tests {
         let t = parse(b"<a><t>1</t><b><t>2<t>3</t></t></b></a>").unwrap();
         t.find_all("t", &mut found);
         assert_eq!(found.len(), 2, "not below those found");
+    }
+
+    #[test]
+    fn of_trees() {
+        use crate::tree::{
+            ReadOptions,
+            Tree,
+        };
+        // The element of a tree is the element read of what the tree
+        // writes.
+        for xml in [
+            r#"<v:shape xmlns:v="v" xmlns:o="o" id="s" o:spid="_x0000_s1025" style="a:b"><v:textbox><div style='text-align:left'><font face="F" size="180">a&amp;b<br/>  c<![CDATA[<d>]]><!-- no -->e<span> f</span> g</font></div></v:textbox><x:ClientData xmlns:x="x" ObjectType="Drop"><x:Anchor>
+  1, 2, 3, 4, 5, 6, 7, 8</x:Anchor><x:Sel>&#13;3</x:Sel><x:Empty></x:Empty></x:ClientData></v:shape>"#,
+            "<a>t<br>u<b>v</b>w</br>x<BR>y</BR>z<c/>tail</a>",
+            "<a/>",
+        ] {
+            let tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true }).unwrap();
+            let top = tree.document_element().unwrap();
+            let written = tree.to_xml();
+            let mut read = parse_lenient(written.as_bytes()).unwrap();
+            // (The declarations of namespaces are not taken.)
+            fn undeclared(n: &mut Node, declared: &[&str]) {
+                n.attrs.retain(|(k, _)| !declared.contains(&k.as_str()));
+                for c in &mut n.children {
+                    undeclared(c, declared);
+                }
+            }
+            undeclared(&mut read, &["v", "o", "x"]);
+            assert_eq!(Node::of_tree(&tree, top, true).unwrap(), read, "{xml}");
+        }
+        let tree = Tree::parse(b"<a><b>x</b><?pi?>y</a>").unwrap();
+        let top = tree.document_element().unwrap();
+        assert_eq!(
+            Node::of_tree(&tree, top, false),
+            parse(tree.to_xml().as_bytes())
+        );
+        assert!(Node::of_tree(&tree, tree.root(), false).is_none());
     }
 
     #[test]

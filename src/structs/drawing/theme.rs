@@ -11,6 +11,7 @@ use quick_xml::{
 
 use super::{
     super::StringValue,
+    ColorScheme,
     EffectList,
     EffectStyle,
     GradientFill,
@@ -28,8 +29,6 @@ use super::{
     SchemeColor,
     SchemeColorValues,
     SolidFill,
-    SystemColor,
-    SystemColorValues,
     ThemeElements,
 };
 use crate::{
@@ -163,94 +162,7 @@ impl Theme {
 
         // color_scheme
         def.theme_elements_mut()
-            .color_scheme_mut()
-            .set_name("Office");
-
-        let mut dk1 = SystemColor::default();
-        dk1.set_val(SystemColorValues::WindowText);
-        dk1.set_last_color("000000");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .dk1_mut()
-            .set_system_color(dk1); // dk1
-
-        let mut lt1 = SystemColor::default();
-        lt1.set_val(SystemColorValues::Window);
-        lt1.set_last_color("FFFFFF");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .lt1_mut()
-            .set_system_color(lt1); // lt1
-
-        let mut dk2 = RgbColorModelHex::default();
-        dk2.set_val("44546A");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .dk2_mut()
-            .set_rgb_color_model_hex(dk2); // dk2
-
-        let mut lt2 = RgbColorModelHex::default();
-        lt2.set_val("E7E6E6");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .lt2_mut()
-            .set_rgb_color_model_hex(lt2); // lt2
-
-        let mut accent1 = RgbColorModelHex::default();
-        accent1.set_val("4472C4");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent1_mut()
-            .set_rgb_color_model_hex(accent1); // accent1
-
-        let mut accent2 = RgbColorModelHex::default();
-        accent2.set_val("ED7D31");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent2_mut()
-            .set_rgb_color_model_hex(accent2); // accent2
-
-        let mut accent3 = RgbColorModelHex::default();
-        accent3.set_val("A5A5A5");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent3_mut()
-            .set_rgb_color_model_hex(accent3); // accent3
-
-        let mut accent4 = RgbColorModelHex::default();
-        accent4.set_val("FFC000");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent4_mut()
-            .set_rgb_color_model_hex(accent4); // accent4
-
-        let mut accent5 = RgbColorModelHex::default();
-        accent5.set_val("5B9BD5");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent5_mut()
-            .set_rgb_color_model_hex(accent5); // accent5
-
-        let mut accent6 = RgbColorModelHex::default();
-        accent6.set_val("70AD47");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .accent6_mut()
-            .set_rgb_color_model_hex(accent6); // accent6
-
-        let mut hlink = RgbColorModelHex::default();
-        hlink.set_val("0563C1");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .hlink_mut()
-            .set_rgb_color_model_hex(hlink); // hlink
-
-        let mut fol_hlink = RgbColorModelHex::default();
-        fol_hlink.set_val("954F72");
-        def.theme_elements_mut()
-            .color_scheme_mut()
-            .fol_hlink_mut()
-            .set_rgb_color_model_hex(fol_hlink); // folHlink
+            .set_color_scheme(ColorScheme::office());
 
         // font_scheme
         def.theme_elements_mut()

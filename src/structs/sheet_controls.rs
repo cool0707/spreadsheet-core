@@ -558,6 +558,11 @@ impl ActiveXPart {
         &self.0
     }
 
+    /// The part (`ax:ocx`) as a tree; None when it was not read as XML.
+    pub(crate) fn tree(&self) -> Option<&Tree> {
+        self.0.tree()
+    }
+
     /// The part `part` made here.
     pub(crate) fn made(part: KeptPart) -> Self {
         Self(part)

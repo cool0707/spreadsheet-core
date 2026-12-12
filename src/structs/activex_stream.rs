@@ -7,6 +7,11 @@
 //! has, a `DataBlock` (each property aligned to its size) and an
 //! `ExtraDataBlock` (strings and the size, aligned to 4). What follows the
 //! record (its pictures, its font) is kept as it is.
+//!
+//! The one reader of these streams: [`Stream::read`] for a stream that is
+//! changed and written again (its record read whole, or not at all),
+//! [`Stream::control`] and [`Stream::font`] for what a control shows
+//! ([`crate::drawingml::controls::read_activex_stream`]).
 
 use std::collections::HashMap;
 
@@ -193,27 +198,71 @@ fn aligned(n: usize, of: usize) -> usize {
     n.div_ceil(of) * of
 }
 
+/// The data of a control (a `.bin` part) as its CLSID (16 bytes, when it
+/// has it before the stream) and its stream.
+pub(crate) fn split_clsid(data: &[u8]) -> (&[u8], &[u8]) {
+    if data.len() > 16 && data[16..].starts_with(&[0, 2]) {
+        data.split_at(16)
+    } else {
+        (&[], data)
+    }
+}
+
 impl Stream {
     /// The data of a control of `class` (a `.bin` part with its CLSID, or
     /// the stream alone). `None` when its record is not read whole as the
     /// class lays it out.
-    #[allow(clippy::cast_possible_wrap)]
     pub(crate) fn read(class: &str, data: &[u8]) -> Option<Stream> {
-        let (fields, mask64, extra) = spec(class)?;
-        let class = spec_class(class)?;
         // A control's data starts with its CLSID (16 bytes); a font
         // (`TextProps`) has none, and its bytes 16.. can look like a record's
         // start (an ANSI font: character set 0, then the pitch 2).
-        let (head, d) =
-            if class != "TextProps" && data.len() > 16 && data[16..].starts_with(&[0, 2]) {
-                (data[..16].to_vec(), &data[16..])
-            } else {
-                (Vec::new(), data)
-            };
+        let (head, d) = if class == "TextProps" {
+            (&[][..], data)
+        } else {
+            split_clsid(data)
+        };
+        // Read whole, or not at all (a property the fields do not know).
+        let (mut stream, whole) = Self::record(class, d)?;
+        if !whole {
+            return None;
+        }
+        stream.head = head.to_vec();
+        Some(stream)
+    }
+
+    /// The stream of a control of `class` (without its CLSID), to read what
+    /// the control shows: a record that goes on after the properties the
+    /// class's fields know is read as far as they go. Not to be written
+    /// again.
+    pub(crate) fn control(class: &str, stream: &[u8]) -> Option<Stream> {
+        if class == "TextProps" {
+            return None;
+        }
+        Self::record(class, stream).map(|(stream, _)| stream)
+    }
+
+    /// The font of a control read by [`Stream::control`] (the `TextProps`
+    /// after its pictures), read as far as its fields go.
+    pub(crate) fn font(&self) -> Option<Stream> {
+        if !matches!(self.class, "CommandButton" | "Label" | "MorphData") {
+            return None;
+        }
+        let tail = self.rest.get(self.font_at()?..)?;
+        Self::record("TextProps", tail).map(|(font, _)| font)
+    }
+
+    /// The record of `class` at the start of `d`, and whether it was read
+    /// whole (it ends where its last property does). `None` when it is not
+    /// a record, or its properties go past its end.
+    #[allow(clippy::cast_possible_wrap)]
+    fn record(class: &str, d: &[u8]) -> Option<(Stream, bool)> {
+        let (fields, mask64, extra) = spec(class)?;
+        let class = spec_class(class)?;
         if d.len() < 8 || d[0] != 0 || d[1] != 2 {
             return None;
         }
         let end = 4 + u16_at(d, 2)? as usize;
+        let rest = d.get(end..)?;
         let mut mask = u64::from(u32_at(d, 4)?);
         let mut pos: usize = 8;
         if mask64 {
@@ -242,7 +291,9 @@ impl Stream {
                 continue;
             }
             if name == SIZE {
-                size = Some((u32_at(d, pos)? as i32, u32_at(d, pos + 4)? as i32));
+                size = u32_at(d, pos)
+                    .zip(u32_at(d, pos + 4))
+                    .map(|(w, h)| (w as i32, h as i32));
                 pos += 8;
                 continue;
             }
@@ -250,19 +301,21 @@ impl Stream {
             strings.insert(name, d.get(pos..pos.checked_add(len)?)?.to_vec());
             pos = aligned(pos + len, 4);
         }
-        // Read whole, or not at all (a property the fields do not know).
-        if pos != end {
+        if pos > end {
             return None;
         }
-        Some(Stream {
-            class,
-            head,
-            mask,
-            values,
-            strings,
-            size,
-            rest: d[end..].to_vec(),
-        })
+        Some((
+            Stream {
+                class,
+                head: Vec::new(),
+                mask,
+                values,
+                strings,
+                size,
+                rest: rest.to_vec(),
+            },
+            pos == end,
+        ))
     }
 
     /// The data written again: the CLSID, the record, what followed it.
@@ -323,6 +376,12 @@ impl Stream {
     #[allow(clippy::cast_possible_wrap)]
     pub(crate) fn number(&self, name: &str) -> Option<i64> {
         self.values.get(name).map(|v| i64::from(*v as i32))
+    }
+
+    /// A number of the `DataBlock` as it is stored (unsigned: a color, a
+    /// set of bits).
+    pub(crate) fn raw(&self, name: &str) -> Option<u32> {
+        self.values.get(name).copied()
     }
 
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -517,5 +576,69 @@ impl Stream {
     #[allow(clippy::cast_possible_wrap)]
     pub(crate) fn set_raw(&mut self, name: &str, v: u32) {
         self.set_number(name, i64::from(v as i32));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `CommandButton`: `ForeColor`, a caption "OK" and a size, then
+    /// `extra` in its record and `after` behind it.
+    #[allow(clippy::cast_possible_truncation)]
+    fn button(extra: &[u8], after: &[u8]) -> Vec<u8> {
+        let mut block = Vec::new();
+        block.extend(0x8000_0012u32.to_le_bytes());
+        block.extend(0x8000_0002u32.to_le_bytes());
+        block.extend(b"OK\0\0");
+        block.extend(2000i32.to_le_bytes());
+        block.extend(600i32.to_le_bytes());
+        block.extend(extra);
+        let mut out = vec![0, 2];
+        out.extend(((4 + block.len()) as u16).to_le_bytes());
+        out.extend(0b10_1001u32.to_le_bytes());
+        out.extend(block);
+        out.extend(after);
+        out
+    }
+
+    #[test]
+    fn whole_records_and_records_that_go_on() {
+        // A font without a name: its height (180) alone.
+        let font = [0, 2, 8, 0, 4, 0, 0, 0, 180, 0, 0, 0];
+        let data = button(&[], &font);
+        let s = Stream::read("CommandButton", &data).unwrap();
+        assert_eq!(s.string("Caption").as_deref(), Some("OK"));
+        assert_eq!(s.raw("ForeColor"), Some(0x8000_0012));
+        assert_eq!(s.size, Some((2000, 600)));
+        assert_eq!(s.write(), data);
+        // With its CLSID before it.
+        let mut part = vec![7; 16];
+        part.extend(&data);
+        assert_eq!(split_clsid(&part).1, data);
+        assert_eq!(split_clsid(&data).1, data);
+        assert_eq!(Stream::read("CommandButton", &part).unwrap().write(), part);
+        // To show it: the same, and its font.
+        let shown = Stream::control("CommandButton", &data).unwrap();
+        assert_eq!(shown.string("Caption").as_deref(), Some("OK"));
+        assert_eq!(shown.font().unwrap().number("FontHeight"), Some(180));
+        assert!(Stream::control("TextProps", &font).is_none());
+
+        // A record with more than the fields know is not changed, but shown.
+        let longer = button(&[1, 2, 3, 4], &font);
+        assert!(Stream::read("CommandButton", &longer).is_none());
+        let shown = Stream::control("CommandButton", &longer).unwrap();
+        assert_eq!(shown.string("Caption").as_deref(), Some("OK"));
+        assert_eq!(shown.font().unwrap().number("FontHeight"), Some(180));
+
+        // A record that ends before its properties, or after the data: none.
+        let mut short = data.clone();
+        short[2] -= 4;
+        assert!(Stream::control("CommandButton", &short).is_none());
+        let mut long = button(&[], &[]);
+        long[2] += 3;
+        assert!(Stream::read("CommandButton", &long).is_none());
+        assert!(Stream::control("CommandButton", &long).is_none());
+        assert!(Stream::control("SpinButton", &[0, 2, 4, 0, 0, 0, 0, 0]).unwrap().font().is_none());
     }
 }

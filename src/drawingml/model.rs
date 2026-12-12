@@ -7,10 +7,10 @@
 
 use std::collections::HashMap;
 
-
 use crate::{
     structs::{
         Workbook,
+        drawing::ColorScheme,
         Worksheet,
     },
     writer::xlsx::{
@@ -51,12 +51,8 @@ impl Workbook {
     /// The theme's colors by name (accent1, dk1, ...) as RRGGBB.
     #[must_use]
     pub fn theme_colors(&self) -> HashMap<String, String> {
-        const NAMES: [&str; 12] = [
-            "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5",
-            "accent6", "hlink", "folHlink",
-        ];
         let colors = self.theme().theme_elements().color_scheme().color_map();
-        NAMES
+        ColorScheme::NAMES
             .iter()
             .zip(colors)
             .filter(|(_, v)| !v.is_empty())

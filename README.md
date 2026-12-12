@@ -264,13 +264,13 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | `xml_tree` | 読むだけの XML の木（`Node`。深さ 256 より下は捨てる）。読み方は 3 つ: `parse`（整形式だけ）、`parse_partial`（読めたところまで）、`parse_lenient`（終了タグを照合しない。終了タグのない `<br>` は改行として読む。VML 用） | xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
 | `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`VmlControlShape::tree`・`ShapeProperties::unknown` などから読める |
 | `drawingml::geometry` | 図形の形。ECMA-376 の既定の図形とワードアートの文字の変形の定義（`src/drawingml/presets.zip`）、ガイドの式、フリーフォームのパスを評価して SVG のパスにする | xljs の印刷、RAS の `ras book view` |
-| `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照 | 同上 |
+| `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照。Office の既定のテーマの色の表は `structs::drawing::ColorScheme`（`NAMES`・`OFFICE`・`office_color`）の 1 つで、既定のテーマ（`Theme::default_value`）もそこから作る | 同上 |
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
 | `drawingml::chart` | グラフの自動の色（`colorsN.xml`）、系列の参照、キャッシュの値 | 同上 |
 | `drawingml::chart_spec` | グラフを作る・変える（`ChartSpec`。2.4） | RAS |
 | `drawingml::package` | 部品のパスの解決、リレーション、`Package` トレイト（`sheet_part`・テーマの色。部品のバイト列 `bytes`、シートの一部の要素 `sheet_element` はプログラムが持ち方に合わせて実装する） | 同上 |
 | `drawingml::sizes` | シートの列の幅・行の高さのピクセル（`Sizes`。既定のフォントの数字の幅から）と、点とアンカーのマーカー（セルとオフセット）の行き来 | 描画のオブジェクトの編集（2.3）、RAS |
-| `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
+| `drawingml::controls` | シートのフォームコントロールと ActiveX コントロール（と埋め込みオブジェクト）を読む: 種類・名前・位置・文字とフォント・リンクするセル・リストの範囲・チェックの状態・値・マクロ。シートの `controls`、`ctrlProps`、VML、描画の中の写し（`Control::apply_mirror`）を突き合わせ、ActiveX は保存された中身（MS-OFORMS）から読む（ストリームの解析は `structs/activex_stream.rs` の 1 本で、コントロールの編集と共用）。読むだけ（書くのは読んだまま持つ部品） | RAS のブックの表示（`view/controls.rs` が描く） |
 | `vba` | `vbaProject.bin` の読み書き: CFB、MS-OVBA の圧縮と展開、`dir` ストリーム、モジュールのソースとコードページ、p-code なしの書き出し、プロジェクトの保護、VBA のストンピングの検出、ユーザーフォームのデザイナ ストレージ。`.xls` の `_VBA_PROJECT_CUR` も読める（`VbaProject::read_storage`） | xljs `src/vba`、RAS `crates/ras-ovba` |
 
 - 図形の定義の作り直し方は `tools/preset-shapes/make.py`。
@@ -377,7 +377,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 |---|---|
 | シートの描画（`xdr:wsDr`。モデルが今書くもの）の木。オブジェクトが無ければ None | `Worksheet::drawing_tree() -> Option<xml_tree::Node>`。リレーションの ID はファイルのものではない（モデルが書くものにはここで振った ID、読んだまま持つものには読んだ ID）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く） |
 | シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木 | `Worksheet::vml_tree() -> Option<xml_tree::Node>` |
-| シートのコントロール（`drawingml::controls::controls` がファイルから読むものと同じ `Control`） | `drawingml::controls::controls_of(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品とデータは `Worksheet::sheet_controls` から、枠とテキストは `vml_tree` から読む。プレビューの絵（`image`）は入れない。埋め込みオブジェクトは VML の枠だけ（`kind` は "Pict"） |
+| シートのコントロール（`drawingml::controls::controls` がファイルから読むものと同じ `Control`） | `drawingml::controls::controls_of(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品（木）とデータは `Worksheet::sheet_controls` から、枠とテキストはコントロールの VML の図形の木（`Worksheet::vml_controls`）から直に読む（VML を書いて読み直さない。埋め込みオブジェクトの図形だけは構造体なので、その 1 つを書いたものを読む）。プレビューの絵（`image`）は入れない。埋め込みオブジェクトは VML の枠だけ（`kind` は "Pict"） |
 | テーマの色（名前 → RRGGBB） | `Workbook::theme_colors()`（`Package::theme_colors` と同じ） |
 
 木と `Control` は、ブック全体を書いて読んだものと同じ（リレーションの ID を除く。テスト `tests/drawing_parts.rs`）。

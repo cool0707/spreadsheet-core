@@ -12,7 +12,10 @@
 
 use std::collections::HashMap;
 
-use crate::xml_tree::Node;
+use crate::{
+    structs::drawing::ColorScheme,
+    xml_tree::Node,
+};
 
 /// The colours of a theme's colour scheme (`a:clrScheme` of a theme part)
 /// by name (accent1, dk1, ...) as RRGGBB.
@@ -37,19 +40,7 @@ pub fn theme_colors(theme: &Node) -> HashMap<String, String> {
 /// `name` as RRGGBB.
 #[must_use]
 pub fn office_color(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "dk1" => "000000",
-        "lt1" => "FFFFFF",
-        "dk2" => "44546A",
-        "lt2" => "E7E6E6",
-        "accent1" => "4472C4",
-        "accent2" => "ED7D31",
-        "accent3" => "A5A5A5",
-        "accent4" => "FFC000",
-        "accent5" => "5B9BD5",
-        "accent6" => "70AD47",
-        _ => return None,
-    })
+    ColorScheme::office_color(name)
 }
 
 /// A colour element (`a:srgbClr`, `a:schemeClr`, `a:sysClr`, `a:prstClr`)

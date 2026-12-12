@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜4 と 5 の一部を実施した。RAS は同じ名前のブランチで M0〜M5 と、M6 のここまでの分（`controls_of` の改名だけ）に合わせた。M6 の 6（RAS の表示の載せ替え）はまだ。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜5（`xml_tree::Node` を消すことを除く）を実施した。RAS は同じ名前のブランチで M0〜M5 と、M6 のここまでの分（`controls_of` の改名だけ）に合わせた。M6 の 6（RAS の表示の載せ替え）はまだ。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -39,7 +39,7 @@
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
-| M6 | 1〜4 は済み、5 は `theme_colors` だけ | 5 の残り（色の計算の 1 本化、`controls_of` が木を直に読む、MS-OFORMS の解析の 1 本化、`xml_tree::Node`）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
+| M6 | 1〜5 は済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -100,6 +100,10 @@
 - メモの枠と埋め込みオブジェクトの図形（VML の `Shape`）はいつもモデルから書く（4）。読んだ木とハッシュ（`KeptVml`・`set_kept`・`kept_unchanged`・`kept_type`・`model_hash`）はない。モデルが読まない属性と子要素は `Unknown` に持つ（`Shape`・`Fill`・`Stroke`・`Shadow`・`Path`・`ImageData`・`TextBox`・`ClientData`）。消す前に測ったところ、前のモデルが読んだとおりに書けたのは 61 個のうち 24 個（違いは `style` の改行、読まない属性と子要素、空の `v:textbox`）。`Unknown` を足した後は 60 個のうち 55 個が同じで、5 個は `v:shadow`・`v:fill`・`v:stroke` の順だけが違う（書く順は `v:fill`・`v:stroke`・`v:shadow`・`v:path`・`v:textbox`・`v:imagedata`・`x:ClientData`）。埋め込みオブジェクトの図形は 8 個とも同じ。
 - VML の `v:shape` は 1 回だけ木に読む（`reader/xlsx/vml_drawing.rs`）。`x:ClientData` を見て、メモの枠と埋め込みオブジェクトの図形はその木から `Shape::read_node` で作り、コントロールは木をそのまま `VmlControlShape::from_tree` に渡す。
 - VML の図形の番号は `writer::xlsx::vml_drawing::shape_numbers` の 1 か所で決める（書き手と、コントロールを足すときの空き番号・`o:idmap` のブロックが同じものを見る。前は `control_add.rs` が、メモの枠の読んだ番号を見ない別の計算を持っていた）。
+- テーマの色の表は `ColorScheme` の 1 つ（5。`ColorScheme::NAMES`＝テーマの番号の順の名前、`OFFICE`＝Office の既定のテーマの色、`office_color(name)`）。`drawingml::color::office_color`、`Workbook::theme_colors` の名前の並び、既定のテーマ（`Theme::default_value` は `ColorScheme::office()` を入れる）がこれを見る。`office_color` は `hlink`・`folHlink` にも答えるようになった（前は `None`。テーマに無い `a:schemeClr val="hlink"` が Office の色になる）。
+- 色合いの計算は 2 つのままにした（5）。調べたところ式の違う別物で、同じ計算の重複はなかった: セルの色の `tint`（`helper::color::calc_tint`。Excel の 240 段階の HLS で、明るさを整数に切り捨てる。`Color::argb_with_theme` が使う）と、DrawingML の色の変換（`drawingml::color::modified`。`lumMod`・`lumOff` は実数の HSL、`shade`・`tint` は RGB の各成分）。`gridcraft-model` には、テーマの色の表も色合いの計算も残っていない（`773cab5` でエンジンが使わないものを切ったときになくなった。`Color::Theme` は番号と色合いを持つだけ）ので、`gridcraft-core` に移すものはなかった。
+- `controls_of` は書いた VML を読み直さない（5）。コントロールの図形は `VmlControlShape` の木を、ActiveX の部品は `ActiveXPart` の木（`ActiveXPart::tree`）を、`xml_tree::Node::of_tree` で読み手の木にして読む（境界での変換で、XML の文字列にはしない。`parse_lenient` が読むものと同じになるよう、`br` の中身は後ろに出す）。埋め込みオブジェクトの図形（VML の `Shape`）は構造体で木を持たないので、その図形 1 つを書いたものを読む（`writer::xlsx::vml_drawing::ole_shapes_xml`。番号は書き手と同じ `ole_shapes`）。テストのブックのコントロール 16 個（埋め込みオブジェクト 5 個を含む）で、前の実装と `Control` が同じことを確かめた。
+- MS-OFORMS のストリームの解析は `structs/activex_stream.rs` の 1 本（5）。`Stream::read` は書き直すためのもの（レコードを最後まで読めたときだけ）、`Stream::control`・`Stream::font` は表示のためのもの（クラスの知らないプロパティが続くレコードは、知っているところまで読む）で、どちらも同じ `Stream::record` を通る。`drawingml::controls::read_activex_stream` は `Stream::control` から `ActiveX` を埋める（公開の形は同じ）。前の 2 つの違いはこの「最後まで読めたか」の扱いだけで、表示の側の結果は変わらない（テストのブックのストリームを 1 バイトずつ切ったもの・1 ビットずつ変えたものと、作ったストリーム 24 万個で、前の実装と同じ `ActiveX` になることを確かめた）。`Stream::read` は、レコードの長さがデータより長いときに `None` を返す（前は範囲外の添字で止まることがあった）。`ActiveX::msforms_type` の表は `forms_type` を見る。
 
 **M6 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
 - `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。

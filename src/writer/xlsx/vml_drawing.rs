@@ -17,8 +17,10 @@ use crate::{
         VML_NS,
     },
     structs::{
+        OleObject,
         Worksheet,
         WriterManager,
+        vml::Shape,
     },
     writer::relationships::PartRelationships,
 };
@@ -98,8 +100,6 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
     );
 
     write_end_tag(&mut writer, "o:shapelayout");
-
-    let mut id = 1000 + 25;
 
     // ole_object
     if worksheet.has_ole_objects() {
@@ -210,10 +210,9 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
 
         write_end_tag(&mut writer, "v:shapetype");
 
-        for ole_object in worksheet.ole_objects().ole_object() {
+        for (id, shape) in ole_shapes(worksheet) {
             // v:shape
-            ole_object.shape().write_to(&mut writer, id, &mut rels);
-            id += 1;
+            shape.write_to(&mut writer, id, &mut rels);
         }
     }
 
@@ -303,6 +302,32 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
     write_end_tag(&mut writer, "xml");
 
     Some((writer, rels))
+}
+
+/// The shapes of the embedded objects of a sheet with their numbers, as
+/// they are written (from 1025, in the order of the objects).
+fn ole_shapes(worksheet: &Worksheet) -> impl Iterator<Item = (usize, &Shape)> {
+    let objects = if worksheet.has_ole_objects() {
+        worksheet.ole_objects().ole_object()
+    } else {
+        &[]
+    };
+    (1025..).zip(objects.iter().map(OleObject::shape))
+}
+
+/// The shape of each embedded object of the sheet as it is written in the
+/// VML drawing (a `v:shape`; the ids of its pictures are not those of a
+/// file).
+pub(crate) fn ole_shapes_xml(worksheet: &Worksheet) -> Vec<Vec<u8>> {
+    let _declared =
+        crate::tree::WrittenScope::enter(&[("v", VML_NS), ("o", OFFICE_NS), ("x", EXCEL_NS)]);
+    ole_shapes(worksheet)
+        .map(|(id, shape)| {
+            let mut writer = Writer::new(io::Cursor::new(Vec::new()));
+            shape.write_to(&mut writer, id, &mut PartRelationships::new());
+            writer.into_inner().into_inner()
+        })
+        .collect()
 }
 
 /// The numbers of the shapes of the VML drawing of a sheet (1025 of

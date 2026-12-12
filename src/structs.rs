@@ -18,7 +18,7 @@ pub mod office2010;
 pub mod office2019;
 pub mod vml;
 
-mod activex_stream;
+pub(crate) mod activex_stream;
 mod control_add;
 mod control_edit;
 pub use control_add::{
