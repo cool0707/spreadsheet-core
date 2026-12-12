@@ -41,6 +41,7 @@ use crate::{
     structs::{
         Cell,
         CellMetadata,
+        Cells,
         SharedStrings,
         Stylesheet,
         Worksheet,
@@ -302,19 +303,50 @@ fn write_sheet_data(
     let has_sheet_data = worksheet.has_sheet_data();
     write_start_tag(writer, "sheetData", vec![], !has_sheet_data);
 
-    let mut row_dimensions = worksheet.row_dimensions();
-    row_dimensions.sort_by_key(|a| a.row_num());
-    let cells = worksheet.cells_sorted();
-    let formula_shared_list = build_formula_shared_list(&cells);
-    write_rows_and_cells(
-        writer,
-        &row_dimensions,
-        &cells,
-        shared_string_table,
-        stylesheet,
-        &formula_shared_list,
-        cell_metadata,
-    );
+    let cells = worksheet.cells_crate();
+    let rows = worksheet.row_dimensions_to_hashmap();
+    let formula_shared_list = build_formula_shared_list(cells);
+    // The rows that have only a dimension, to write among those with cells.
+    let mut bare: Vec<u32> = rows
+        .keys()
+        .copied()
+        .filter(|row| cells.is_row_empty(*row))
+        .collect();
+    bare.sort_unstable();
+    let mut bare = bare.into_iter().peekable();
+    // (A row without a dimension is written as a row with nothing set.)
+    let mut plain = Row::default();
+    let mut write_row = |row_num: u32, cells_in_row: &mut dyn Iterator<Item = &Cell>, first_last: Option<(u32, u32)>| {
+        let row = match rows.get(&row_num) {
+            Some(row) => row.as_ref(),
+            None => {
+                plain.set_row_num(row_num);
+                &plain
+            }
+        };
+        write_row_with_cells(
+            writer,
+            row,
+            cells_in_row,
+            first_last,
+            shared_string_table,
+            stylesheet,
+            &formula_shared_list,
+            cell_metadata,
+        );
+    };
+    for (row_num, cells_in_row) in cells.iter_rows() {
+        while let Some(before) = bare.next_if(|bare| *bare < row_num) {
+            write_row(before, &mut std::iter::empty(), None);
+        }
+        let first = cells_in_row.clone().next().map(|cell| cell.coordinate().col_num());
+        let last = cells_in_row.clone().last().map(|cell| cell.coordinate().col_num());
+        let mut cells_in_row = cells_in_row;
+        write_row(row_num, &mut cells_in_row, first.zip(last));
+    }
+    for after in bare {
+        write_row(after, &mut std::iter::empty(), None);
+    }
 
     if has_sheet_data {
         write_end_tag(writer, "sheetData");
@@ -323,8 +355,8 @@ fn write_sheet_data(
 
 /// How the cells that say they share a formula are written
 /// ([`crate::helper::formula::shared_groups`]).
-fn build_formula_shared_list(cells: &[&Cell]) -> HashMap<(u32, u32), Option<String>> {
-    crate::helper::formula::shared_groups(cells.iter().filter_map(|cell| {
+fn build_formula_shared_list(cells: &Cells) -> HashMap<(u32, u32), Option<String>> {
+    crate::helper::formula::shared_groups(cells.iter_cells_sorted_by_row_column().filter_map(|cell| {
         let formula = cell.cell_value().formula_obj()?;
         Some((cell.coordinate().col_num(), cell.coordinate().row_num(), formula))
     }))
@@ -433,94 +465,41 @@ fn write_kept(writer: &mut InternalWriter, worksheet: &Worksheet, name: &str) {
 
 /// Writes rows and their contained cells to the worksheet.
 ///
-/// # Arguments
-///
-/// * `writer` - The XML writer to write to
-/// * `row_dimensions` - Slice of row references to write
-/// * `cells` - Slice of cell references to write
-/// * `shared_string_table` - Table containing shared string values
-/// * `stylesheet` - The workbook's stylesheet for formatting
-/// * `formula_shared_list` - Map of shared formula definitions
-fn write_rows_and_cells(
+/// Writes a single row and its cells (`first_last`: the columns of its first
+/// and last cells, when it has cells).
+fn write_row_with_cells(
     writer: &mut InternalWriter,
-    row_dimensions: &[&Row],
-    cells: &[&Cell],
+    row: &Row,
+    cells_in_row: &mut dyn Iterator<Item = &Cell>,
+    first_last: Option<(u32, u32)>,
     shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
     formula_shared_list: &HashMap<(u32, u32), Option<String>>,
     cell_metadata: &mut CellMetadata,
 ) {
-    let mut cells_iter = cells.iter().peekable();
+    let Some((first_num, last_num)) = first_last else {
+        row.write_to(writer, stylesheet, "0:0", true);
+        return;
+    };
+    let spans = format!("{first_num}:{last_num}");
 
-    for row in row_dimensions {
-        let mut cells_in_row: Vec<&Cell> = Vec::new();
+    row.write_to(writer, stylesheet, &spans, false);
 
-        while let Some(cell) = cells_iter.peek() {
-            if row.row_num() != cell.coordinate().row_num() {
-                break;
-            }
-            cells_in_row.push(cells_iter.next().unwrap());
-        }
-
-        write_row_with_cells(
+    // (In a row with a style, a cell without one has the default style,
+    // not the row's: it is written even when it has nothing else.)
+    let keep_empty = !row.style().is_empty();
+    for cell in cells_in_row {
+        cell.write_to(
             writer,
-            row,
-            &cells_in_row,
             shared_string_table,
             stylesheet,
             formula_shared_list,
             cell_metadata,
+            keep_empty,
         );
     }
-}
 
-/// Writes a single row and its contained cells.
-///
-/// # Arguments
-///
-/// * `writer` - The XML writer to write to
-/// * `row` - The row to write
-/// * `cells_in_row` - Slice of cells belonging to this row
-/// * `shared_string_table` - Table containing shared string values
-/// * `stylesheet` - The workbook's stylesheet for formatting
-/// * `formula_shared_list` - Map of shared formula definitions
-fn write_row_with_cells(
-    writer: &mut InternalWriter,
-    row: &Row,
-    cells_in_row: &[&Cell],
-    shared_string_table: &mut SharedStrings,
-    stylesheet: &mut Stylesheet,
-    formula_shared_list: &HashMap<(u32, u32), Option<String>>,
-    cell_metadata: &mut CellMetadata,
-) {
-    if cells_in_row.is_empty() {
-        let spans = "0:0";
-        row.write_to(writer, stylesheet, spans, true);
-    } else {
-        let (first_num, last_num) = (
-            cells_in_row.first().unwrap().coordinate().col_num(),
-            cells_in_row.last().unwrap().coordinate().col_num(),
-        );
-        let spans = format!("{first_num}:{last_num}");
-
-        row.write_to(writer, stylesheet, &spans, false);
-
-        // (In a row with a style, a cell without one has the default style,
-        // not the row's: it is written even when it has nothing else.)
-        let keep_empty = !row.style().is_empty();
-        for cell in cells_in_row {
-            cell.write_to(
-                writer,
-                shared_string_table,
-                stylesheet,
-                formula_shared_list,
-                cell_metadata,
-                keep_empty,
-            );
-        }
-
-        write_end_tag(writer, "row");
-    }
+    write_end_tag(writer, "row");
 }
 
 /// Writes the hyperlinks.
@@ -700,26 +679,26 @@ mod tests {
     #[test]
     fn test_write_rows_and_cells() {
         let mut writer = setup_test_writer();
-        let mut row = Row::default();
-        row.set_row_num(1);
-        let mut cell = Cell::default();
-        cell.set_coordinate("C1");
+        let mut worksheet = setup_test_worksheet();
+        // A row with a cell and no dimension, and one with only a dimension.
+        worksheet.cell_mut("C1");
+        worksheet.row_dimension_mut(3).set_height(20.0);
+        assert!(worksheet.row_dimension(1).is_none());
+        assert!(worksheet.column_dimensions().is_empty());
         let mut shared_string_table = setup_shared_string_table();
         let mut stylesheet = setup_stylesheet();
-        let formula_shared_list = HashMap::new();
 
-        write_rows_and_cells(
+        write_sheet_data(
             &mut writer,
-            &[&row],
-            &[&cell],
+            &worksheet,
             &mut shared_string_table,
             &mut stylesheet,
-            &formula_shared_list,
             &mut CellMetadata::default(),
         );
 
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
-        assert!(result.contains("<row r=\"1\" spans=\"3:3\">"));
+        assert!(result.contains("<row r=\"1\" spans=\"3:3\">"), "{result}");
+        assert!(result.contains("<row r=\"3\" ht=\"20\""), "{result}");
     }
 
     #[test]
@@ -736,7 +715,8 @@ mod tests {
         write_row_with_cells(
             &mut writer,
             &row,
-            &[&cell],
+            &mut std::iter::once(&cell),
+            Some((1, 1)),
             &mut shared_string_table,
             &mut stylesheet,
             &formula_shared_list,

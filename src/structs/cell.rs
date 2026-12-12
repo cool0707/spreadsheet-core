@@ -587,16 +587,6 @@ impl Cell {
         }
     }
 
-    #[inline]
-    pub(crate) fn set_obj(&mut self, cell: Self) -> &mut Self {
-        self.cell_value = cell.cell_value;
-        self.style = cell.style;
-        self.hyperlink = cell.hyperlink;
-        self.value_meta_index = cell.value_meta_index;
-        self.show_phonetic = cell.show_phonetic;
-        self
-    }
-
     #[allow(clippy::many_single_char_names, reason = "the names of the attributes")]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,

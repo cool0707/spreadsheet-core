@@ -337,16 +337,8 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         let CellCoordinates { col, row } = coordinate.into();
-        // (The row and the column get dimensions of their own either way.)
-        self.row_dimension_mut(row);
-        self.column_dimension_by_number_mut(col);
         if self.cells.get((col, row)).is_none() {
-            // A new cell takes the style of its row or its column.
-            let row_dimension = self.row_dimension_mut(row).clone();
-            let col_dimension = self.column_dimension_by_number_mut(col).clone();
-            return self
-                .cells
-                .get_mut((col, row), &row_dimension, &col_dimension);
+            return self.cell_mut_as_read((col, row));
         }
         self.cells
             .get_existing_mut(col, row)
@@ -355,7 +347,7 @@ impl Worksheet {
 
     /// The cell at `coordinate` when the sheet has one, to change what it
     /// holds: nothing is made (no cell, and no dimension of its row or its
-    /// column, which [`Self::cell_mut`] makes).
+    /// column).
     #[inline]
     pub fn existing_cell_mut<T>(&mut self, coordinate: T) -> Option<&mut Cell>
     where
@@ -365,18 +357,26 @@ impl Worksheet {
         self.cells.get_existing_mut(col, row)
     }
 
-    /// The cell at `coordinate` for what a reader finds of it outside the
-    /// sheet's data (a hyperlink): made, when the sheet has none, without
-    /// giving its row or its column dimensions of their own, which
-    /// [`Self::cell_mut`] does (a column not in the file would get a width).
+    /// The cell at `coordinate`, made when the sheet has none: a new cell
+    /// takes the style of its row or its column. The row and the column get
+    /// no dimensions of their own for it.
     pub(crate) fn cell_mut_as_read<T>(&mut self, coordinate: T) -> &mut Cell
     where
         T: Into<CellCoordinates>,
     {
         let CellCoordinates { col, row } = coordinate.into();
-        let row_dimension = self.rows.row_dimension(row).cloned().unwrap_or_default();
-        let col_dimension = self.columns.column(col).cloned().unwrap_or_default();
-        self.cells.get_mut((col, row), &row_dimension, &col_dimension)
+        let style = self
+            .rows
+            .row_dimension(row)
+            .filter(|row| row.has_style())
+            .map(Row::style)
+            .or_else(|| {
+                self.columns
+                    .column(col)
+                    .filter(|column| column.has_style())
+                    .map(Column::style)
+            });
+        self.cells.get_mut((col, row), style)
     }
 
     #[deprecated(since = "3.0.0", note = "Use cell_mut()")]
@@ -443,11 +443,8 @@ impl Worksheet {
     /// # Arguments
     /// * `cell` - Cell
     pub fn set_cell(&mut self, cell: Cell) -> &mut Self {
-        let row_dimension = self.row_dimension_mut(cell.coordinate().row_num()).clone();
-        let col_dimension = self
-            .column_dimension_by_number_mut(cell.coordinate().col_num())
-            .clone();
-        self.cells.set(cell, &row_dimension, &col_dimension);
+        // (The cell brings its own style: its row and column give it none.)
+        self.cells.add(cell);
         self
     }
 
@@ -1046,26 +1043,26 @@ impl Worksheet {
     /// Get Column Dimension List.
     #[inline]
     #[must_use]
-    pub fn column_dimensions(&self) -> &[Column] {
-        self.columns.column_collection()
+    pub fn column_dimensions(&self) -> Vec<&Column> {
+        self.columns.iter().collect()
     }
 
     #[inline]
     #[must_use]
     #[deprecated(since = "3.0.0", note = "Use column_dimensions()")]
-    pub fn get_column_dimensions(&self) -> &[Column] {
+    pub fn get_column_dimensions(&self) -> Vec<&Column> {
         self.column_dimensions()
     }
 
     /// Get Column Dimension List in mutable.
     #[inline]
-    pub fn column_dimensions_mut(&mut self) -> &mut Vec<Column> {
-        self.columns.column_collection_mut()
+    pub fn column_dimensions_mut(&mut self) -> Vec<&mut Column> {
+        self.columns.iter_mut().collect()
     }
 
     #[inline]
     #[deprecated(since = "3.0.0", note = "Use column_dimensions_mut()")]
-    pub fn get_column_dimensions_mut(&mut self) -> &mut Vec<Column> {
+    pub fn get_column_dimensions_mut(&mut self) -> Vec<&mut Column> {
         self.column_dimensions_mut()
     }
 
@@ -1161,13 +1158,20 @@ impl Worksheet {
         self
     }
 
+    /// Puts a column in place of the one with its number.
+    #[inline]
+    pub fn set_column_dimension(&mut self, value: Column) -> &mut Self {
+        self.columns.set_column(value);
+        self
+    }
+
     // ************************
     // Row Dimensions
     // ************************
     #[inline]
     #[must_use]
     pub fn has_sheet_data(&self) -> bool {
-        self.rows.has_sheet_data()
+        self.rows.has_sheet_data() || !self.cells.is_empty()
     }
 
     /// Get Row Dimension List.

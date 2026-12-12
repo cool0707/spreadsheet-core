@@ -339,7 +339,7 @@ impl Row {
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = obj.coordinate().col_num();
-                    cells.set_fast(obj);
+                    cells.add(obj);
                 }
             },
             Event::Start(ref e) => {
@@ -356,7 +356,7 @@ impl Row {
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = obj.coordinate().col_num();
-                    cells.set_fast(obj);
+                    cells.add(obj);
                 }
             },
             Event::End(ref e) => {

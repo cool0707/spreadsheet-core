@@ -10,10 +10,6 @@ use crate::{
         coordinate::CellCoordinates,
         range::get_start_and_end_point,
     },
-    structs::{
-        Column,
-        Row,
-    },
 };
 
 /// The cells of one row, in the order of their columns: (column, cell).
@@ -533,6 +529,15 @@ impl Cells {
         place(cells, col).ok().map(|i| cells[i].1.as_ref())
     }
 
+    /// The rows that have cells, in order, each with its cells in the order
+    /// of their columns.
+    #[inline]
+    pub(crate) fn iter_rows(&self) -> impl Iterator<Item = (u32, impl Iterator<Item = &Cell> + Clone)> {
+        self.rows
+            .iter()
+            .map(|(row, cells)| (row, cells.iter().map(|(_, cell)| cell.as_ref())))
+    }
+
     /// The cell of a place, when there is one, to change what it holds.
     #[inline]
     pub(crate) fn get_existing_mut(&mut self, col: u32, row: u32) -> Option<&mut Cell> {
@@ -543,8 +548,7 @@ impl Cells {
     pub(crate) fn get_mut<T>(
         &mut self,
         coordinate: T,
-        row_dimension: &Row,
-        col_dimension: &Column,
+        style: Option<&Style>,
     ) -> &mut Cell
     where
         T: Into<CellCoordinates>,
@@ -557,11 +561,8 @@ impl Cells {
                 let mut c = Cell::default();
                 c.coordinate_mut().set_col_num(col);
                 c.coordinate_mut().set_row_num(row);
-                if col_dimension.has_style() {
-                    c.set_style(col_dimension.style().clone());
-                }
-                if row_dimension.has_style() {
-                    c.set_style(row_dimension.style().clone());
+                if let Some(style) = style {
+                    c.set_style(style.clone());
                 }
                 cells.insert(i, (col, Box::new(c)));
                 *self.columns.entry(col).or_insert(0) += 1;
@@ -606,26 +607,6 @@ impl Cells {
         T: Into<CellCoordinates>,
     {
         self.style(coordinate)
-    }
-
-    #[inline]
-    pub(crate) fn set(
-        &mut self,
-        cell: Cell,
-        row_dimension: &Row,
-        col_dimension: &Column,
-    ) -> &mut Self {
-        let col_num = cell.coordinate().col_num();
-        let row_num = cell.coordinate().row_num();
-        let target_cell = self.get_mut((col_num, row_num), row_dimension, col_dimension);
-        target_cell.set_obj(cell);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn set_fast(&mut self, cell: Cell) -> &mut Self {
-        self.add(cell);
-        self
     }
 
     /// Puts a cell at the place its coordinate says, in place of the cell
@@ -968,7 +949,6 @@ mod tests {
 
     #[test]
     fn cells_stay_where_a_plain_map_has_them() {
-        let (row_dim, col_dim) = (Row::default(), Column::default());
         let mut rng = Lcg(7);
         for round in 0..40 {
             let mut cells = Cells::default();
@@ -984,7 +964,7 @@ mod tests {
                     }
                     6 => {
                         let text = format!("m{step}");
-                        cells.get_mut((col, row), &row_dim, &col_dim).set_value_string(text.as_str());
+                        cells.get_mut((col, row), None).set_value_string(text.as_str());
                         plain.insert((row, col), text);
                     }
                     7..=8 => {
