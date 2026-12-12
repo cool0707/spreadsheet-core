@@ -39,7 +39,7 @@
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
-| M6 | 1・2 は済み、5 は `theme_colors` だけ | 3（型付きの編集、`add_object` が XML を作らない）、4（VML）、5 の残り（色の計算の 1 本化、`controls_of` が木を直に読む、MS-OFORMS の解析の 1 本化、`xml_tree::Node`）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
+| M6 | 1・2 は済み、4 は図形の番号の割り当てだけ、5 は `theme_colors` だけ | 3（型付きの編集、`add_object` が XML を作らない）、4 の残り（`v:shape` の 2 通りの解析、メモの枠の「型 + 木 + ハッシュ」）、5 の残り（色の計算の 1 本化、`controls_of` が木を直に読む、MS-OFORMS の解析の 1 本化、`xml_tree::Node`）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -95,6 +95,7 @@
 - テーマは、読んだ木を書き、名前・`a:clrScheme`・`a:fontScheme` はモデルのものを入れる（`Theme::written_tree`）。モデルの書式のスキーム（`format_scheme`）を変えても、木のあるテーマでは書かれない（読んだテーマのそこを変えるホストはない）。`clrScheme` と `fontScheme` の中でモデルが読まない子（Excel は書かない）は落ちる。
 - `Workbook::theme_colors` はモデルの色のスキーム（`ColorScheme::color_map`）から答える（テーマを書いて読み直さない）。
 - メモの枠（VML の `Shape`）の「型 + 木 + ハッシュ」は残っている（4）。ハッシュの関数は `model_hash`。
+- VML の図形の番号は `writer::xlsx::vml_drawing::shape_numbers` の 1 か所で決める（書き手と、コントロールを足すときの空き番号・`o:idmap` のブロックが同じものを見る。前は `control_add.rs` が、メモの枠の読んだ番号を見ない別の計算を持っていた）。
 
 **M6 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
 - `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。

@@ -623,18 +623,9 @@ fn props_of_vml(s: &KeptVmlShape, k: &Kind) -> String {
 }
 
 impl Worksheet {
-    /// The blocks of 1024 numbers of shapes its VML drawing has, as written
-    /// (the frames of the notes and the embedded objects from 1025, the
-    /// controls' as they are).
+    /// The blocks of 1024 numbers of shapes its VML drawing has, as written.
     fn vml_blocks(&self) -> Vec<u32> {
-        let mut blocks = vec![1u32];
-        for c in self.vml_controls() {
-            let block = c.shape_id() / 1024;
-            if block > 0 && !blocks.contains(&block) {
-                blocks.push(block);
-            }
-        }
-        blocks
+        crate::writer::xlsx::vml_drawing::shape_numbers(self).blocks
     }
 
     /// The names its objects have: its controls', its VML shapes' (an
@@ -672,31 +663,14 @@ impl Worksheet {
             new_block
         };
         let (low, high) = (block * 1024, block * 1024 + 1023);
-        let controls: Vec<u32> = self
-            .vml_controls()
+        // (The numbers the writer gives the shapes of the VML drawing.)
+        let numbers = crate::writer::xlsx::vml_drawing::shape_numbers(self);
+        let shapes = numbers.taken.len();
+        let mut used: HashSet<u32> = numbers
+            .taken
             .iter()
-            .map(KeptVmlShape::shape_id)
+            .filter_map(|&n| u32::try_from(n).ok())
             .collect();
-        let mut used: HashSet<u32> = controls.iter().copied().collect();
-        // (The numbers the writer gives the embedded objects and the frames
-        // of the notes.)
-        let mut n = 1025u32;
-        let mut shapes = controls.len();
-        if has_vml {
-            for _ in self.ole_objects().ole_object() {
-                used.insert(n);
-                n += 1;
-                shapes += 1;
-            }
-            for _ in self.comments() {
-                while controls.contains(&n) {
-                    n += 1;
-                }
-                used.insert(n);
-                n += 1;
-                shapes += 1;
-            }
-        }
         used.extend(
             self.sheet_controls()
                 .list()

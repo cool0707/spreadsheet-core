@@ -74,55 +74,17 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
         false,
     );
 
-    // The numbers of the shapes: the embedded objects from 1025, the
-    // controls as read, the frames of the notes as read (Excel names them by
-    // it: `Comment 4097`), else the next free from 1025.
+    let ShapeNumbers {
+        comments: comment_ids,
+        blocks,
+        ..
+    } = shape_numbers(worksheet);
     let controls = worksheet.vml_controls();
-    let oles = if worksheet.has_ole_objects() {
-        worksheet.ole_objects().ole_object().len()
-    } else {
-        0
-    };
-    let mut taken: Vec<usize> = (1025..1025 + oles)
-        .chain(controls.iter().map(|c| c.shape_id() as usize))
-        .collect();
     let comments = if worksheet.has_comments() {
         worksheet.comments()
     } else {
         &[]
     };
-    let mut comment_ids: Vec<Option<usize>> = comments
-        .iter()
-        .map(|c| {
-            let n = c.shape().read_number()? as usize;
-            (n > 1024 && !taken.contains(&n)).then(|| {
-                taken.push(n);
-                n
-            })
-        })
-        .collect();
-    let mut next = 1025;
-    for id in &mut comment_ids {
-        if id.is_none() {
-            while taken.contains(&next) {
-                next += 1;
-            }
-            taken.push(next);
-            *id = Some(next);
-        }
-    }
-
-    // o:idmap: the blocks of 1024 numbers the shapes have.
-    let mut blocks: Vec<u32> = taken
-        .iter()
-        .map(|&n| u32::try_from(n / 1024).unwrap_or(1))
-        .filter(|&b| b > 0)
-        .collect();
-    if blocks.is_empty() {
-        blocks.push(1);
-    }
-    blocks.sort_unstable();
-    blocks.dedup();
     let data = blocks
         .iter()
         .map(u32::to_string)
@@ -310,11 +272,11 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
             }
         }
 
-        for (comment, id) in comments.iter().zip(&comment_ids) {
+        for (comment, &id) in comments.iter().zip(&comment_ids) {
             // v:shape
             comment
                 .shape()
-                .write_to(&mut writer, id.unwrap_or_default(), &mut rels);
+                .write_to(&mut writer, id, &mut rels);
         }
     }
 
@@ -345,4 +307,74 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
     write_end_tag(&mut writer, "xml");
 
     Some((writer, rels))
+}
+
+/// The numbers of the shapes of the VML drawing of a sheet (1025 of
+/// `_x0000_s1025`), as they are written: the one place they are given.
+pub(crate) struct ShapeNumbers {
+    /// All of them: the embedded objects', the controls', the frames' of
+    /// the notes.
+    pub(crate) taken:    Vec<usize>,
+    /// Those of the frames of the notes, in the order of the notes.
+    pub(crate) comments: Vec<usize>,
+    /// The blocks of 1024 numbers they are in (`o:idmap`), in order.
+    pub(crate) blocks:   Vec<u32>,
+}
+
+/// The embedded objects from 1025, the controls as read, the frames of the
+/// notes as read (Excel names them by it: `Comment 4097`), else the next
+/// free from 1025.
+pub(crate) fn shape_numbers(worksheet: &Worksheet) -> ShapeNumbers {
+    let controls = worksheet.vml_controls();
+    let oles = if worksheet.has_ole_objects() {
+        worksheet.ole_objects().ole_object().len()
+    } else {
+        0
+    };
+    let mut taken: Vec<usize> = (1025..1025 + oles)
+        .chain(controls.iter().map(|c| c.shape_id() as usize))
+        .collect();
+    let comments = if worksheet.has_comments() {
+        worksheet.comments()
+    } else {
+        &[]
+    };
+    let read: Vec<Option<usize>> = comments
+        .iter()
+        .map(|c| {
+            let n = c.shape().read_number()? as usize;
+            (n > 1024 && !taken.contains(&n)).then(|| {
+                taken.push(n);
+                n
+            })
+        })
+        .collect();
+    let mut next = 1025;
+    let comments = read
+        .into_iter()
+        .map(|id| {
+            id.unwrap_or_else(|| {
+                while taken.contains(&next) {
+                    next += 1;
+                }
+                taken.push(next);
+                next
+            })
+        })
+        .collect();
+    let mut blocks: Vec<u32> = taken
+        .iter()
+        .map(|&n| u32::try_from(n / 1024).unwrap_or(1))
+        .filter(|&b| b > 0)
+        .collect();
+    if blocks.is_empty() {
+        blocks.push(1);
+    }
+    blocks.sort_unstable();
+    blocks.dedup();
+    ShapeNumbers {
+        taken,
+        comments,
+        blocks,
+    }
 }
