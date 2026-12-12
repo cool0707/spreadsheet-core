@@ -51,7 +51,7 @@ pub struct Workbook {
     /// The calculation chain of the file read.
     calc_chain:            super::CalcChain,
     rich_data:             RichData,
-    kept_relationships:    crate::structs::KeptRelationships,
+    kept_content:    crate::structs::KeptContent,
     persons:               Vec<crate::structs::office2019::person::Person>,
     /// The attributes of `workbookPr` read that the model has nothing for
     /// (`showObjects`, `backupFile`, `defaultThemeVersion`...), written back
@@ -60,7 +60,7 @@ pub struct Workbook {
     /// The parts the package refers to (`_rels/.rels`) that the model has
     /// nothing for, kept as read: the sensitivity label, the customized
     /// ribbon, add-ins of the task pane...
-    package_relationships: crate::structs::KeptRelationships,
+    package_kept: crate::structs::KeptContent,
     /// The version of the application that wrote the file (`fileVersion`).
     file_version:          Option<crate::structs::FileVersion>,
     /// The password to modify and read-only recommended (`fileSharing`).
@@ -426,7 +426,7 @@ impl Workbook {
                 }
             };
             ws.worksheet_drawing().each_kept_path(&mut add);
-            ws.kept_relationships().each_path(&mut add);
+            ws.kept_content().each_path(&mut add);
         }
         (1..=u32::MAX)
             .map(|n| format!("image{n}.{ext}"))
@@ -655,7 +655,7 @@ impl Workbook {
         let v = sheet_title.into();
         Workbook::check_sheet_name(self, &v)?;
         let sheet_id = (self.work_sheet_collection.len() + 1).to_string();
-        Ok(Workbook::add_new_sheet_crate(self, sheet_id, v.clone()))
+        Ok(Workbook::add_sheet_as_read(self, sheet_id, v.clone()))
     }
 
     /// (This method is crate only.)
@@ -665,7 +665,7 @@ impl Workbook {
     /// * `sheet_title` - sheet title
     /// # Return value
     /// * `&mut Worksheet` - added work sheet.
-    pub(crate) fn add_new_sheet_crate<S: Into<String>>(
+    pub(crate) fn add_sheet_as_read<S: Into<String>>(
         &mut self,
         sheet_id: S,
         sheet_title: S,
@@ -697,7 +697,7 @@ impl Workbook {
             };
             defined_name.rewrite_formulas(host, &mut f);
         }
-        self.kept_relationships.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host: None, f: &mut f });
+        self.kept_content.rewrite_xml(&mut crate::helper::rewrite::FormulaXml { host: None, f: &mut f });
         for sheet in &mut self.work_sheet_collection {
             sheet.rewrite_formulas_with(&mut f);
         }
@@ -721,10 +721,10 @@ impl Workbook {
         let title = self.work_sheet_collection[index].name().to_string();
         self.rewrite_formulas(&mut crate::helper::formula::lines_edited(&title, edit));
         let mut others = crate::helper::rewrite::AreaXml { sheet: &title, edit, own: false };
-        self.kept_relationships.rewrite_xml(&mut others);
+        self.kept_content.rewrite_xml(&mut others);
         for (i, sheet) in self.work_sheet_collection.iter_mut().enumerate() {
             if i != index {
-                sheet.kept_relationships_mut().rewrite_xml(&mut others);
+                sheet.kept_content_mut().rewrite_xml(&mut others);
             }
         }
         self.work_sheet_collection[index].shift_lines(edit);
@@ -820,9 +820,9 @@ impl Workbook {
         self.work_sheet_collection[index].set_name(new.as_str());
         self.rewrite_formulas(&mut crate::helper::formula::sheet_renamed(&old, &new));
         let mut sources = crate::helper::rewrite::SourceSheetXml { old: &old, new: &new };
-        self.kept_relationships.rewrite_xml(&mut sources);
+        self.kept_content.rewrite_xml(&mut sources);
         for sheet in &mut self.work_sheet_collection {
-            sheet.kept_relationships_mut().rewrite_xml(&mut sources);
+            sheet.kept_content_mut().rewrite_xml(&mut sources);
         }
         Ok(())
     }
@@ -1009,12 +1009,12 @@ impl Workbook {
         self
     }
 
-    pub(crate) fn package_relationships(&self) -> &crate::structs::KeptRelationships {
-        &self.package_relationships
+    pub(crate) fn package_kept(&self) -> &crate::structs::KeptContent {
+        &self.package_kept
     }
 
-    pub(crate) fn package_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
-        &mut self.package_relationships
+    pub(crate) fn package_kept_mut(&mut self) -> &mut crate::structs::KeptContent {
+        &mut self.package_kept
     }
 
     pub(crate) fn workbook_pr_attributes(&self) -> &[(Box<str>, Box<str>)] {
@@ -1105,13 +1105,13 @@ impl Workbook {
     /// The relationships to parts the model has nothing for, kept with those
     /// parts and the elements that refer to them.
     #[inline]
-    pub(crate) fn kept_relationships(&self) -> &crate::structs::KeptRelationships {
-        &self.kept_relationships
+    pub(crate) fn kept_content(&self) -> &crate::structs::KeptContent {
+        &self.kept_content
     }
 
     #[inline]
-    pub(crate) fn kept_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
-        &mut self.kept_relationships
+    pub(crate) fn kept_content_mut(&mut self) -> &mut crate::structs::KeptContent {
+        &mut self.kept_content
     }
 
     /// The defined names of the workbook: those of the workbook and those

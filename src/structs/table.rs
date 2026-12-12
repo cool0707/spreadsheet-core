@@ -28,15 +28,15 @@ pub struct Table {
     /// The parts the table refers to that the model has nothing for, kept as
     /// read: the query table of a table of external data (Power Query, a
     /// text file, a database), which says how it is refreshed.
-    kept_relationships: crate::structs::KeptRelationships,
+    kept_content: crate::structs::KeptContent,
 }
 impl Table {
-    pub(crate) fn kept_relationships(&self) -> &crate::structs::KeptRelationships {
-        &self.kept_relationships
+    pub(crate) fn kept_content(&self) -> &crate::structs::KeptContent {
+        &self.kept_content
     }
 
-    pub(crate) fn kept_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
-        &mut self.kept_relationships
+    pub(crate) fn kept_content_mut(&mut self) -> &mut crate::structs::KeptContent {
+        &mut self.kept_content
     }
 
     #[inline]
@@ -60,7 +60,7 @@ impl Table {
             header_row_count: UInt32Value::default(),
             auto_filter,
             other_attributes: Vec::new(),
-            kept_relationships: crate::structs::KeptRelationships::default(),
+            kept_content: crate::structs::KeptContent::default(),
         }
     }
 

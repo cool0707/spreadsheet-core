@@ -79,7 +79,7 @@ impl TextElement {
 
     #[inline]
     #[allow(dead_code)]
-    pub(crate) fn run_properties_crate(&mut self) -> Option<&mut Font> {
+    pub(crate) fn run_properties_font_mut(&mut self) -> Option<&mut Font> {
         self.run_properties.as_deref_mut()
     }
 

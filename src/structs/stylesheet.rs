@@ -148,7 +148,7 @@ impl Stylesheet {
                 // (5-8, 23-26, 41-43, 63-66...): keep the id, or every such style
                 // reads the same and they are merged into one when saving.
                 let mut obj = super::NumberingFormat::default();
-                obj.set_number_format_id_crate(id).set_format_code_crate("");
+                obj.set_number_format_id_as_read(id).set_format_code_as_read("");
                 style.set_numbering_format(obj);
             }
         }

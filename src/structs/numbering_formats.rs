@@ -46,8 +46,8 @@ impl NumberingFormats {
     pub(crate) fn build_in_formats(&mut self) {
         for (index, code) in super::numbering_format::FILL_BUILT_IN_FORMAT_CODES.entries() {
             let mut obj = NumberingFormat::default();
-            obj.set_number_format_id_crate(*index)
-                .set_format_code_crate(code.to_owned());
+            obj.set_number_format_id_as_read(*index)
+                .set_format_code_as_read(code.to_owned());
             self.set_numbering_format(obj);
         }
     }
@@ -70,7 +70,7 @@ impl NumberingFormats {
                 }
                 id += 1;
                 let mut num = v.clone();
-                num.set_number_format_id_crate(id);
+                num.set_number_format_id_as_read(id);
                 self.set_numbering_format(num);
                 id
             }

@@ -141,7 +141,7 @@ fn read_from_reader<R: io::BufRead>(
             }
             b"mergeCells" => {
                 worksheet
-                    .merge_cells_crate_mut()
+                    .merged_ranges_mut()
                     .set_attributes(&mut reader, e);
             }
             b"conditionalFormatting" => {
@@ -150,19 +150,19 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.add_conditional_formatting_collection(obj);
             }
             b"worksheet" => {
-                worksheet.kept_relationships_mut().set_namespaces(e);
+                worksheet.kept_content_mut().set_namespaces(e);
             }
             b"controls" => {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
                     *worksheet.sheet_controls_mut() = crate::structs::SheetControls::read(&tree);
                 }
             }
             name if KEPT_ELEMENTS.contains(&name) => {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
                     let name = String::from_utf8_lossy(name).to_string();
-                    worksheet.kept_relationships_mut().add_tree(&name, tree);
+                    worksheet.kept_content_mut().add_tree(&name, tree);
                 }
             }
             // An extension of the sheet the model does not read (sparklines,
@@ -173,9 +173,9 @@ fn read_from_reader<R: io::BufRead>(
                 Some("{78C0D931-6437-407d-A8EE-F0AAD7539E65}" | "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}")
             ) =>
             {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {
-                    worksheet.kept_relationships_mut().add_tree("ext", tree);
+                    worksheet.kept_content_mut().add_tree("ext", tree);
                 }
             }
             b"x14:conditionalFormattings" => {
@@ -282,10 +282,10 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet.header_footer_mut().set_options(e);
             }
             name if KEPT_ELEMENTS.contains(&name) => {
-                let context = worksheet.kept_relationships().context();
+                let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, true, &context) {
                     let name = String::from_utf8_lossy(name).to_string();
-                    worksheet.kept_relationships_mut().add_tree(&name, tree);
+                    worksheet.kept_content_mut().add_tree(&name, tree);
                 }
             }
             // How the furigana of the sheet are shown.

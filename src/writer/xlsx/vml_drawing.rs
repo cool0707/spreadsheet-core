@@ -304,7 +304,7 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
             if written.iter().any(|w| w == id) {
                 continue;
             }
-            if let Some(tree) = worksheet.kept_relationships().shapetype(id) {
+            if let Some(tree) = worksheet.kept_content().shapetype(id) {
                 crate::tree::write_tree(tree, &mut writer);
                 written.push(id.to_string());
             }
@@ -333,7 +333,7 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
         if written.contains(&id) {
             continue;
         }
-        if let Some(tree) = worksheet.kept_relationships().shapetype(id) {
+        if let Some(tree) = worksheet.kept_content().shapetype(id) {
             crate::tree::write_tree(tree, &mut writer);
         }
         written.push(id);

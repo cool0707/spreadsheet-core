@@ -41,7 +41,7 @@ pub(crate) fn read(
                     .and_then(|x| std::str::from_utf8(x).ok())
                 {
                     worksheet
-                        .kept_relationships_mut()
+                        .kept_content_mut()
                         .add_xml("v:shapetype", xml.trim_start());
                 }
                 continue;
@@ -108,7 +108,7 @@ pub(crate) fn read(
                     crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options)
                 {
                     worksheet
-                        .kept_relationships_mut()
+                        .kept_content_mut()
                         .add_tree("v:shapetype", tree);
                 }
             }

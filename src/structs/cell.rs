@@ -314,8 +314,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn set_value_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.cell_value.set_value_crate(value);
+    pub(crate) fn set_result<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.cell_value.set_result(value);
         self
     }
 
@@ -326,8 +326,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn set_value_string_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        self.cell_value.set_value_string_crate(value);
+    pub(crate) fn set_result_string<S: Into<String>>(&mut self, value: S) -> &mut Self {
+        self.cell_value.set_result_string(value);
         self
     }
 
@@ -338,8 +338,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn set_value_bool_crate(&mut self, value: bool) -> &mut Self {
-        self.cell_value.set_value_bool_crate(value);
+    pub(crate) fn set_result_bool(&mut self, value: bool) -> &mut Self {
+        self.cell_value.set_result_bool(value);
         self
     }
 
@@ -450,8 +450,8 @@ impl Cell {
     }
 
     #[inline]
-    pub(crate) fn data_type_crate(&self) -> &str {
-        self.cell_value.data_type_crate()
+    pub(crate) fn type_code(&self) -> &str {
+        self.cell_value.type_code()
     }
 
     #[inline]
@@ -667,11 +667,11 @@ impl Cell {
                         let mut item = SharedStringItem::default();
                         item.read_until(reader, b"is");
                         if let Some(v) = item.rich_text() {
-                            self.cell_value.set_rich_text_crate(v.clone());
+                            self.cell_value.set_result_rich_text(v.clone());
                         } else if let Some(v) = item.text() {
-                            self.set_value_string_crate(v.value());
+                            self.set_result_string(v.value());
                         } else {
-                            self.set_value_string_crate("");
+                            self.set_result_string("");
                         }
                     }
                     b"t" => {
@@ -684,7 +684,7 @@ impl Cell {
                         }
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap()));
-                        self.set_value_string_crate(text);
+                        self.set_result_string(text);
                         reader.config_mut().trim_text(true);
 
                     }
@@ -693,7 +693,7 @@ impl Cell {
                         let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap()));
                         match type_value.as_str() {
                             "str" => {
-                                self.set_value_string_crate(text);
+                                self.set_result_string(text);
                             }
                             "s" => {
                                 if let Ok(index) = text.parse::<usize>() {
@@ -706,13 +706,13 @@ impl Cell {
                             }
                             "b" => {
                                 let prm = text == "1";
-                                self.set_value_bool_crate(prm);
+                                self.set_result_bool(prm);
                             }
                             "e" => {
                                 self.set_error(text);
                             }
                             "" | "n" => {
-                                self.set_value_crate(text);
+                                self.set_result(text);
                             }
                             _ => {}
                         }
@@ -730,16 +730,16 @@ impl Cell {
                     // an empty-string formula result must keep `t="str"` on write.
                     b"v" => match type_value.as_str() {
                         "str" => {
-                            self.set_value_string_crate(String::new());
+                            self.set_result_string(String::new());
                         }
                         "b" => {
-                            self.set_value_bool_crate(false);
+                            self.set_result_bool(false);
                         }
                         "e" => {
                             self.set_error(String::new());
                         }
                         "" | "n" => {
-                            self.set_value_crate(String::new());
+                            self.set_result(String::new());
                         }
                         _ => {}
                     },
@@ -773,12 +773,12 @@ impl Cell {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let coordinate = self.coordinate.to_string();
         attributes.push(("r", &coordinate).into());
-        if self.data_type_crate() == "s"
-            || self.data_type_crate() == "b"
-            || self.data_type_crate() == "str"
-            || self.data_type_crate() == "e"
+        if self.type_code() == "s"
+            || self.type_code() == "b"
+            || self.type_code() == "str"
+            || self.type_code() == "e"
         {
-            attributes.push(("t", self.data_type_crate()).into());
+            attributes.push(("t", self.type_code()).into());
         }
         let xf_index_str: String;
         let xf_index = stylesheet.set_style(self.style());
@@ -802,7 +802,7 @@ impl Cell {
         // still holds the error that stands for it.
         let value_meta_index_str: String;
         if self.value_meta_index.has_value()
-            && self.data_type_crate() == "e"
+            && self.type_code() == "e"
             && cell_metadata.use_value(self.value_meta_index.value())
         {
             value_meta_index_str = self.value_meta_index.value().to_string();
@@ -836,7 +836,7 @@ impl Cell {
         } else {
             // (A text result that starts or ends with white space keeps it.)
             let value = self.value();
-            let preserve = self.data_type_crate() == "str"
+            let preserve = self.type_code() == "str"
                 && (value.starts_with(char::is_whitespace) || value.ends_with(char::is_whitespace));
             let attributes: crate::structs::AttrCollection = if preserve {
                 vec![("xml:space", "preserve").into()]
@@ -846,7 +846,7 @@ impl Cell {
             write_start_tag(writer, "v", attributes, false);
 
             // todo use typed value
-            match self.data_type_crate() {
+            match self.type_code() {
                 "s" => {
                     let val_index = shared_string_table.set_cell(self.cell_value());
                     write_text_node(writer, val_index.to_string());
@@ -973,8 +973,8 @@ mod tests {
 
         assert_eq!(cell.formula(), "IF(TRUE,\"\",\"x\")");
         assert_eq!(cell.value(), "");
-        // The writer emits `t` from `data_type_crate`; it must stay "str" so the
+        // The writer emits `t` from `type_code`; it must stay "str" so the
         // empty-string result is not silently downgraded to a blank/untyped cell.
-        assert_eq!(cell.data_type_crate(), "str");
+        assert_eq!(cell.type_code(), "str");
     }
 }

@@ -41,24 +41,6 @@ impl CommentRowTarget {
     }
 
     #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn adjustment_insert_row(&mut self, num_rows: u32) {
-        let value = self.value.value() + num_rows;
-        self.value.set_value(value);
-    }
-
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn adjustment_remove_row(&mut self, num_row: u32) {
-        if self.value.value() > num_row {
-            let value = self.value.value() - num_row;
-            self.value.set_value(value);
-        } else {
-            self.value.set_value(1);
-        }
-    }
-
-    #[inline]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

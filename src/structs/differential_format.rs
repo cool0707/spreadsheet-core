@@ -66,10 +66,10 @@ impl DifferentialFormat {
     #[inline]
     pub(crate) fn style(&self) -> Style {
         let mut style = Style::default();
-        style.set_font_crate(self.font.as_deref().cloned());
-        style.set_fill_crate(self.fill.clone());
-        style.set_borders_crate(self.borders.as_deref().cloned());
-        style.set_alignment_crate(self.alignment.clone());
+        style.set_font_opt(self.font.as_deref().cloned());
+        style.set_fill_opt(self.fill.clone());
+        style.set_borders_opt(self.borders.as_deref().cloned());
+        style.set_alignment_opt(self.alignment.clone());
         if let Some(v) = &self.numbering_format {
             style.set_numbering_format(v.clone());
         }
@@ -151,15 +151,15 @@ impl DifferentialFormat {
         match (id, code) {
             (Some(id), Some(code)) => {
                 obj.set_format_code(code);
-                obj.set_number_format_id_crate(id);
+                obj.set_number_format_id_as_read(id);
             }
             (_, Some(code)) => {
                 obj.set_format_code(code);
             }
             (Some(id), None) => {
-                obj.set_number_format_id_crate(id);
+                obj.set_number_format_id_as_read(id);
                 if let Some(code) = super::numbering_format::FILL_BUILT_IN_FORMAT_CODES.get(&id) {
-                    obj.set_format_code_crate(*code);
+                    obj.set_format_code_as_read(*code);
                 }
             }
             (None, None) => return None,

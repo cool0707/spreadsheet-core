@@ -25,7 +25,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 ) -> Result<(), XlsxError> {
     let mut rels = PartRelationships::new();
     // The parts kept as read (the sensitivity label, the ribbon...).
-    wb.package_relationships()
+    wb.package_kept()
         .add_relationships(&mut rels, writer_mng)?;
 
     rels.add(OFCDOC_NS, PKG_WORKBOOK);

@@ -82,7 +82,7 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
                     wb.set_calculation_properties(obj);
                 }
                 b"workbook" => {
-                    wb.kept_relationships_mut().set_namespaces(e);
+                    wb.kept_content_mut().set_namespaces(e);
                 }
                 // (`mc:AlternateContent`: where Excel saved the file, `x15ac:absPath`, which
                 // the paths of external links relative to it are taken from.)
@@ -90,10 +90,10 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
                     if !is_empty =>
                 {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
-                    let context = wb.kept_relationships().context();
+                    let context = wb.kept_content().context();
                     let read = crate::tree::Tree::read_element(&mut reader, e, false, &context);
                     if let Ok(tree) = read {
-                        wb.kept_relationships_mut().add_tree(&name, tree);
+                        wb.kept_content_mut().add_tree(&name, tree);
                     }
                 }
                 // What the model has nothing for, kept as read: custom views, the size of the OLE object of the workbook, smart
@@ -107,10 +107,10 @@ pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, Xl
                 b"functionGroups" | b"oleSize" | b"customWorkbookViews" | b"smartTagPr" | b"xr:revisionPtr"
                 | b"smartTagTypes" | b"webPublishing" | b"fileRecoveryPr" | b"webPublishObjects" => {
                     let name = String::from_utf8_lossy(e.name().into_inner()).to_string();
-                    let context = wb.kept_relationships().context();
+                    let context = wb.kept_content().context();
                     let read = crate::tree::Tree::read_element(&mut reader, e, is_empty, &context);
                     if let Ok(tree) = read {
-                        wb.kept_relationships_mut().add_tree(&name, tree);
+                        wb.kept_content_mut().add_tree(&name, tree);
                     }
                 }
                 b"definedName" => {

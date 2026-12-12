@@ -67,7 +67,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // The relationships read that what is written as it was read refers to
     // (by the ids read): the first, for their ids to stay.
     let mut rels = PartRelationships::new();
-    wb.kept_relationships()
+    wb.kept_content()
         .add_relationships(&mut rels, writer_mng)?;
     let _ids = crate::tree::RelationshipIds::enter(rels.renamed());
 
@@ -253,7 +253,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
 /// Writes the elements named `name` kept as they were read.
 fn write_kept(wb: &Workbook, writer: &mut Writer<io::Cursor<Vec<u8>>>, name: &str) {
-    wb.kept_relationships().write_trees(name, writer);
+    wb.kept_content().write_trees(name, writer);
 }
 
 /// The type of the workbook part: the one it was read with (it is that of

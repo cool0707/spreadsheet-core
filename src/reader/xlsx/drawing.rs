@@ -9,9 +9,9 @@ pub(crate) fn read(
     worksheet: &mut Worksheet,
     drawing_file: &[u8],
     drawing_relationships: Option<&Relationships<'_>>,
-    chart_parts: &PartStore,
+    parts: &PartStore,
 ) {
-    if let Some(drawing) = read_drawing(drawing_file, drawing_relationships, chart_parts) {
+    if let Some(drawing) = read_drawing(drawing_file, drawing_relationships, parts) {
         worksheet.set_worksheet_drawing(drawing);
     }
 }

@@ -95,7 +95,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     let (shared_string_table, has_macros) = (writing.shared_string_table, writing.has_macros);
     let mut rels = PartRelationships::new();
     worksheet
-        .kept_relationships()
+        .kept_content()
         .add_relationships(&mut rels, writer_mng)?;
     worksheet
         .sheet_controls()
@@ -273,7 +273,7 @@ fn write_columns_and_rows(
 ) {
     let mut column_dimensions = worksheet.columns().clone();
     column_dimensions
-        .calculation_auto_width(worksheet.cell_collection(), worksheet.merge_cells_crate());
+        .calculation_auto_width(worksheet.cell_collection(), worksheet.merged_ranges());
     column_dimensions.write_to(writer, stylesheet);
 
     write_sheet_data(
@@ -397,7 +397,7 @@ fn write_worksheet_features(
     write_kept(writer, worksheet, "dataConsolidate");
     write_kept(writer, worksheet, "customSheetViews");
 
-    worksheet.merge_cells_crate().write_to(writer);
+    worksheet.merged_ranges().write_to(writer);
     let phonetic = worksheet.phonetic_properties().copied().unwrap_or_default();
     crate::writer::driver::write_text_node_no_escape(writer, phonetic.to_xml());
 
@@ -429,7 +429,7 @@ fn write_worksheet_extensions(
     write_tables_and_objects(writer, worksheet, parts, rels);
 
     let cf2010 = worksheet.conditional_formatting_2010_collection();
-    let kept = worksheet.kept_relationships().has("ext");
+    let kept = worksheet.kept_content().has("ext");
     if worksheet.data_validations_2010().is_some() || !cf2010.is_empty() || kept {
         write_start_tag(writer, "extLst", vec![], false);
         if !cf2010.is_empty() {
@@ -453,14 +453,14 @@ fn write_worksheet_extensions(
             v.write_to(writer);
         }
         // the extensions kept as read (sparklines, slicers, timelines...)
-        worksheet.kept_relationships().write_trees("ext", writer);
+        worksheet.kept_content().write_trees("ext", writer);
         write_end_tag(writer, "extLst");
     }
 }
 
 /// Writes the elements named `name` kept as they were read.
 fn write_kept(writer: &mut InternalWriter, worksheet: &Worksheet, name: &str) {
-    worksheet.kept_relationships().write_trees(name, writer);
+    worksheet.kept_content().write_trees(name, writer);
 }
 
 /// Writes rows and their contained cells to the worksheet.

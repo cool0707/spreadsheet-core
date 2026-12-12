@@ -1379,7 +1379,7 @@ impl Worksheet {
         self.set_worksheet_drawing(c.drawing);
         for id in c.pictures {
             if !self.refers_to_kept(&id) {
-                self.kept_relationships_mut().remove(&id);
+                self.kept_content_mut().remove(&id);
             }
         }
         Ok(cell)

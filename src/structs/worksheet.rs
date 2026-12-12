@@ -66,7 +66,7 @@ use crate::{
 /// A Worksheet Object.
 #[derive(Clone, Debug, Default)]
 pub struct Worksheet {
-    kept_relationships:                crate::structs::KeptRelationships,
+    kept_content:                crate::structs::KeptContent,
     /// The attributes of `sheetPr` read that the model has nothing for
     /// (`filterMode`, `enableFormatConditionsCalculation`...).
     sheet_pr_attributes:               Vec<(Box<str>, Box<str>)>,
@@ -882,14 +882,14 @@ impl Worksheet {
     /// (This method is crate only.)
     // Get Merge Cells Object
     #[inline]
-    pub(crate) fn merge_cells_crate(&self) -> &MergeCells {
+    pub(crate) fn merged_ranges(&self) -> &MergeCells {
         &self.merge_cells
     }
 
     /// (This method is crate only.)
     // Get Merge Cells Object in mutable.
     #[inline]
-    pub(crate) fn merge_cells_crate_mut(&mut self) -> &mut MergeCells {
+    pub(crate) fn merged_ranges_mut(&mut self) -> &mut MergeCells {
         &mut self.merge_cells
     }
 
@@ -982,7 +982,7 @@ impl Worksheet {
     #[inline]
     pub fn calculation_auto_width(&mut self) -> &mut Self {
         let cells = self.cell_collection().clone();
-        let merge_cells = self.merge_cells_crate().clone();
+        let merge_cells = self.merged_ranges().clone();
         self.columns
             .calculation_auto_width(&cells, &merge_cells);
         self
@@ -2174,8 +2174,8 @@ impl Worksheet {
         self.sheet_controls.rewrite_formulas(&mut |formula| f.text(host, formula));
         let mut rw = crate::helper::rewrite::FormulaXml { host, f };
         self.worksheet_drawing.rewrite_xml(&mut rw);
-        self.kept_relationships.rewrite_xml(&mut rw);
-        self.sheet_controls.rewrite_parts(&mut rw);
+        self.kept_content.rewrite_xml(&mut rw);
+        self.sheet_controls.rewrite_xml(&mut rw);
     }
 
     /// Moves what the sheet has where rows or columns are inserted or
@@ -2266,8 +2266,8 @@ impl Worksheet {
         });
         let title = self.title.to_string();
         let mut rw = crate::helper::rewrite::AreaXml { sheet: &title, edit, own: true };
-        self.kept_relationships.rewrite_xml(&mut rw);
-        self.kept_relationships.shift_elements(edit);
+        self.kept_content.rewrite_xml(&mut rw);
+        self.kept_content.shift_elements(edit);
         self.shift_ignored_errors(edit);
     }
 
@@ -2392,8 +2392,8 @@ impl Worksheet {
         }
         let title = self.title.to_string();
         let mut rw = crate::helper::rewrite::AreaXml { sheet: &title, edit, own: true };
-        self.kept_relationships.rewrite_xml(&mut rw);
-        self.kept_relationships.shift_elements(edit);
+        self.kept_content.rewrite_xml(&mut rw);
+        self.kept_content.shift_elements(edit);
         self.shift_ignored_errors(edit);
     }
 
@@ -2408,8 +2408,8 @@ impl Worksheet {
         let mut f = crate::helper::formula::Rewriter::new(&mut renamed);
         let mut rw = crate::helper::rewrite::FormulaXml { host: None, f: &mut f };
         self.worksheet_drawing.rewrite_xml(&mut rw);
-        self.kept_relationships.rewrite_xml(&mut rw);
-        self.sheet_controls.rewrite_parts(&mut rw);
+        self.kept_content.rewrite_xml(&mut rw);
+        self.sheet_controls.rewrite_xml(&mut rw);
         for control in &mut self.vml_controls {
             control.rewrite_formulas(&mut |formula| f.text(None, formula));
         }
@@ -2449,19 +2449,19 @@ impl Worksheet {
     /// read from the file.
     #[must_use]
     pub fn pivot_table_areas(&self) -> Vec<String> {
-        self.kept_relationships.pivot_locations()
+        self.kept_content.pivot_locations()
     }
 
     /// The relationships to parts the model has nothing for, kept with those
     /// parts and the elements that refer to them.
     #[inline]
-    pub(crate) fn kept_relationships(&self) -> &crate::structs::KeptRelationships {
-        &self.kept_relationships
+    pub(crate) fn kept_content(&self) -> &crate::structs::KeptContent {
+        &self.kept_content
     }
 
     #[inline]
-    pub(crate) fn kept_relationships_mut(&mut self) -> &mut crate::structs::KeptRelationships {
-        &mut self.kept_relationships
+    pub(crate) fn kept_content_mut(&mut self) -> &mut crate::structs::KeptContent {
+        &mut self.kept_content
     }
 
     #[inline]
@@ -2538,7 +2538,7 @@ impl Worksheet {
     /// Whether what the model keeps of the sheet as read, or its controls,
     /// refer to the relationship `id`.
     pub(crate) fn refers_to_kept(&self, id: &str) -> bool {
-        self.kept_relationships.refers_to(id) || self.sheet_controls.refers_to(id)
+        self.kept_content.refers_to(id) || self.sheet_controls.refers_to(id)
     }
 
     /// (This method is crate only.)

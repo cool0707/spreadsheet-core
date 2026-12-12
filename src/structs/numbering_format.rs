@@ -103,7 +103,7 @@ impl NumberingFormat {
     }
 
     #[inline]
-    pub(crate) fn set_number_format_id_crate(&mut self, value: u32) -> &mut Self {
+    pub(crate) fn set_number_format_id_as_read(&mut self, value: u32) -> &mut Self {
         self.number_format_id = value;
         self
     }
@@ -135,7 +135,7 @@ impl NumberingFormat {
     }
 
     #[inline]
-    pub(crate) fn set_format_code_crate<S: Into<String>>(&mut self, value: S) -> &mut Self {
+    pub(crate) fn set_format_code_as_read<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.format_code = value.into().into_boxed_str();
         self
     }

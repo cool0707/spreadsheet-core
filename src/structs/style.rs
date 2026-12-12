@@ -125,7 +125,7 @@ impl Style {
     }
 
     #[inline]
-    pub(crate) fn set_font_crate(&mut self, value: Option<Font>) -> &mut Self {
+    pub(crate) fn set_font_opt(&mut self, value: Option<Font>) -> &mut Self {
         self.font = value.map(Box::new);
         self
     }
@@ -215,7 +215,7 @@ impl Style {
     }
 
     #[inline]
-    pub(crate) fn set_fill_crate(&mut self, value: Option<Fill>) -> &mut Self {
+    pub(crate) fn set_fill_opt(&mut self, value: Option<Fill>) -> &mut Self {
         self.fill = value.map(Box::new);
         self
     }
@@ -258,7 +258,7 @@ impl Style {
     }
 
     #[inline]
-    pub(crate) fn set_borders_crate(&mut self, value: Option<Borders>) -> &mut Self {
+    pub(crate) fn set_borders_opt(&mut self, value: Option<Borders>) -> &mut Self {
         self.borders = value.map(Box::new);
         self
     }
@@ -300,7 +300,7 @@ impl Style {
     }
 
     #[inline]
-    pub(crate) fn set_alignment_crate(&mut self, value: Option<Alignment>) -> &mut Self {
+    pub(crate) fn set_alignment_opt(&mut self, value: Option<Alignment>) -> &mut Self {
         self.alignment = value;
         self
     }
@@ -460,7 +460,7 @@ impl Style {
 
     #[inline]
     #[allow(dead_code)]
-    pub(crate) fn set_protection_crate(&mut self, value: Option<Protection>) -> &mut Self {
+    pub(crate) fn set_protection_opt(&mut self, value: Option<Protection>) -> &mut Self {
         self.protection = value;
         self
     }

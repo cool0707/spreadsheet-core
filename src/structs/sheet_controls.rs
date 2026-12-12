@@ -955,7 +955,7 @@ impl SheetControls {
     }
 
     /// Rewrites the XML of the `ActiveX` controls' parts.
-    pub(crate) fn rewrite_parts(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
+    pub(crate) fn rewrite_xml(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for c in &mut self.list {
             if let Some(ControlPart::ActiveX(part)) = &mut c.part {
                 part.0.rewrite_xml(rw);

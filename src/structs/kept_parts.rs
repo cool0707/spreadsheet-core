@@ -9,7 +9,7 @@
 //! read is kept like this instead.
 //!
 //! The same for the parts the model has nothing for, which the workbook and
-//! its sheets refer to (`KeptRelationships`): external links, slicers and
+//! its sheets refer to (`KeptContent`): external links, slicers and
 //! timelines with their caches, the properties of form controls, custom XML.
 
 use std::{
@@ -281,7 +281,7 @@ impl<'a> PartStore<'a> {
         let Some(rels) = self.bytes(&rels_path(path)) else { return Vec::new() };
         read_relationships(&rels)
             .into_iter()
-            .filter(|r| !r.external && KeptRelationships::is_kept_type(&r.rel_type))
+            .filter(|r| !r.external && KeptContent::is_kept_type(&r.rel_type))
             .map(|r| {
                 let target = join_paths(directory(path), &r.target);
                 (r.id, r.rel_type, target)
@@ -644,7 +644,7 @@ impl KeptPart {
 /// written with the ids read replaced by those written
 /// ([`crate::tree::RelationshipIds`]).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct KeptRelationships {
+pub(crate) struct KeptContent {
     /// (id read, type, the part).
     list: Vec<(String, String, KeptPart)>,
     /// (name of the element, the element as read).
@@ -654,7 +654,7 @@ pub(crate) struct KeptRelationships {
     namespaces: Vec<(String, String)>,
 }
 
-impl KeptRelationships {
+impl KeptContent {
     /// The names of the parts kept, as read.
     pub(crate) fn each_path(&self, f: &mut dyn FnMut(&str)) {
         for (_, _, part) in &self.list {
@@ -733,11 +733,11 @@ impl KeptRelationships {
         for (_, _, part) in &mut self.list {
             part.rewrite_xml(rw);
         }
-        self.rewrite_elements(rw);
+        self.rewrite_kept_elements(rw);
     }
 
     /// Rewrites the elements kept (not the parts).
-    pub(crate) fn rewrite_elements(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
+    pub(crate) fn rewrite_kept_elements(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for (_, tree) in &mut self.xml {
             if crate::helper::rewrite::rewrite_tree(tree, rw) {
                 crate::helper::rewrite::remove_emptied_tree(tree);
