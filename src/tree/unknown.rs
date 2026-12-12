@@ -422,6 +422,21 @@ impl Unknown {
             .push(Child { after: last, tree });
     }
 
+    /// The children kept after a child named `from` that the struct knows
+    /// kept after its first one named `to` instead (`None`: before all the
+    /// children it knows): for a struct that writes `from` elsewhere, or
+    /// no more.
+    pub(crate) fn replace_after(&mut self, from: &str, to: Option<&str>) {
+        let Some(data) = &mut self.0 else {
+            return;
+        };
+        for c in &mut data.children {
+            if c.after.as_ref().is_some_and(|(name, _)| &**name == from) {
+                c.after = to.map(|name| (name.into(), 0));
+            }
+        }
+    }
+
     /// The attributes kept: (name as written, value).
     pub fn attributes(&self) -> impl Iterator<Item = (&str, &str)> {
         self.0

@@ -53,6 +53,15 @@ impl NonVisualShapeProperties {
             .any(|(k, v)| &**k == "txBox" && matches!(&**v, "1" | "true"))
     }
 
+    /// A text box's (`xdr:cNvSpPr/@txBox`), or not.
+    pub fn set_text_box(&mut self, on: bool) -> &mut Self {
+        self.shape_attributes.retain(|(k, _)| &**k != "txBox");
+        if on {
+            self.shape_attributes.push(("txBox".into(), "1".into()));
+        }
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn non_visual_drawing_properties(&self) -> &NonVisualDrawingProperties {

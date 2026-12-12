@@ -543,6 +543,34 @@ impl RunProperties {
         self
     }
 
+    /// An attribute not modelled otherwise set: where it is, or after the
+    /// others.
+    pub(crate) fn set_other_attribute(&mut self, name: &str, value: &str) {
+        match self.other_attributes.iter_mut().find(|(k, _)| &**k == name) {
+            Some(a) => a.1 = value.into(),
+            None => self.other_attributes.push((name.into(), value.into())),
+        }
+    }
+
+    /// Takes away its fill, of any kind.
+    pub fn remove_fill(&mut self) -> &mut Self {
+        self.no_fill = None;
+        self.solid_fill = None;
+        self.gradient_fill = None;
+        for name in ["a:blipFill", "a:pattFill", "a:grpFill"] {
+            self.unknown.remove_children(name);
+        }
+        self
+    }
+
+    /// Takes away its fonts (`a:latin`, `a:ea`, `a:cs`).
+    pub fn remove_fonts(&mut self) -> &mut Self {
+        self.latin_font = None;
+        self.east_asian_font = None;
+        self.complex_script_font = None;
+        self
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

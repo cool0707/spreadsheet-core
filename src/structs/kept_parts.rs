@@ -105,18 +105,6 @@ impl<R: Read + io::Seek> Package for Archive<R> {
     }
 }
 
-/// Parts held in memory.
-struct Held(HashMap<String, Vec<u8>>);
-
-impl Package for Held {
-    fn read(&self, path: &str) -> Result<Vec<u8>, zip::result::ZipError> {
-        self.0
-            .get(path)
-            .cloned()
-            .ok_or(zip::result::ZipError::FileNotFound)
-    }
-}
-
 /// The package being read: the one place its parts are read from, with
 /// their content types. A part is read when the reader of what refers to it
 /// asks for it, and nothing of the package stays once the workbook is read.
@@ -146,31 +134,6 @@ impl<'a> PartStore<'a> {
             store.read_content_types(&data);
         }
         Ok(store)
-    }
-
-    /// A package of the parts given (name, content): what an object made
-    /// here is read from, as one of a file is.
-    pub(crate) fn of_parts(parts: Vec<(String, Vec<u8>)>) -> PartStore<'static> {
-        PartStore {
-            package:   Box::new(Held(parts.into_iter().collect())),
-            overrides: HashMap::new(),
-            defaults:  HashMap::new(),
-            extension_types: Vec::new(),
-            workbook_caches: std::sync::OnceLock::new(),
-        }
-    }
-
-    /// The relationships given, as those of the part at `path`.
-    pub(crate) fn relationships_made(
-        &self,
-        path: &str,
-        list: Vec<ReadRelationship>,
-    ) -> Relationships<'_> {
-        Relationships {
-            store: self,
-            dir: directory(path).to_string(),
-            list,
-        }
     }
 
     /// The part at `path`, to read from: an error when it is not there or

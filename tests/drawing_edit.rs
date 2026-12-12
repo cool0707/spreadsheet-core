@@ -288,6 +288,64 @@ fn effects_are_set_and_taken_away() {
     );
 }
 
+/// A shape whose effects have colors of every kind, their alphas before
+/// other transforms: a color of the theme, one the model keeps as read
+/// (`a:sysClr`), and an effect it keeps as read (`a:blur`).
+const EFFECTS: &str = r#"<xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="3" name="Fx 2"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="609600" y="190500"/><a:ext cx="1219200" cy="762000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:effectLst><a:blur rad="100"/><a:glow rad="12700"><a:schemeClr val="accent2"><a:alpha val="40000"/><a:satMod val="175000"/></a:schemeClr></a:glow><a:outerShdw blurRad="50800" dist="38100" dir="2700000" kx="10"><a:sysClr val="windowText" lastClr="000000"><a:alpha val="40000"/><a:shade val="50000"/></a:sysClr></a:outerShdw><a:reflection stA="45000" endPos="65000" dist="50800" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"#;
+
+#[test]
+fn the_colors_of_effects_keep_their_other_transforms() {
+    let drawing = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{EFFECTS}</xdr:wsDr>"#
+    );
+    let file = std::fs::read("./tests/test_files/aaa.xlsx").unwrap();
+    let file = replaced(&file, "xl/drawings/drawing1.xml", drawing.as_bytes());
+    let mut book = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
+
+    // A transparency: the alpha after the other transforms of the color.
+    let fade = Effect {
+        transparency: Some(25.0),
+        ..Default::default()
+    };
+    let e = ObjectEdit {
+        shadow: Some(Some(fade.clone())),
+        glow: Some(Some(fade.clone())),
+        reflection: Some(Some(Effect {
+            distance: Some(3.0),
+            ..fade
+        })),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Fx 2"), &e).unwrap();
+    let a = anchor_of(&book, "Fx 2");
+    assert!(
+        a.contains(r#"<a:effectLst><a:blur rad="100"/><a:glow rad="12700"><a:schemeClr val="accent2"><a:satMod val="175000"/><a:alpha val="75000"/></a:schemeClr></a:glow><a:outerShdw blurRad="50800" dist="38100" dir="2700000" kx="10"><a:sysClr val="windowText" lastClr="000000"><a:shade val="50000"/><a:alpha val="75000"/></a:sysClr></a:outerShdw><a:reflection stA="75000" endPos="65000" dist="38100" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>"#),
+        "{a}"
+    );
+
+    // A color: in place of the one it has, with its alpha; opaque, without.
+    let e = ObjectEdit {
+        shadow: Some(Some(Effect {
+            color: Some("112233".into()),
+            ..Default::default()
+        })),
+        glow: Some(Some(Effect {
+            color: Some("445566".into()),
+            transparency: Some(0.0),
+            ..Default::default()
+        })),
+        reflection: Some(None),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Fx 2"), &e).unwrap();
+    let a = anchor_of(&book, "Fx 2");
+    assert!(
+        a.contains(r#"<a:effectLst><a:blur rad="100"/><a:glow rad="12700"><a:srgbClr val="445566"/></a:glow><a:outerShdw blurRad="50800" dist="38100" dir="2700000" kx="10"><a:srgbClr val="112233"><a:alpha val="75000"/></a:srgbClr></a:outerShdw></a:effectLst>"#),
+        "{a}"
+    );
+}
+
 #[test]
 fn the_text_box_is_set() {
     let mut book = book();

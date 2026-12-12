@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1・2 と 5 の一部を実施した。RAS は同じ名前のブランチで M0〜M5 と、M6 のここまでの分（`controls_of` の改名だけ）に合わせた。M6 の 6（RAS の表示の載せ替え）はまだ。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜4 と 5 の一部を実施した。RAS は同じ名前のブランチで M0〜M5 と、M6 のここまでの分（`controls_of` の改名だけ）に合わせた。M6 の 6（RAS の表示の載せ替え）はまだ。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -39,7 +39,7 @@
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
-| M6 | 1・2・4 は済み、5 は `theme_colors` だけ | 3（型付きの編集、`add_object` が XML を作らない）、5 の残り（色の計算の 1 本化、`controls_of` が木を直に読む、MS-OFORMS の解析の 1 本化、`xml_tree::Node`）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
+| M6 | 1〜4 は済み、5 は `theme_colors` だけ | 5 の残り（色の計算の 1 本化、`controls_of` が木を直に読む、MS-OFORMS の解析の 1 本化、`xml_tree::Node`）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -88,10 +88,13 @@
 - 読んだグラフの枠は、どれも `AnchorContent::other`（前は、型付きで読めるグラフだけ `graphic_frame` で、描画とは別の `chart_collection` にあった）。重なり順・位置・名前の変更は `edit_object`。
 - グラフの複製（`duplicate_object`）は前と同じく `AddError::NotCopied`。
 
-**M6 で決めたこと**（1・2）:
+**M6 で決めたこと**（1〜4）:
 - 描画は、アンカーと `mc:AlternateContent` を文書の順の 1 本の並びで持つ（`WorksheetDrawing::items()` の `DrawingItem::{Anchor, Alternate}`）。並びの順が描く順で、足したものは最後。`Place`・`Slot`・`ToWrite`・`Model`・`Image` の構造体はない。画像は「絵かグループを持つアンカー」で、`DrawingAnchor` の関数（`new_image`・`change_image`・`image_name` など）で扱う。
 - アンカーはいつもモデルから書く。読んだときにモデルから書いてみて比べる処理（`written_alike`）、`Debug` のハッシュ、行・列の編集で木も動かす処理（`adjust_both`・`move_both`）はない。消す前に、テストのブックのアンカー 1392 個（部品を参照するもの 61 個を含む）をモデルから書いて読んだものと比べ、違いが 1 個（比べ方の都合: 自分で `xmlns:a` を宣言する `a:blip`）だけなのを確かめた。
-- アンカーが持つのは、モデルが読まない中身が参照する部品だけ（`AnchorParts`: グラフの部品・SmartArt・リンク。`KeptShape` はない）。`KeptAnchor` は、読むときと `add_object` で、XML をモデルに読ませるまでの形としてだけ残る（3 でなくなる）。
+- アンカーが持つのは、モデルが読まない中身が参照する部品だけ（`AnchorParts`: グラフの部品・SmartArt・リンク。`KeptShape` はない）。`KeptAnchor` はない（読むときは `AnchorParts::read` が、アンカーの参照する部品を集める）。
+- 効果（影・光彩・反射）は構造体の上で変える（3）。`EffectList` は反射を型で持ち（`Reflection`。属性 14 個は書いたままの文字列）、`Glow` は `a:prstClr`・`a:srgbClr` も型で読む。色の変更は `EffectColor::recolor` の 1 か所（`Glow::color_mut`・`OuterShadow::color_mut`）で、モデルの色か、読んだままの色（`a:sysClr`・`a:hslClr`・`a:scrgbClr`。`Unknown` の木）の上で行う。透明度（`a:alpha`）はほかの変換の後に書く（`SchemeColor`・`RgbColorModelHex`・`PresetColor` の `set_alpha_last`、`Transforms::put_last`）。前の実装（一覧を書いて木で変えて読み直す）と書くものを比べ、違うのは 3 つ: 反射の属性がスキーマの順になる（前は足した属性が最後）、読んだままの子（`a:innerShdw`・`a:sysClr` など）に余分な `xmlns:a` が付かない、光彩にぼかし・角度・距離を与えても書かない（`a:glow` に無い属性で、前は書いていた）。
+- コントロールの写しの文字の書式（`format_text`）は `TextBody` の上の 1 実装（3）。前の `format_tree_text` は、`TextBody` を書いた木を変えて読み直すためのもので、木で持つ文字はなかった。`RunProperties` に `set_other_attribute`（下線 `u`）・`remove_fill`・`remove_fonts`、`Paragraph` に `run_mut` を足した。書くものは前と同じ。
+- `add_object` は `TwoCellAnchor` と `Shape`・`ConnectionShape`・`Picture` を直に組み立てる（3）。XML の文字列、`KeptAnchor::made`・`made_with_part`・`into_model_shape`・`into_model_frame`、絵のための偽の `PartStore`（`of_parts`・`relationships_made`・`Held`）はない。グラフの枠（`AnchorContent::other`）とテキスト ボックスのスタイルの `a:scrgbClr`（`StyleMatrixReferenceType::unknown`）は、モデルが木で持つので、決まった断片を木にする。グラフの部品は `AnchorParts::of_part` で持たせる。足したもの: `Blip::set_plain`（`a14:useLocalDpi` を書かない。前の `add_object` の絵と同じ形にするため）、`NonVisualShapeProperties::set_text_box`。図形・線・矢印・テキスト ボックス・絵・グラフと、その複製について、書いた描画・リレーション・[Content_Types] が前と 1 バイトも違わないことを確かめた。`duplicate_object` は前から構造体の複製で、変えていない。
 - テーマは、読んだ木を書き、名前・`a:clrScheme`・`a:fontScheme` はモデルのものを入れる（`Theme::written_tree`）。モデルの書式のスキーム（`format_scheme`）を変えても、木のあるテーマでは書かれない（読んだテーマのそこを変えるホストはない）。`clrScheme` と `fontScheme` の中でモデルが読まない子（Excel は書かない）は落ちる。
 - `Workbook::theme_colors` はモデルの色のスキーム（`ColorScheme::color_map`）から答える（テーマを書いて読み直さない）。
 - メモの枠と埋め込みオブジェクトの図形（VML の `Shape`）はいつもモデルから書く（4）。読んだ木とハッシュ（`KeptVml`・`set_kept`・`kept_unchanged`・`kept_type`・`model_hash`）はない。モデルが読まない属性と子要素は `Unknown` に持つ（`Shape`・`Fill`・`Stroke`・`Shadow`・`Path`・`ImageData`・`TextBox`・`ClientData`）。消す前に測ったところ、前のモデルが読んだとおりに書けたのは 61 個のうち 24 個（違いは `style` の改行、読まない属性と子要素、空の `v:textbox`）。`Unknown` を足した後は 60 個のうち 55 個が同じで、5 個は `v:shadow`・`v:fill`・`v:stroke` の順だけが違う（書く順は `v:fill`・`v:stroke`・`v:shadow`・`v:path`・`v:textbox`・`v:imagedata`・`x:ClientData`）。埋め込みオブジェクトの図形は 8 個とも同じ。
@@ -102,10 +105,11 @@
 - `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。
 - `WorksheetDrawing` の `*_collection()` は見方（`Vec<&T>`）で、`one_cell_anchor_collection()`・`two_cell_anchor_collection()` は絵のアンカーも含む。`*_collection_mut()` は `Vec<&mut T>`（足すのは `add_anchor`・`add_two_cell_anchor_collection` など）。`get_*` の別名、`forget_kept_shapes` はない。
 - `drawingml::controls::sheet_controls(ws)` は `controls_of(ws)`（`Worksheet::sheet_controls()` と名前が同じだった）。
-- `KeptAnchor::xml()`・`tree()` はない（アンカーの XML は `Worksheet::drawing_tree`）。
+- `KeptAnchor` はない（`xml()`・`tree()` も。アンカーの XML は `Worksheet::drawing_tree`）。
+- `EffectList` の反射は `reflection()`（`Reflection`）で、`unknown()` の木にはない。`Glow` の `a:prstClr`・`a:srgbClr` も `preset_color()`・`rgb_color_model_hex()` で、`unknown()` にはない。`edit_object` の光彩（`ObjectEdit::glow`）は、ぼかし・角度・距離を与えても書かない。
 
 **命名の整理の状態**（下の表。2026-12-12 に見直した）:
-- 直したもの: `chart_parts` → `parts`、`KeptRelationships` → `KeptContent`（`kept_content`・`package_kept`）、`rewrite_parts`・`rewrite_elements` → `rewrite_xml`・`rewrite_kept_elements`、`*_crate`（`set_result*`・`type_code`・`merged_ranges`・`set_*_opt`・`*_as_read`・`add_sheet_as_read`）、VML の `adjustment_*`（削除）、`Place`（なくなった）、`KeptShape`（なくなり、部品の持ち主は `AnchorParts`）、`KeptVmlShape` → `VmlControlShape`、`sheet_controls(ws)` → `controls_of(ws)`。
+- 直したもの: `chart_parts` → `parts`、`KeptRelationships` → `KeptContent`（`kept_content`・`package_kept`）、`rewrite_parts`・`rewrite_elements` → `rewrite_xml`・`rewrite_kept_elements`、`*_crate`（`set_result*`・`type_code`・`merged_ranges`・`set_*_opt`・`*_as_read`・`add_sheet_as_read`）、VML の `adjustment_*`（削除）、`Place`（なくなった）、`KeptShape`・`KeptAnchor`（なくなり、部品の持ち主は `AnchorParts`）、`KeptVmlShape` → `VmlControlShape`、`sheet_controls(ws)` → `controls_of(ws)`。
 - 残っているもの: `other_attributes`（8 ファイル。`Unknown` に替えるのは型の変更）、`Worksheet::value()`・`cell_value()`・`raw_value()` と `cells()`・`cell_collection()`（ホストから見える名前。xljs を合わせるときに）、`shift_ranges`・`shift_cells_within`・`shift_within`・`shift_elements`・`shift_ignored_errors` と `Coordinate::offset_col_num`・`offset_row_num`（`edit_lines` から呼ぶ補助）、`shape_id`・`spid`・`control_shape_id`・`ole_id` の型分け、`mirror`・copy・写しの統一（`CopyOf` は複製の元で、コントロールの写しではない）、`xml_tree::Node` と `tree::Node`。`PartStore.overrides` は [Content_Types] の Override そのものなので残す。
 
 M4 の計測（リリースビルド、`cargo run --release --example write_cells`。6 万行 × 10 列 = 60 万セル、文字列 1,000 種・数値・数式・2 列に書式）: 書く時間 728〜749 ms → 623〜672 ms。読む時間は 532〜600 ms で変わらない。
@@ -265,7 +269,7 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 
 1. **アンカー**: 文書の順の `Vec<DrawingAnchor>` 1 本にする。画像・1 つのセル・2 つのセル・シート・`AlternateContent` の各コレクションと、`Place` での並べ替え（`to_write`・`slots`）、`Slot`・`ToWrite`・`Model` の選び分けをなくす。`Image` は「絵かグループを持つアンカー」の見方にする。
 2. **「読んだまま」のハッシュ**: モデルが読まない中身（SmartArt など）の部品の持ち主としての役割だけを残し、名前を分ける。読むときの `written_alike`（書いて読み直して比べる）、保存のたびの 4 回のハッシュ、行・列の編集でのモデルと木の両方の更新（`adjust_both`・`move_both`）をなくす。`Theme` の `KeptTheme` も同じ方針で、型付きか木かのどちらか 1 つにする。
-3. **型付きの編集**: `object_edit.rs` の効果（`effects`）と文字の書式（`format_text`・`format_tree_text`）を構造体の上で行う。`add_object` は XML の文字列と偽の `RawFile` を作らず、構造体を直に組み立てる。
+3. **型付きの編集**（済み）: `object_edit.rs` の効果（`effects`）と文字の書式（`format_text`・`format_tree_text`）を構造体の上で行う。`add_object` は XML の文字列と偽の `RawFile` を作らず、構造体を直に組み立てる。
 4. **VML**: 1 つの `v:shape` を 2 通りに解析して片方を捨てるのをやめる。メモの枠の「型 + 木 + ハッシュ」を 1 つにする。図形の番号の割り当てを 1 か所にする（書き手と `control_add.rs` の両方にある）。
 5. **モデルを読む側**:
    - `Workbook::theme_colors` は `ColorScheme::color_map` から返す。テーマの色の表と色合いの計算を 1 実装にする（`drawingml/color.rs`・`helper/color.rs`・`gridcraft-model` の 3 つある）。

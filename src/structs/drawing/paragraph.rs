@@ -90,6 +90,11 @@ impl Paragraph {
     }
 
     #[inline]
+    pub fn run_mut(&mut self) -> &mut [Run] {
+        &mut self.run
+    }
+
+    #[inline]
     pub fn add_run(&mut self, value: Run) {
         self.run.push(value);
     }

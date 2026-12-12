@@ -115,6 +115,12 @@ pub use self::tile_rectangle::*;
 mod glow;
 pub use self::glow::*;
 
+mod reflection;
+pub use self::reflection::*;
+
+mod effect_color;
+pub(crate) use self::effect_color::EffectColor;
+
 mod soft_edge;
 pub use self::soft_edge::*;
 

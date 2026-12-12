@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use super::{
+    EffectColor,
     PresetColor,
     RgbColorModelHex,
     SchemeColor,
@@ -264,6 +265,16 @@ impl OuterShadow {
     pub fn set_rgb_color_model_hex(&mut self, value: RgbColorModelHex) -> &mut Self {
         self.rgb_color_model_hex = Some(Box::new(value));
         self
+    }
+
+    /// Its color, to change it.
+    pub(crate) fn color_mut(&mut self) -> EffectColor<'_> {
+        EffectColor {
+            preset:  &mut self.preset_color,
+            scheme:  &mut self.scheme_color,
+            rgb:     &mut self.rgb_color_model_hex,
+            unknown: &mut self.unknown,
+        }
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

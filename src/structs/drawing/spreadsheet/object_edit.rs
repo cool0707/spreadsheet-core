@@ -9,16 +9,7 @@
 //! The places are in pixels of the sheet as its columns and rows are sized
 //! ([`Sizes`]), the anchors written in EMU (9525 a pixel).
 
-use std::{
-    fmt,
-    io::Cursor,
-};
-
-use quick_xml::{
-    Reader,
-    Writer,
-    events::Event,
-};
+use std::fmt;
 
 use super::{
     ConnectionShape,
@@ -41,16 +32,24 @@ use crate::{
     structs::drawing::{
         BodyProperties,
         EffectList,
+        Glow,
         NoFill,
+        OuterShadow,
         Outline,
         Paragraph,
         ParagraphProperties,
+        PercentageType,
+        PresetColor,
+        Reflection,
         RgbColorModelHex,
         Run,
         RunProperties,
+        SchemeColor,
+        SchemeColorValues,
         ShapeGuide,
         SolidFill,
         TextAlignmentTypeValues,
+        TextFontType,
         TextWrappingValues,
         Transform2D,
     },
@@ -950,7 +949,7 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
         }
     }
     if edit.effects() {
-        effects(pr, edit)?;
+        effects(pr, edit);
     }
     Ok(())
 }
@@ -964,194 +963,153 @@ fn solid(color: &str) -> SolidFill {
     fill
 }
 
-/// The effects of an effect list in the schema's order.
-const EFFECTS: [&str; 8] = [
-    "blur",
-    "fillOverlay",
-    "glow",
-    "innerShdw",
-    "outerShdw",
-    "prstShdw",
-    "reflection",
-    "softEdge",
-];
-
 /// 影, 光彩, 反射 set or taken away in the effect list (made when there is
-/// none), the other effects kept: on the list as written, read again.
-fn effects(pr: &mut ShapeProperties, edit: &ObjectEdit) -> Result<(), EditError> {
-    let xml = match pr.effect_list() {
-        Some(list) => {
-            let mut writer = Writer::new(Cursor::new(Vec::new()));
-            list.write_to(&mut writer);
-            String::from_utf8(writer.into_inner().into_inner()).unwrap_or_default()
-        }
-        None => "<a:effectLst/>".to_string(),
+/// none), the other effects kept.
+fn effects(pr: &mut ShapeProperties, edit: &ObjectEdit) {
+    if pr.effect_list().is_none() {
+        pr.set_effect_list(EffectList::default());
+    }
+    let Some(list) = pr.effect_list_mut() else {
+        return;
     };
-    let mut tree = Tree::parse(xml.as_bytes()).map_err(|_| EditError::NoFormat)?;
-    let list = tree.document_element().ok_or(EditError::NoFormat)?;
-    for (kind, effect) in [
-        ("glow", &edit.glow),
-        ("outerShdw", &edit.shadow),
-        ("reflection", &edit.reflection),
-    ] {
-        let Some(effect) = effect else { continue };
-        let old = child(&tree, list, kind);
-        match (effect, old) {
-            (None, Some(old)) => tree.remove(old),
-            (None, None) => {}
-            (Some(e), old) => {
-                let node = if let Some(n) = old {
-                    n
-                } else {
-                    let preset =
-                        Tree::parse(preset(kind).as_bytes()).map_err(|_| EditError::NoFormat)?;
-                    let top = preset.document_element().ok_or(EditError::NoFormat)?;
-                    let n = tree.import(&preset, top).ok_or(EditError::NoFormat)?;
-                    tree.append(list, n);
-                    n
-                };
-                set_effect(&mut tree, node, kind, e);
+    match &edit.glow {
+        Some(Some(e)) => {
+            if list.glow().is_none() {
+                list.set_glow(first_glow());
+            }
+            if let Some(glow) = list.glow_mut() {
+                set_glow(glow, e);
             }
         }
+        Some(None) => list.remove_glow(),
+        None => {}
     }
-    // (In the order of the schema.)
-    let mut kids: Vec<Node> = tree.child_elements(list).collect();
-    kids.sort_by_key(|&k| {
-        let local = tree.local_name(k).unwrap_or("");
-        EFFECTS
-            .iter()
-            .position(|e| *e == local)
-            .unwrap_or(EFFECTS.len())
-    });
-    for k in kids {
-        tree.detach(k);
-        tree.append(list, k);
-    }
-    let xml = tree.to_xml();
-    let mut reader = Reader::from_str(&xml);
-    reader.config_mut().trim_text(true);
-    let mut read = EffectList::default();
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(ref e)) => {
-                read.set_attributes(&mut reader, e, false);
-                break;
+    match &edit.shadow {
+        Some(Some(e)) => {
+            if list.outer_shadow().is_none() {
+                list.set_outer_shadow(first_shadow());
             }
-            Ok(Event::Empty(ref e)) => {
-                read.set_attributes(&mut reader, e, true);
-                break;
+            if let Some(shadow) = list.outer_shadow_mut() {
+                set_shadow(shadow, e);
             }
-            Ok(Event::Eof) | Err(_) => return Err(EditError::NoFormat),
-            _ => {}
         }
+        Some(None) => list.remove_outer_shadow(),
+        None => {}
     }
-    pr.set_effect_list(read);
-    Ok(())
-}
-
-/// Excel's first preset of an effect (影: 外側 オフセット: 右下; 光彩: 5 pt,
-/// アクセント 1; 反射: 弱 接触).
-fn preset(kind: &str) -> &'static str {
-    match kind {
-        "outerShdw" => {
-            r#"<a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl" rotWithShape="0"><a:prstClr val="black"><a:alpha val="40000"/></a:prstClr></a:outerShdw>"#
+    match &edit.reflection {
+        Some(Some(e)) => {
+            if list.reflection().is_none() {
+                list.set_reflection(first_reflection());
+            }
+            if let Some(reflection) = list.reflection_mut() {
+                set_reflection(reflection, e);
+            }
         }
-        "glow" => {
-            r#"<a:glow rad="63500"><a:schemeClr val="accent1"><a:satMod val="175000"/><a:alpha val="40000"/></a:schemeClr></a:glow>"#
-        }
-        _ => {
-            r#"<a:reflection blurRad="6350" stA="52000" endA="300" endPos="35000" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/>"#
-        }
+        Some(None) => list.remove_reflection(),
+        None => {}
     }
 }
 
-/// The values given of an effect set.
+/// Excel's first preset of 影 (外側 オフセット: 右下).
+fn first_shadow() -> OuterShadow {
+    let mut black = PresetColor::default();
+    black.set_val("black");
+    black.set_alpha_last(Some("40000"));
+    let mut shadow = OuterShadow::default();
+    shadow
+        .set_blur_radius("50800")
+        .set_distance("38100")
+        .set_direction("2700000")
+        .set_alignment("tl")
+        .set_rotate_with_shape("0")
+        .set_preset_color(black);
+    shadow
+}
+
+/// Excel's first preset of 光彩 (5 pt, アクセント 1).
+fn first_glow() -> Glow {
+    let mut saturation = PercentageType::default();
+    saturation.set_val(175_000);
+    let mut accent = SchemeColor::default();
+    accent.set_val(SchemeColorValues::Accent1);
+    accent.set_saturation_modulation(saturation);
+    accent.set_alpha_last(Some(40_000));
+    let mut glow = Glow::default();
+    glow.set_radius(63_500).set_scheme_color(accent);
+    glow
+}
+
+/// Excel's first preset of 反射 (弱 接触).
+fn first_reflection() -> Reflection {
+    let mut reflection = Reflection::default();
+    reflection
+        .set_blur_radius("6350")
+        .set_start_opacity("52000")
+        .set_end_opacity("300")
+        .set_end_position("35000")
+        .set_direction("5400000")
+        .set_vertical_ratio("-100000")
+        .set_alignment("bl")
+        .set_rotate_with_shape("0");
+    reflection
+}
+
+/// The alpha (`a:alpha/@val`) of a transparency (%): none when opaque.
 #[allow(clippy::cast_possible_truncation)]
-fn set_effect(tree: &mut Tree, node: Node, kind: &str, e: &Effect) {
-    let pt = |v: f64| emu_pt(v).to_string();
+fn alpha_of(transparency: f64) -> Option<String> {
+    let v = ((100.0 - transparency) * 1000.0).round() as i64;
+    (v < 100_000).then(|| v.to_string())
+}
+
+/// The values given of a shadow set.
+fn set_shadow(shadow: &mut OuterShadow, e: &Effect) {
     if let Some(b) = e.blur {
-        tree.set_attribute(node, "blurRad", pt(b));
+        shadow.set_blur_radius(emu_pt(b).to_string());
     }
     if let Some(d) = e.distance {
-        tree.set_attribute(node, "dist", pt(d));
+        shadow.set_distance(emu_pt(d).to_string());
     }
     if let Some(deg) = e.angle {
-        tree.set_attribute(node, "dir", angle(deg).to_string());
+        shadow.set_direction(angle(deg).to_string());
     }
-    match kind {
-        "glow" => {
-            if let Some(s) = e.size {
-                tree.set_attribute(node, "rad", pt(s));
-            }
-        }
-        "reflection" => {
-            if let Some(t) = e.transparency {
-                let st = ((100.0 - t) * 1000.0).round() as i64;
-                tree.set_attribute(node, "stA", st.to_string());
-            }
-            if let Some(s) = e.size {
-                let end = (s * 1000.0).round() as i64;
-                tree.set_attribute(node, "endPos", end.to_string());
-            }
-        }
-        _ => {}
+    if e.color.is_some() || e.transparency.is_some() {
+        shadow
+            .color_mut()
+            .recolor(e.color.as_deref(), e.transparency.map(alpha_of));
     }
-    if kind == "reflection" || (e.color.is_none() && e.transparency.is_none()) {
-        return;
+}
+
+/// The values given of a glow set (it has no blur, angle or distance).
+fn set_glow(glow: &mut Glow, e: &Effect) {
+    if let Some(s) = e.size {
+        glow.set_radius(emu_pt(s));
     }
-    // The color: the one given, else the one it has with its changes (but
-    // its alpha); then the alpha of the transparency given, else of what it
-    // had.
-    let old = tree.child_elements(node).next();
-    let old_alpha = old.and_then(|c| child(tree, c, "alpha"));
-    let alpha = match e.transparency {
-        Some(t) => {
-            let v = ((100.0 - t) * 1000.0).round() as i64;
-            (v < 100_000).then(|| {
-                let a = tree.new_element("a:alpha");
-                tree.set_attribute(a, "val", v.to_string());
-                a
-            })
-        }
-        None => old_alpha,
-    };
-    let color = match (&e.color, old) {
-        (Some(c), old) => {
-            let new = tree.new_element("a:srgbClr");
-            tree.set_attribute(new, "val", c.as_str());
-            tree.prepend(node, new);
-            if let Some(old) = old {
-                // (The alpha kept goes to the new color.)
-                if let Some(a) = old_alpha.filter(|a| Some(*a) == alpha) {
-                    tree.detach(a);
-                }
-                tree.remove(old);
-            }
-            new
-        }
-        (None, Some(old)) => {
-            let alphas: Vec<Node> = tree
-                .child_elements(old)
-                .filter(|&a| tree.local_name(a) == Some("alpha"))
-                .collect();
-            for a in alphas {
-                if Some(a) == alpha {
-                    tree.detach(a);
-                } else {
-                    tree.remove(a);
-                }
-            }
-            old
-        }
-        (None, None) => {
-            let new = tree.new_element("a:prstClr");
-            tree.set_attribute(new, "val", "black");
-            tree.prepend(node, new);
-            new
-        }
-    };
-    if let Some(a) = alpha {
-        tree.append(color, a);
+    if e.color.is_some() || e.transparency.is_some() {
+        glow.color_mut()
+            .recolor(e.color.as_deref(), e.transparency.map(alpha_of));
+    }
+}
+
+/// The values given of a reflection set (it has no color: its
+/// transparency is that of its start, its size how far it reaches).
+#[allow(clippy::cast_possible_truncation)]
+fn set_reflection(reflection: &mut Reflection, e: &Effect) {
+    if let Some(b) = e.blur {
+        reflection.set_blur_radius(emu_pt(b).to_string());
+    }
+    if let Some(d) = e.distance {
+        reflection.set_distance(emu_pt(d).to_string());
+    }
+    if let Some(deg) = e.angle {
+        reflection.set_direction(angle(deg).to_string());
+    }
+    if let Some(t) = e.transparency {
+        let start = ((100.0 - t) * 1000.0).round() as i64;
+        reflection.set_start_opacity(start.to_string());
+    }
+    if let Some(s) = e.size {
+        let end = (s * 1000.0).round() as i64;
+        reflection.set_end_position(end.to_string());
     }
 }
 
@@ -2047,217 +2005,107 @@ pub(crate) struct MirrorFormat<'a> {
     pub(crate) inset_auto: Option<bool>,
 }
 
-/// An element's attributes set (`None`: taken away).
-fn set_attrs(tree: &mut Tree, node: Node, attrs: &[(&str, Option<String>)]) {
-    for (k, v) in attrs {
-        match v {
-            Some(v) => tree.set_attribute(node, k, v),
-            None => {
-                tree.remove_attribute(node, k);
-            }
-        }
-    }
-}
-
-/// A text body of the model formatted as `f` says: on the body written,
-/// read again.
-fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
-    use crate::helper::const_str::{
-        DRAWINGML_MAIN_NS,
-        SHEET_DRAWING_NS,
-    };
-    let names = [("xdr", SHEET_DRAWING_NS), ("a", DRAWINGML_MAIN_NS)];
-    let mut writer = Writer::new(Cursor::new(Vec::new()));
-    {
-        let _declared = crate::tree::WrittenScope::enter(&names);
-        body.write_to(&mut writer);
-    }
-    let Ok(mut tree) = Tree::parse(writer.get_ref().get_ref()) else {
-        return;
-    };
-    let Some(top) = tree.document_element() else {
-        return;
-    };
-    format_tree_text(&mut tree, top, f);
-    let xml = tree.to_xml();
-    let mut reader = Reader::from_str(&xml);
-    reader.config_mut().trim_text(true);
-    let _scope = crate::tree::NamespaceScope::enter_with(&crate::tree::Context::new(names));
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(ref e)) => {
-                let mut read = TextBody::default();
-                read.set_attributes(&mut reader, e);
-                *body = read;
-                return;
-            }
-            Ok(Event::Eof) | Err(_) => return,
-            _ => {}
-        }
-    }
-}
-
-/// A text body (`body`, `xdr:txBody` as written) formatted as `f` says.
+/// A text body formatted as `f` says: its body's vertical anchor and
+/// insets, its paragraphs' alignment, its runs' (and the ends of its
+/// paragraphs') font.
 #[allow(clippy::cast_possible_truncation)]
-fn format_tree_text(tree: &mut Tree, body: Node, f: &MirrorFormat<'_>) {
-    const FILLS: &[&str] = &[
-        "noFill",
-        "solidFill",
-        "gradFill",
-        "blipFill",
-        "pattFill",
-        "grpFill",
-    ];
-    let paragraphs: Vec<Node> = tree
-        .child_elements(body)
-        .filter(|&c| tree.local_name(c) == Some("p"))
-        .collect();
-    let a = paragraphs
-        .first()
-        .and_then(|&p| tree.node_qname(p))
-        .and_then(|q| q.split_once(':'))
-        .map_or("a:".to_string(), |(p, _)| format!("{p}:"));
-    if let Some(bp) = child(tree, body, "bodyPr") {
-        let mut attrs: Vec<(&str, Option<String>)> = Vec::new();
-        if let Some(v) = f.valign {
-            let anchor = match v {
-                "top" => "t",
-                "bottom" => "b",
-                "justify" => "just",
-                "distributed" => "dist",
-                _ => "ctr",
-            };
-            attrs.push(("anchor", Some(anchor.to_string())));
-        }
-        if f.inset.is_some() || f.inset_auto.is_some() {
-            let auto = f.inset_auto.unwrap_or(false) && f.inset.is_none();
-            let four = f.inset.unwrap_or([None; 4]);
-            for (i, k) in ["lIns", "tIns", "rIns", "bIns"].into_iter().enumerate() {
-                let v = if auto {
-                    Some(27432)
-                } else {
-                    four[i].map(|pt| (pt * 12700.0).round() as i64)
-                };
-                if let Some(v) = v {
-                    attrs.push((k, Some(v.to_string())));
-                }
+fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
+    let pr = body.body_properties_mut();
+    if let Some(v) = f.valign {
+        pr.set_anchor(match v {
+            "top" => "t",
+            "bottom" => "b",
+            "justify" => "just",
+            "distributed" => "dist",
+            _ => "ctr",
+        });
+    }
+    if f.inset.is_some() || f.inset_auto.is_some() {
+        let auto = f.inset_auto.unwrap_or(false) && f.inset.is_none();
+        let four = f.inset.unwrap_or([None; 4]);
+        let inset = |i: usize| {
+            if auto {
+                Some(27432)
+            } else {
+                four[i].map(|pt| (pt * 12700.0).round() as i32)
             }
+        };
+        if let Some(v) = inset(0) {
+            pr.set_left_inset(v);
         }
-        set_attrs(tree, bp, &attrs);
+        if let Some(v) = inset(1) {
+            pr.set_top_inset(v);
+        }
+        if let Some(v) = inset(2) {
+            pr.set_right_inset(v);
+        }
+        if let Some(v) = inset(3) {
+            pr.set_bottom_inset(v);
+        }
     }
     let Some(st) = f.style else {
         return;
     };
-    let algn = st.align.as_deref().map(|v| {
-        match v {
-            "center" => "ctr",
-            "right" => "r",
-            "justify" => "just",
-            "distributed" => "dist",
-            _ => "l",
-        }
-        .to_string()
+    let algn = st.align.as_deref().map(|v| match v {
+        "center" => TextAlignmentTypeValues::Center,
+        "right" => TextAlignmentTypeValues::Right,
+        "justify" => TextAlignmentTypeValues::Justified,
+        "distributed" => TextAlignmentTypeValues::Distributed,
+        _ => TextAlignmentTypeValues::Left,
     });
-    let flag = |on: Option<bool>| on.map(|b| if b { "1" } else { "0" }.to_string());
-    let rattrs: Vec<(&str, Option<String>)> = [
-        (
-            "sz",
-            st.size.map(|p| ((p * 100.0).round() as i64).to_string()),
-        ),
-        ("b", flag(st.bold)),
-        ("i", flag(st.italic)),
-        (
-            "u",
-            st.underline
-                .map(|u| if u { "sng" } else { "none" }.to_string()),
-        ),
-        (
-            "strike",
-            st.strike
-                .map(|u| if u { "sngStrike" } else { "noStrike" }.to_string()),
-        ),
-    ]
-    .into_iter()
-    .filter(|v| v.1.is_some())
-    .collect();
     let fill = st
         .color
         .as_ref()
         .map(|c| c.clone().unwrap_or_else(|| "000000".to_string()));
-    let face = st.face.clone();
-    let fonted = !rattrs.is_empty() || fill.is_some() || face.is_some();
-    let run_props = |tree: &mut Tree, rpr: Node| {
-        set_attrs(tree, rpr, &rattrs);
-        let kids: Vec<Node> = tree.child_elements(rpr).collect();
-        for c in kids {
-            let l = tree.local_name(c).unwrap_or_default();
-            if (fill.is_some() && FILLS.contains(&l))
-                || (face.is_some() && matches!(l, "latin" | "ea" | "cs"))
-            {
-                tree.remove(c);
-            }
+    let fonted = st.size.is_some()
+        || st.bold.is_some()
+        || st.italic.is_some()
+        || st.underline.is_some()
+        || st.strike.is_some()
+        || fill.is_some()
+        || st.face.is_some();
+    let flag = |on: bool| if on { "1" } else { "0" };
+    let run_props = |rpr: &mut RunProperties| {
+        if let Some(p) = st.size {
+            rpr.set_sz(((p * 100.0).round() as i64).to_string());
+        }
+        if let Some(b) = st.bold {
+            rpr.set_bold(flag(b));
+        }
+        if let Some(i) = st.italic {
+            rpr.set_italic(flag(i));
+        }
+        if let Some(u) = st.underline {
+            rpr.set_other_attribute("u", if u { "sng" } else { "none" });
+        }
+        if let Some(k) = st.strike {
+            rpr.set_strike(if k { "sngStrike" } else { "noStrike" });
         }
         if let Some(color) = &fill {
-            let sf = tree.new_element(&format!("{a}solidFill"));
-            let clr = tree.new_element(&format!("{a}srgbClr"));
-            tree.set_attribute(clr, "val", color);
-            tree.append(sf, clr);
-            // (After its line, else first.)
-            let ln = tree
-                .child_elements(rpr)
-                .filter(|&c| tree.local_name(c) == Some("ln"))
-                .last();
-            match ln {
-                Some(ln) => tree.insert_after(ln, sf),
-                None => tree.prepend(rpr, sf),
-            }
+            rpr.remove_fill();
+            rpr.set_solid_fill(solid(color));
         }
-        if let Some(face) = &face {
-            let late = tree.child_elements(rpr).find(|&c| {
-                matches!(
-                    tree.local_name(c),
-                    Some("sym" | "hlinkClick" | "hlinkMouseOver" | "rtl" | "extLst")
-                )
-            });
-            for tag in ["latin", "ea"] {
-                let n = tree.new_element(&format!("{a}{tag}"));
-                tree.set_attribute(n, "typeface", face);
-                match late {
-                    Some(l) => tree.insert_before(l, n),
-                    None => tree.append(rpr, n),
-                }
-            }
+        if let Some(face) = &st.face {
+            let mut font = TextFontType::default();
+            font.set_typeface(face.as_str());
+            rpr.remove_fonts();
+            rpr.set_latin_font(font.clone());
+            rpr.set_east_asian_font(font);
         }
     };
-    for p in paragraphs {
+    for p in body.paragraph_mut() {
         if let Some(al) = &algn {
-            if let Some(ppr) = child(tree, p, "pPr") {
-                tree.set_attribute(ppr, "algn", al);
-            } else {
-                let n = tree.new_element(&format!("{a}pPr"));
-                tree.set_attribute(n, "algn", al);
-                tree.prepend(p, n);
-            }
+            p.paragraph_properties_mut().set_alignment(al.clone());
+            p.set_has_properties(true);
         }
         if !fonted {
             continue;
         }
-        let runs: Vec<Node> = tree
-            .child_elements(p)
-            .filter(|&c| tree.local_name(c) == Some("r"))
-            .collect();
-        for r in runs {
-            let rpr = child(tree, r, "rPr").unwrap_or_else(|| {
-                let n = tree.new_element(&format!("{a}rPr"));
-                tree.set_attribute(n, "lang", "ja-JP");
-                tree.set_attribute(n, "altLang", "en-US");
-                tree.prepend(r, n);
-                n
-            });
-            run_props(tree, rpr);
+        for r in p.run_mut() {
+            run_props(r.run_properties_mut());
         }
-        if let Some(end) = child(tree, p, "endParaRPr") {
-            run_props(tree, end);
+        if let Some(end) = p.end_para_run_properties_mut() {
+            run_props(end);
         }
     }
 }

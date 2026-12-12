@@ -13,6 +13,7 @@ use quick_xml::{
 use super::{
     Glow,
     OuterShadow,
+    Reflection,
     SoftEdge,
 };
 use crate::{
@@ -27,9 +28,10 @@ use crate::{
 pub struct EffectList {
     glow:         Option<Box<Glow>>,
     outer_shadow: Option<Box<OuterShadow>>,
+    reflection:   Option<Box<Reflection>>,
     soft_edge:    Option<Box<SoftEdge>>,
-    /// The effects not modelled above (`a:reflection`, `a:innerShdw`,
-    /// `a:blur`, `a:prstShdw`, `a:fillOverlay`), as read.
+    /// The effects not modelled above (`a:innerShdw`, `a:blur`,
+    /// `a:prstShdw`, `a:fillOverlay`), as read.
     unknown:      crate::tree::Unknown,
 }
 
@@ -64,6 +66,11 @@ impl EffectList {
     }
 
     #[inline]
+    pub fn remove_glow(&mut self) {
+        self.glow = None;
+    }
+
+    #[inline]
     #[must_use]
     pub fn outer_shadow(&self) -> Option<&OuterShadow> {
         self.outer_shadow.as_deref()
@@ -90,6 +97,32 @@ impl EffectList {
     #[inline]
     pub fn set_outer_shadow(&mut self, value: OuterShadow) {
         self.outer_shadow = Some(Box::new(value));
+    }
+
+    #[inline]
+    pub fn remove_outer_shadow(&mut self) {
+        self.outer_shadow = None;
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn reflection(&self) -> Option<&Reflection> {
+        self.reflection.as_deref()
+    }
+
+    #[inline]
+    pub fn reflection_mut(&mut self) -> Option<&mut Reflection> {
+        self.reflection.as_deref_mut()
+    }
+
+    #[inline]
+    pub fn set_reflection(&mut self, value: Reflection) {
+        self.reflection = Some(Box::new(value));
+    }
+
+    #[inline]
+    pub fn remove_reflection(&mut self) {
+        self.reflection = None;
     }
 
     #[inline]
@@ -152,6 +185,11 @@ impl EffectList {
                         obj.set_attributes(reader, e, true);
                         self.set_outer_shadow(obj);
                     }
+                    b"a:reflection" => {
+                        let mut obj = Reflection::default();
+                        obj.set_attributes(reader, e, true);
+                        self.set_reflection(obj);
+                    }
                     _ => unknown.keep(reader, e, true),
                 }
             },
@@ -167,6 +205,11 @@ impl EffectList {
                         let mut obj = OuterShadow::default();
                         obj.set_attributes(reader, e, false);
                         self.set_outer_shadow(obj);
+                    }
+                    b"a:reflection" => {
+                        let mut obj = Reflection::default();
+                        obj.set_attributes(reader, e, false);
+                        self.set_reflection(obj);
                     }
                     _ => unknown.keep(reader, e, false),
                 }
@@ -205,6 +248,7 @@ impl EffectList {
         ];
         let empty_flag = self.glow.is_none()
             && self.outer_shadow.is_none()
+            && self.reflection.is_none()
             && self.soft_edge.is_none()
             && self.unknown.is_empty();
 
@@ -223,6 +267,12 @@ impl EffectList {
             // a:outerShdow
             if let Some(v) = &self.outer_shadow {
                 unknown.before(writer, "a:outerShdw");
+                v.write_to(writer);
+            }
+
+            // a:reflection
+            if let Some(v) = &self.reflection {
+                unknown.before(writer, "a:reflection");
                 v.write_to(writer);
             }
 
