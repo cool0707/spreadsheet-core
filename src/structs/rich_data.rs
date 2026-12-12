@@ -1,32 +1,14 @@
 use std::io::{
     self,
-    Cursor,
 };
 
-use quick_xml::{
-    Writer,
-    events::{
-        BytesDecl,
-        Event,
-    },
-};
 
-use crate::{
-    helper::const_str::{
-        PKG_MEDIA,
-        REL_NS,
-    },
-    structs::{
+use crate::structs::{
+        KeptPart,
         Relationships,
         WriterManager,
         XlsxError,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_new_line,
-        write_start_tag,
-    },
-};
+    };
 
 /// The rich values of a workbook: what the value metadata of its cells
 /// (`vm`) refers to. A picture placed in a cell is one, and so are the
@@ -40,31 +22,9 @@ use crate::{
 /// of a rich value stays what it was.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RichData {
-    parts: Vec<RichDataPart>,
-}
-
-/// A part of the rich data, as the workbook refers to it.
-#[derive(Clone, Debug, Default)]
-struct RichDataPart {
-    /// The type of the workbook's relationship to it.
-    rel_type:      String,
-    /// Its name in the package (`xl/richData/rdrichvalue.xml`).
-    path:          String,
-    data:          Vec<u8>,
-    /// Its own relationships (`richValueRel.xml` to the pictures).
-    relationships: Vec<RichDataRelationship>,
-}
-
-#[derive(Clone, Debug, Default)]
-struct RichDataRelationship {
-    id:          String,
-    rel_type:    String,
-    /// As it was in the file.
-    target:      String,
-    target_mode: Option<String>,
-    /// The part it refers to (name in the package, content), when that is
-    /// in the file.
-    part:        Option<(String, Vec<u8>)>,
+    /// The type of the workbook's relationship to each part, and the part
+    /// (with what it refers to: `richValueRel.xml` and its pictures).
+    parts: Vec<(String, KeptPart)>,
 }
 
 /// Whether a relationship of the workbook is one to a part of the rich
@@ -79,14 +39,6 @@ pub(crate) fn is_rich_data_relationship(rel_type: &str) -> bool {
     name.starts_with("rd") || name.starts_with("richValue") || name.starts_with("richStyles")
 }
 
-fn directory(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
-
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 impl RichData {
     #[inline]
     pub(crate) fn is_empty(&self) -> bool {
@@ -95,10 +47,10 @@ impl RichData {
 
     /// The relationships of the workbook to the parts: (type, target).
     pub(crate) fn workbook_relationships(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.parts.iter().map(|part| {
+        self.parts.iter().map(|(rel_type, part)| {
             (
-                part.rel_type.as_str(),
-                part.path.strip_prefix("xl/").unwrap_or(&part.path),
+                rel_type.as_str(),
+                part.path().strip_prefix("xl/").unwrap_or(part.path()),
             )
         })
     }
@@ -107,122 +59,26 @@ impl RichData {
     /// that cannot be read is left out.
     pub(crate) fn read(workbook_rels: &Relationships<'_>) -> Self {
         let store = workbook_rels.store();
-        let mut parts = Vec::new();
-        for rel in workbook_rels.iter() {
-            if rel.external || !is_rich_data_relationship(&rel.rel_type) {
-                continue;
-            }
-            let path = workbook_rels.path(rel);
-            let Some(data) = store.bytes(&path) else {
-                continue;
-            };
-            let own = store.relationships(&path);
-            let relationships = own
-                .iter()
-                .map(|r| {
-                    let part = if r.external {
-                        None
-                    } else {
-                        let target_path = own.path(r);
-                        store.bytes(&target_path).map(|data| (target_path, data))
-                    };
-                    RichDataRelationship {
-                        id: r.id.clone(),
-                        rel_type: r.rel_type.clone(),
-                        target: r.target.clone(),
-                        target_mode: r.external.then(|| "External".to_string()),
-                        part,
-                    }
-                })
-                .collect();
-            parts.push(RichDataPart {
-                rel_type: rel.rel_type.clone(),
-                path,
-                data,
-                relationships,
-            });
-        }
+        let parts = workbook_rels
+            .iter()
+            .filter(|rel| !rel.external && is_rich_data_relationship(&rel.rel_type))
+            .filter_map(|rel| {
+                let part = store.part(&workbook_rels.path(rel))?;
+                Some((rel.rel_type.clone(), part))
+            })
+            .collect();
         Self { parts }
     }
 
-    /// Writes the parts. A picture whose name another one of the workbook
-    /// already has gets a new name.
+    /// Writes the parts.
     pub(crate) fn write<W: io::Seek + io::Write>(
         &self,
         writer_mng: &mut WriterManager<W>,
     ) -> Result<(), XlsxError> {
-        // The parts written so far for the relationships: as read -> as written.
-        let mut written: Vec<(&str, String)> = Vec::new();
-        for part in &self.parts {
-            writer_mng.add_bin(&part.path, &part.data)?;
-            if part.relationships.is_empty() {
-                continue;
-            }
-
-            let mut writer = Writer::new(Cursor::new(Vec::new()));
-            writer
-                .write_event(Event::Decl(BytesDecl::new(
-                    "1.0",
-                    Some("UTF-8"),
-                    Some("yes"),
-                )))
-                .unwrap();
-            write_new_line(&mut writer);
-            write_start_tag(
-                &mut writer,
-                "Relationships",
-                vec![("xmlns", REL_NS).into()],
-                false,
-            );
-            for relationship in &part.relationships {
-                let mut target = relationship.target.clone();
-                if let Some((path, data)) = &relationship.part {
-                    let new_path = if let Some((_, new_path)) = written.iter().find(|(read, _)| read == path) { new_path.clone() } else {
-                        let new_path = free_name(writer_mng, path);
-                        writer_mng.add_bin(&new_path, data)?;
-                        written.push((path, new_path.clone()));
-                        new_path
-                    };
-                    if new_path != *path {
-                        target = format!("/{new_path}");
-                    }
-                }
-                let mut attributes: crate::structs::AttrCollection = vec![
-                    ("Id", &relationship.id).into(),
-                    ("Type", &relationship.rel_type).into(),
-                    ("Target", &target).into(),
-                ];
-                if let Some(mode) = &relationship.target_mode {
-                    attributes.push(("TargetMode", mode).into());
-                }
-                write_start_tag(&mut writer, "Relationship", attributes, true);
-            }
-            write_end_tag(&mut writer, "Relationships");
-            let rels_path = format!(
-                "{}/_rels/{}.rels",
-                directory(&part.path),
-                file_name(&part.path)
-            );
-            writer_mng.add_writer(&rels_path, writer)?;
+        for (_, part) in &self.parts {
+            part.write(writer_mng)?;
         }
         Ok(())
-    }
-}
-
-/// The name to write a part under: its own, or for a picture whose name is
-/// taken (by a picture of a sheet, written before) the next free one.
-fn free_name<W: io::Seek + io::Write>(writer_mng: &mut WriterManager<W>, path: &str) -> String {
-    if !writer_mng.check_file_exist(path) || directory(path) != PKG_MEDIA {
-        return path.to_string();
-    }
-    let extension = file_name(path).rsplit_once('.').map_or("", |(_, ext)| ext);
-    let mut index = 0;
-    loop {
-        index += 1;
-        let new_path = format!("{PKG_MEDIA}/image{index}.{extension}");
-        if !writer_mng.check_file_exist(&new_path) {
-            return new_path;
-        }
     }
 }
 

@@ -29,18 +29,12 @@ pub(crate) fn read(
     wb.set_macros_code(buf);
 
     // Its signatures (vbaProjectSignature.bin, ...Agile.bin, ...V3.bin).
-    let mut signatures = Vec::new();
-    if let Some(rels) = store.bytes("xl/_rels/vbaProject.bin.rels") {
-        for rel in crate::structs::read_relationships(&rels) {
-            if rel.external || !rel.rel_type.contains("vbaProjectSignature") {
-                continue;
-            }
-            let path = super::driver::join_paths("xl", &rel.target);
-            if let Some(data) = store.bytes(&path) {
-                signatures.push((rel.rel_type, path, data));
-            }
-        }
-    }
+    let rels = store.relationships(PKG_VBA_PROJECT);
+    let signatures = rels
+        .iter()
+        .filter(|rel| !rel.external && rel.rel_type.contains("vbaProjectSignature"))
+        .filter_map(|rel| Some((rel.rel_type.clone(), store.part(&rels.path(rel))?)))
+        .collect();
     wb.set_vba_signatures(signatures);
 
     Ok(())

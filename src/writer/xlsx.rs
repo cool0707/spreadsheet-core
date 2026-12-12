@@ -82,6 +82,7 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
         }
 
         // Finalize file list and add remaining components
+        writer_manager.set_sheets_written();
         writer_manager.file_list_sort();
         shared_strings::write(&shared_string_table, &mut writer_manager)?;
         styles::write(&stylesheet, &mut writer_manager)?;

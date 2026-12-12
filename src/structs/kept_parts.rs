@@ -428,7 +428,15 @@ impl KeptPart {
         let mut targets = Vec::with_capacity(self.relationships.len());
         for relationship in &self.relationships {
             targets.push(match &relationship.part {
-                Some(part) => format!("/{}", part.write(writer_mng)?),
+                Some(part) => {
+                    let written = part.write(writer_mng)?;
+                    // (As read, when it is written where it was read.)
+                    if written == part.path && path == self.path {
+                        relationship.target.clone()
+                    } else {
+                        format!("/{written}")
+                    }
+                }
                 None => relationship.target.clone(),
             });
         }
@@ -1105,19 +1113,23 @@ impl std::fmt::Display for CellRef {
 }
 
 /// The name to write a part under: its own when it is free, or the next
-/// free one like it (`chart3.xml` -> `chart4.xml`). Pictures get names of
-/// their own (`xl/media/chartImage1.png`), as the pictures of the sheets are
-/// written after the drawings and would take theirs.
+/// free one like it (`chart3.xml` -> `chart4.xml`). While the sheets are
+/// written, pictures get names of their own (`xl/media/chartImage1.png`), as
+/// the pictures of the sheets are written after the drawings and would take
+/// theirs; once they are, a picture keeps its name when it is free.
 fn free_name<W: io::Seek + io::Write>(writer_mng: &mut WriterManager<W>, path: &str) -> String {
     let dir = directory(path);
     let ext = extension(path);
     let name = file_name(path);
     let stem = name.strip_suffix(&format!(".{ext}")).unwrap_or(name);
     let is_media = dir == PKG_MEDIA;
-    if !is_media && !writer_mng.check_file_exist(path) {
+    let settled = writer_mng.sheets_written();
+    if (!is_media || settled) && !writer_mng.check_file_exist(path) {
         return path.to_string();
     }
-    let stem = if is_media {
+    let stem = if is_media && settled {
+        "image"
+    } else if is_media {
         "chartImage"
     } else {
         stem.trim_end_matches(|c: char| c.is_ascii_digit())

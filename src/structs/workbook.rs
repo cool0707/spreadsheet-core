@@ -35,7 +35,7 @@ pub struct Workbook {
     macros_code:           Option<Vec<u8>>,
     /// The digital signatures of the VBA project read (the relationships of
     /// `xl/vbaProject.bin`): (relationship type, part name, content).
-    vba_signatures:        Vec<(String, String, Vec<u8>)>,
+    vba_signatures:        Vec<(String, crate::structs::KeptPart)>,
     jsa_macros_code:       Option<Vec<u8>>,
     code_name:             StringValue,
     theme:                 Theme,
@@ -326,15 +326,14 @@ impl Workbook {
         !self.vba_signatures.is_empty()
     }
 
-    /// The signatures of the VBA project: (relationship type, part name,
-    /// content).
+    /// The signatures of the VBA project: (relationship type, part).
     #[inline]
-    pub(crate) fn vba_signatures(&self) -> &[(String, String, Vec<u8>)] {
+    pub(crate) fn vba_signatures(&self) -> &[(String, crate::structs::KeptPart)] {
         &self.vba_signatures
     }
 
     #[inline]
-    pub(crate) fn set_vba_signatures(&mut self, value: Vec<(String, String, Vec<u8>)>) {
+    pub(crate) fn set_vba_signatures(&mut self, value: Vec<(String, crate::structs::KeptPart)>) {
         self.vba_signatures = value;
     }
 

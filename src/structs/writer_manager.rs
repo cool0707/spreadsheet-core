@@ -57,6 +57,7 @@ pub struct WriterManager<W: io::Seek + io::Write> {
     /// Only what the drawings of the sheets need is written: the sheets
     /// without their rows and cells (`write_drawing_parts`).
     drawings_only:         bool,
+    sheets_written:        bool,
 }
 
 impl<W: io::Seek + io::Write> WriterManager<W> {
@@ -70,6 +71,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             content_types: Vec::new(),
             shared_parts: std::collections::HashMap::new(),
             drawings_only: false,
+            sheets_written: false,
         }
     }
 
@@ -95,6 +97,16 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     }
 
     #[inline]
+    pub(crate) fn sheets_written(&self) -> bool {
+        self.sheets_written
+    }
+
+    /// The sheets and the pictures of their drawings are written: the names
+    /// in `xl/media/` that are free stay free.
+    pub(crate) fn set_sheets_written(&mut self) {
+        self.sheets_written = true;
+    }
+
     pub(crate) fn drawings_only(&self) -> bool {
         self.drawings_only
     }
