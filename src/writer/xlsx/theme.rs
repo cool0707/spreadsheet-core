@@ -34,13 +34,16 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         )))
         .unwrap();
 
-    // (As it was read, while the model is not changed: with the white space
-    // after the declaration it had.)
-    if let Some(tree) = theme.kept_unchanged() {
-        tree.write(&mut writer)?;
+    write_new_line(&mut writer);
+
+    // (As it was read, while the model is not changed.)
+    if let Some((tree, root)) = theme
+        .kept_unchanged()
+        .and_then(|t| Some((t, t.document_element()?)))
+    {
+        tree.write_node(&mut writer, root, false)?;
         return writer_mng.add_writer(PKG_THEME, writer);
     }
-    write_new_line(&mut writer);
 
     // a:theme
     theme.write_to(&mut writer);

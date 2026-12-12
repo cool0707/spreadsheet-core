@@ -291,8 +291,7 @@ impl DifferentialFormat {
     /// `<numFmt numFmtId=".." formatCode=".."/>` of a dxf.
     fn numbering_format_of(e: &BytesStart) -> Option<NumberingFormat> {
         let id = get_attribute(e, b"numFmtId").and_then(|v| v.parse::<u32>().ok());
-        let code = get_attribute(e, b"formatCode")
-            .and_then(|v| quick_xml::escape::unescape(&v).ok().map(|c| c.to_string()));
+        let code = get_attribute(e, b"formatCode");
         let mut obj = NumberingFormat::default();
         match (id, code) {
             (Some(id), Some(code)) => {

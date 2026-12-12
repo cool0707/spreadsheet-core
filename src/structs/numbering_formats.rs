@@ -145,6 +145,9 @@ impl NumberingFormats {
         let cnt_str = cnt.to_string();
         write_start_tag(writer, "numFmts", vec![("count", &cnt_str).into()], false);
 
+        // (In the order of their ids: the same file every time.)
+        let mut formats_to_write: Vec<_> = formats_to_write.into_iter().collect();
+        formats_to_write.sort_by_key(|(index, _)| **index);
         for (index, numbering_format) in formats_to_write {
             numbering_format.write_to(writer, *index);
         }

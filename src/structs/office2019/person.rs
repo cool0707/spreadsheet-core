@@ -25,8 +25,7 @@ pub struct Person {
 }
 
 fn attribute(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -> String {
-    let v = get_attribute(e, key).unwrap_or_default();
-    quick_xml::escape::unescape(&v).map_or_else(|_| v.clone(), std::borrow::Cow::into_owned)
+    get_attribute(e, key).unwrap_or_default()
 }
 
 impl Person {

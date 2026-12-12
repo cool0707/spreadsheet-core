@@ -174,8 +174,19 @@ pub(crate) fn get_attribute(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -
 }
 
 #[inline]
+/// The value of an attribute as the model has it: with its character
+/// references replaced (`&amp;` -> `&`, `&#xA;` -> a line feed). The writer
+/// escapes it again.
 pub(crate) fn get_attribute_value(attr: &Attribute) -> Result<String, FromUtf8Error> {
-    String::from_utf8(attr.value.to_vec())
+    let raw = String::from_utf8(attr.value.to_vec())?;
+    if !raw.contains('&') {
+        return Ok(raw);
+    }
+    Ok(match quick_xml::escape::unescape(&raw) {
+        Ok(v) => v.into_owned(),
+        // (A bare `&`, which some tools write: as it is.)
+        Err(_) => raw,
+    })
 }
 
 /// The element `e` begins (with all it holds) as XML text, for a part of a
@@ -215,8 +226,7 @@ pub(crate) fn read_raw_element<R: io::BufRead>(
 /// The value of an attribute with its character references replaced (`&amp;`
 /// -> `&`), as the writer escapes it again.
 pub(crate) fn unescaped_attribute_value(attr: &Attribute) -> String {
-    let raw = String::from_utf8_lossy(&attr.value);
-    quick_xml::escape::unescape(&raw).map_or_else(|_| raw.to_string(), |v| v.to_string())
+    get_attribute_value(attr).unwrap_or_else(|_| String::from_utf8_lossy(&attr.value).into_owned())
 }
 
 /// A part declared in another encoding than UTF-8

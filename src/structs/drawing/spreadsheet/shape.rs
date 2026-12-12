@@ -53,12 +53,8 @@ pub struct Shape {
     unknown:                     crate::tree::Unknown,
 }
 
-/// An attribute's value as the model has it (the reader gives it escaped).
 fn unescaped(value: String) -> Box<str> {
-    match quick_xml::escape::unescape(&value) {
-        Ok(std::borrow::Cow::Owned(v)) => v.into_boxed_str(),
-        _ => value.into_boxed_str(),
-    }
+    value.into_boxed_str()
 }
 
 impl Shape {
