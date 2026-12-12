@@ -12,8 +12,8 @@ use quick_xml::Writer;
 use crate::{
     structs::{
         MediaObject,
-        kept_parts::Shift,
         Relationships,
+        kept_parts::Shift,
     },
     tree::{
         Context,

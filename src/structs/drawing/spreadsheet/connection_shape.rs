@@ -190,7 +190,8 @@ impl ConnectionShape {
         e: &BytesStart,
         drawing_relationships: Option<&Relationships<'_>>,
     ) {
-        self.r#macro = crate::reader::driver::get_attribute(e, b"macro").map(String::into_boxed_str);
+        self.r#macro =
+            crate::reader::driver::get_attribute(e, b"macro").map(String::into_boxed_str);
         self.read = true;
         self.unknown.read_attributes(e, &[b"macro"]);
         xml_read_loop!(

@@ -26,13 +26,13 @@ use crate::{
         DataValidations,
         Hyperlink,
         OleObjects,
+        Relationships,
         Row,
         SharedStringTable,
         SheetProtection,
         Stylesheet,
         Worksheet,
         office2010::excel::DataValidations as DataValidations2010,
-        Relationships,
     },
 };
 

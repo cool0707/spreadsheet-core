@@ -1,8 +1,8 @@
 use crate::structs::{
     PartStore,
+    Relationships,
     Worksheet,
     drawing::spreadsheet::read_drawing,
-    Relationships,
 };
 
 pub(crate) fn read(
@@ -11,9 +11,7 @@ pub(crate) fn read(
     drawing_relationships: Option<&Relationships<'_>>,
     chart_parts: &PartStore,
 ) {
-    if let Some(drawing) =
-        read_drawing(drawing_file, drawing_relationships, chart_parts)
-    {
+    if let Some(drawing) = read_drawing(drawing_file, drawing_relationships, chart_parts) {
         worksheet.set_worksheet_drawing(drawing);
     }
 }

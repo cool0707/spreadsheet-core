@@ -1,6 +1,5 @@
 // c:tx
 
-
 use crate::structs::StringValue;
 
 #[derive(Clone, Default, Debug)]

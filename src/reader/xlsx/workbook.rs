@@ -19,14 +19,9 @@ use crate::{
     xml_read_loop,
 };
 
-pub(crate) fn read(
-    store: &crate::structs::PartStore<'_>,
-) -> Result<Workbook, XlsxError> {
+pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<Workbook, XlsxError> {
     let mut source = Vec::new();
-    io::Read::read_to_end(
-        &mut store.part_reader(PKG_WORKBOOK)?,
-        &mut source,
-    )?;
+    io::Read::read_to_end(&mut store.part_reader(PKG_WORKBOOK)?, &mut source)?;
     // (Read through the namespaces when its names are not those of Excel:
     // `<x:workbook>`, as the Open XML SDK writes it.)
     let plain = super::worksheet_namespace::names_are_plain(&source);

@@ -7,9 +7,8 @@ use crate::{
         Workbook,
         WriterManager,
     },
+    writer::relationships::PartRelationships,
 };
-
-use crate::writer::relationships::PartRelationships;
 
 pub(crate) fn write<W: io::Seek + io::Write>(
     wb: &Workbook,

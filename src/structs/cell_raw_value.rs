@@ -28,7 +28,7 @@ impl fmt::Display for CellRawValue {
             Self::Numeric(v) => write!(f, "{v}"),
             Self::Bool(v) => write!(f, "{}", if *v { "TRUE" } else { "FALSE" }),
             Self::Error(e) => write!(f, "{e}"),
-            _ => write!(f, ""),
+            Self::Empty => write!(f, ""),
         }
     }
 }
@@ -42,7 +42,7 @@ impl CellRawValue {
             Self::Numeric(_) => "n",
             Self::Bool(_) => "b",
             Self::Error(_) => "e",
-            _ => "",
+            Self::Empty => "",
         }
     }
 

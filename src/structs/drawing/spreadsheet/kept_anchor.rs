@@ -17,6 +17,7 @@ use quick_xml::{
 use crate::{
     structs::{
         Chart,
+        Relationships,
         WriterManager,
         XlsxError,
         drawing::spreadsheet::{
@@ -28,7 +29,6 @@ use crate::{
             PartStore,
             Shift,
         },
-        Relationships,
     },
     tree::{
         Context,

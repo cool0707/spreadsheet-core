@@ -867,8 +867,7 @@ pub fn adjustment_formula_coordinate(
                 if col_num.is_some() || row_num.is_some() {
                     if let Some(col_num) = col_num.as_mut() {
                         if !is_lock_col.unwrap_or_default() {
-                            let calc_col_num =
-                                i32::try_from(*col_num).unwrap() + offset_col_num;
+                            let calc_col_num = i32::try_from(*col_num).unwrap() + offset_col_num;
                             if calc_col_num < 1 {
                                 has_error = true;
                                 break;
@@ -878,8 +877,7 @@ pub fn adjustment_formula_coordinate(
                     }
                     if let Some(row_num) = row_num.as_mut() {
                         if !is_lock_row.unwrap_or_default() {
-                            let calc_row_num =
-                                i32::try_from(*row_num).unwrap() + offset_row_num;
+                            let calc_row_num = i32::try_from(*row_num).unwrap() + offset_row_num;
                             if calc_row_num < 1 {
                                 has_error = true;
                                 break;

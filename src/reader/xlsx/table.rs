@@ -14,7 +14,7 @@ use crate::structs::{
     TableColumn,
     TableStyleInfo,
     Worksheet,
-    };
+};
 
 pub(crate) fn read(worksheet: &mut Worksheet, table_file: &[u8]) -> Result<(), XlsxError> {
     let data = std::io::Cursor::new(table_file);

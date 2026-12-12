@@ -23,8 +23,8 @@ use crate::{
         xml_read_loop,
     },
     structs::{
-        StringValue,
         Relationships,
+        StringValue,
     },
     writer::driver::{
         write_end_tag,

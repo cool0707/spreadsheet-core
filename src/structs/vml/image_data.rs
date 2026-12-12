@@ -13,8 +13,8 @@ use crate::{
     },
     structs::{
         MediaObject,
-        StringValue,
         Relationships,
+        StringValue,
     },
     writer::driver::write_start_tag,
 };

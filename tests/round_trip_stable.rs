@@ -1,8 +1,9 @@
 //! Writing is stable: a test workbook read and written, then read and written
 //! again, gives the same package both times (the same parts, each with the
-//! same bytes). What the first writing changes of a file (`round_trip_drops.rs`)
-//! is not counted here; what is checked is that the model reads all of what it
-//! writes, so that a second pass changes nothing more.
+//! same bytes). What the first writing changes of a file
+//! (`round_trip_drops.rs`) is not counted here; what is checked is that the
+//! model reads all of what it writes, so that a second pass changes nothing
+//! more.
 //!
 //! The first writing can also be compared with one made earlier, to see what a
 //! change of the reader or the writer does to the files written:
@@ -76,7 +77,8 @@ fn differences(name: &str, a: &[u8], b: &[u8], out: &mut Vec<String>) {
                 .position(|(x, y)| x != y)
                 .unwrap_or(data.len().min(other.len()));
             let from = at.saturating_sub(60);
-            let show = |d: &[u8]| String::from_utf8_lossy(&d[from..d.len().min(at + 60)]).into_owned();
+            let show =
+                |d: &[u8]| String::from_utf8_lossy(&d[from..d.len().min(at + 60)]).into_owned();
             out.push(format!(
                 "{name}: {part} differs at {at}:\n    {:?}\n    {:?}",
                 show(data),
@@ -102,10 +104,14 @@ fn a_second_round_trip_changes_nothing() {
     let mut found = Vec::new();
     let mut read = 0;
     for (name, bytes) in workbooks() {
-        // (A file the reader refuses, as one with a password, is not a round trip.)
-        let Some(first) = round_trip(&bytes) else { continue };
+        // (A file the reader refuses, as one with a password, is not a round
+        // trip.)
+        let Some(first) = round_trip(&bytes) else {
+            continue;
+        };
         read += 1;
-        let second = round_trip(&first).unwrap_or_else(|| panic!("{name}: what was written is not read"));
+        let second =
+            round_trip(&first).unwrap_or_else(|| panic!("{name}: what was written is not read"));
         if SETTLES_LATER.contains(&name.as_str()) {
             let third = round_trip(&second).unwrap();
             differences(&name, &second, &third, &mut found);
@@ -120,9 +126,18 @@ fn a_second_round_trip_changes_nothing() {
             let before = std::fs::read(Path::new(dir).join(&name)).unwrap();
             let mut changed = Vec::new();
             differences(&name, &before, &first, &mut changed);
-            found.extend(changed.into_iter().map(|c| format!("(against the snapshot) {c}")));
+            found.extend(
+                changed
+                    .into_iter()
+                    .map(|c| format!("(against the snapshot) {c}")),
+            );
         }
     }
     assert!(read > 50, "only {read} workbooks were read");
-    assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "{} differences:\n{}",
+        found.len(),
+        found.join("\n")
+    );
 }

@@ -28,9 +28,9 @@ use crate::{
     structs::{
         EnumValue,
         Int32Value,
+        Relationships,
         StringValue,
         TrueFalseValue,
-        Relationships,
     },
     traits::AdjustmentCoordinate,
     writer::driver::{

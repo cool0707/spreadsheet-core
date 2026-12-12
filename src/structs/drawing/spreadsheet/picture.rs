@@ -139,7 +139,8 @@ impl Picture {
         e: &BytesStart,
         drawing_relationships: Option<&Relationships<'_>>,
     ) {
-        self.r#macro = crate::reader::driver::get_attribute(e, b"macro").map(String::into_boxed_str);
+        self.r#macro =
+            crate::reader::driver::get_attribute(e, b"macro").map(String::into_boxed_str);
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {

@@ -35,10 +35,10 @@ use crate::{
         drawing::spreadsheet::{
             AlternateContent,
             Bx,
-            emu,
             ObjectPlace,
             WorksheetDrawing,
             box_of,
+            emu,
             marker_at,
         },
         sheet_controls::{

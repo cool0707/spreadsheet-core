@@ -216,8 +216,7 @@ fn the_signature_of_the_project_is_kept() {
         umya_spreadsheet::writer::xlsx::write_writer(book, &mut out).unwrap();
         out
     };
-    let mut book =
-        umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(&original)).unwrap();
+    let mut book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(&original)).unwrap();
     assert!(book.has_vba_signature());
     let saved = write(&book);
     assert_eq!(

@@ -281,7 +281,12 @@ pub fn write<P: AsRef<Path>>(wb: &Workbook, path: P) -> Result<(), XlsxError> {
     let path_tmp = path
         .as_ref()
         .with_extension(format!("{}{}", extension, "tmp"));
-    if let Err(v) = write_package(wb, io::BufWriter::new(File::create(&path_tmp)?), false, None) {
+    if let Err(v) = write_package(
+        wb,
+        io::BufWriter::new(File::create(&path_tmp)?),
+        false,
+        None,
+    ) {
         fs::remove_file(path_tmp)?;
         return Err(v);
     }

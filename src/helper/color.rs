@@ -1,4 +1,4 @@
-/// <https://ciintelligence.blogspot.com/2012/02/converting-excel-theme-color-and-tint.html>
+//! <https://ciintelligence.blogspot.com/2012/02/converting-excel-theme-color-and-tint.html>
 
 const EXCEL_RGB_MAX: i32 = 255;
 const EXCEL_HLS_MAX: i32 = 240;
@@ -14,11 +14,9 @@ pub fn calc_tint(rgb: &str, tint: f64) -> String {
     } else {
         f64::from(luminance) * (1.0 - tint) + f64::from(EXCEL_HLS_MAX) * tint
     };
-    convert_excel_hls_to_rgb(
-        hue,
-        (moved as i32).clamp(0, EXCEL_HLS_MAX),
-        saturation,
-    )
+    #[allow(clippy::cast_possible_truncation)]
+    let moved = moved as i32;
+    convert_excel_hls_to_rgb(hue, moved.clamp(0, EXCEL_HLS_MAX), saturation)
 }
 
 /// Recover near-whole-percent tints produced by Excel-compatible encoders.

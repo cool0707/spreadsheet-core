@@ -1,6 +1,5 @@
 // c:style
 
-
 use super::super::super::ByteValue;
 
 #[derive(Default, Debug)]

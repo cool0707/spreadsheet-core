@@ -41,5 +41,9 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     shared_string_table.write_to(&mut writer);
 
-    writer_mng.add_part(PKG_SHARED_STRINGS, crate::helper::const_str::SHARED_STRINGS_TYPE, writer)
+    writer_mng.add_part(
+        PKG_SHARED_STRINGS,
+        crate::helper::const_str::SHARED_STRINGS_TYPE,
+        writer,
+    )
 }

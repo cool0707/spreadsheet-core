@@ -194,7 +194,12 @@ fn read_sheet(
         match rel.rel_type.as_str() {
             // drawing, chart
             DRAWINGS_NS => {
-                drawing::read(worksheet, &part(rel), Some(&store.relationships(&target)), store);
+                drawing::read(
+                    worksheet,
+                    &part(rel),
+                    Some(&store.relationships(&target)),
+                    store,
+                );
             }
             // comment
             COMMENTS_NS => {

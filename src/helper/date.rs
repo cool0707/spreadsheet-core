@@ -72,6 +72,7 @@ pub fn excel_to_date_time_parts(excel_timestamp: f64) -> (jiff::civil::Date, i64
 
     let days = excel_timestamp.floor();
     let time = excel_timestamp - days;
+    #[allow(clippy::cast_possible_truncation)]
     let days = days as i64;
 
     (base_date, days, time)
@@ -145,6 +146,7 @@ pub fn excel_to_date_time_jiff_checked(
     excel_timestamp: f64,
 ) -> Result<jiff::civil::DateTime, jiff::Error> {
     let (base_date, days, time) = excel_to_date_time_parts(excel_timestamp);
+    #[allow(clippy::cast_possible_truncation)]
     let seconds = (time * (24.0 * 60.0 * 60.0)).round() as i64;
 
     Ok(base_date.at(0, 0, 0, 0) + jiff::Span::new().try_days(days)?.seconds(seconds))
@@ -193,6 +195,7 @@ pub fn excel_to_date_time_jiff_checked(
 #[must_use]
 pub fn excel_to_date_time_jiff_millisecond(excel_timestamp: f64) -> jiff::civil::DateTime {
     let (base_date, days, time) = excel_to_date_time_parts(excel_timestamp);
+    #[allow(clippy::cast_possible_truncation)]
     let milliseconds = (time * 24.0 * 60.0 * 60.0 * 1000.0) as i64;
 
     base_date.at(0, 0, 0, 0) + days.day().milliseconds(milliseconds)

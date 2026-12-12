@@ -2540,9 +2540,9 @@ fn expanded_font_and_fill_colours_survive_all_style_consumers() {
             .unwrap();
         std::io::Write::write_all(&mut out, &data).unwrap();
     }
-    let reopened = reader::xlsx::read_reader(
-        std::io::Cursor::new(out.finish().unwrap().into_inner()))
-    .unwrap();
+    let reopened =
+        reader::xlsx::read_reader(std::io::Cursor::new(out.finish().unwrap().into_inner()))
+            .unwrap();
     let sheet = reopened.sheet(0).unwrap();
     for style in [
         sheet.style("A1"),
@@ -2619,9 +2619,9 @@ fn border_colours_import_on_all_sides_from_expanded_xml() {
             .unwrap();
         std::io::Write::write_all(&mut out, &data).unwrap();
     }
-    let reopened = reader::xlsx::read_reader(
-        std::io::Cursor::new(out.finish().unwrap().into_inner()))
-    .unwrap();
+    let reopened =
+        reader::xlsx::read_reader(std::io::Cursor::new(out.finish().unwrap().into_inner()))
+            .unwrap();
     let borders = reopened.sheet(0).unwrap().style("C3").borders().unwrap();
     assert!(borders.diagonal_up());
     for border in [

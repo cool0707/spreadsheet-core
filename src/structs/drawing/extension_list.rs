@@ -3,7 +3,6 @@ use std::io::Cursor;
 
 use quick_xml::Writer;
 
-
 #[derive(Clone, Default, Debug)]
 pub struct ExtensionList {}
 impl ExtensionList {

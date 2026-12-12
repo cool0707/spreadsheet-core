@@ -73,9 +73,8 @@ pub use self::add::{
     picture_info,
     shape_size,
 };
-
-pub use crate::drawingml::EMU_PX;
 use crate::drawingml::EMU_PT;
+pub use crate::drawingml::EMU_PX;
 
 /// A box on the sheet in pixels: left, top, right, bottom.
 pub(crate) type Bx = (f64, f64, f64, f64);
@@ -663,8 +662,8 @@ impl Model<'_> {
     }
 
     /// Its box on the sheet.
-    fn bx(&mut self, sizes: &Sizes) -> Option<Bx> {
-        Some(match self {
+    fn bx(&mut self, sizes: &Sizes) -> Bx {
+        match self {
             Self::Two(anchor) => {
                 let start = marker_xy(sizes, anchor.from_marker());
                 let end = marker_xy(sizes, anchor.to_marker());
@@ -690,7 +689,7 @@ impl Model<'_> {
                 );
                 (x, y, x + width, y + height)
             }
-        })
+        }
     }
 
     /// Its markers (or position and size) written for a box.
@@ -801,18 +800,14 @@ fn child(tree: &Tree, node: Node, local: &str) -> Option<Node> {
 /// Moved and sized (the anchor of a shape turned sideways is its box
 /// turned, as Excel has it); its transform says the same in EMU (a chart's
 /// frame keeps its own).
-fn place(a: &mut Model<'_>, sizes: &Sizes, place: &ObjectPlace) -> Result<(), EditError> {
+fn place(a: &mut Model<'_>, sizes: &Sizes, place: &ObjectPlace) {
     let rot = a.rot();
-    let now = a
-        .bx(sizes)
-        .map(|b| turn_box(b, rot))
-        .ok_or(EditError::NoPosition)?;
+    let now = turn_box(a.bx(sizes), rot);
     let new = box_of(sizes, place, (now.2 - now.0, now.3 - now.1));
     a.set_bx(sizes, turn_box(new, rot));
     if a.kind() != Some(Kind::Frame) {
         a.set_xfrm(new);
     }
-    Ok(())
 }
 
 /// Its properties, as the anchor has them: オブジェクトの位置関係 (an anchor of
@@ -847,7 +842,7 @@ fn properties(a: &mut Model<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
 /// for `placement`), its order and its deletion.
 fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(), EditError> {
     if let Some(p) = &edit.place {
-        place(a, sizes, p)?;
+        place(a, sizes, p);
     }
     let old_rot = a.rot();
     if let Some(mut obj) = a.obj() {
@@ -865,9 +860,8 @@ fn edit_model(a: &mut Model<'_>, sizes: &Sizes, edit: &ObjectEdit) -> Result<(),
     // Turned to or from sideways: the anchor turns with it.
     if let Some(deg) = edit.rotation {
         if sideways(old_rot) != sideways(deg) {
-            if let Some(b) = a.bx(sizes) {
-                a.set_bx(sizes, turn_box(turn_box(b, old_rot), deg));
-            }
+            let b = a.bx(sizes);
+            a.set_bx(sizes, turn_box(turn_box(b, old_rot), deg));
         }
     }
     properties(a, edit)?;
@@ -1517,7 +1511,7 @@ fn edit_member(
     let (groups, member) = path.split_at(path.len() - 1);
     let member = member[0];
     if let Some(p) = &edit.place {
-        let top_box = anchor.bx(sizes).ok_or(EditError::NoPosition)?;
+        let top_box = anchor.bx(sizes);
         let Some(Obj::Group(top)) = anchor.obj() else {
             return Err(EditError::NotFound);
         };
@@ -1842,7 +1836,7 @@ impl WorksheetDrawing {
                     edit_model(&mut Model::One(a), sizes, edit)?;
                     if edit.placement.is_some() {
                         let one = image.take_one_cell_anchor().unwrap_or_default();
-                        let mut two = to_two_cell(one, sizes)?;
+                        let mut two = to_two_cell(one, sizes);
                         if let Some(p) = &edit.placement {
                             Model::Two(&mut two).set_edit_as(p);
                         }
@@ -1862,7 +1856,7 @@ impl WorksheetDrawing {
                 if edit.placement.is_some() {
                     // An object whose オブジェクトの位置関係 is set is saved
                     // with an anchor of two cells, as Excel saves it.
-                    let mut two = to_two_cell(a, sizes)?;
+                    let mut two = to_two_cell(a, sizes);
                     if let Some(p) = &edit.placement {
                         Model::Two(&mut two).set_edit_as(p);
                     }
@@ -1878,9 +1872,7 @@ impl WorksheetDrawing {
                 if edit.placement.is_some() {
                     // Placed with the cells: over the cells it is over, as
                     // an anchor of one cell.
-                    let b = Model::Absolute(&mut a)
-                        .bx(sizes)
-                        .ok_or(EditError::NoPosition)?;
+                    let b = Model::Absolute(&mut a).bx(sizes);
                     let mut two = two_cell_at(sizes, b, |from, to| a.into_two_cell(from, to));
                     if let Some(p) = &edit.placement {
                         Model::Two(&mut two).set_edit_as(p);
@@ -1897,7 +1889,7 @@ impl WorksheetDrawing {
                 for anchor in alternate.anchors_mut() {
                     edit_model(&mut anchor_model(anchor), sizes, edit)?;
                     if let Some(p) = &edit.placement {
-                        make_two_cell(anchor, sizes)?;
+                        make_two_cell(anchor, sizes);
                         anchor_model(anchor).set_edit_as(p);
                     }
                 }
@@ -2067,14 +2059,10 @@ impl WorksheetDrawing {
 }
 
 /// An anchor of one cell made one of two cells over the same box.
-fn to_two_cell(one: OneCellAnchor, sizes: &Sizes) -> Result<TwoCellAnchor, EditError> {
+fn to_two_cell(one: OneCellAnchor, sizes: &Sizes) -> TwoCellAnchor {
     let mut one = one;
-    let b = Model::One(&mut one)
-        .bx(sizes)
-        .ok_or(EditError::NoPosition)?;
-    Ok(two_cell_at(sizes, b, |from, to| {
-        one.into_two_cell(from, to)
-    }))
+    let b = Model::One(&mut one).bx(sizes);
+    two_cell_at(sizes, b, |from, to| one.into_two_cell(from, to))
 }
 
 /// An anchor of two cells over the box `b` (on the sheet), made by `make`
@@ -2102,20 +2090,17 @@ fn anchor_model(a: &mut DrawingAnchor) -> Model<'_> {
 
 /// An anchor of one cell or at a point of the sheet made one of two cells
 /// over the same box.
-fn make_two_cell(a: &mut DrawingAnchor, sizes: &Sizes) -> Result<(), EditError> {
+fn make_two_cell(a: &mut DrawingAnchor, sizes: &Sizes) {
     let two = match a {
-        DrawingAnchor::Two(_) => return Ok(()),
-        DrawingAnchor::One(one) => to_two_cell(std::mem::take(one), sizes)?,
+        DrawingAnchor::Two(_) => return,
+        DrawingAnchor::One(one) => to_two_cell(std::mem::take(one), sizes),
         DrawingAnchor::Absolute(abs) => {
-            let b = Model::Absolute(abs)
-                .bx(sizes)
-                .ok_or(EditError::NoPosition)?;
+            let b = Model::Absolute(abs).bx(sizes);
             let abs = std::mem::take(abs);
             two_cell_at(sizes, b, |from, to| abs.into_two_cell(from, to))
         }
     };
     *a = DrawingAnchor::Two(two);
-    Ok(())
 }
 
 /// The object at `path` of the group `top` taken away, with the groups it

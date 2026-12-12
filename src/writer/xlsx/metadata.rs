@@ -22,6 +22,10 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
     cell_metadata.write_to(&mut writer);
-    writer_mng.add_part(PKG_SHEET_METADATA, crate::helper::const_str::SHEET_METADATA_TYPE, writer)?;
+    writer_mng.add_part(
+        PKG_SHEET_METADATA,
+        crate::helper::const_str::SHEET_METADATA_TYPE,
+        writer,
+    )?;
     Ok(true)
 }

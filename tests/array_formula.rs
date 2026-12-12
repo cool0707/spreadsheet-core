@@ -371,4 +371,3 @@ fn array_range_moves_with_rows_and_columns() {
         "{xml}"
     );
 }
-

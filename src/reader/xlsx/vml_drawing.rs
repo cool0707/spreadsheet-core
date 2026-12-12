@@ -4,8 +4,8 @@ use quick_xml::{
 };
 
 use crate::structs::{
-    Worksheet,
     Relationships,
+    Worksheet,
     vml::{
         KeptVmlShape,
         Shape,

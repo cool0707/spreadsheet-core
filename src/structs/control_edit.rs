@@ -1240,7 +1240,7 @@ impl Controls {
         );
         let mirror = self.mirror(id);
         let mirror_names = self.drawing.mirror_names(mirror, id);
-        if entry.is_none() && named.is_empty() && mirror == None {
+        if entry.is_none() && named.is_empty() && mirror.is_none() {
             return Err(ControlError::NoName);
         }
         own.extend(mirror_names);

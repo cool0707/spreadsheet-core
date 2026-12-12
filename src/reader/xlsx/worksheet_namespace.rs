@@ -249,8 +249,9 @@ mod tests {
         let xml = format!(
             r#"<s:worksheet xmlns:s="{SHEET_MAIN_NS}"><s:sheetData><s:row r="1"/><row xmlns="urn:foreign" r="2"/><s:row r="3"/></s:sheetData></s:worksheet>"#
         );
-        let mut reader =
-            quick_xml::Reader::from_reader(WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), false));
+        let mut reader = quick_xml::Reader::from_reader(
+            WorksheetNamespaceReader::with_plain_names(xml.as_bytes(), false),
+        );
         let mut buffer = Vec::new();
         let mut rows = Vec::new();
         loop {
@@ -279,7 +280,8 @@ mod tests {
             "<s:worksheet xmlns:s=\"{SHEET_MAIN_NS}\"><s:sheetData>{}</s:sheetData></s:worksheet>",
             "<s:row r=\"1\"><s:c r=\"A1\"><s:v>1</s:v></s:c></s:row>".repeat(20_000),
         );
-        let mut reader = WorksheetNamespaceReader::with_plain_names(io::Cursor::new(xml.as_bytes()), false);
+        let mut reader =
+            WorksheetNamespaceReader::with_plain_names(io::Cursor::new(xml.as_bytes()), false);
         assert!(reader.fill_buf().unwrap().starts_with(b"<worksheet "));
         assert!(reader.reader.get_ref().position() < 256);
         assert!(reader.input.len() < 256);

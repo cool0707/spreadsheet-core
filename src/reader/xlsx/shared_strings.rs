@@ -12,9 +12,7 @@ use crate::{
     xml_read_loop,
 };
 
-pub(crate) fn read(
-    store: &crate::structs::PartStore<'_>,
-) -> Result<SharedStringTable, XlsxError> {
+pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<SharedStringTable, XlsxError> {
     let mut table = SharedStringTable::default();
     let r = io::BufReader::new(match store.part_reader(PKG_SHARED_STRINGS) {
         Ok(v) => v,

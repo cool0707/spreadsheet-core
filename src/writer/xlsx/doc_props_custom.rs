@@ -47,5 +47,9 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     // Properties
     wb.properties().write_to_custom(&mut writer);
 
-    writer_mng.add_part(ARC_CUSTOM, crate::helper::const_str::CUSTOM_PROPS_TYPE, writer)
+    writer_mng.add_part(
+        ARC_CUSTOM,
+        crate::helper::const_str::CUSTOM_PROPS_TYPE,
+        writer,
+    )
 }
