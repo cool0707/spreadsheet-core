@@ -158,7 +158,7 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
 /// ```
 #[inline]
 pub fn read<P: AsRef<Path>>(path: P) -> Result<Workbook, XlsxError> {
-    read_reader(io::BufReader::new(File::open(path)?))
+    read_reader(File::open(path)?)
 }
 
 /// The sheet at `path` and the parts it refers to: its drawing, comments,

@@ -27,6 +27,44 @@
 - 命名の整理は、その領域を触る段階で一緒に行う（末尾の表）。
 - 段階を終えたら README の該当する節と、この文書の状態を直す。
 
+## 状態（2026-12-12）
+
+ブランチ `claude/practical-cannon-eqzlq1`。M0・M1・M2 を実施した。RAS と xljs はまだ合わせていない。
+
+| 段階 | 状態 | 持ち越したもの |
+|---|---|---|
+| M0 | 済み | `#[deprecated] get_*` の別名（約 1,900。RAS の置き換えが先）。`OleObject::two_cell_anchor` と `ole_id` の引数（M6 へ）。`vml_style` は 2 つのまま（引数の意味が違う。M6 へ）。`extern crate` 2 行。`byteorder`。 |
+| M1 | 済み | 本家 `a13d6261`（v0.20.0）まで取り込み、追従を終えた。`Calc::circular`・手動計算・表示桁の精度は残した。 |
+| M2 | 1・2・4・5・7 と、3 のうち `RichData`・`vba_signatures` は済み | 3 の `PageSetup.object_data`・`OleObject.object_data`（M6 へ）。3 のピボットのキャッシュの共有と `WriterManager.shared_parts`（部品を共有して持つ形が要る。M3 と一緒に）。6 の `helper/prefixes.rs`（型付きの描画の読み手を全部名前空間で読む形に変える仕事。M6 へ。往復テストの `SETTLES_LATER` の例外もそのとき外す）。 |
+
+M2 の計測（リリースビルド、M0 の時点 `a794fcd` と比べる）:
+
+| ファイル | 読む時間 | 読んだ後のメモリ | 書く時間 | 書くときのメモリ |
+|---|---|---|---|---|
+| `aaa_large_string.xlsx` | 613–623 ms → 612–621 ms | 199 MB → 199 MB | 1,085 ms → 1,110 ms | 207 MB → 223 MB |
+| `issue_188_2.xlsx` | 122 ms → 83 ms | 32 MB → 28 MB | | |
+
+書くときの +16 MB は、共有文字列の表を書くたびに作り直すことの代価（セルごとに項目を作っている）。`SharedStringTable::set_cell` が `Arc<str>` を共有すれば減る（M4 で）。
+
+出力の変わったところ（往復は安定）: `xl/sharedStrings.xml` の並びとセルの `<v>` の番号。運んだ部品の `.rels` の Target は読んだときの形（相対）。セルの画像のメディアに Override が付く。`/_rels/.rels` への余分な Override は書かない。
+
+### ホスト側で合わせるところ
+
+umya-spreadsheet:
+
+- `reader::xlsx::read_reader(reader)` は引数 1 つ（真偽値はない）。`lazy_read` は `read` に。
+- なくなったもの: `read_sheet*`・`read_sheet_collection`・`sheet_collection_no_check`・`lazy_read_sheet_cells`・`read_sheet_by_name_stream`・`XlsxError::NotDeserialized`、`CellRawValue::Lazy`・`set_value_lazy`・`value_lazy`、`helper::html`、chrono の日付の関数（`excel_to_date_time_chrono`・`excel_to_date_time_object`）、旧い HLS の色の関数、`streaming_writer`、型付きのピボットの構造体、`structs::raw`、`Workbook::ribbon_xml_data`、`trait AnchorEdit`（`Model` のメソッドに）。
+- `ARGB8` は `rgb` クレートの型ではなく自前の構造体。
+
+gridcraft:
+
+- `Cells`: `python_result`・`stored`・`has_formula` はない。`CellView.python` はない。
+- `Outline`: `pivot_report`・`pivot_data` が増えた（既定の実装あり）。`name()` のシートに `usize::MAX` が来ることがある。
+- `Host::outline()`・`note_volatile()`、`FnSpec::volatile` はない。
+- `Calc::rebuild`・`recalc_all`・`cells_changed`、`recalc::evaluate`・`evaluate_expr`、`last_recalc_cells` はない（`_in` の付く方を使う）。`evaluate_bounded_in`・`Bounded` が増えた。
+- `xlsx_formulas::apply_legacy`、`FormulaLocale`・`parse_input`・`print_input`、`gridcraft_core::region` はない。
+- `gridcraft_model` の型は計算が読む欄だけになった（`Table`・`TableColumn`・`Sheet`・`Workbook`・`Style`。`CalcSettings` は `indirect_reference_syntax` が増え `r1c1` が消えた。serde の derive はない）。構造体リテラルで消えた欄を書いている所を直す（xljs `src/api/xlsx_calc.rs`、RAS `book/beside.rs`）。
+
 ## 段階の依存
 
 ```
