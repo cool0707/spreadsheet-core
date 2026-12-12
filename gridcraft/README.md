@@ -30,7 +30,7 @@ umya-spreadsheet is a crate of its own beside this directory, `calc/` (`spreadsh
 | `formula/` | The formula language: lexer, parser, printer, reference adjustment, formulas of one shape |
 | `functions/` | The worksheet functions (about 490) |
 | `numfmt/` | Number formats, for `TEXT()` |
-| `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `CalcSettings`, `PhoneticString`) |
+| `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `CalcSettings`) |
 | `calc/` | Evaluator, dependency graph, recalculation, spills; the `BookInfo`, `BookRead` and `BookWrite` traits; the story the traits' implementations are checked with (`story.rs`, feature `story`) |
 | `xlsx-formulas/` | How legacy formulas are read (implicit intersection) and saved. How formulas are spelled in files (`_xlfn.`) is `formula/src/file.rs` (`gridcraft_formula::file`), which umya-spreadsheet rewrites the formulas of a workbook with; `fmla` and `tables` here re-export it |
 
@@ -43,8 +43,9 @@ The engine is a formula engine and nothing else, so what served GridCraft the ap
 - **`model/`** is what the engine reads: cells and formulas (`cell.rs`), the copy-on-write cell
   store (`store.rs`: get, set, remove, walk; no shifting of rows and columns, no diff), sheets
   (`sheet.rs`: cells, spills, hidden rows, column widths, merged cells, tables, the AutoFilter,
-  PivotTable reports, protection), workbooks (`workbook.rs`: sheets, names, styles, the date
-  system, calculation settings, phonetic readings, the file's path), styles (`style.rs`: the
+  PivotTable reports, protection, the phonetic readings of its cells), workbooks
+  (`workbook.rs`: sheets, names, styles, the date system, calculation settings, the file's
+  path), styles (`style.rs`: the
   number format and the protection of a cell) and `features.rs` (`Table`, `TableColumn`,
   `FilterCriterion`, `AutoFilter`, `LineInfo`, `SheetProtection`, and of a PivotTable the fields,
   the area and the index of value cells that GETPIVOTDATA reads). Gone: macros, preserved parts
@@ -156,7 +157,8 @@ What differs from the GridCraft commit above, besides the cuts.
   `table_at`, `in_table`), `merged_in`, `row_hidden` and `row_filtered` (SUBTOTAL and AGGREGATE,
   once for each row), `column_width`, `sheet_protected`, the format of a cell (`number_format`,
   `cell_locked`, `formula_hidden`: precision as displayed, `CELL("format")` and
-  `CELL("protect")`, FORMULATEXT of a hidden formula), `source_path`, `phonetic`, and the
+  `CELL("protect")`, FORMULATEXT of a hidden formula), `source_path`, the furigana of a cell
+  (`phonetic(sheet, cell)`), and the
   PivotTable reports (`pivot_report`, `pivot_data`; GETPIVOTDATA). A name written `[0]!Name` (the
   workbook's, whatever the sheet has) is asked with `name(bare, usize::MAX)`
   (`book_info::name_reference`). A name and a table are answered as `NameInfo` (the definition
@@ -166,8 +168,15 @@ What differs from the GridCraft commit above, besides the cuts.
   them, which a host builds for the call from whatever its workbook holds, with nothing
   converted ahead or kept (`spreadsheet-calc` answers from umya-spreadsheet's defined names
   and tables). The columns of a table are asked by name (`table_column(&TableInfo, name)`).
-  The model's `CalcSettings` and `PhoneticString` are still what two answers come in, as plain
-  data. `Workbook` implements it at the end of the file with the answers the engine read from it
+  The furigana of a cell are answered as `PhoneticInfo`: the readings (`spans`: `start`, `end`
+  in UTF-16 code units of the text, `reading`) and the characters they are shown in (`kind`, a
+  `PhoneticKind`); `PhoneticInfo::apply(text)` is what PHONETIC gives for the cell. PHONETIC
+  asks for each text cell of its reference, so two cells with the same text have each their own
+  reading; a host answers from the cell (`spreadsheet-calc`: the `rPh` runs and `phoneticPr` of
+  the cell's string, else the sheet's `phoneticPr`). The model keeps the readings with the sheet,
+  by cell (`Sheet::phonetics`, read through `Sheet::phonetic`: an entry counts while its cell
+  holds the entry's text as a constant); `Workbook::phonetics` (a list by text) is gone.
+  The model's `CalcSettings` is still what one answer comes in, as plain data. `Workbook` implements it at the end of the file with the answers the engine read from it
   before. `BookRead: BookInfo`, and `BookRead::outline() -> &Workbook` is gone; a sheet that does not
   exist is one whose number is not below `sheet_count()`. `eval::Pass::workbook() -> &Workbook`
   is gone too: a pass gives `Pass::book() -> &dyn BookRead`, which answers both. What took a `&Workbook`
@@ -180,8 +189,8 @@ What differs from the GridCraft commit above, besides the cuts.
   `merged_in` and `in_table`). The second implementation of `book_tests.rs` holds no `Workbook`:
   its story has names, a filtered table, merged cells, hidden rows, formats, a protected sheet
   and precision as displayed, and must show what the `Workbook` shows. The story itself
-  (`calc/src/story.rs`: the trait `Edit`, the workbook, the edits and what is recorded after
-  each) is public under the feature `story`, so that a crate that implements the traits for
+  (`calc/src/story.rs`: the trait `Edit` (`new_book`, `put`, `furigana`), the workbook, the
+  edits and what is recorded after each) is public under the feature `story`, so that a crate that implements the traits for
   another workbook runs it on that one: `spreadsheet-calc` does, on a workbook of
   umya-spreadsheet.
 
@@ -270,6 +279,9 @@ The names the engine has now, for a host written against the earlier ones.
 | `BookInfo::name` → `Option<Cow<DefinedName>>` | `Option<NameInfo>` (`formula: Cow<str>`, `scope`) |
 | `BookInfo::table` → `Option<(usize, Cow<Table>)>`, `table_at` → `Option<Cow<Table>>` | `Option<TableInfo>` (`sheet`, `index`, `range`, `header_row`, `totals_row`, `columns`: how many; `data_range()`) |
 | `Table::column_index(name)` on the answer | `BookInfo::table_column(&TableInfo, name)` (required) |
+| `BookInfo::phonetic(text)` → `Option<Cow<PhoneticString>>` | `BookInfo::phonetic(sheet, cell)` → `Option<PhoneticInfo>` (`spans`: `PhoneticSpan` { `start`, `end`, `reading` }, `kind`: `PhoneticKind`; `apply(text)`) |
+| `Workbook::phonetics` (`Vec<PhoneticString>`, by text) | `Sheet::phonetics` (`BTreeMap<CellRef, PhoneticString>`, by cell), `Sheet::phonetic(cell)` |
+| `eval::reference_fns::phonetic_text(text, runs)` | `PhoneticInfo::apply(text)` (the kind applied too) |
 | variables `wb`, `outline` | `book` |
 
 A formula evaluated through `Calc::evaluate*` gets `NOW()` from `Calc::fixed_now`, calls the

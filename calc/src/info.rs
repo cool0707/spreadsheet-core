@@ -4,10 +4,10 @@
 
 use std::borrow::Cow;
 
-use gridcraft_calc::{BookInfo, NameInfo, TableInfo};
+use gridcraft_calc::{BookInfo, NameInfo, PhoneticInfo, PhoneticKind, PhoneticSpan, TableInfo};
 use gridcraft_core::{CellRef, DateSystem, RangeRef};
 use gridcraft_model::{CalcMode, CalcSettings};
-use umya_spreadsheet::{AutoFilter, CalculateModeValues, DefinedName, Protection, Range, Style, Table, Workbook, Worksheet};
+use umya_spreadsheet::{AutoFilter, CalculateModeValues, DefinedName, PhoneticType, Protection, Range, Style, Table, Workbook, Worksheet};
 
 use crate::value::coord;
 
@@ -263,6 +263,32 @@ impl<'a> Info<'a> {
         self.ws(sheet).is_some_and(|ws| style_at(ws, c).and_then(|s| s.protection()).cloned().is_some_and(|mut p| p.hidden()))
     }
 
+    /// The furigana of the cell, read from the cell: the readings its string has (`rPh`; none
+    /// for the result of a formula, and none for a cell an array spills into, which holds
+    /// nothing), and the characters they are shown in, as the string says (`phoneticPr`), or
+    /// else as the sheet says for its cells.
+    pub(crate) fn phonetic(&self, sheet: usize, c: CellRef) -> Option<PhoneticInfo<'static>> {
+        let ws = self.ws(sheet)?;
+        let text = ws.cell_collection().get(coord(c)).map(|cell| cell.cell_value()).filter(|v| !v.is_formula());
+        let spans: Vec<PhoneticSpan<'static>> = text
+            .map(|v| v.phonetic_runs())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(start, end, reading)| PhoneticSpan { start, end, reading: Cow::Owned(reading) })
+            .collect();
+        let shown = text.and_then(|v| v.phonetic_properties()).or_else(|| ws.phonetic_properties().copied());
+        if spans.is_empty() && shown.is_none() {
+            return None;
+        }
+        let kind = match shown.map(|p| p.phonetic_type()).unwrap_or_default() {
+            PhoneticType::FullwidthKatakana => PhoneticKind::FullwidthKatakana,
+            PhoneticType::HalfwidthKatakana => PhoneticKind::HalfwidthKatakana,
+            PhoneticType::Hiragana => PhoneticKind::Hiragana,
+            PhoneticType::NoConversion => PhoneticKind::NoConversion,
+        };
+        Some(PhoneticInfo { spans, kind })
+    }
+
     pub(crate) fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize> {
         self.table_of(table)?.columns().iter().position(|c| c.name().eq_ignore_ascii_case(name))
     }
@@ -328,6 +354,9 @@ macro_rules! book_info {
         }
         fn formula_hidden(&self, sheet: usize, c: gridcraft_core::CellRef) -> bool {
             self.info().formula_hidden(sheet, c)
+        }
+        fn phonetic(&self, sheet: usize, c: gridcraft_core::CellRef) -> Option<gridcraft_calc::PhoneticInfo<'_>> {
+            self.info().phonetic(sheet, c)
         }
     };
 }

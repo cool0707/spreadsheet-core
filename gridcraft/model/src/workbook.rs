@@ -110,11 +110,12 @@ pub struct PhoneticProps {
     pub alignment: Option<String>,
 }
 
-/// The phonetic (furigana) data of one shared string: its `<rPh>` runs, in document order, and its
-/// `<phoneticPr>` when the file had one.
+/// The phonetic (furigana) data of the string of one cell: its `<rPh>` runs, in document order,
+/// and its `<phoneticPr>` when the file had one. A sheet keeps them by cell
+/// ([`crate::Sheet::phonetics`]).
 ///
-/// `text` is the string's base text — the only handle a cell keeps on its shared string — and is
-/// the key the writer uses to re-emit the runs next to the right `<si>`.
+/// `text` is the string's base text, the text the runs are offsets into: the furigana are the
+/// cell's while the cell holds that text as a constant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhoneticString {
     pub text: String,
@@ -131,9 +132,6 @@ pub struct Workbook {
     pub styles: StyleTable,
     pub date_system: DateSystem,
     pub calc: CalcSettings,
-    /// The phonetic (furigana) readings of the workbook's strings, keyed by the string's base
-    /// text: what PHONETIC answers.
-    pub phonetics: Vec<PhoneticString>,
     /// The file the workbook was opened from or last saved to: what CELL("filename") and
     /// INFO("directory") answer. `None` = no file yet.
     pub source_path: Option<std::path::PathBuf>,
@@ -154,7 +152,6 @@ impl Workbook {
             styles: StyleTable::default(),
             date_system: DateSystem::D1900,
             calc: CalcSettings::default(),
-            phonetics: vec![],
             source_path: None,
         }
     }

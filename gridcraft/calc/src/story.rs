@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use gridcraft_core::{CellRef, RangeRef, Value};
-use gridcraft_model::{Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn, Workbook};
+use gridcraft_model::{Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticProps, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn, Workbook};
 
 use crate::book::{BookRead, BookWrite};
 use crate::{Calc, Key};
@@ -33,6 +33,9 @@ pub trait Edit: BookWrite + Sized {
     /// A formula (`=`), a legacy array formula (`{=...}` over `array`), a number, text, or
     /// nothing (the cell is removed).
     fn put(&mut self, sheet: usize, at: CellRef, input: &str, array: Option<RangeRef>);
+    /// Gives the text the cell holds furigana: `reading` for all of it, shown in hiragana when
+    /// `hiragana`, else in full-width katakana.
+    fn furigana(&mut self, sheet: usize, at: CellRef, reading: &str, hiragana: bool);
 }
 
 /// The columns of the table `Sales` (O1:R5 of the first sheet).
@@ -47,7 +50,8 @@ pub fn range(s: &str) -> RangeRef {
 /// Two sheets, `Sheet1` and `Data`, with what the story asks the book for: names of the
 /// workbook and of a sheet, a filtered table, merged cells, a row the filter hides and one
 /// hidden by hand, a hidden and a wide column, formats, a protected sheet with a hidden formula,
-/// precision as displayed, a file name and a reading. A book of another kind sets up the same in its `new_book`.
+/// precision as displayed and a file name. A book of another kind sets up the same in its
+/// `new_book`.
 fn two_sheets() -> Workbook {
     let mut book = Workbook::new();
     book.sheets.push(Arc::new(Sheet::new("Data")));
@@ -55,7 +59,6 @@ fn two_sheets() -> Workbook {
     book.names = vec![name("Rate", None, "0.5"), name("First", None, "$A$1"), name("Top", Some(1), "$A$2")];
     book.calc.precision_as_displayed = true;
     book.source_path = Some(FILE.into());
-    book.phonetics.push(PhoneticString { text: "東京".into(), runs: vec![PhoneticRun { start: 0, end: 2, text: "トウキョウ".into() }], props: None });
     let format = |book: &mut Workbook, code: &str| book.styles.derive(StyleId::DEFAULT, |s| s.num_fmt = NumFmt::new(code));
     let (fixed, date, tenths) = (format(&mut book, "0.00"), format(&mut book, "yyyy/mm/dd"), format(&mut book, "0.0"));
     let unlocked = book.styles.derive(StyleId::DEFAULT, |s| s.protection.locked = false);
@@ -94,6 +97,13 @@ impl Edit for Workbook {
         } else {
             sh.cells.set(at, Cell { style, ..Cell::value(input.parse().map_or_else(|_| Value::text(input), Value::Number)) });
         }
+    }
+    fn furigana(&mut self, sheet: usize, at: CellRef, reading: &str, hiragana: bool) {
+        let Some(sh) = self.sheet_mut(sheet) else { return };
+        let Some(Value::Text(text)) = sh.cell(at).map(|c| c.value.clone()) else { return };
+        let runs = vec![PhoneticRun { start: 0, end: text.encode_utf16().count() as u32, text: reading.into() }];
+        let props = hiragana.then(|| PhoneticProps { kind: Some("Hiragana".into()), ..PhoneticProps::default() });
+        sh.phonetics.insert(at, PhoneticString { text: text.to_string(), runs, props });
     }
 }
 
@@ -191,7 +201,8 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
         ("E17", "=CELL(\"filename\",Data!A1)"),
         ("E18", "=IFERROR(FORMULATEXT(Data!C1),\"hidden\")&FORMULATEXT(D1)"),
         ("E19", "=SHEETS()&SHEET(\"data\")&SHEET(Data!A1)"),
-        ("E20", "=PHONETIC(C21)&PHONETIC(C1)"),
+        // Two cells with the same text and furigana of their own, and a cell without.
+        ("E20", "=PHONETIC(C21:C22)&PHONETIC(C1)"),
         // Precision as displayed: the format of N1 shows one decimal.
         ("N1", "=10/3"),
         ("N2", "=N1*3"),
@@ -206,6 +217,9 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
     book.put(0, at("Q1"), "Double", None);
     book.put(0, at("R1"), "Note", None);
     book.put(0, at("C21"), "東京", None);
+    book.furigana(0, at("C21"), "とうきょう", false);
+    book.put(0, at("C22"), "東京", None);
+    book.furigana(0, at("C22"), "ヒガシキョウ", true);
     book.put(1, at("E1"), "=First", None);
     for (c, f) in formulas {
         book.put(0, at(c), f, None);

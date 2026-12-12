@@ -335,9 +335,10 @@ impl<'h> Evaluator<'h> {
     }
 
     /// PHONETIC(reference): the furigana of the text of the cells (of a block, one after the
-    /// other), as Excel gives them: each run's reading in place of the characters it is of, the
-    /// characters no run covers as they are. A cell without furigana gives its text, one without
-    /// text nothing. xljs: the readings are the workbook's `phonetics`.
+    /// other), as Excel gives them: each reading in place of the characters it is of, the
+    /// characters none covers as they are. A cell without furigana gives its text, one without
+    /// text nothing. xljs: the book is asked for the furigana of each cell
+    /// (`BookInfo::phonetic`).
     pub(super) fn phonetic(&mut self, args: &[Expr]) -> Ev {
         if args.len() != 1 {
             return err(CellError::Value);
@@ -354,15 +355,9 @@ impl<'h> Evaluator<'h> {
         let mut out = String::new();
         for c in range.iter() {
             if let Value::Text(t) = self.pass.cell_value(area.sheet, c) {
-                // As the kind of furigana shows them (full-width katakana when the text has none).
-                // xljs: the reading through `Pass::book`.
-                match self.pass.book().phonetic(&t) {
-                    Some(p) => out.push_str(&gridcraft_functions::phonetic_form(
-                        &phonetic_text(&t, &p.runs),
-                        p.props.as_ref().and_then(|props| props.kind.as_deref()),
-                    )),
-                    None => out.push_str(&gridcraft_functions::phonetic_form(&t, None)),
-                }
+                // As the kind of furigana shows them (full-width katakana when the cell says
+                // nothing). xljs: the furigana of the cell through `Pass::book`.
+                out.push_str(&self.pass.book().phonetic(area.sheet, c).unwrap_or_default().apply(&t));
             }
         }
         Ev::V(Value::text(out))
@@ -594,23 +589,4 @@ mod tests {
         let (v, _) = eval("=INDEX({1,2,3;4,5,6;7,8,9},{1,3},2)");
         assert!(matches!(&v, Value::Array(a) if a.data == vec![Value::number(2.0), Value::number(8.0)]), "{v:?}");
     }
-}
-
-/// The text with each run's reading in place of the characters it is of (`start`..`end` in UTF-16
-/// code units); runs out of order, overlapping or past the end are left out.
-pub(crate) fn phonetic_text(text: &str, runs: &[gridcraft_model::PhoneticRun]) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let mut out = String::new();
-    let mut at = 0usize;
-    for run in runs {
-        let (start, end) = (run.start as usize, run.end as usize);
-        if start < at || end <= start || end > units.len() {
-            continue;
-        }
-        out.push_str(&String::from_utf16_lossy(&units[at..start]));
-        out.push_str(&run.text);
-        at = end;
-    }
-    out.push_str(&String::from_utf16_lossy(&units[at..]));
-    out
 }

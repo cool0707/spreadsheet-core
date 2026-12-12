@@ -9,8 +9,9 @@
 //!
 //! A defined name and a table are answered as [`NameInfo`] and [`TableInfo`]: the few things the
 //! engine reads of them, which a host builds for the call from whatever its own workbook holds
-//! (the columns of a table are asked by name, [`BookInfo::table_column`]). The model's
-//! `CalcSettings` and `PhoneticString` are still what two answers are given in, as plain data.
+//! (the columns of a table are asked by name, [`BookInfo::table_column`]), and the furigana of a
+//! cell as [`PhoneticInfo`]. The model's `CalcSettings` is still what one answer is given in, as
+//! plain data.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -44,6 +45,88 @@ pub struct TableInfo {
     pub totals_row: bool,
     /// How many columns the table has.
     pub columns: usize,
+}
+
+/// The characters furigana are shown in (the `type` of `phoneticPr`), which PHONETIC gives them
+/// in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PhoneticKind {
+    /// Full-width katakana: what a text has when nothing says otherwise.
+    #[default]
+    FullwidthKatakana,
+    HalfwidthKatakana,
+    Hiragana,
+    /// As the furigana were entered.
+    NoConversion,
+}
+
+impl PhoneticKind {
+    /// As a file has it (`Hiragana`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PhoneticKind::FullwidthKatakana => "fullwidthKatakana",
+            PhoneticKind::HalfwidthKatakana => "halfwidthKatakana",
+            PhoneticKind::Hiragana => "Hiragana",
+            PhoneticKind::NoConversion => "noConversion",
+        }
+    }
+
+    /// From a file (`Hiragana`). `None`: not one of the four.
+    pub fn parse(kind: &str) -> Option<PhoneticKind> {
+        [PhoneticKind::FullwidthKatakana, PhoneticKind::HalfwidthKatakana, PhoneticKind::Hiragana, PhoneticKind::NoConversion]
+            .into_iter()
+            .find(|k| k.as_str() == kind)
+    }
+}
+
+/// The reading of a part of a cell's text (`rPh`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhoneticSpan<'a> {
+    /// The part of the text the reading is of: `start..end`, in UTF-16 code units.
+    pub start: u32,
+    pub end: u32,
+    pub reading: Cow<'a, str>,
+}
+
+/// The furigana of a cell, as much as PHONETIC reads of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PhoneticInfo<'a> {
+    /// The readings, in the order of the text. PHONETIC puts each in place of the part of the
+    /// text it is of, leaves the rest of the text as it is, and skips a span that starts before
+    /// the end of the one before it, is empty, or ends past the text. Empty: the cell has no
+    /// furigana, and PHONETIC gives its text.
+    pub spans: Vec<PhoneticSpan<'a>>,
+    /// The characters PHONETIC gives the kana of the result in.
+    pub kind: PhoneticKind,
+}
+
+impl<'a> PhoneticInfo<'a> {
+    /// What the engine reads of furigana of the model.
+    pub fn of(p: &'a PhoneticString) -> PhoneticInfo<'a> {
+        PhoneticInfo {
+            spans: p.runs.iter().map(|r| PhoneticSpan { start: r.start, end: r.end, reading: Cow::Borrowed(r.text.as_str()) }).collect(),
+            kind: p.props.as_ref().and_then(|props| props.kind.as_deref()).and_then(PhoneticKind::parse).unwrap_or_default(),
+        }
+    }
+
+    /// The text as PHONETIC gives it: the readings in place of the parts they are of, and the
+    /// kana in the characters of `kind`.
+    pub fn apply(&self, text: &str) -> String {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let mut out = String::new();
+        let mut at = 0usize;
+        for span in &self.spans {
+            let (start, end) = (span.start as usize, span.end as usize);
+            if start < at || end <= start || end > units.len() {
+                continue;
+            }
+            out.push_str(&String::from_utf16_lossy(&units[at..start]));
+            out.push_str(&span.reading);
+            at = end;
+        }
+        out.push_str(&String::from_utf16_lossy(&units[at..]));
+        gridcraft_functions::phonetic_form(&out, Some(self.kind.as_str()))
+    }
 }
 
 impl TableInfo {
@@ -172,9 +255,13 @@ pub trait BookInfo {
         None
     }
 
-    /// The furigana of a text, for PHONETIC: the entry whose `text` is exactly `text`, the first
-    /// when several are. `None`: there is none, and PHONETIC gives the text itself as katakana.
-    fn phonetic(&self, _text: &str) -> Option<Cow<'_, PhoneticString>> {
+    /// The furigana of the text the cell holds, for PHONETIC, which asks for each cell of its
+    /// reference that shows a text: the readings the cell's own string has, and the characters
+    /// they are shown in (those of the string, or else those the sheet has for its cells). A
+    /// cell whose text is the result of a formula or spilled has no readings. `None`: no
+    /// readings and nothing said about the characters, and PHONETIC gives the text with its kana
+    /// as full-width katakana (what a host without furigana answers).
+    fn phonetic(&self, _sheet: usize, _c: CellRef) -> Option<PhoneticInfo<'_>> {
         None
     }
 
@@ -303,8 +390,8 @@ impl BookInfo for Workbook {
         self.source_path.as_deref()
     }
 
-    fn phonetic(&self, text: &str) -> Option<Cow<'_, PhoneticString>> {
-        self.phonetics.iter().find(|p| p.text == text).map(Cow::Borrowed)
+    fn phonetic(&self, sheet: usize, c: CellRef) -> Option<PhoneticInfo<'_>> {
+        self.sheet(sheet)?.phonetic(c).map(PhoneticInfo::of)
     }
 
     fn pivot_report(&self, sheet: usize, range: RangeRef) -> Option<RangeRef> {

@@ -170,11 +170,18 @@ impl Edit for Book {
     fn put(&mut self, sheet: usize, at: CellRef, input: &str, array: Option<RangeRef>) {
         self.enter(sheet, at, input, array);
     }
+
+    fn furigana(&mut self, sheet: usize, at: CellRef, reading: &str, hiragana: bool) {
+        let Ok(ws) = self.book.sheet_mut(sheet) else { return };
+        let value = ws.cell_mut(coord(at)).cell_value_mut();
+        let end = value.value().encode_utf16().count() as u32;
+        value.set_phonetic_runs(&[(0, end, reading.to_string())], hiragana.then_some("Hiragana"));
+    }
 }
 
-/// The cells of the story whose answers the adapter does not give from the workbook: the file
-/// of the workbook (E17) and the readings of texts (E20). Both are on the first sheet.
-const NOT_ANSWERED: &[&str] = &["E17", "E20"];
+/// The cell of the story whose answer the adapter does not give from the workbook: the file of
+/// the workbook (E17, on the first sheet).
+const NOT_ANSWERED: &[&str] = &["E17"];
 
 #[test]
 fn the_story_of_the_engine_is_the_same_over_a_workbook() {
@@ -215,7 +222,7 @@ fn the_story_of_the_engine_is_the_same_over_a_workbook() {
     // What is not answered from the workbook.
     assert_eq!(cell(0, 0, "N1"), Value::Number(3.3), "the precision the cell shows, as the workbook says");
     assert_eq!(cell(0, 0, "E17"), Value::text(""), "no file");
-    assert_eq!(cell(0, 0, "E20"), Value::text("東京pear"), "no readings");
+    assert_eq!(cell(0, 0, "E20"), Value::text("トウキョウひがしきょうpear"), "the furigana of each cell");
 }
 
 #[test]
@@ -596,4 +603,87 @@ fn what_is_spilled_moves_with_the_rows() {
     // The rows of an array removed: nothing of it is left.
     assert!(b.book.edit_lines("Sheet1", &LineEdit::remove_rows(4, 2)).is_ok());
     assert!(b.book.sheet_collection()[0].spills().value(at("C4")).is_none());
+}
+
+/// Gives the text of a cell of the first sheet furigana.
+fn furigana(b: &mut Book, cell: &str, runs: &[(u32, u32, &str)], kind: Option<&str>) {
+    let runs: Vec<(u32, u32, String)> = runs.iter().map(|(start, end, reading)| (*start, *end, reading.to_string())).collect();
+    b.book.sheet_mut(0).expect("Sheet1").cell_mut(coord(at(cell))).cell_value_mut().set_phonetic_runs(&runs, kind);
+}
+
+#[test]
+fn phonetic_is_answered_from_the_cell() {
+    use umya_spreadsheet::{PhoneticProperties, PhoneticType};
+    let mut b = Book::of(two_sheets("Data"));
+    for (cell, input) in [("A1", "東京"), ("A2", "東京"), ("A3", "東京都に行く"), ("A4", "ひらがなｶﾞ"), ("A5", "12"), ("B1", "=A1"), ("B3", "=SEQUENCE(2)&\"あ\"")] {
+        b.enter(0, at(cell), input, None);
+    }
+    b.enter(1, at("A1"), "かな", None);
+    furigana(&mut b, "A1", &[(0, 2, "とうきょう")], None);
+    furigana(&mut b, "A2", &[(0, 2, "ヒガシキョウ")], Some("Hiragana"));
+    furigana(&mut b, "A3", &[(0, 3, "とうきょうと"), (4, 5, "い")], Some("halfwidthKatakana"));
+    for (cell, formula) in [
+        ("D1", "=PHONETIC(A1)"),
+        ("D2", "=PHONETIC(A2)"),
+        ("D3", "=PHONETIC(A3)"),
+        ("D4", "=PHONETIC(A4)"),
+        ("D5", "=PHONETIC(A5)&PHONETIC(A6)"),
+        ("D6", "=PHONETIC(A1:A6)"),
+        ("D7", "=PHONETIC(B1)&PHONETIC(B4)"),
+        ("D8", "=PHONETIC(Data!A1)"),
+    ] {
+        b.enter(0, at(cell), formula, None);
+    }
+    b.recalc();
+    let text = |s: &str| Value::text(s);
+    assert_eq!(b.shows(0, "D1"), text("トウキョウ"), "the readings of the cell, in full-width katakana");
+    assert_eq!(b.shows(0, "D2"), text("ひがしきょう"), "the same text, the cell's own reading and kind");
+    assert_eq!(b.shows(0, "D3"), text("ﾄｳｷｮｳﾄﾆｲｸ"), "the text outside the readings stays");
+    assert_eq!(b.shows(0, "D4"), text("ヒラガナガ"), "no furigana: the text, its kana as katakana");
+    assert_eq!(b.shows(0, "D5"), text(""), "a number and a blank cell have none");
+    assert_eq!(b.shows(0, "D6"), text("トウキョウひがしきょうﾄｳｷｮｳﾄﾆｲｸヒラガナガ"), "a block, one cell after the other");
+    assert_eq!(b.shows(0, "D7"), text("東京2ア"), "the result of a formula and a spilled value have no readings");
+    assert_eq!(b.shows(0, "D8"), text("カナ"));
+    assert_eq!(b.info().phonetic(0, at("A4")), None, "nothing is said about a cell without furigana");
+    assert_eq!(b.info().phonetic(0, at("A1")).map(|p| p.spans.len()), Some(1));
+
+    // Written and read again, the cells answer the same.
+    let (_, mut again) = saved_and_read(&mut b);
+    again.recalc();
+    for cell in ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"] {
+        assert_eq!(again.shows(0, cell), b.shows(0, cell), "{cell} after saving");
+    }
+
+    // A text without settings of its own is shown as its sheet says.
+    let mut hiragana = PhoneticProperties::default();
+    hiragana.set_phonetic_type(PhoneticType::Hiragana);
+    b.book.sheet_mut(1).expect("Data").set_phonetic_properties(Some(hiragana));
+    b.enter(1, at("A2"), "カタカナ", None);
+    b.enter(0, at("D9"), "=PHONETIC(Data!A2)&PHONETIC(A4)", None);
+    b.recalc();
+    assert_eq!(b.shows(0, "D9"), text("かたかなヒラガナガ"), "the other sheet says nothing");
+
+    // The furigana are of the text they were given to: another text has none, and no table
+    // is kept that could still answer for the old one.
+    b.enter(0, at("A1"), "京都", None);
+    b.recalc();
+    assert_eq!(b.shows(0, "D1"), text("京都"));
+    furigana(&mut b, "A1", &[(0, 2, "きょうと")], Some("noConversion"));
+    b.recalc();
+    assert_eq!(b.shows(0, "D1"), text("きょうと"));
+}
+
+#[test]
+fn phonetic_reads_merged_cells_as_the_cells_they_are() {
+    let mut b = Book::of(umya_spreadsheet::new_file());
+    b.enter(0, at("A1"), "大阪", None);
+    b.enter(0, at("A3"), "名古屋", None);
+    furigana(&mut b, "A1", &[(0, 2, "おおさか")], None);
+    furigana(&mut b, "A3", &[(0, 3, "なごや")], None);
+    b.book.sheet_mut(0).expect("Sheet1").add_merge_cells("A1:B2");
+    b.enter(0, at("D1"), "=PHONETIC(A1:B3)", None);
+    b.enter(0, at("D2"), "=PHONETIC(B2)", None);
+    b.recalc();
+    assert_eq!(b.shows(0, "D1"), Value::text("オオサカナゴヤ"), "the first cell of the merged cells holds the text");
+    assert_eq!(b.shows(0, "D2"), Value::text(""), "the cells it covers hold nothing");
 }

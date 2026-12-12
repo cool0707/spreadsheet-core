@@ -13,13 +13,11 @@ use std::sync::Arc;
 
 use gridcraft_core::{Array, CellError, CellRef, DateSystem, RangeRef, Value};
 use gridcraft_formula::Expr;
-use gridcraft_model::{
-    CalcSettings, Cell, Formula, PhoneticRun, PhoneticString, Workbook,
-};
+use gridcraft_model::{CalcSettings, Cell, Formula, PhoneticProps, PhoneticRun, PhoneticString, Workbook};
 
 use crate::book::{BookRead, BookWrite, CellView, FormulaData, with_cell};
 use crate::story::{Edit, FILE, SALES, at, range, story};
-use crate::{BookInfo, Calc, Key, NameInfo, TableInfo};
+use crate::{BookInfo, Calc, Key, NameInfo, PhoneticInfo, PhoneticKind, PhoneticSpan, TableInfo};
 
 /// A value as `MapBook` keeps it.
 #[derive(Clone, Debug, PartialEq)]
@@ -104,8 +102,6 @@ struct Plan {
     concealed: HashSet<Key>,
     round_as_shown: bool,
     file: Option<PathBuf>,
-    /// Text, its reading.
-    readings: Vec<(&'static str, &'static str)>,
 }
 
 struct MapBook {
@@ -114,6 +110,8 @@ struct MapBook {
     /// `None`: an empty value, spilled like any other.
     spilled: HashMap<Key, Option<Plain>>,
     areas: HashMap<Key, RangeRef>,
+    /// The furigana of cells: the text they are of, its reading, whether shown in hiragana.
+    readings: HashMap<Key, (String, String, bool)>,
 }
 
 impl MapBook {
@@ -203,10 +201,17 @@ impl BookInfo for MapBook {
     fn source_path(&self) -> Option<&Path> {
         self.plan.file.as_deref()
     }
-    fn phonetic(&self, text: &str) -> Option<Cow<'_, PhoneticString>> {
-        let (text, reading) = self.plan.readings.iter().find(|r| r.0 == text)?;
+    fn phonetic(&self, sheet: usize, c: CellRef) -> Option<PhoneticInfo<'_>> {
+        let (text, reading, hiragana) = self.readings.get(&(sheet, c))?;
+        let slot = self.slots.get(&(sheet, c)).filter(|slot| slot.rule.is_none())?;
+        if !matches!(&slot.value, Some(Plain::Text(t)) if t == text) {
+            return None;
+        }
         let end = text.encode_utf16().count() as u32;
-        Some(Cow::Owned(PhoneticString { text: text.to_string(), runs: vec![PhoneticRun { start: 0, end, text: reading.to_string() }], props: None }))
+        Some(PhoneticInfo {
+            spans: vec![PhoneticSpan { start: 0, end, reading: Cow::Borrowed(reading.as_str()) }],
+            kind: if *hiragana { PhoneticKind::Hiragana } else { PhoneticKind::FullwidthKatakana },
+        })
     }
 }
 
@@ -302,9 +307,8 @@ impl Edit for MapBook {
             concealed: [(1, at("C1"))].into(),
             round_as_shown: true,
             file: Some(FILE.into()),
-            readings: vec![("東京", "トウキョウ")],
         };
-        MapBook { plan, slots: HashMap::new(), spilled: HashMap::new(), areas: HashMap::new() }
+        MapBook { plan, slots: HashMap::new(), spilled: HashMap::new(), areas: HashMap::new(), readings: HashMap::new() }
     }
     fn put(&mut self, sheet: usize, at: CellRef, input: &str, array: Option<RangeRef>) {
         if input.is_empty() {
@@ -316,6 +320,11 @@ impl Edit for MapBook {
         } else {
             let value = Some(input.parse().map_or_else(|_| Plain::Text(input.to_string()), Plain::Number));
             self.slots.insert((sheet, at), Slot { value, rule: None });
+        }
+    }
+    fn furigana(&mut self, sheet: usize, at: CellRef, reading: &str, hiragana: bool) {
+        if let Some(Slot { value: Some(Plain::Text(text)), rule: None }) = self.slots.get(&(sheet, at)) {
+            self.readings.insert((sheet, at), (text.clone(), reading.to_string(), hiragana));
         }
     }
 }
@@ -375,7 +384,7 @@ fn the_engine_calculates_cells_it_does_not_hold() {
     assert_eq!(cell(0, 0, "E17"), text(&Path::new("/books").join("[budget.xlsx]Data").to_string_lossy()));
     assert_eq!(cell(0, 0, "E18"), text("hidden=SUM(A1:B10)"), "a hidden formula on a protected sheet");
     assert_eq!(cell(0, 0, "E19"), text("222"));
-    assert_eq!(cell(0, 0, "E20"), text("トウキョウpear"), "a reading the book has, and a text without one");
+    assert_eq!(cell(0, 0, "E20"), text("トウキョウひがしきょうpear"), "the furigana of two cells with the same text, and a text without any");
     assert_eq!(cell(0, 0, "N1"), Value::Number(3.3), "precision as displayed");
     assert_eq!(cell(0, 0, "R2"), Value::Error(CellError::Spill), "no array spills from a table");
     assert_eq!(cell(0, 0, "T1"), Value::Error(CellError::Spill), "nor over merged cells");
@@ -777,4 +786,49 @@ fn a_formula_on_the_side_reads_a_read_only_book_with_the_settings_of_the_calc() 
     assert_eq!(calc.evaluate(&book, 0, here, "=RAND()"), first);
     calc.seed(7);
     assert_ne!(calc.evaluate(&book, 0, here, "=RAND()"), first);
+}
+
+/// A workbook with texts in A1:A6 and furigana on some of them, and what `formula` gives in C1.
+fn phonetic_of(book: &mut Workbook, formula: &str) -> Value {
+    book.put(0, at("C1"), formula, None);
+    Calc::new().recalc_all(book);
+    book.value(0, at("C1"))
+}
+
+fn furigana(book: &mut Workbook, cell: &str, runs: &[(u32, u32, &str)], kind: Option<&str>) {
+    let Some(sh) = book.sheet_mut(0) else { return };
+    let text = sh.value(at(cell)).to_text().unwrap_or_default();
+    let runs = runs.iter().map(|(start, end, reading)| PhoneticRun { start: *start, end: *end, text: reading.to_string() }).collect();
+    let props = kind.map(|k| PhoneticProps { kind: Some(k.to_string()), ..PhoneticProps::default() });
+    sh.phonetics.insert(at(cell), PhoneticString { text, runs, props });
+}
+
+#[test]
+fn phonetic_gives_the_furigana_of_each_cell() {
+    let mut book = Workbook::new();
+    for (cell, text) in [("A1", "東京"), ("A2", "東京"), ("A3", "東京都に行く"), ("A4", "ひらがなｶﾞ"), ("A5", "12"), ("B1", "=A1"), ("B3", "=SEQUENCE(2)&\"あ\"")] {
+        book.put(0, at(cell), text, None);
+    }
+    furigana(&mut book, "A1", &[(0, 2, "とうきょう")], None);
+    furigana(&mut book, "A2", &[(0, 2, "ヒガシキョウ")], Some("Hiragana"));
+    furigana(&mut book, "A3", &[(0, 3, "とうきょうと"), (4, 5, "い")], Some("halfwidthKatakana"));
+    // Furigana kept for cells that are not a constant text are not theirs.
+    furigana(&mut book, "A5", &[(0, 1, "いち")], None);
+    furigana(&mut book, "B1", &[(0, 2, "べつ")], None);
+    let text = |s: &str| Value::text(s);
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1)"), text("トウキョウ"), "shown in full-width katakana");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A2)"), text("ひがしきょう"), "the same text, the cell's own reading and kind");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A3)"), text("ﾄｳｷｮｳﾄﾆｲｸ"), "the text outside the readings stays");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A4)"), text("ヒラガナガ"), "no furigana: the text, its kana as katakana");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A5)"), text(""), "a number has none");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A6)"), text(""), "nor a blank cell");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1:A6)"), text("トウキョウひがしきょうﾄｳｷｮｳﾄﾆｲｸヒラガナガ"), "a block, one cell after the other");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(B1)"), text("東京"), "the result of a formula has no furigana");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(B4)"), text("2ア"), "nor a spilled value");
+    // The furigana are of the text they were given to.
+    book.put(0, at("A1"), "京都", None);
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1)"), text("京都"));
+    // Runs out of order, empty or past the text are left out.
+    furigana(&mut book, "A1", &[(1, 2, "ト"), (0, 1, "キョウ"), (2, 2, "x"), (1, 9, "y")], Some("noConversion"));
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1)"), text("京ト"));
 }

@@ -20,7 +20,7 @@ mod trimrange;
 pub mod user;
 
 pub use book::{BookRead, BookWrite, CellView, FormulaData, with_cell};
-pub use book_info::{BookInfo, NameInfo, TableInfo};
+pub use book_info::{BookInfo, NameInfo, PhoneticInfo, PhoneticKind, PhoneticSpan, TableInfo};
 pub use eval::{Area, SPECIAL_FUNCTIONS, is_known_function};
 pub use precision::DisplayedPrecision;
 pub use recalc::{Bounded, Calc, Key, now_serial};
