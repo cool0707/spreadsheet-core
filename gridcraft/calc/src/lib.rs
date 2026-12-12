@@ -12,12 +12,15 @@ mod pivotdata;
 mod precision;
 pub mod recalc;
 mod spill_index;
+// The story of `book_tests.rs`, for the crates that implement the book traits (feature `story`).
+#[cfg(any(test, feature = "story"))]
+pub mod story;
 mod trimrange;
 // xljs: functions the host defines.
 pub mod user;
 
 pub use book::{BookRead, BookWrite, CellView, FormulaData, with_cell};
-pub use book_info::BookInfo;
+pub use book_info::{BookInfo, NameInfo, TableInfo};
 pub use eval::{Area, SPECIAL_FUNCTIONS, is_known_function};
 pub use precision::DisplayedPrecision;
 pub use recalc::{Bounded, Calc, Key, now_serial};

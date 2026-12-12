@@ -47,10 +47,12 @@ rstest = { version = "0.26.1", default-features = false }
 [features]
 
 # The formula engine that xljs and RAS share (gridcraft/README.md): crates of their own in this
-# repository, which do not depend on umya-spreadsheet. `cargo test` tests umya-spreadsheet only;
-# `cargo test --workspace` tests the engine too.
+# repository, which do not depend on umya-spreadsheet. `calc` (spreadsheet-calc) is the workbook
+# of umya-spreadsheet as the engine reads and writes it: the one crate that depends on both.
+# `cargo test` tests umya-spreadsheet only; `cargo test --workspace` tests the engine and
+# spreadsheet-calc too.
 [workspace]
-members = ["gridcraft/*"]
+members = ["gridcraft/*", "calc"]
 
 # The formula engine recurses deeply (a formula nests up to 256 levels) and measures its stack
 # use: like GridCraft's own builds, it is optimized in debug builds too, where unoptimized frames
@@ -68,4 +70,7 @@ opt-level = 2
 [profile.dev.package.gridcraft-calc]
 opt-level = 2
 [profile.dev.package.gridcraft-xlsx-formulas]
+opt-level = 2
+# The engine reads the cells through it in the middle of its recursion.
+[profile.dev.package.spreadsheet-calc]
 opt-level = 2

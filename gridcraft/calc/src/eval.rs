@@ -611,7 +611,7 @@ impl<'h> Evaluator<'h> {
         let book = self.pass.book();
         // xljs: the name from the book, which may build it for the call.
         let Some((bare, definition)) = crate::book_info::name_reference(book, self.sheet, n) else { return err(CellError::Name) };
-        if let Some((text, scope)) = definition.map(|def| (def.formula.clone(), def.scope)) {
+        if let Some((text, scope)) = definition.map(|def| (def.formula.into_owned(), def.scope)) {
             let scope = scope.unwrap_or(self.sheet);
             // Each use parses and evaluates the definition again: names that each use the one
             // before twice double the work per name, so it is charged.
@@ -651,10 +651,10 @@ impl<'h> Evaluator<'h> {
         }
         // A table name alone means its data body.
         if !workbook_name
-            && let Some((si, t)) = book.table(bare)
+            && let Some(t) = book.table(bare)
             && let Some(d) = t.data_range()
         {
-            return Ev::R(vec![Area { sheet: si, range: d }]);
+            return Ev::R(vec![Area { sheet: t.sheet, range: d }]);
         }
         err(CellError::Name)
     }
@@ -662,8 +662,9 @@ impl<'h> Evaluator<'h> {
     fn structured(&mut self, s: &StructRef) -> Ev {
         // xljs: the table itself from the book, not its place in a sheet's list.
         let book = self.pass.book();
-        let found = if s.table.is_empty() { book.table_at(self.sheet, self.at).map(|t| (self.sheet, t)) } else { book.table(&s.table) };
-        let Some((si, t)) = found else { return err(CellError::Ref) };
+        let found = if s.table.is_empty() { book.table_at(self.sheet, self.at) } else { book.table(&s.table) };
+        let Some(t) = found else { return err(CellError::Ref) };
+        let si = t.sheet;
         let mut r0 = t.range.start.row;
         let mut r1 = t.range.end.row;
         let data = t.data_range();
@@ -717,11 +718,11 @@ impl<'h> Evaluator<'h> {
         }
         let (mut c0, mut c1) = (t.range.start.col, t.range.end.col);
         if let Some(a) = &s.col_start {
-            let Some(i) = t.column_index(a) else { return err(CellError::Ref) };
+            let Some(i) = book.table_column(&t, a) else { return err(CellError::Ref) };
             c0 = t.range.start.col + i as u32;
             c1 = c0;
             if let Some(b) = &s.col_end {
-                let Some(j) = t.column_index(b) else { return err(CellError::Ref) };
+                let Some(j) = book.table_column(&t, b) else { return err(CellError::Ref) };
                 let cj = t.range.start.col + j as u32;
                 c0 = c0.min(cj);
                 c1 = c1.max(cj);

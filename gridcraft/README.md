@@ -7,8 +7,10 @@ where Japanese Excel differs. It was in xljs (`vendor/gridcraft`) until 2026-12-
 repository so that RAS does not depend on xljs.
 
 The crates do not depend on umya-spreadsheet (the engine reads a host's workbook through the
-`BookInfo`, `BookRead` and `BookWrite` traits below), and umya-spreadsheet does not depend on them: they only share this
-repository and its branches (`README.md`, 6).
+`BookInfo`, `BookRead` and `BookWrite` traits below), and umya-spreadsheet does not depend on those traits: they only share this
+repository and its branches (`README.md`, 6). The implementation of the traits for a workbook of
+umya-spreadsheet is a crate of its own beside this directory, `calc/` (`spreadsheet-calc`;
+`README.md`, 2.11), the only one that depends on both.
 
 - **The last commit taken from GridCraft** is
   `a13d6261ae6585032c7150415f3609950eda4cc7` (2026-12-11, version 0.20.0) of
@@ -28,8 +30,8 @@ repository and its branches (`README.md`, 6).
 | `formula/` | The formula language: lexer, parser, printer, reference adjustment, formulas of one shape |
 | `functions/` | The worksheet functions (about 490) |
 | `numfmt/` | Number formats, for `TEXT()` |
-| `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `Cell`, `DefinedName`, `Table`...) |
-| `calc/` | Evaluator, dependency graph, recalculation, spills; the `BookInfo`, `BookRead` and `BookWrite` traits |
+| `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `CalcSettings`, `PhoneticString`) |
+| `calc/` | Evaluator, dependency graph, recalculation, spills; the `BookInfo`, `BookRead` and `BookWrite` traits; the story the traits' implementations are checked with (`story.rs`, feature `story`) |
 | `xlsx-formulas/` | How legacy formulas are read (implicit intersection) and saved. How formulas are spelled in files (`_xlfn.`) is `formula/src/file.rs` (`gridcraft_formula::file`), which umya-spreadsheet rewrites the formulas of a workbook with; `fmla` and `tables` here re-export it |
 
 Each crate has `src/` only (unit tests inside; no integration tests, benches or fixtures).
@@ -154,10 +156,15 @@ What differs from the GridCraft commit above, besides the cuts.
   `CELL("protect")`, FORMULATEXT of a hidden formula), `source_path`, `phonetic`, and the
   PivotTable reports (`pivot_report`, `pivot_data`; GETPIVOTDATA). A name written `[0]!Name` (the
   workbook's, whatever the sheet has) is asked with `name(bare, usize::MAX)`
-  (`book_info::name_reference`). The model's
-  value types (`Table`, `DefinedName`, `CalcSettings`, `PhoneticString`) are still what some
-  answers come in, as plain data (`Cow`: borrowed from a `Workbook`, built for the call by another
-  host). `Workbook` implements it at the end of the file with the answers the engine read from it
+  (`book_info::name_reference`). A name and a table are answered as `NameInfo` (the definition
+  as the engine parses it, a `Cow<str>`, and the sheet of a sheet's own name) and `TableInfo`
+  (the sheet, which of the sheet's tables it is as the host counts them, the range, whether it
+  has a header row and a totals row, how many columns): the few things the engine reads of
+  them, which a host builds for the call from whatever its workbook holds, with nothing
+  converted ahead or kept (`spreadsheet-calc` answers from umya-spreadsheet's defined names
+  and tables). The columns of a table are asked by name (`table_column(&TableInfo, name)`).
+  The model's `CalcSettings` and `PhoneticString` are still what two answers come in, as plain
+  data. `Workbook` implements it at the end of the file with the answers the engine read from it
   before. `BookRead: BookInfo`, and `BookRead::outline() -> &Workbook` is gone; a sheet that does not
   exist is one whose number is not below `sheet_count()`. `eval::Pass::workbook() -> &Workbook`
   is gone too: a pass gives `Pass::book() -> &dyn BookRead`, which answers both. What took a `&Workbook`
@@ -169,7 +176,11 @@ What differs from the GridCraft commit above, besides the cuts.
   and `recalc/pass.rs` (`BookPass` has no `Workbook` field; what blocks a spill is asked with
   `merged_in` and `in_table`). The second implementation of `book_tests.rs` holds no `Workbook`:
   its story has names, a filtered table, merged cells, hidden rows, formats, a protected sheet
-  and precision as displayed, and must show what the `Workbook` shows.
+  and precision as displayed, and must show what the `Workbook` shows. The story itself
+  (`calc/src/story.rs`: the trait `Edit`, the workbook, the edits and what is recorded after
+  each) is public under the feature `story`, so that a crate that implements the traits for
+  another workbook runs it on that one: `spreadsheet-calc` does, on a workbook of
+  umya-spreadsheet.
 
 - **Formulas of one shape share a tree** (item 79 of RAS's roadmap). A column filled down holds
   one formula per row, each with a tree of its own that differs from the next only in the rows of
@@ -253,6 +264,9 @@ The names the engine has now, for a host written against the earlier ones.
 | `Block`, `BLOCK`, `blocks` of `spill_index.rs` (squares of 16 x 16 cells) | tiles (`TILE`, `tiles`); a block is the kept values of a range (`gridcraft_functions::Block`) |
 | `Cover` of `spill_index.rs` | `Covering`; a cover is the kept block of a strip of columns (`recalc/blocks.rs`) |
 | `Table` of `functions/src/block.rs` | `ArgRows`; a table is a table of a sheet (`gridcraft_model::Table`) |
+| `BookInfo::name` → `Option<Cow<DefinedName>>` | `Option<NameInfo>` (`formula: Cow<str>`, `scope`) |
+| `BookInfo::table` → `Option<(usize, Cow<Table>)>`, `table_at` → `Option<Cow<Table>>` | `Option<TableInfo>` (`sheet`, `index`, `range`, `header_row`, `totals_row`, `columns`: how many; `data_range()`) |
+| `Table::column_index(name)` on the answer | `BookInfo::table_column(&TableInfo, name)` (required) |
 | variables `wb`, `outline` | `book` |
 
 A formula evaluated through `Calc::evaluate*` gets `NOW()` from `Calc::fixed_now`, calls the
@@ -262,7 +276,7 @@ free functions used the system clock, no user-defined functions and one fixed se
 ## Building and testing
 
 The crates are members of this repository's workspace. `cargo test` tests umya-spreadsheet
-only; the crates' own tests run with
+only; the crates' own tests (and those of `spreadsheet-calc`) run with
 
     cargo test --workspace --exclude umya-spreadsheet
 

@@ -477,13 +477,13 @@ impl<'a> Legacy<'a> {
                     self.position_dependent = true;
                     self.book.table_at(sheet, self.at)
                 } else {
-                    self.book.table(&r.table).map(|(_, t)| t)
+                    self.book.table(&r.table)
                 };
                 let one_row = r.specifiers.iter().any(|s| matches!(s, StructItem::ThisRow | StructItem::Headers | StructItem::Totals));
                 let one_col = match (&r.col_start, &r.col_end) {
                     (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
                     (Some(_), None) => true,
-                    _ => table.as_ref().is_some_and(|t| t.columns.len() == 1),
+                    _ => table.is_some_and(|t| t.columns == 1),
                 };
                 (Expr::Struct(r), if one_row && one_col { Kind::Scalar } else { Kind::Ref })
             }

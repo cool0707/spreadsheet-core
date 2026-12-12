@@ -50,8 +50,8 @@ pub struct Calc {
     pub fixed_now: Option<f64>,
     /// Cells whose formulas have errors from cycles.
     pub circular: Vec<Key>,
-    /// How many formulas the last calculation evaluated, which the tests read.
-    #[cfg(test)]
+    /// How many formulas the last calculation evaluated, which the tests and the story read.
+    #[cfg(any(test, feature = "story"))]
     pub(crate) last_recalc_cells: usize,
     /// Which anchors held a spill when the current calculation started (see [`Standing`]).
     standing: Standing,
@@ -176,7 +176,7 @@ impl Default for Calc {
             rng: 0x9E37_79B9_7F4A_7C15,
             fixed_now: None,
             circular: vec![],
-            #[cfg(test)]
+            #[cfg(any(test, feature = "story"))]
             last_recalc_cells: 0,
             standing: Standing::default(),
             spill_errors: SpillErrors::default(),
@@ -562,7 +562,7 @@ impl Calc {
     /// Evaluates the dirty set and writes results (and spills) back.
     fn run<B: BookWrite>(&mut self, book: &mut B, mut dirty: Vec<Key>, full: bool) {
         let mut dynamic_again = !self.graph.dynamic.is_empty();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "story"))]
         {
             self.last_recalc_cells = 0;
         }
@@ -620,7 +620,7 @@ impl Calc {
                 (pass.results, pass.spills, pass.cycles)
             };
             self.rng = rng;
-            #[cfg(test)]
+            #[cfg(any(test, feature = "story"))]
             {
                 self.last_recalc_cells += results.len();
             }

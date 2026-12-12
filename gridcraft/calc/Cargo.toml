@@ -10,6 +10,11 @@ publish = false
 [lib]
 doctest = false
 
+[features]
+# `gridcraft_calc::story`: the story the engine's tests run on a book of their own, for the
+# tests of a crate that implements the book traits for another workbook.
+story = []
+
 [dependencies]
 gridcraft-core = { path = "../core" }
 gridcraft-formula = { path = "../formula" }

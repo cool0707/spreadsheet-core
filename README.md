@@ -25,6 +25,8 @@ umya-spreadsheet = { git = "https://github.com/cool0707/spreadsheet-core", branc
 gridcraft-calc = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
 gridcraft-model = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
 gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
+# umya-spreadsheet のブックを、写さずにそのまま計算するとき（1.3、2.11）
+spreadsheet-calc = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }
 ```
 
 crates.io の `umya-spreadsheet = "3.1"` に依存するクレート（またはその依存先）で使うなら、依存はそのままにして差し替える（xljs・RAS はこちら）:
@@ -202,7 +204,35 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 - 名前の定義・テーブル・1904 年方式・反復計算の設定なども計算に効く。写すときは `gridcraft_model::Workbook` の `names`・`date_system`・`calc` などにも入れる。
 - 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::BookInfo`（シート・名前・テーブルなどセルでないもの）・`BookRead`（セルとスピルの読み取り）・`BookWrite`（計算結果の書き込み）を実装し、`Calc::rebuild`・`recalc_all`・`cells_changed` に渡す。
   数式を保存せずに評価するだけ（条件付き書式・入力規則など）なら `BookRead` までを実装し、`Calc::evaluate`・`evaluate_expr`・`evaluate_bounded` に渡す（時刻・ホストの関数・乱数の状態は `Calc` のものを使い、`Calc` は変えない）。
-  エンジンは解析済みの数式と依存関係だけを持つ。RAS はこの形で umya-spreadsheet のブックを直に計算する（2.9 の `CellFormula::set_parsed` に、`helper::formula::ParsedFormula` を実装した解析済みの数式を持たせる）。
+  エンジンは解析済みの数式と依存関係だけを持つ。
+- **umya-spreadsheet のブックは、この 3 つのトレイトの実装がすでにある**（`spreadsheet-calc`。2.11）。RAS はこれで umya-spreadsheet のブックを直に計算する。ホストが持つのは、シートごとのスピル（`Vec<Spills>`。ブックのシートと同じ順）と、ファイルが持てないエラー（`Errors`）だけ:
+
+  ```rust
+  use std::sync::Arc;
+  use gridcraft_calc::{BookRead, Calc};
+  use gridcraft_core::{CellRef, Value};
+  use gridcraft_model::Formula;
+  use spreadsheet_calc::{Errors, Grid, GridRef, Spills, file_formula};
+
+  let mut book = umya_spreadsheet::new_file();
+  let mut sheets = vec![Spills::default(); book.sheet_count()];
+  let mut errors = Errors::default();
+  // 計算させる数式には、解析済みの数式を持たせる（CellFormula::parsed。2.9）。
+  let ws = book.sheet_mut(0).unwrap();
+  ws.cell_mut("A1").set_value_number(20);
+  let f = Arc::new(Formula::new("=SEQUENCE(3)*A1"));
+  ws.cell_mut("B1").cell_value_mut().set_formula_obj(file_formula(&f));
+
+  let mut calc = Calc::new();
+  calc.recalc_all(&mut Grid { book: &mut book, sheets: &mut sheets[..], errors: &mut errors });
+  // 結果はブックのセルに入る。スピルした値はセルには入らず、`sheets` にある。
+  let view = GridRef { book: &book, sheets: &sheets[..], errors: &errors };
+  assert_eq!(view.value(0, CellRef::new(2, 1)), Value::Number(60.0)); // B3
+  // 保存しない評価（条件付き書式など）は GridRef で。
+  assert_eq!(calc.evaluate(&view, 0, CellRef::new(0, 3), "=SUM(B1#)"), Value::Number(120.0));
+  ```
+
+  名前・テーブル・結合セル・フィルター・行の非表示・書式を変えたときに、アダプタへ知らせることはない（そのつどブックから答える）。エンジンの依存関係は、シート・名前・テーブルを変えたら作り直す（`Calc::rebuild`）。
 - 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）、`LENB` などが全角を 2 バイトと数えるか（`Calc::dbcs`。日本語の Excel なら `true`）も設定できる。
 - 作り・変えたところ・更新の手順は [gridcraft/README.md](gridcraft/README.md)。
 
@@ -426,8 +456,33 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 [GridCraft](https://github.com/storytold/gridcraft) の計算エンジン（数式の解析・関数・表示形式・再計算・ファイルでの数式の書き方）を写し、日本語の Excel に合わせて直したもの。7 つのクレート（`gridcraft-core`・`-formula`・`-functions`・`-numfmt`・`-model`・`-calc`・`-xlsx-formulas`）を、このリポジトリのワークスペースのメンバーとして置く。出どころ・変えたところ（`xljs:` の印）・更新の手順は `gridcraft/README.md`。
 
 - xljs の `vendor/gridcraft` にあったものを 2026-12-11 に移した（RAS が xljs のリポジトリに依存しないようにするため）。xljs の `book.calculate()`・`cell.calc()` と、RAS の互換レイヤー・シートプレビュー・RAS on web の計算が使う。
-- umya-spreadsheet とは互いに依存しない（エンジンはホストのブックを `BookInfo`・`BookRead`・`BookWrite` トレイトで読み書きする。2.9 と RAS のロードマップの 76）。リポジトリとブランチを共にするだけ。
+- umya-spreadsheet はエンジンのトレイトに依存せず、エンジンは umya-spreadsheet に依存しない（エンジンはホストのブックを `BookInfo`・`BookRead`・`BookWrite` トレイトで読み書きする。2.9 と RAS のロードマップの 76）。umya-spreadsheet のブック向けのトレイトの実装は別のクレート（`spreadsheet-calc`。2.11）。
 - 深く再帰してスタックの使用量を測るので、開発ビルドでも最適化する（このリポジトリ・xljs・RAS の `Cargo.toml` の `[profile.dev.package.gridcraft-*]`）。
+
+### 2.11 計算エンジンとブックをつなぐクレート（`calc/` = `spreadsheet-calc`）
+
+計算エンジンのブックのトレイト（`gridcraft_calc::BookInfo`・`BookRead`・`BookWrite`）を、umya-spreadsheet の `Workbook` に実装したもの。xljs と RAS がそれぞれ書いていた部分で、RAS の `book/grid.rs`・`book/beside.rs` から移した。umya-spreadsheet と計算エンジンの両方に依存するのは、このクレートだけ（umya-spreadsheet はトレイトに依存せず、エンジンは umya-spreadsheet に依存しない）。使い方は 1.3。
+
+| 名前 | 何か |
+|---|---|
+| `Grid<'a, S = Spills>`・`GridRef<'a, S = Spills>` | エンジンに渡すブック。`Grid` は読み書き（`BookWrite`。`Calc::recalc_all`・`cells_changed`、`apply_legacy`）、`GridRef` は読むだけ（`BookRead`。`Calc::rebuild`・`evaluate*`、`save_as`）。欄は `book`（`Workbook`）・`sheets`（シートごとのスピル。`S` は `Spills` か、`Borrow<Spills>`（書くなら `BorrowMut<Spills>`）を実装したホストの型）・`errors`（`Errors`）。`Grid::view()` で `GridRef` に、`info()` で `Info` に |
+| `Info<'a>(&'a Workbook)` | セルでないもの（`BookInfo`）。シート、名前（`name`・`defined_name`）、テーブル（`table`・`table_at`・`table_of`・`in_table`）、`merged_in`、`row_hidden`・`col_hidden`・`row_filtered`、`number_format` など。そのつどブックから答え、変換して持っておくものはない |
+| `Spills` | 1 枚のシートのスピル（`spill`: セルごとの値、`spill_ranges`: 先頭のセルごとの範囲。`spill_anchor`・`clear_spill`・`clear`・`walk`・`set`・`remove`）。スピルした値はブックのセルには入れない。保存するときにホストがセルへ書く |
+| `Errors` | ファイルが持てないエラー（`#SPILL!`・`#CALC!`・循環参照など）。セルには保存される形（`#VALUE!`、循環参照は 0）が入り、エンジンはここから読む。セルを自分で書き換えたホストは `note(sheet, at, &value)` で知らせる（`get`・`remove`・`clear`・`is_empty`） |
+| `value_of(&Cell, Option<CellError>)`・`set_raw(&mut Cell, &Value)` | セルの値 ⇄ エンジンの値。数式のない空文字列は空、リッチテキストは同じ文字列なら保つ |
+| `error_of`・`error_to`・`kept_by_file` | エラーの変換と、ファイルがそのまま持てるか |
+| `coord(CellRef) -> (列, 行)`・`at_of(&Cell)` | 位置の変換（エンジンは 0 から、umya-spreadsheet は 1 から） |
+| `Parsed(Arc<Formula>)`・`kept`・`parsed`・`parsed_arc`・`file_formula`・`share` | エンジンの解析済みの数式を `CellFormula::parsed` に持たせる形（`helper::formula::ParsedFormula` の実装。行・列の編集で文字列と一緒に書き換わる）。`file_formula` は数式をファイルの書き方（`_xlfn.` など）の `CellFormula` にする。`share` は同じ形の数式で木を共有する |
+| `seen`・`stored_bounds`・`WHOLE` | セルをエンジンが見る形（`CellView`）で渡す、値か計算する数式のあるセルの範囲、シート全体の範囲 |
+| `range_of`・`merges`・`tables`・`table_info`・`table_name`・`table_range`・`filters`・`filter_hides`・`names`・`name_formula`・`builtin_name`・`style_at`・`locked` | `Info` が答えるのに使う、umya-spreadsheet の型からの読み取り。ホストが自分の用（一覧を作る、など）で同じ読み方をするために公開している |
+
+- **「持っているセル」**は、値か、エンジンが計算する数式（`CellFormula::parsed` に `Parsed` がある）のあるセル。書式だけのセルは数えない。`parsed` のない数式（ホストが計算させないと決めたもの: 外部参照、エンジンにない関数など）は、保存された値の定数として読む。
+- **名前**は、Excel 自身の名前（`_xlnm.` で始まるもの）を除き、シートの番号がブックにないものはブックの名前として読む。同じ名前が 2 つあれば先のもの。定義は使うたびに `gridcraft_formula::file::from_file` でエンジンの書き方に直す（持っておかない）。
+- **テーブル**は、名前と範囲のあるもの（`Table::is_ok`）。見出しの行は `header_row_count() > 0`、集計の行は `totals_row_shown()` か `totals_row_count() > 0`。`TableInfo::index` は `Worksheet::tables()` の中の位置。
+- **フィルターで隠れた行**（`row_filtered`）は、非表示の行のうち、条件のある列を持つシートのフィルターの見出しより下の行か、条件のあるテーブルのデータの行。条件の中身は読まない（`FilterColumn::is_filtered`）。
+- **まだ答えないもの**: 手動計算と表示桁の精度（`calc_settings` は反復計算の設定だけを入れる。ROADMAP の M7 の 3）、ブックのファイル名（`CELL("filename")` は空）、ふりがな（`PHONETIC` は文字列をそのままカタカナにする。文字列からふりがなを引くには全セルを調べた表が要るので、持たない形にするまで答えない）、ピボットテーブル（`GETPIVOTDATA` は `#REF!`）。
+- **テスト**: エンジン自身のテストの筋書き（`gridcraft/calc/src/story.rs`。`gridcraft-calc` の feature `story`）を、エンジンのブックと umya-spreadsheet のブックの両方で走らせ、全ステップでセルの値とエンジンの報告（変わったセル・循環・評価した数）が同じことを確かめる（上の「まだ答えないもの」に当たる 4 つのセルを除く）。ほかに、名前・テーブル・フィルター・結合セルをブックで変えたら次の計算が新しいものを読むこと、値とエラーの往復、保存しない評価、数式の書き換えで配列数式の範囲が残ること。
+- 再帰の途中でセルを読むので、開発ビルドでも最適化する（`[profile.dev.package.spreadsheet-calc]`）。
 
 ## 3. 保存で落ちないようにしたもの
 
@@ -638,16 +693,17 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
 
 - xljs・RAS は crates.io の `umya-spreadsheet = "3.1"` を `Cargo.toml` の `[patch.crates-io]` でこのフォークの `main`（`git = "https://github.com/cool0707/spreadsheet-core", branch = "main"`）に差し替える。`Cargo.toml` は書き換えない。
 - 両方の CI は、自分のブランチと同じ名前のブランチがこのフォークにあればそれで組み立てる。xljs は `tools/core-branch.sh`、RAS は `.github/scripts/core-branch.sh`。RAS のビルドは `--locked` なので、その場で `cargo update -p umya-spreadsheet` もする。
-- 数式の計算エンジン（`gridcraft/`。2.10）も、xljs・RAS はこのフォークの `main` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }` など 7 つ）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/spreadsheet-core` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 7 つのクレート（`[patch."https://github.com/cool0707/spreadsheet-core"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
+- 数式の計算エンジン（`gridcraft/`。2.10）と `spreadsheet-calc`（`calc/`。2.11）も、xljs・RAS はこのフォークの `main` から git で取る（`gridcraft-core = { git = "https://github.com/cool0707/spreadsheet-core", branch = "main" }` など 7 つと `spreadsheet-calc`）。同じ名前のブランチで組み立てるときは、上の 2 つのスクリプトがそのブランチを `.cargo/spreadsheet-core` に取り出し、umya-spreadsheet（`[patch.crates-io]`）と 8 つのクレート（`[patch."https://github.com/cool0707/spreadsheet-core"]`）をどちらもパスで差し替える（Cargo は git の依存を同じリポジトリの別のブランチで差し替えられない）。
+- `spreadsheet-calc` は umya-spreadsheet にパス（`path = ".."`）で依存する。git で取ったときのそのパッケージの出どころは、このリポジトリの同じブランチ・同じコミットで、ホストが `[patch.crates-io]` で差し替えた umya-spreadsheet と同じものになるので、umya-spreadsheet は 1 つだけ組み立てられる（パスで差し替えたときも、同じフォルダーになるので 1 つ）。ホストの `[patch.crates-io]` と `spreadsheet-calc` の依存は、同じブランチを指しておく。
 - 手元で試すとき: `cargo test --config 'patch.crates-io.umya-spreadsheet.path="../spreadsheet-core"'`。`Cargo.lock` が書き換わるのでコミットしない。
-  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/spreadsheet-core"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../spreadsheet-core/gridcraft/calc" }` のように並べる。
+  - 計算エンジンも手元のものにするときは、`.cargo/config.toml` に一時的に `[patch."https://github.com/cool0707/spreadsheet-core"]` を書き、7 つのクレートを `gridcraft-calc = { path = "../spreadsheet-core/gridcraft/calc" }` のように並べ、`spreadsheet-calc = { path = "../spreadsheet-core/calc" }` も足す。
   - RAS のテストには中で `cargo build` を走らせるもの（`crates/ras/tests/offline.rs`）がある。`--config` は引き継がれないので、`.cargo/config.toml` に同じ `[patch.crates-io]` を一時的に書く。
 - 作業ブランチを `main` に取り込んだら、xljs と RAS の両方で `cargo update -p umya-spreadsheet -p gridcraft-core`（同じリポジトリなので、計算エンジンの 7 つも一緒に進む）を実行し、`Cargo.lock` だけを進めてコミットする。遅れていると両方の CI が警告する。
-- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、計算エンジンのテスト（`cargo test --workspace --exclude umya-spreadsheet`）、RAS のブックを読み書きして数式を計算するクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミット（umya-spreadsheet と計算エンジン）で。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
+- このフォークの CI（`.github/workflows/ci.yml`）: テスト（Ubuntu・Windows）、clippy（`-D warnings`。RAS と同じ Rust 1.97）、rustfmt（`rustfmt.toml` が nightly の設定を使うので、日付を決めた nightly）、`rust-version` の Rust での `cargo check`、計算エンジンと `spreadsheet-calc` のテスト（`cargo test --workspace --exclude umya-spreadsheet`）、RAS のブックを読み書きして数式を計算するクレート（`ras-workbook`・`ras-ovba`・`ras-book`）のテストをこのコミット（umya-spreadsheet と計算エンジン）で。RAS は同じ名前のブランチがあればそれ、なければ既定のブランチ。
 
 ### 6.4 整形とテスト
 
-- `cargo test` は umya-spreadsheet だけを、`cargo test --workspace --exclude umya-spreadsheet` は計算エンジンをテストする。
+- `cargo test` は umya-spreadsheet だけを、`cargo test --workspace --exclude umya-spreadsheet` は計算エンジンと `spreadsheet-calc` をテストする。
 - `cargo clippy --all-targets -- -D warnings`。
 - 整形は `cargo +nightly fmt -p umya-spreadsheet`（`rustfmt.toml` が nightly の設定を使う。CI は日付を決めた nightly）。計算エンジンは GridCraft の整形のまま（更新を比べやすくするため）。
   `format_strings` が `\r\n` の途中で文字列を折って中身を変えることがあるので、改行を含む長い文字列は `concat!` で行ごとに分けておく。

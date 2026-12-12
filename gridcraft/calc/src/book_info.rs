@@ -7,15 +7,61 @@
 //! engine asks; `Workbook` is one implementation of it (at the end of this file), and `BookRead`
 //! has it as its supertrait, so whatever holds the cells answers these too.
 //!
-//! The model's value types (`Table`, `DefinedName`, `CalcSettings`, `PhoneticString`) are still
-//! what some answers are given in: as plain data, borrowed from a host that keeps them and built
-//! for the call by one that does not.
+//! A defined name and a table are answered as [`NameInfo`] and [`TableInfo`]: the few things the
+//! engine reads of them, which a host builds for the call from whatever its own workbook holds
+//! (the columns of a table are asked by name, [`BookInfo::table_column`]). The model's
+//! `CalcSettings` and `PhoneticString` are still what two answers are given in, as plain data.
 
 use std::borrow::Cow;
 use std::path::Path;
 
 use gridcraft_core::{CellError, CellRef, DateSystem, RangeRef, Value};
-use gridcraft_model::{CalcSettings, DefinedName, PhoneticString, Table, Workbook};
+use gridcraft_model::{CalcSettings, PhoneticString, Table, Workbook};
+
+/// A defined name, as much as the engine reads of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NameInfo<'a> {
+    /// The definition, without a leading `=` (`Sheet1!$A$1:$A$10`, `0.07`, `LAMBDA(x,x*2)`), as
+    /// the engine parses formulas (not as a file writes them, with `_xlfn.` prefixes).
+    pub formula: Cow<'a, str>,
+    /// The sheet the name belongs to; `None` for a name of the workbook. The definition is
+    /// evaluated on that sheet, and on the sheet of the formula that uses it when `None`.
+    pub scope: Option<usize>,
+}
+
+/// A table, as much as the engine reads of it. Its columns are asked of the book
+/// ([`BookInfo::table_column`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TableInfo {
+    /// The number of the sheet the table is on.
+    pub sheet: usize,
+    /// Which of the sheet's tables it is, as the host counts them: the engine only hands it back
+    /// ([`BookInfo::table_column`]).
+    pub index: usize,
+    /// The whole table, header and totals rows included.
+    pub range: RangeRef,
+    pub header_row: bool,
+    pub totals_row: bool,
+    /// How many columns the table has.
+    pub columns: usize,
+}
+
+impl TableInfo {
+    /// What the engine reads of a table of the model, the `index`th of the sheet `sheet`.
+    pub fn of(sheet: usize, index: usize, t: &Table) -> TableInfo {
+        TableInfo { sheet, index, range: t.range, header_row: t.header_row, totals_row: t.totals_row, columns: t.columns.len() }
+    }
+
+    /// The rows between the header row and the totals row. `None`: the table has none.
+    pub fn data_range(&self) -> Option<RangeRef> {
+        let r0 = self.range.start.row + self.header_row as u32;
+        let r1 = self.range.end.row.checked_sub(self.totals_row as u32)?;
+        if r1 < r0 {
+            return None;
+        }
+        Some(RangeRef::new(CellRef::new(r0, self.range.start.col), CellRef::new(r1, self.range.end.col)))
+    }
+}
 
 /// Everything of a workbook the engine reads that is not a cell.
 ///
@@ -55,22 +101,23 @@ pub trait BookInfo {
     /// `[0]!Total` (the workbook's name, whatever the sheet defines) with a number no sheet has
     /// (`usize::MAX`), which must answer the workbook's name.
     ///
-    /// The engine reads `formula` (without a leading `=`) and `scope` of the answer: the
-    /// definition is evaluated on the sheet of `scope`, and on the sheet of the formula that uses
-    /// it when `scope` is `None`.
-    fn name(&self, name: &str, sheet: usize) -> Option<Cow<'_, DefinedName>>;
+    /// Each use of a name in a formula asks again (and parses the definition): a host that
+    /// converts the text for the answer should keep that cheap.
+    fn name(&self, name: &str, sheet: usize) -> Option<NameInfo<'_>>;
 
-    /// The table called `name` with the number of its sheet, wherever it is. ASCII letters match
-    /// in either case; when several match, the first of the first sheet that has one.
-    ///
-    /// The engine reads `range`, `header_row`, `totals_row` and `columns` (their names and how
-    /// many there are) of a table.
-    fn table(&self, name: &str) -> Option<(usize, Cow<'_, Table>)>;
+    /// The table called `name`, wherever it is. ASCII letters match in either case; when several
+    /// match, the first of the first sheet that has one.
+    fn table(&self, name: &str) -> Option<TableInfo>;
 
     /// The table whose range (header and totals rows included) holds the cell: the one a
     /// structured reference without a table name (`[@Price]`) means. `None`: no table there, or
     /// no such sheet.
-    fn table_at(&self, sheet: usize, c: CellRef) -> Option<Cow<'_, Table>>;
+    fn table_at(&self, sheet: usize, c: CellRef) -> Option<TableInfo>;
+
+    /// Which column of `table` (an answer of [`BookInfo::table`] or [`BookInfo::table_at`] of
+    /// this book) is called `name`, counted from 0. ASCII letters match in either case; the
+    /// first that matches counts. `None`: the table has no such column.
+    fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize>;
 
     /// Whether the cell is inside a table ([`BookInfo::table_at`] finds one): an array does not
     /// spill from such a cell. Asked for each array a calculation lays out.
@@ -153,7 +200,7 @@ pub trait BookInfo {
 /// the bare name and its definition, if there is one. `[0]!Name` is the workbook's name, whatever
 /// the sheet defines; `Sheet2!Name` is the name as `Sheet2` sees it (the parser has unquoted the
 /// sheet, so it is used as is and split at the last `!`). `None`: the sheet named does not exist.
-pub fn name_reference<'n, 'o, O: BookInfo + ?Sized>(book: &'o O, sheet: usize, name: &'n str) -> Option<(&'n str, Option<Cow<'o, DefinedName>>)> {
+pub fn name_reference<'n, 'o, O: BookInfo + ?Sized>(book: &'o O, sheet: usize, name: &'n str) -> Option<(&'n str, Option<NameInfo<'o>>)> {
     if let Some(bare) = name.strip_prefix(gridcraft_formula::WORKBOOK_NAME_PREFIX) {
         // A sheet that does not exist sees the workbook's names only.
         return Some((bare, book.name(bare, usize::MAX).filter(|def| def.scope.is_none())));
@@ -192,17 +239,23 @@ impl BookInfo for Workbook {
         self.calc.clone()
     }
 
-    fn name(&self, name: &str, sheet: usize) -> Option<Cow<'_, DefinedName>> {
-        Workbook::name(self, name, sheet).map(Cow::Borrowed)
+    fn name(&self, name: &str, sheet: usize) -> Option<NameInfo<'_>> {
+        Workbook::name(self, name, sheet).map(|n| NameInfo { formula: Cow::Borrowed(n.formula.as_str()), scope: n.scope })
     }
 
-    fn table(&self, name: &str) -> Option<(usize, Cow<'_, Table>)> {
+    fn table(&self, name: &str) -> Option<TableInfo> {
         let (si, ti) = Workbook::table(self, name)?;
-        Some((si, Cow::Borrowed(self.sheet(si)?.tables.get(ti)?)))
+        Some(TableInfo::of(si, ti, self.sheet(si)?.tables.get(ti)?))
     }
 
-    fn table_at(&self, sheet: usize, c: CellRef) -> Option<Cow<'_, Table>> {
-        self.sheet(sheet)?.table_at(c).map(Cow::Borrowed)
+    fn table_at(&self, sheet: usize, c: CellRef) -> Option<TableInfo> {
+        let tables = &self.sheet(sheet)?.tables;
+        let ti = tables.iter().position(|t| t.range.contains(c))?;
+        Some(TableInfo::of(sheet, ti, tables.get(ti)?))
+    }
+
+    fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize> {
+        self.sheet(table.sheet)?.tables.get(table.index)?.column_index(name)
     }
 
     #[inline]
