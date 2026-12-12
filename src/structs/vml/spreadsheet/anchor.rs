@@ -1,12 +1,12 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
 use crate::{
+    tree::{
+        Node,
+        Tree,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -188,15 +188,9 @@ impl Anchor {
     }
 
     #[inline]
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        let mut buf = Vec::new();
-        let text = crate::helper::utils::unescape_xml_text(
-            &reader.read_text_into(e.name(), &mut buf).unwrap(),
-        );
+    /// Reads the element `node` of `tree`: eight numbers.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        let text = tree.text(node);
         let mut split_str = text.split(',');
         self.set_left_column(Self::number(split_str.next()));
         self.set_left_offset(Self::number(split_str.next()));
@@ -206,21 +200,6 @@ impl Anchor {
         self.set_right_offset(Self::number(split_str.next()));
         self.set_bottom_row(Self::number(split_str.next()));
         self.set_bottom_offset(Self::number(split_str.next()));
-    }
-
-    /// The text of `x:Anchor`.
-    pub(crate) fn text(&self) -> String {
-        format!(
-            "{}, {}, {}, {}, {}, {}, {}, {}",
-            self.left_column(),
-            self.left_offset(),
-            self.top_row(),
-            self.top_offset(),
-            self.right_column(),
-            self.right_offset(),
-            self.bottom_row(),
-            self.bottom_offset()
-        )
     }
 
     #[inline]

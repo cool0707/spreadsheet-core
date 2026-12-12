@@ -7,7 +7,7 @@ use crate::structs::{
     Relationships,
     Worksheet,
     vml::{
-        KeptVmlShape,
+        VmlControlShape,
         Shape,
     },
 };
@@ -20,12 +20,14 @@ pub(crate) fn read(
     let data = std::io::Cursor::new(raw);
     let mut reader = Reader::from_reader(data);
     reader.config_mut().trim_text(true);
+    // (VML's `<br>` has no end.)
+    reader.config_mut().check_end_names = false;
 
     let mut ole_index = 0;
     let mut comment_index = 0;
     let mut buf = Vec::new();
-    // The namespaces of the root, (prefix, URI): for the shapes kept as
-    // trees.
+    // The namespaces of the root, (prefix, URI): for the trees the shapes
+    // are read into.
     let mut context = crate::tree::Context::default();
 
     loop {
@@ -51,49 +53,46 @@ pub(crate) fn read(
         };
         match e.name().into_inner() {
             b"v:shape" => {
-                let mut obj = Shape::default();
-                obj.set_attributes(&mut reader, &e, drawing_relationships);
-                let after = usize::try_from(reader.buffer_position()).unwrap_or(0);
-                if obj.client_data().comment_column_target().is_some() {
-                    // The frame of the comment as it was read.
-                    if let Some(xml) = raw
-                        .get(before..after)
-                        .and_then(|x| std::str::from_utf8(x).ok())
-                    {
-                        obj.set_kept(xml.trim_start(), &context);
-                    }
+                // Read once, with its text as it is: what the shape is (the
+                // frame of a note, the shape of an embedded object, a
+                // control) is in its `x:ClientData`, last in it.
+                reader.config_mut().trim_text(false);
+                let options = crate::tree::ReadOptions { lenient_br: true };
+                let tree =
+                    crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options);
+                reader.config_mut().trim_text(true);
+                let Ok(tree) = tree else { break };
+                let Some(shape) = tree.document_element() else {
+                    continue;
+                };
+                let client = tree.child(shape, "x:ClientData");
+                if client.is_some_and(|c| tree.child(c, "x:Column").is_some()) {
+                    // The frame of a note: the notes are in the order of
+                    // their frames.
                     if let Some(comment) = worksheet.comments_mut().get_mut(comment_index) {
-                        comment.set_shape(obj);
+                        comment.set_shape(Shape::read_node(&tree, shape, drawing_relationships));
                     }
                     comment_index += 1;
+                    continue;
+                }
+                // An embedded object's shape (by its number, which the
+                // sheet's `oleObjects` gives; by its place when they do
+                // not), or a control's.
+                let number = Shape::number_of(&tree, shape);
+                let oles = worksheet.ole_objects().ole_object();
+                let numbered = oles.iter().any(|o| o.shape_id_read() != 0);
+                let ole = if numbered {
+                    number.and_then(|n| oles.iter().position(|o| o.shape_id_read() == n))
                 } else {
-                    let xml = raw
-                        .get(before..after)
-                        .and_then(|x| std::str::from_utf8(x).ok())
-                        .map(str::trim_start);
-                    let control =
-                        xml.and_then(|xml| KeptVmlShape::new(xml, &context, drawing_relationships));
-                    // An embedded object's shape (by its number, which the
-                    // sheet's `oleObjects` gives; by its place when they do
-                    // not), or a control's, kept as read.
-                    let oles = worksheet.ole_objects().ole_object();
-                    let numbered = oles.iter().any(|o| o.shape_id_read() != 0);
-                    let ole = match &control {
-                        Some(c) if numbered => {
-                            oles.iter().position(|o| o.shape_id_read() == c.shape_id())
-                        }
-                        _ if numbered => None,
-                        _ => (ole_index < oles.len()).then_some(ole_index),
-                    };
-                    match (ole, control) {
-                        (Some(i), _) => {
-                            worksheet.ole_objects_mut().ole_object_mut()[i].set_shape(obj);
-                            ole_index += 1;
-                        }
-                        (None, Some(control)) if control.object_type() != "Note" => {
-                            worksheet.vml_controls_mut().push(control);
-                        }
-                        _ => {}
+                    (ole_index < oles.len()).then_some(ole_index)
+                };
+                if let Some(i) = ole {
+                    let obj = Shape::read_node(&tree, shape, drawing_relationships);
+                    worksheet.ole_objects_mut().ole_object_mut()[i].set_shape(obj);
+                    ole_index += 1;
+                } else if client.and_then(|c| tree.attribute(c, "ObjectType")) != Some("Note") {
+                    if let Some(control) = VmlControlShape::from_tree(tree, drawing_relationships) {
+                        worksheet.vml_controls_mut().push(control);
                     }
                 }
             }

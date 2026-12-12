@@ -1,23 +1,23 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
+use super::shape::{
+    read_unknown,
+    write_leaf,
+};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
     structs::{
         MediaObject,
         Relationships,
         StringValue,
         TrueFalseValue,
     },
-    writer::driver::write_start_tag,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
@@ -27,6 +27,8 @@ pub struct Fill {
     on:         TrueFalseValue,
     focus_size: StringValue,
     image:      Option<MediaObject>,
+    /// The attributes and children it does not read.
+    unknown: Unknown,
 }
 
 impl Fill {
@@ -136,27 +138,39 @@ impl Fill {
         self
     }
 
-    #[inline]
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
+    /// Reads the element `node` of `tree` (`rels`: the relationships of the
+    /// drawing, for its picture).
+    pub(crate) fn read_node(
         &mut self,
-        _reader: &mut Reader<R>,
-        e: &BytesStart,
-        drawing_relationships: Option<&Relationships<'_>>,
+        tree: &Tree,
+        node: Node,
+        rels: Option<&Relationships<'_>>,
     ) {
-        set_string_from_xml!(self, e, color, "color");
-        set_string_from_xml!(self, e, color_2, "color2");
-        set_string_from_xml!(self, e, on, "on");
-        set_string_from_xml!(self, e, focus_size, "focussize");
-
-        if let Some(relid) = get_attribute(e, b"o:relid") {
-            if let Some(related) = drawing_relationships.and_then(|rels| rels.related(&relid)) {
-                let mut obj = MediaObject::default();
-                obj.set_image_title(get_attribute(e, b"o:title").unwrap());
-                obj.set_image_name(related.file_name());
-                obj.set_image_data(related.data);
-                self.set_image(obj);
-            }
+        if let Some(v) = tree.attribute(node, "color") {
+            self.color.set_value_string(v);
         }
+        if let Some(v) = tree.attribute(node, "color2") {
+            self.color_2.set_value_string(v);
+        }
+        if let Some(v) = tree.attribute(node, "on") {
+            self.on.set_value_string(v);
+        }
+        if let Some(v) = tree.attribute(node, "focussize") {
+            self.focus_size.set_value_string(v);
+        }
+        let related = tree
+            .attribute(node, "o:relid")
+            .and_then(|id| rels.and_then(|rels| rels.related(id)));
+        let mut known = vec!["color", "color2", "on", "focussize"];
+        if let Some(related) = related {
+            let mut obj = MediaObject::default();
+            obj.set_image_title(tree.attribute(node, "o:title").unwrap_or_default());
+            obj.set_image_name(related.file_name());
+            obj.set_image_data(related.data);
+            self.set_image(obj);
+            known.push("o:title");
+        }
+        self.unknown = read_unknown(tree, node, &known);
     }
 
     /// We allow the `unused_assignments` lint here, because the compiler is not
@@ -188,10 +202,13 @@ impl Fill {
             r_id_str = image.rid(rels);
             attributes.push(("o:title", image.image_title()).into());
             attributes.push(("o:relid", &r_id_str).into());
-            attributes.push(("recolor", "t").into());
-            attributes.push(("rotate", "t").into());
-            attributes.push(("type", "frame").into());
+            // How the picture fills it, when the fill read does not say.
+            for (name, value) in [("recolor", "t"), ("rotate", "t"), ("type", "frame")] {
+                if !self.unknown.attributes().any(|a| a.0 == name) {
+                    attributes.push((name, value).into());
+                }
+            }
         }
-        write_start_tag(writer, "v:fill", attributes, true);
+        write_leaf(writer, "v:fill", attributes, &self.unknown);
     }
 }

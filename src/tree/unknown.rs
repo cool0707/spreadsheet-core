@@ -67,6 +67,7 @@ use quick_xml::{
 
 use super::{
     Context,
+    Node,
     Tree,
 };
 
@@ -296,6 +297,25 @@ pub(crate) fn write_tree<W: io::Write>(tree: &Tree, writer: &mut Writer<W>) {
     WRITTEN.with_borrow(|written| tree.write_within(writer, written).unwrap());
 }
 
+/// Whether an attribute names a relationship of the part (`o:relid`,
+/// `r:id`, `o:href`).
+fn refers(qname: &str) -> bool {
+    let local = qname.rsplit(':').next().unwrap_or(qname);
+    matches!(local, "relid" | "href") || qname == "r:id"
+}
+
+/// The namespaces declared around the element `node` of `tree` and on it:
+/// those of the tree's context, then those of the elements it is in.
+fn namespaces_at(tree: &Tree, node: Node) -> Context {
+    let mut chain = vec![node];
+    while let Some(parent) = tree.parent(chain[chain.len() - 1]) {
+        chain.push(parent);
+    }
+    chain.iter().rev().fold(tree.context().clone(), |context, &n| {
+        context.with(tree.declarations(n))
+    })
+}
+
 /// A child kept: after the `n`-th (from 0) child named `name` that the
 /// struct knows; `None`: before all of them.
 #[derive(Clone, PartialEq)]
@@ -453,6 +473,37 @@ impl Unknown {
         }
     }
 
+    /// As [`Self::read_attributes`], of the element `node` of `tree`: the
+    /// attributes whose names are not in `known`.
+    pub(crate) fn read_node_attributes(&mut self, tree: &Tree, node: Node, known: &[&str]) {
+        for (name, value) in tree.attributes(node) {
+            let key = tree.qname(name);
+            if known.contains(&key) || refers(key) {
+                continue;
+            }
+            let data = self.0.get_or_insert_default();
+            let prefix = tree.prefix(name);
+            if !prefix.is_empty() && prefix != "xml" {
+                let declaration = format!("xmlns:{prefix}");
+                if !data.namespaces.iter().any(|(d, _)| **d == declaration) {
+                    let uri = namespaces_at(tree, node)
+                        .get(prefix)
+                        .map(str::to_string)
+                        .or_else(|| {
+                            WELL_KNOWN
+                                .iter()
+                                .find(|(p, _)| *p == prefix)
+                                .map(|(_, u)| (*u).to_string())
+                        });
+                    if let Some(uri) = uri {
+                        data.namespaces.push((declaration.into(), uri.into()));
+                    }
+                }
+            }
+            data.attributes.push((key.into(), value.into()));
+        }
+    }
+
     /// Adds the attributes kept to those to write.
     pub(crate) fn write_attributes<'a>(
         &'a self,
@@ -532,6 +583,36 @@ impl UnknownReader {
             self.data.children.push(Child {
                 after: self.last.clone(),
                 tree,
+            });
+        }
+    }
+
+    /// As [`Self::seen`], for a child (named `qname`) of an element of a
+    /// tree.
+    pub(crate) fn seen_named(&mut self, qname: &str) {
+        self.settle();
+        self.candidate = Some(qname.into());
+    }
+
+    /// As [`Self::keep`], for the child `node` of an element of `tree`: a
+    /// copy of it, with the namespaces declared around it. Not one that
+    /// refers to other parts (the relationships are those of the model).
+    pub(crate) fn keep_node(&mut self, tree: &Tree, node: Node) {
+        self.candidate = None;
+        let refers = tree
+            .descendants(node)
+            .any(|n| tree.attributes(n).any(|(name, _)| refers(tree.qname(name))));
+        if refers {
+            return;
+        }
+        let mut kept = Tree::new();
+        kept.set_context(namespaces_at(tree, node));
+        if let Some(copy) = kept.import(tree, node) {
+            let root = kept.root();
+            kept.append(root, copy);
+            self.data.children.push(Child {
+                after: self.last.clone(),
+                tree:  kept,
             });
         }
     }

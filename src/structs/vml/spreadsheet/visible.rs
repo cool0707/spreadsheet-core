@@ -1,13 +1,13 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
 use crate::{
     structs::TrueFalseBlankValue,
+    tree::{
+        Node,
+        Tree,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -41,19 +41,13 @@ impl Visible {
     }
 
     #[inline]
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-        empty_flag: bool,
-    ) {
-        if empty_flag {
-            return;
+    /// Reads the element `node` of `tree`: `True` or `False`, or nothing.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        let text = tree.text(node);
+        let text = text.trim();
+        if !text.is_empty() {
+            self.value.set_value_string(text);
         }
-        let mut buf = Vec::new();
-        let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.value
-            .set_value_string(crate::helper::utils::unescape_xml_text(&text));
     }
 
     #[inline]

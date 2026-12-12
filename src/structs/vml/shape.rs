@@ -1,13 +1,6 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
-};
+use quick_xml::Writer;
 
 use super::{
     Fill,
@@ -20,17 +13,18 @@ use super::{
     spreadsheet::ClientData,
 };
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-        xml_read_loop,
-    },
     structs::{
         EnumValue,
         Int32Value,
         Relationships,
         StringValue,
         TrueFalseValue,
+    },
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+        UnknownReader,
     },
     writer::driver::{
         write_end_tag,
@@ -57,26 +51,66 @@ pub struct Shape {
     client_data:     ClientData,
     optional_number: Int32Value,
     coordinate_size: StringValue,
-    /// The shape as it was read, written while the model is not changed but
-    /// for where it is (the model leaves out some of the frame of a comment:
-    /// gradients of its fill, arrows of its line, the alignment of its
-    /// text...).
-    kept:            KeptVml,
     /// Its number as read (4097 of `_x0000_s4097`): a frame of a note keeps
     /// it, which Excel names it by (`Comment 4`).
     read_number:     Option<u32>,
+    /// Whether it had its number in `o:spid` too.
+    spid:            bool,
+    /// The attributes and children it does not read (`o:allowincell`,
+    /// `o:lock`...).
+    unknown:         Unknown,
 }
 
-/// The shape as it was read (a tree, in the namespaces of the root of the
-/// drawing), and what the model was like then (but for where it is).
-/// Prints nothing in `Debug`.
-#[derive(Clone, Default)]
-struct KeptVml(Option<Box<(crate::tree::Tree, u64)>>);
+/// The attributes of a shape the model reads (`id` and `o:spid`: its number,
+/// which the writer gives).
+const KNOWN: [&str; 12] = [
+    "id",
+    "o:spid",
+    "type",
+    "style",
+    "filled",
+    "fillcolor",
+    "stroked",
+    "strokecolor",
+    "strokeweight",
+    "o:insetmode",
+    "o:spt",
+    "coordsize",
+];
 
-impl std::fmt::Debug for KeptVml {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
+/// What the element `node` of `tree` has that its struct does not read, when
+/// the struct reads attributes alone: the attributes not in `known`, and its
+/// children.
+pub(super) fn read_unknown(tree: &Tree, node: Node, known: &[&str]) -> Unknown {
+    let mut unknown = Unknown::default();
+    unknown.read_node_attributes(tree, node, known);
+    let mut children = UnknownReader::default();
+    for child in tree.child_elements(node) {
+        children.seen_named(tree.node_qname(child).unwrap_or_default());
+        children.keep_node(tree, child);
     }
+    children.finish_into(&mut unknown);
+    unknown
+}
+
+/// Writes an element whose struct reads attributes alone: `attributes`, and
+/// what it does not read.
+pub(super) fn write_leaf<'a>(
+    writer: &mut Writer<Cursor<Vec<u8>>>,
+    name: &str,
+    mut attributes: crate::structs::AttrCollection<'a>,
+    unknown: &'a Unknown,
+) {
+    unknown.write_attributes(&mut attributes);
+    if unknown.children().next().is_none() {
+        write_start_tag(writer, name, attributes, true);
+        return;
+    }
+    write_start_tag(writer, name, attributes, false);
+    let mut children = unknown.writer();
+    children.start(writer);
+    children.finish(writer);
+    write_end_tag(writer, name);
 }
 
 impl Shape {
@@ -409,152 +443,88 @@ impl Shape {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-        drawing_relationships: Option<&Relationships<'_>>,
-    ) {
-        set_string_from_xml!(self, e, r_type, "type");
-        set_string_from_xml!(self, e, style, "style");
-        set_string_from_xml!(self, e, filled, "filled");
-        set_string_from_xml!(self, e, fill_color, "fillcolor");
-        set_string_from_xml!(self, e, stroked, "stroked");
-        set_string_from_xml!(self, e, stroke_color, "strokecolor");
-        set_string_from_xml!(self, e, stroke_weight, "strokeweight");
-        set_string_from_xml!(self, e, inset_mode, "o:insetmode");
-        set_string_from_xml!(self, e, optional_number, "o:spt");
-        set_string_from_xml!(self, e, coordinate_size, "coordsize");
-        self.read_number = get_attribute(e, b"o:spid")
-            .or_else(|| get_attribute(e, b"id"))
-            .and_then(|v| v.strip_prefix("_x0000_s").and_then(|n| n.parse().ok()));
-
-        xml_read_loop!(
-            reader,
-            Event::Empty(ref e) => {
-                match e.name().into_inner() {
-                b"v:fill" => {
-                    let mut obj = Fill::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_fill(obj);
-                }
-                b"v:shadow" => {
-                    let mut obj = Shadow::default();
-                    obj.set_attributes(reader, e);
-                    self.set_shadow(obj);
-                }
-                b"v:path" => {
-                    let mut obj = Path::default();
-                    obj.set_attributes(reader, e);
-                    self.set_path(obj);
-                }
-                b"v:stroke" => {
-                    let mut obj = Stroke::default();
-                    obj.set_attributes(reader, e);
-                    self.set_stroke(obj);
-                }
-                b"v:imagedata" => {
-                    let mut obj = ImageData::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
-                    self.set_image_data(obj);
-                }
-                _ => (),
-                }
-            },
-            Event::Start(ref e) => {
-                match e.name().into_inner() {
-                b"v:textbox" => {
-                    let mut obj = TextBox::default();
-                    obj.set_attributes(reader, e);
-                    self.set_text_box(obj);
-                }
-                b"x:ClientData" => {
-                    let mut obj = ClientData::default();
-                    obj.set_attributes(reader, e);
-                    self.set_client_data(obj);
-                }
-                _ => (),
-                }
-            },
-            Event::End(ref e) => {
-                if  e.name().into_inner() == b"v:shape" {
-                    return
-                }
-            },
-            Event::Eof => panic!("Error: Could not find {} end element", "v:shape")
-        );
+    /// The number of the shape `node` of `tree` (1025 of `_x0000_s1025`,
+    /// its `o:spid` or else its `id`).
+    pub(crate) fn number_of(tree: &Tree, node: Node) -> Option<u32> {
+        ["o:spid", "id"]
+            .iter()
+            .filter_map(|name| tree.attribute(node, name))
+            .find_map(|v| v.strip_prefix("_x0000_s").and_then(|n| n.parse().ok()))
     }
 
-    /// What the model is like but for where the shape is.
-    fn content_hash(&self) -> u64 {
-        let mut shape = self.clone();
-        shape.client_data.clear_position();
-        crate::structs::drawing::spreadsheet::model_hash(&shape)
-    }
-
-    /// Keeps the shape as it was read (`xml`, `<v:shape ...>...</v:shape>`,
-    /// in a drawing whose root declares `namespaces`), for writing while the
-    /// model is not changed. Not one that refers to other parts (pictures).
-    pub(crate) fn set_kept(&mut self, xml: &str, namespaces: &crate::tree::Context) {
-        let Ok(mut tree) = crate::tree::Tree::parse_with(
-            xml.as_bytes(),
-            crate::tree::ReadOptions { lenient_br: true },
-        ) else {
-            return;
-        };
-        tree.set_context(namespaces.clone());
-        let refers = tree.descendants(tree.root()).any(|n| {
-            tree.attributes(n).any(|(name, _)| {
-                matches!(tree.local(name), "relid" | "href") || tree.qname(name) == "r:id"
-            })
-        });
-        if refers {
-            return;
+    /// The shape read from the `v:shape` `node` of `tree` (`rels`: the
+    /// relationships of the drawing, for its pictures).
+    pub(crate) fn read_node(tree: &Tree, node: Node, rels: Option<&Relationships<'_>>) -> Self {
+        let mut shape = Self::default();
+        macro_rules! attribute {
+            ($field:ident, $name:expr) => {
+                if let Some(v) = tree.attribute(node, $name) {
+                    shape.$field.set_value_string(v);
+                }
+            };
         }
-        let hash = self.content_hash();
-        self.kept = KeptVml(Some(Box::new((tree, hash))));
-    }
+        attribute!(r_type, "type");
+        attribute!(style, "style");
+        attribute!(filled, "filled");
+        attribute!(fill_color, "fillcolor");
+        attribute!(stroked, "stroked");
+        attribute!(stroke_color, "strokecolor");
+        attribute!(stroke_weight, "strokeweight");
+        attribute!(inset_mode, "o:insetmode");
+        attribute!(optional_number, "o:spt");
+        attribute!(coordinate_size, "coordsize");
+        shape.read_number = Self::number_of(tree, node);
+        shape.spid = tree.attribute(node, "o:spid").is_some();
+        shape.unknown.read_node_attributes(tree, node, &KNOWN);
 
-    /// The shape as it was read, while the model has not been changed but
-    /// for where it is.
-    pub(crate) fn kept_unchanged(&self) -> Option<&crate::tree::Tree> {
-        let kept = self.kept.0.as_deref()?;
-        (kept.1 == self.content_hash()).then_some(&kept.0)
-    }
-
-    /// The type of the shape as it was read (`#_x0000_t202`), while it is
-    /// written as read.
-    pub(crate) fn kept_type(&self) -> Option<&str> {
-        self.kept_unchanged()?;
-        self.r_type.value()
+        let mut unknown = UnknownReader::default();
+        for child in tree.child_elements(node) {
+            let name = tree.node_qname(child).unwrap_or_default();
+            unknown.seen_named(name);
+            match name {
+                "v:fill" => {
+                    let mut obj = Fill::default();
+                    obj.read_node(tree, child, rels);
+                    shape.set_fill(obj);
+                }
+                "v:stroke" => {
+                    let mut obj = Stroke::default();
+                    obj.read_node(tree, child);
+                    shape.set_stroke(obj);
+                }
+                "v:shadow" => {
+                    let mut obj = Shadow::default();
+                    obj.read_node(tree, child);
+                    shape.set_shadow(obj);
+                }
+                "v:path" => {
+                    let mut obj = Path::default();
+                    obj.read_node(tree, child);
+                    shape.set_path(obj);
+                }
+                "v:textbox" => {
+                    shape.set_text_box(TextBox::read_node(tree, child));
+                }
+                "v:imagedata" => {
+                    let mut obj = ImageData::default();
+                    obj.read_node(tree, child, rels);
+                    shape.set_image_data(obj);
+                }
+                "x:ClientData" => {
+                    let mut obj = ClientData::default();
+                    obj.read_node(tree, child);
+                    shape.set_client_data(obj);
+                }
+                _ => unknown.keep_node(tree, child),
+            }
+        }
+        unknown.finish_into(&mut shape.unknown);
+        shape
     }
 
     /// Its number as read (4097 of `_x0000_s4097`).
     pub(crate) fn read_number(&self) -> Option<u32> {
         self.read_number
-    }
-
-    /// The shape as it was read, with the id `id` and where the model has it.
-    fn kept_tree(&self, kept: &crate::tree::Tree, id: &str) -> crate::tree::Tree {
-        let mut tree = kept.clone();
-        let Some(shape) = tree.document_element() else {
-            return tree;
-        };
-        tree.set_attribute(shape, "id", id);
-        if tree.attribute(shape, "o:spid").is_some() {
-            tree.set_attribute(shape, "o:spid", id);
-        }
-        let (anchor, row, col) = self.client_data.position_text();
-        for (local, text) in [("Anchor", Some(anchor)), ("Row", row), ("Column", col)] {
-            let Some(text) = text else { continue };
-            let node = tree
-                .descendants(shape)
-                .find(|&n| tree.local_name(n) == Some(local));
-            if let Some(node) = node {
-                tree.set_text(node, &text);
-            }
-        }
-        tree
     }
 
     pub(crate) fn write_to(
@@ -565,12 +535,11 @@ impl Shape {
     ) {
         // v:shape
         let id_str = format!("_x0000_s{id}");
-        if let Some(kept) = self.kept_unchanged() {
-            crate::tree::write_tree(&self.kept_tree(kept, &id_str), writer);
-            return;
-        }
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         attributes.push(("id", &id_str).into());
+        if self.spid {
+            attributes.push(("o:spid", &id_str).into());
+        }
         if self.r_type.has_value() {
             attributes.push(("type", self.r_type.value_str()).into());
         }
@@ -602,41 +571,52 @@ impl Shape {
         if self.coordinate_size.has_value() {
             attributes.push(("coordsize", self.coordinate_size.value_str()).into());
         }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "v:shape", attributes, false);
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
 
         // v:fill
         if let Some(v) = &self.fill {
             v.write_to(writer, rels);
-        }
-
-        // v:shadow
-        if let Some(v) = &self.shadow {
-            v.write_to(writer);
-        }
-
-        // v:path
-        if let Some(v) = &self.path {
-            v.write_to(writer);
-        }
-
-        // v:textbox
-        if let Some(v) = &self.text_box {
-            v.write_to(writer);
+            unknown.after(writer, "v:fill");
         }
 
         // v:stroke
         if let Some(v) = &self.stroke {
             v.write_to(writer);
+            unknown.after(writer, "v:stroke");
+        }
+
+        // v:shadow
+        if let Some(v) = &self.shadow {
+            v.write_to(writer);
+            unknown.after(writer, "v:shadow");
+        }
+
+        // v:path
+        if let Some(v) = &self.path {
+            v.write_to(writer);
+            unknown.after(writer, "v:path");
+        }
+
+        // v:textbox
+        if let Some(v) = &self.text_box {
+            v.write_to(writer);
+            unknown.after(writer, "v:textbox");
         }
 
         // v:imagedata
         if let Some(v) = &self.image_data {
             v.write_to(writer, rels);
+            unknown.after(writer, "v:imagedata");
         }
 
         // x:ClientData
         self.client_data.write_to(writer);
+        unknown.after(writer, "x:ClientData");
 
+        unknown.finish(writer);
         write_end_tag(writer, "v:shape");
     }
 }

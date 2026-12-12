@@ -257,24 +257,6 @@ fn read_anchor<R: io::BufRead>(
     .flatten()
 }
 
-/// What a model is like (its `Debug`), for telling whether it was changed.
-pub(crate) fn model_hash<T: std::fmt::Debug>(model: &T) -> u64 {
-    use std::{
-        fmt::Write,
-        hash::Hasher,
-    };
-    struct HashWriter(std::collections::hash_map::DefaultHasher);
-    impl Write for HashWriter {
-        fn write_str(&mut self, s: &str) -> std::fmt::Result {
-            self.0.write(s.as_bytes());
-            Ok(())
-        }
-    }
-    let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
-    let _ = write!(writer, "{model:?}");
-    writer.0.finish()
-}
-
 /// The parts an anchor refers to (a chart, the data of a diagram, a picture
 /// the model does not read...): the relationships of the drawing read that
 /// what the anchor holds names by their ids. The anchor itself is the

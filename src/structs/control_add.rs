@@ -48,7 +48,7 @@ use crate::{
             SheetControl,
             SheetControls,
         },
-        vml::KeptVmlShape,
+        vml::VmlControlShape,
     },
     tree::Context,
 };
@@ -524,9 +524,9 @@ fn mirror_model(xml: &str) -> Result<AlternateContent, ControlError> {
 }
 
 /// A VML shape made here.
-fn vml(xml: &str) -> Result<KeptVmlShape, ControlError> {
+fn vml(xml: &str) -> Result<VmlControlShape, ControlError> {
     let context = Context::new([("v", VML_NS), ("o", OFFICE_NS), ("x", EXCEL_NS)]);
-    KeptVmlShape::new(xml, &context, None).ok_or(ControlError::Xml)
+    VmlControlShape::new(xml, &context, None).ok_or(ControlError::Xml)
 }
 
 /// The name Excel gives a form control of a VML kind, in English as it saves
@@ -548,7 +548,7 @@ fn english_name(vml: &str) -> Option<&'static str> {
 
 /// The properties (`formControlPr`) of a control kept in VML alone, from its
 /// `x:ClientData`.
-fn props_of_vml(s: &KeptVmlShape, k: &Kind) -> String {
+fn props_of_vml(s: &VmlControlShape, k: &Kind) -> String {
     let mut attrs: Vec<(&str, String)> = Vec::new();
     let value = |name: &str| s.client_value(name);
     let flag = |name: &str| s.client_value(name).is_some();
@@ -828,7 +828,7 @@ impl Worksheet {
         made
     }
 
-    fn put_back(&mut self, before: (SheetControls, Vec<KeptVmlShape>, WorksheetDrawing)) {
+    fn put_back(&mut self, before: (SheetControls, Vec<VmlControlShape>, WorksheetDrawing)) {
         *self.sheet_controls_mut() = before.0;
         *self.vml_controls_mut() = before.1;
         self.set_worksheet_drawing(before.2);

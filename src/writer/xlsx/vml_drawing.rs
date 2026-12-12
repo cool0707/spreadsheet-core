@@ -253,14 +253,10 @@ fn build(worksheet: &Worksheet) -> Option<(Writer<io::Cursor<Vec<u8>>>, PartRela
 
         write_end_tag(&mut writer, "v:shapetype");
 
-        // The other types of shapes the frames written as read are of.
+        // The other types of shapes the frames are of.
         let mut written = vec!["_x0000_t202".to_string()];
         for comment in worksheet.comments() {
-            let Some(id) = comment
-                .shape()
-                .kept_type()
-                .and_then(|t| t.strip_prefix('#'))
-            else {
+            let Some(id) = comment.shape().get_type().strip_prefix('#') else {
                 continue;
             };
             if written.iter().any(|w| w == id) {

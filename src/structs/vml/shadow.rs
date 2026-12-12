@@ -1,21 +1,21 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
+use super::shape::{
+    read_unknown,
+    write_leaf,
+};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
     structs::{
         StringValue,
         TrueFalseValue,
     },
-    writer::driver::write_start_tag,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
@@ -23,6 +23,8 @@ pub struct Shadow {
     on:       TrueFalseValue,
     color:    StringValue,
     obscured: TrueFalseValue,
+    /// The attributes and children it does not read.
+    unknown: Unknown,
 }
 impl Shadow {
     #[must_use]
@@ -73,14 +75,18 @@ impl Shadow {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        _reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        set_string_from_xml!(self, e, on, "on");
-        set_string_from_xml!(self, e, color, "color");
-        set_string_from_xml!(self, e, obscured, "obscured");
+    /// Reads the element `node` of `tree`.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        if let Some(v) = tree.attribute(node, "on") {
+            self.on.set_value_string(v);
+        }
+        if let Some(v) = tree.attribute(node, "color") {
+            self.color.set_value_string(v);
+        }
+        if let Some(v) = tree.attribute(node, "obscured") {
+            self.obscured.set_value_string(v);
+        }
+        self.unknown = read_unknown(tree, node, &["on", "color", "obscured"]);
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -95,6 +101,6 @@ impl Shadow {
         if self.obscured.has_value() {
             attributes.push(("obscured", self.obscured.value_string()).into());
         }
-        write_start_tag(writer, "v:shadow", attributes, true);
+        write_leaf(writer, "v:shadow", attributes, &self.unknown);
     }
 }

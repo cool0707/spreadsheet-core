@@ -248,7 +248,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
 | 「'」を付けて入力した文字列、ピボットのボタン | `Style::quote_prefix` / `pivot_button` |
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
-| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `anchor` / `formulas` / `client_value` / `set_client_value` / `style` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
+| フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`VmlControlShape::shape_id` / `object_type` / `anchor` / `formulas` / `client_value` / `set_client_value` / `style` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
 | シートのコントロール（`controls`）と、その部品（フォームコントロールのプロパティ、ActiveX の部品とデータ） | `Worksheet::sheet_controls` / `sheet_controls_mut`（`SheetControl::name` / `properties`（`ControlProperties`・`ControlAnchor`）/ `form`（`FormControlProperties::get` / `set`）/ `part`（`ActiveXPart::class_id` / `persistence` / `data` / `set_data`））。`linkedCell`・`listFillRange` とプロパティの数式（`fmlaLink` など）は数式の書き換えで変わる |
 | ふりがなの設定（種類・配置・フォント）: シートの既定と文字列ごと。ふりがなを表示するセル・行・列 | `Worksheet::phonetic_properties` / `set_phonetic_properties`、`CellValue::phonetic_properties` / `set_phonetic_properties` / `set_phonetic_runs`（`PhoneticProperties`・`PhoneticType`・`PhoneticAlignment`）、`Cell` / `Row` / `Column::set_show_phonetic` |
 | 書き込みのパスワードと読み取り専用の推奨（`fileSharing`） | `Workbook::file_sharing` / `file_sharing_mut`（`FileSharing::set_password`・`check_password`・`set_read_only_recommended`。パスワードは Excel 2013 以降と同じ SHA-512。Excel 2007 の `reservationPassword` も確かめられる） |
@@ -262,7 +262,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | モジュール | 中身 | 使うところ |
 |---|---|---|
 | `xml_tree` | 読むだけの XML の木（`Node`。深さ 256 より下は捨てる）。読み方は 3 つ: `parse`（整形式だけ）、`parse_partial`（読めたところまで）、`parse_lenient`（終了タグを照合しない。終了タグのない `<br>` は改行として読む。VML 用） | xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
-| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`KeptVmlShape::tree`・`ShapeProperties::unknown` などから読める |
+| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`VmlControlShape::tree`・`ShapeProperties::unknown` などから読める |
 | `drawingml::geometry` | 図形の形。ECMA-376 の既定の図形とワードアートの文字の変形の定義（`src/drawingml/presets.zip`）、ガイドの式、フリーフォームのパスを評価して SVG のパスにする | xljs の印刷、RAS の `ras book view` |
 | `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照 | 同上 |
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
@@ -277,7 +277,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 - 図形やコントロールを HTML や SVG に描くところは、xljs と RAS でそれぞれに持つ。描く先が違う（xljs は印刷、RAS は画面）。
 - フォームコントロールと ActiveX コントロールは、4 つの部品を型付きの欄と知らない木で持つ: シートの `controls`（`SheetControls`。`controlPr` と `anchor` は型付き）、
   フォームコントロールのプロパティ（`ctrlProps`。`FormControlProperties`: スキーマの属性を順に）、ActiveX の部品とデータ（`ActiveXPart`。クラスと保存の仕方、`.bin`）、
-  VML の図形（`Worksheet::vml_controls`。`KeptVmlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
+  VML の図形（`Worksheet::vml_controls`。`VmlControlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
   変えるのは `Worksheet::edit_control`（2.5）、新しく作るのは `Workbook::add_form_control` / `add_activex_control`（2.6）。
 - RAS の `crates/ras-ovba` には、バイトを保つ OPC パッケージの操作が残る。`pack` / `unpack`、シートの操作、`.xlsb` の読み取りなど。これらは変更のないパートを元のバイトのまま残すために、わざとこのクレートのモデルを通さない。
 
@@ -434,8 +434,8 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 2. **読んだまま持つ**: 中身を見ずに読んだ XML や部品のまま持ち、保存で書き戻す。
    - 部品: `kept_parts.rs` の `KeptRelationships`（ブック・シート・テーブル・パッケージのリレーションごと）。
    - 要素や属性: `other_attributes` と、要素を読んだまま持つもの。構造体が読まない子要素は `tree::Unknown`（5 章）。
-3. **読んだまま持ち、モデルも読む**: メモの枠（VML の `Shape::kept_unchanged`）だけ。モデルにも読み、モデルが読んだときのままなら読んだものを、モデルで変えたらモデルから書く。
-   モデルの `Debug` の表現のハッシュで比べ、読んだものは `Debug` に出さない（位置はハッシュから除き、書くときにモデルの位置に置き換える）。
+3. **モデルから書く**: 読んだものとモデルの 2 つを持って比べるものはない（以前は描画のアンカーとメモの枠が、モデルの `Debug` のハッシュで比べていた）。
+   - メモの枠と埋め込みオブジェクトの VML の図形（`vml::Shape`）は、2026-12-12 からいつもモデルから書く。モデルが読まない属性と子要素（`o:allowincell`・`v:stroke` の矢印・`o:lock`・`x:TextHAlign` など）は `Unknown` に持つ。テストのブックのメモの枠 60 個と埋め込みオブジェクトの図形 8 個で、モデルから書いたものが読んだものと同じ要素・属性・文字になるのを確かめた（5 個は `v:fill`・`v:stroke`・`v:shadow` の順だけが違う。書く順は決まっている）。
    - 描画のアンカーと `mc:AlternateContent` は、2026-12-12 からいつもモデルから書く（モデルは読んだとおりに書ける: テストのブックの 1392 個のアンカーで確かめた）。アンカーが持つのは、モデルが読まない中身が参照する部品（グラフ・SmartArt・リンクなど）のリレーションだけ（`AnchorParts`）。
    - テーマは、読んだ部品の木を書く。名前・色（`a:clrScheme`）・フォント（`a:fontScheme`）だけはモデルのものを木に入れてから書く（`Theme::written_tree`）。ほか（書式のスキーム・既定の図形のスタイル・拡張）は木のもの。ほかの部品を参照するテーマと、ここで作ったテーマはモデルから書く。
    - 行・列の挿入と削除では、モデルと読んだものの両方を動かし、変えていない扱いのままにする。
@@ -596,9 +596,9 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - 埋め込みオブジェクトの写し: 読んだものは描画の `mc:AlternateContent` の 1 つとして、描画の中の位置（重なり順）のまま持つ。以前はシートの `OleObjects` が持ち、描画の最後にまとめて書いていた。モデルで作ったもの（`OleObject::two_cell_anchor`）は今までどおり最後に書く。
   - 接頭辞（2026-12-10 から）: 描画は名前空間で読む。`xdr`・`a` などでない接頭辞（既定の名前空間も）で書かれたものは、読む前に Office の接頭辞に直す（`helper::prefixes::office_prefixes`。要素・属性の名前と `Requires`・`Ignorable` などの値。ほかの接頭辞と重なるものは `nsN` に）。以前はそうしたアンカーをモデルが読めず、アンカーごと木で持っていた。
   - グラフ: 枠（`AnchorContent::other` の木の `xdr:graphicFrame`）をアンカーが持ち、グラフの部品はアンカーの `AnchorParts` が持つ（型付きのモデル `Chart` は 2026-12-12 に消した）。アンカーはモデルから書き、枠の `c:chart` は書くときにその部品のリレーションを指す。部品の差し替えは `set_chart_xml`、追加は `add_object`。以前はアンカーごと木で持っていた。
-- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`KeptVmlShape`）、ここで作るオブジェクトのアンカー（`KeptAnchor`。モデルに読ませるまでの形）。位置（`x:Anchor`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
+- 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`VmlControlShape`）、ここで作るオブジェクトのアンカー（`KeptAnchor`。モデルに読ませるまでの形）。位置（`x:Anchor`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
   - シートとブックの、読んだまま持つ要素（`KeptRelationships`: `extLst`・`controls` の外の要素・ユーザー設定のビュー・範囲の編集の許可など）。部品のルートで宣言された名前空間を `Context` に持って読み、書くときは部品のルートが宣言するもの（`WrittenScope`）を除く。リレーションの id は下の「リレーションの id」のとおり。行・列の挿入と削除（`KeptAreaXml`）とシートの名前の変更は `helper/rewrite.rs` の `rewrite_tree`・`remove_marked_tree`・`remove_emptied_tree` が木の上で行う。
-  - メモの枠（`vml::Shape` の `KeptVml`。位置 `x:Anchor`・`x:Row`・`x:Column` と id はモデルから設定する）と、読んだ `v:shapetype`。
+  - 読んだ `v:shapetype`。VML の `v:shape` は 1 回だけ木に読み、メモの枠と埋め込みオブジェクトの図形はその木から `vml::Shape` を作る（`Shape::read_node`）。コントロールの図形は木をそのまま持つ（`VmlControlShape::from_tree`）。
   - テーマ（`Theme` の木）、スタイルの `colors`・`tableStyles`・`extLst`、フィルターの条件（`FilterColumn`。`read_raw_element` から）。
   - 読んだまま持つ部品（`KeptPart`: グラフとそのスタイル・色、ピボットテーブルとキャッシュの定義、スライサー・タイムライン、コントロールのプロパティ、ActiveX のパート、SmartArt、外部リンク、接続とクエリ）。XML の宣言とその後の空白は読んだまま持ち（木にすると改行が正規化されるため）、数式の参照の付け替え（`c:f`）・シートの名前の変更・範囲の書き換えは木の上で行う。XML の部品は大きさによらず木にする。ピボットのキャッシュのレコード（大きく、値だけで、何も書き換えない）、XML でないもの（ActiveX のデータ、埋め込み）、整形式でない XML はバイト列のまま持ち、書き換えない。以前は 4 MiB を超える XML もバイト列で持ち、参照の書き換えを流し読みでも書いていた（木の上と同じ書き換えを 2 通り。2026-12-10 まで）。テストのブックの部品は大きいもので 32 KB（グラフ）。
 - シートの `controls` 要素は、モデル（`SheetControls`）が書くときに木を組み立て（`to_tree`）、読んだまま持つ要素と同じく `write_tree` で書く（2026-12-10 まで文字列で組み立て、名前空間の宣言とリレーションの id を文字列の置き換え `finish_xml` で直していた）。

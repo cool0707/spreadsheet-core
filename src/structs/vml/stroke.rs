@@ -1,18 +1,18 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
+use super::shape::{
+    read_unknown,
+    write_leaf,
+};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
     structs::StringValue,
-    writer::driver::write_start_tag,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
@@ -20,6 +20,8 @@ pub struct Stroke {
     color:      StringValue,
     color_2:    StringValue,
     dash_style: StringValue,
+    /// The attributes and children it does not read.
+    unknown: Unknown,
 }
 
 impl Stroke {
@@ -71,14 +73,18 @@ impl Stroke {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        _reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        set_string_from_xml!(self, e, color, "color");
-        set_string_from_xml!(self, e, color_2, "color2");
-        set_string_from_xml!(self, e, dash_style, "dashstyle");
+    /// Reads the element `node` of `tree`.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        if let Some(v) = tree.attribute(node, "color") {
+            self.color.set_value_string(v);
+        }
+        if let Some(v) = tree.attribute(node, "color2") {
+            self.color_2.set_value_string(v);
+        }
+        if let Some(v) = tree.attribute(node, "dashstyle") {
+            self.dash_style.set_value_string(v);
+        }
+        self.unknown = read_unknown(tree, node, &["color", "color2", "dashstyle"]);
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -93,6 +99,6 @@ impl Stroke {
         if self.dash_style.has_value() {
             attributes.push(("dashstyle", self.dash_style.value_str()).into());
         }
-        write_start_tag(writer, "v:stroke", attributes, true);
+        write_leaf(writer, "v:stroke", attributes, &self.unknown);
     }
 }

@@ -1,28 +1,30 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
+use super::shape::{
+    read_unknown,
+    write_leaf,
+};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
     structs::{
         MediaObject,
         Relationships,
         StringValue,
     },
-    writer::driver::write_start_tag,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct ImageData {
     image: Option<MediaObject>,
     title: StringValue,
+    /// The attributes and children it does not read.
+    unknown: Unknown,
 }
 
 impl ImageData {
@@ -72,22 +74,27 @@ impl ImageData {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
+    /// Reads the element `node` of `tree` (`rels`: the relationships of the
+    /// drawing, for its picture).
+    pub(crate) fn read_node(
         &mut self,
-        _reader: &mut Reader<R>,
-        e: &BytesStart,
-        drawing_relationships: Option<&Relationships<'_>>,
+        tree: &Tree,
+        node: Node,
+        rels: Option<&Relationships<'_>>,
     ) {
-        if let Some(relid) = get_attribute(e, b"o:relid") {
-            if let Some(related) = drawing_relationships.and_then(|rels| rels.related(&relid)) {
-                let mut obj = MediaObject::default();
-                obj.set_image_name(related.file_name());
-                obj.set_image_data(related.data);
-                self.set_image(obj);
-            }
+        let related = tree
+            .attribute(node, "o:relid")
+            .and_then(|id| rels.and_then(|rels| rels.related(id)));
+        if let Some(related) = related {
+            let mut obj = MediaObject::default();
+            obj.set_image_name(related.file_name());
+            obj.set_image_data(related.data);
+            self.set_image(obj);
         }
-
-        set_string_from_xml!(self, e, title, "o:title");
+        if let Some(v) = tree.attribute(node, "o:title") {
+            self.title.set_value_string(v);
+        }
+        self.unknown = read_unknown(tree, node, &["o:relid", "o:title"]);
     }
 
     pub(crate) fn write_to(
@@ -105,6 +112,6 @@ impl ImageData {
             attributes.push(("o:title", self.title.value_str()).into());
         }
 
-        write_start_tag(writer, "v:imagedata", attributes, true);
+        write_leaf(writer, "v:imagedata", attributes, &self.unknown);
     }
 }

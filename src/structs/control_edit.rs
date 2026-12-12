@@ -52,7 +52,7 @@ use crate::{
             SheetControl,
             SheetControls,
         },
-        vml::KeptVmlShape,
+        vml::VmlControlShape,
     },
 };
 
@@ -475,7 +475,7 @@ fn styled_visibility(style: &str, hidden: bool) -> String {
 /// sheet when it is made whole).
 struct Controls {
     list:     SheetControls,
-    vml:      Vec<KeptVmlShape>,
+    vml:      Vec<VmlControlShape>,
     drawing:  WorksheetDrawing,
     /// The relationships of the pictures of the controls deleted.
     pictures: Vec<String>,
@@ -1319,7 +1319,7 @@ impl Worksheet {
         self.vml_controls()
             .iter()
             .find(|s| s.shape_id() == id)
-            .and_then(KeptVmlShape::box_text)
+            .and_then(VmlControlShape::box_text)
     }
 
     /// The control whose shape is `id` (1025 of `_x0000_s1025`) changed as

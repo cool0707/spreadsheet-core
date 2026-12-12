@@ -1,6 +1,6 @@
 //! A shape of the VML drawing of a sheet that is neither the frame of a note
 //! nor an embedded object: a form control (a button, a check box, a list...)
-//! or an `ActiveX` control, kept as it was read (a [`Tree`]). Excel 2007 and
+//! or an `ActiveX` control: a [`Tree`], which is all the model has of it. Excel 2007 and
 //! earlier and `LibreOffice` read the controls from there (Excel 2010 and
 //! later from the sheet's `controls`, the parts of `xl/ctrlProps` and the
 //! drawing, kept as read too), and Excel writes them there on every save.
@@ -33,7 +33,7 @@ const FORMULAS: [&str; 5] = [
 ];
 
 #[derive(Clone, Debug, Default)]
-pub struct KeptVmlShape {
+pub struct VmlControlShape {
     /// The `v:shape` as it was read.
     tree:   Tree,
     /// Its number (`_x0000_s2049` → 2049).
@@ -43,11 +43,11 @@ pub struct KeptVmlShape {
     images: Vec<(Node, MediaObject)>,
 }
 
-impl KeptVmlShape {
-    /// The shape `xml` (`<v:shape ...>...</v:shape>`) read from a VML drawing
-    /// whose root declares `namespaces` and whose
-    /// relationships are `rels`. `None` for one without a number (`o:spid`,
-    /// or an `id` that is one), or that is not XML.
+impl VmlControlShape {
+    /// The shape `xml` (`<v:shape ...>...</v:shape>`) of a VML drawing whose
+    /// root declares `namespaces` and whose relationships are `rels`. `None`
+    /// for one without a number (`o:spid`, or an `id` that is one), or that
+    /// is not XML.
     pub(crate) fn new(
         xml: &str,
         namespaces: &Context,
@@ -55,13 +55,16 @@ impl KeptVmlShape {
     ) -> Option<Self> {
         let mut tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true }).ok()?;
         tree.set_context(namespaces.clone());
+        Self::from_tree(tree, rels)
+    }
+
+    /// The shape `tree` (a `v:shape` under its root) read from a VML drawing
+    /// whose relationships are `rels`. `None` for one without a number.
+    pub(crate) fn from_tree(tree: Tree, rels: Option<&Relationships<'_>>) -> Option<Self> {
         let shape = tree.document_element()?;
-        let spid = ["o:spid", "id"]
-            .iter()
-            .filter_map(|a| tree.attribute(shape, a))
-            .find_map(|v| v.strip_prefix("_x0000_s").and_then(|n| n.parse().ok()))?;
+        let spid = super::Shape::number_of(&tree, shape)?;
         let mut images = Vec::new();
-        for node in tree.descendants(shape).collect::<Vec<_>>() {
+        for node in tree.descendants(shape) {
             let Some(id) = tree.attribute(node, "o:relid") else {
                 continue;
             };

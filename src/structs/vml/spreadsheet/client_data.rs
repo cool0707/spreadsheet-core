@@ -1,13 +1,6 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
-};
+use quick_xml::Writer;
 
 use super::{
     Anchor,
@@ -22,12 +15,13 @@ use super::{
     Visible,
 };
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-        xml_read_loop,
-    },
     structs::EnumValue,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+        UnknownReader,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -46,6 +40,9 @@ pub struct ClientData {
     visible:               Option<Visible>,
     clipboard_format:      Option<ClipboardFormat>,
     auto_size_picture:     Option<AutoSizePicture>,
+    /// The attributes and children it does not read (the alignment of the
+    /// text of a note, what a control has...).
+    unknown:               Unknown,
 }
 
 impl ClientData {
@@ -338,179 +335,131 @@ impl ClientData {
         self
     }
 
-    #[inline]
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        set_string_from_xml!(self, e, object_type, "ObjectType");
-
-        xml_read_loop!(
-            reader,
-            Event::Empty(ref e) => {
-                match e.name().into_inner() {
-                    b"x:MoveWithCells" => {
-                        let mut obj = MoveWithCells::default();
-                        obj.set_attributes(reader, e, true);
-                        self.set_move_with_cells(obj);
-                    }
-                    b"x:SizeWithCells" => {
-                        let mut obj = ResizeWithCells::default();
-                        obj.set_attributes(reader, e, true);
-                        self.set_resize_with_cells(obj);
-                    }
-                    b"x:AutoFill" => {
-                        let mut obj = AutoFill::default();
-                        obj.set_attributes(reader, e, true);
-                        self.set_auto_fill(obj);
-                    }
-                    b"x:Visible" => {
-                        let mut obj = Visible::default();
-                        obj.set_attributes(reader, e, true);
-                        self.set_visible(obj);
-                    }
-                    b"x:AutoPict" => {
-                        let mut obj = AutoSizePicture::default();
-                        obj.set_attributes(reader, e, true);
-                        self.set_auto_size_picture(obj);
-                    }
-                    _ => (),
+    /// Reads the element `node` of `tree`.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        if let Some(v) = tree.attribute(node, "ObjectType") {
+            self.object_type.set_value_string(v);
+        }
+        self.unknown
+            .read_node_attributes(tree, node, &["ObjectType"]);
+        let mut unknown = UnknownReader::default();
+        for child in tree.child_elements(node) {
+            let name = tree.node_qname(child).unwrap_or_default();
+            unknown.seen_named(name);
+            match name {
+                "x:MoveWithCells" => {
+                    let mut obj = MoveWithCells::default();
+                    obj.read_node(tree, child);
+                    self.set_move_with_cells(obj);
                 }
-            },
-            Event::Start(ref e) => {
-                match e.name().into_inner() {
-                    b"x:Anchor" => {
-                        let mut obj = Anchor::default();
-                        obj.set_attributes(reader, e);
-                        self.set_anchor(obj);
-                    }
-                    b"x:MoveWithCells" => {
-                        let mut obj = MoveWithCells::default();
-                        obj.set_attributes(reader, e, false);
-                        self.set_move_with_cells(obj);
-                    }
-                    b"x:SizeWithCells" => {
-                        let mut obj = ResizeWithCells::default();
-                        obj.set_attributes(reader, e, false);
-                        self.set_resize_with_cells(obj);
-                    }
-                    b"x:AutoFill" => {
-                        let mut obj = AutoFill::default();
-                        obj.set_attributes(reader, e, false);
-                        self.set_auto_fill(obj);
-                    }
-                    b"x:Row" => {
-                        let mut obj = CommentRowTarget::default();
-                        obj.set_attributes(reader, e);
-                        self.set_comment_row_target(obj);
-                    }
-                    b"x:Column" => {
-                        let mut obj = CommentColumnTarget::default();
-                        obj.set_attributes(reader, e);
-                        self.set_comment_column_target(obj);
-                    }
-                    b"x:CF" => {
-                        let mut obj = ClipboardFormat::default();
-                        obj.set_attributes(reader, e);
-                        self.set_clipboard_format(obj);
-                    }
-                    b"x:Visible" => {
-                        let mut obj = Visible::default();
-                        obj.set_attributes(reader, e, false);
-                        self.set_visible(obj);
-                    }
-                    b"x:AutoPict" => {
-                        let mut obj = AutoSizePicture::default();
-                        obj.set_attributes(reader, e, false);
-                        self.set_auto_size_picture(obj);
-                    }
-                    _ => (),
+                "x:SizeWithCells" => {
+                    let mut obj = ResizeWithCells::default();
+                    obj.read_node(tree, child);
+                    self.set_resize_with_cells(obj);
                 }
-            },
-            Event::End(ref e) => {
-                if e.name().into_inner() == b"x:ClientData" {
-                    return
+                "x:Anchor" => {
+                    let mut obj = Anchor::default();
+                    obj.read_node(tree, child);
+                    self.set_anchor(obj);
                 }
-            },
-            Event::Eof => panic!("Error: Could not find {} end element", "x:ClientData")
-        );
-    }
-
-    #[inline]
-    /// Without where it is (the anchor, the row and column of a comment).
-    pub(crate) fn clear_position(&mut self) {
-        self.anchor = Anchor::default();
-        self.comment_row_target = None;
-        self.comment_column_target = None;
-    }
-
-    /// Where it is, as written: (`x:Anchor`, `x:Row`, `x:Column`).
-    /// Where it is, as the texts of its `x:Anchor`, `x:Row` and `x:Column`.
-    pub(crate) fn position_text(&self) -> (String, Option<String>, Option<String>) {
-        (
-            self.anchor.text(),
-            self.comment_row_target
-                .as_ref()
-                .map(|v| v.value().to_string()),
-            self.comment_column_target
-                .as_ref()
-                .map(|v| v.value().to_string()),
-        )
+                "x:AutoFill" => {
+                    let mut obj = AutoFill::default();
+                    obj.read_node(tree, child);
+                    self.set_auto_fill(obj);
+                }
+                "x:Row" => {
+                    let mut obj = CommentRowTarget::default();
+                    obj.read_node(tree, child);
+                    self.set_comment_row_target(obj);
+                }
+                "x:Column" => {
+                    let mut obj = CommentColumnTarget::default();
+                    obj.read_node(tree, child);
+                    self.set_comment_column_target(obj);
+                }
+                "x:Visible" => {
+                    let mut obj = Visible::default();
+                    obj.read_node(tree, child);
+                    self.set_visible(obj);
+                }
+                "x:CF" => {
+                    let mut obj = ClipboardFormat::default();
+                    obj.read_node(tree, child);
+                    self.set_clipboard_format(obj);
+                }
+                "x:AutoPict" => {
+                    let mut obj = AutoSizePicture::default();
+                    obj.read_node(tree, child);
+                    self.set_auto_size_picture(obj);
+                }
+                _ => unknown.keep_node(tree, child),
+            }
+        }
+        unknown.finish_into(&mut self.unknown);
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // x:ClientData
-        write_start_tag(
-            writer,
-            "x:ClientData",
-            vec![("ObjectType", self.object_type.value_string()).into()],
-            false,
-        );
+        let mut attributes: crate::structs::AttrCollection =
+            vec![("ObjectType", self.object_type.value_string()).into()];
+        self.unknown.write_attributes(&mut attributes);
+        write_start_tag(writer, "x:ClientData", attributes, false);
+        let mut unknown = self.unknown.writer();
+        unknown.start(writer);
 
         // x:MoveWithCells
         if let Some(v) = &self.move_with_cells {
             v.write_to(writer);
+            unknown.after(writer, "x:MoveWithCells");
         }
 
         // x:SizeWithCells
         if let Some(v) = &self.resize_with_cells {
             v.write_to(writer);
+            unknown.after(writer, "x:SizeWithCells");
         }
 
         // x:Anchor
         self.anchor.write_to(writer);
+        unknown.after(writer, "x:Anchor");
 
         // x:AutoFill
         if let Some(v) = &self.auto_fill {
             v.write_to(writer);
+            unknown.after(writer, "x:AutoFill");
         }
 
         // x:Row
         if let Some(v) = &self.comment_row_target {
             v.write_to(writer);
+            unknown.after(writer, "x:Row");
         }
 
         // x:Column
         if let Some(v) = &self.comment_column_target {
             v.write_to(writer);
+            unknown.after(writer, "x:Column");
         }
 
         // x:Visible
         if let Some(v) = &self.visible {
             v.write_to(writer);
+            unknown.after(writer, "x:Visible");
         }
 
         // x:CF
         if let Some(v) = &self.clipboard_format {
             v.write_to(writer);
+            unknown.after(writer, "x:CF");
         }
 
         // x:AutoPict
         if let Some(v) = &self.auto_size_picture {
             v.write_to(writer);
+            unknown.after(writer, "x:AutoPict");
         }
 
+        unknown.finish(writer);
         write_end_tag(writer, "x:ClientData");
     }
 }

@@ -1,24 +1,28 @@
 use std::io::Cursor;
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::BytesStart,
-};
+use quick_xml::Writer;
 
-use super::office::ConnectValues;
-use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
+use super::{
+    office::ConnectValues,
+    shape::{
+        read_unknown,
+        write_leaf,
     },
+};
+use crate::{
     structs::EnumValue,
-    writer::driver::write_start_tag,
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Path {
     connection_point_type: EnumValue<ConnectValues>,
+    /// The attributes and children it does not read.
+    unknown: Unknown,
 }
 impl Path {
     #[must_use]
@@ -37,12 +41,12 @@ impl Path {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead>(
-        &mut self,
-        _reader: &mut Reader<R>,
-        e: &BytesStart,
-    ) {
-        set_string_from_xml!(self, e, connection_point_type, "o:connecttype");
+    /// Reads the element `node` of `tree`.
+    pub(crate) fn read_node(&mut self, tree: &Tree, node: Node) {
+        if let Some(v) = tree.attribute(node, "o:connecttype") {
+            self.connection_point_type.set_value_string(v);
+        }
+        self.unknown = read_unknown(tree, node, &["o:connecttype"]);
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
@@ -51,6 +55,6 @@ impl Path {
         if self.connection_point_type.has_value() {
             attributes.push(("o:connecttype", self.connection_point_type.value_string()).into());
         }
-        write_start_tag(writer, "v:path", attributes, true);
+        write_leaf(writer, "v:path", attributes, &self.unknown);
     }
 }

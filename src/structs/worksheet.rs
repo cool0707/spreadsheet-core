@@ -101,7 +101,7 @@ pub struct Worksheet {
     ole_objects:                       OleObjects,
     /// The form controls and `ActiveX` controls of its VML drawing, kept as
     /// read.
-    vml_controls:                      Vec<crate::structs::vml::KeptVmlShape>,
+    vml_controls:                      Vec<crate::structs::vml::VmlControlShape>,
     /// The sheet's `<controls>`, with the parts of the controls.
     sheet_controls:                    crate::structs::SheetControls,
     print_options:                     PrintOptions,
@@ -2452,13 +2452,13 @@ impl Worksheet {
     /// their properties (`xl/ctrlProps`) and their shapes in the drawing;
     /// Excel 2007 and earlier and `LibreOffice` from these.
     #[must_use]
-    pub fn vml_controls(&self) -> &[crate::structs::vml::KeptVmlShape] {
+    pub fn vml_controls(&self) -> &[crate::structs::vml::VmlControlShape] {
         &self.vml_controls
     }
 
     /// The controls of the VML drawing, to take some away (with their
     /// other parts, which are the caller's to take away as well).
-    pub fn vml_controls_mut(&mut self) -> &mut Vec<crate::structs::vml::KeptVmlShape> {
+    pub fn vml_controls_mut(&mut self) -> &mut Vec<crate::structs::vml::VmlControlShape> {
         &mut self.vml_controls
     }
 
