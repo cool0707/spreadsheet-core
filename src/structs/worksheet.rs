@@ -969,13 +969,13 @@ impl Worksheet {
 
     /// Get Column Dimension List in mutable.
     #[inline]
-    pub fn column_dimensions_mut(&mut self) -> Vec<&mut Column> {
-        self.columns.iter_mut().collect()
+    pub fn column_dimensions_mut(&mut self) -> impl Iterator<Item = &mut Column> {
+        self.columns.iter_mut()
     }
 
     #[inline]
     #[deprecated(since = "3.0.0", note = "Use column_dimensions_mut()")]
-    pub fn get_column_dimensions_mut(&mut self) -> Vec<&mut Column> {
+    pub fn get_column_dimensions_mut(&mut self) -> impl Iterator<Item = &mut Column> {
         self.column_dimensions_mut()
     }
 
@@ -1059,6 +1059,22 @@ impl Worksheet {
     #[inline]
     pub(crate) fn set_columns(&mut self, value: Columns) -> &mut Self {
         self.columns = value;
+        self
+    }
+
+    /// Replaces the columns that have a width or a format of their own.
+    pub fn set_column_dimensions(&mut self, value: impl IntoIterator<Item = Column>) -> &mut Self {
+        self.columns = Columns::default();
+        for column in value {
+            self.columns.set_column(column);
+        }
+        self
+    }
+
+    /// Keeps the columns `keep` says to, of those that have a width or a
+    /// format of their own.
+    pub fn retain_column_dimensions(&mut self, keep: impl FnMut(&Column) -> bool) -> &mut Self {
+        self.columns.retain(keep);
         self
     }
 

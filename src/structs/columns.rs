@@ -62,6 +62,11 @@ impl Columns {
         })
     }
 
+    #[inline]
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Column) -> bool) {
+        self.column.retain(|_, column| keep(column));
+    }
+
     /// Puts a column in place of the one with its number.
     #[inline]
     pub(crate) fn set_column(&mut self, value: Column) -> &mut Self {

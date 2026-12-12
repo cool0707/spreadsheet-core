@@ -383,7 +383,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 - セルは今までどおり自分の座標を持つ（`Cell::coordinate`）。座標は置き場所と同じに保つ。行・列の挿入と削除は、セルの座標を今までの `adjustment_*`・`shift_within` で書き換えてから `Cells::reindex` で置き直す。行のセルが揃ったまま順に並んでいれば（行・列まるごとの編集の後は必ずそう）、行ごと動かす。
 - 範囲を読むもの: `Cells::iter_block`（ブロックのセルを行・列の順に、場所付きで）、`Cells::visit_block`（同じことを素のループで。数式が範囲を読むときのように大量に読む側はこちら）、列の順は `iter_cells_by_range_sorted_by_column`（セルのある列だけを、行の束から引く）。シートからは `Worksheet::cell_collection`。
 - `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
-- `Worksheet::cell_mut` は、すでにあるセルでは行と列の寸法の複製をしない（新しいセルに書式を写すときだけ）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
+- `Worksheet::cell_mut`・`set_cell` は行と列の寸法を作らない（新しいセルは、行か列に書式があればそれを写す。セルに書いただけの列に `<col>` は出ない）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
 - セルの文字列（`CellRawValue::String`）は `Arc<str>`。共有文字列から読んだセルは、同じ項目の文字列を 1 つだけ持って指し合う（`SharedStringItem` が最初に使われたときに作って覚える）。計算エンジンは文字列を写さずに参照を増やすだけで読める。
 - 数式に、計算するプログラムのもの（解析済みの数式）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。`T` は `helper::formula::ParsedFormula` を実装する: 自分の木を返す `expr` と、書き換えた木から同じものを作る `rewritten`）。比較には入らず、セルと一緒に動き、写される。`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更と削除は、これを持つ数式ではその木を書き換え、文字列と一緒に更新する（プログラムが同じ書き換えをもう一度かける必要はない）。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
 - 数式の書き換えは 1 か所（`helper/formula.rs`）で、`gridcraft_formula` の木の上で行う: 行・列の編集（`Workbook::edit_lines` と `LineEdit` だけ。`insert_new_row` などはない）、シートの名前の変更（`set_sheet_name`）、シートの削除（参照は `#REF!` になる）、シートの複製（`copy_sheet`）、テーブルの名前の付け替え、ホストの書き換え（`Workbook::rewrite_formulas(&mut |host, expr| ...)`。木を受け取り、変えたときだけ新しい木を返す）。セルの数式・名前・条件付き書式・入力規則・グラフ・読んだまま持つ部品の数式を同じ巡回で通る。書き出すシートの名前は、必要なときだけ引用符で囲む（`gridcraft_core::addr::quote_sheet`。`元!$B$2`、`'1月'!A1`）。
@@ -391,7 +391,10 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 - 条件付き書式（`Formula`）・入力規則（`office::excel::Formula`）・名前の定義（`DefinedName`）の数式は文字列だけ（`text` / `set_text`）。
 - セルの表示（`Cell::formatted_value`、列幅の自動調整）は `gridcraft-numfmt`、日付のシリアル値は `gridcraft_core::date`。
 - `CellValue::formula_obj_mut`（数式をその場で変える）、`CellValue::set_raw_value`（値をそのまま入れる。数式は残る。共有済みの文字列を写さない）、`Cells::bounds_where`（条件に合うセルを囲む最小の範囲。行の両端から読む）。
-- 無くした公開の API: `Worksheet::collection_to_hashmap`・`collection_to_hashmap_mut`（と `get_` 付きの古い名前）、`Cells::collection_to_hashmap`。`iter_collection` は行・列の順に返すようになった（以前は順不同）。
+- セルを全部たどるのは 1 つの形: `Worksheet::cells()`（`Vec<&Cell>`）・`Cells::iter_collection`（反復子）が行・列の順に返し、`Worksheet::cells_mut()` は反復子。`cells_sorted`・`collection*`・`*_to_hashmap` はない。
+- 書き出し: シートは `Cells` の行を順に歩いて書く（行の寸法は引くだけ。寸法のない行は設定のない `<row>`）。共有文字列は書き手が書くたびに作る表（`SharedStrings`）で、ふりがなも装飾もない文字列はセルの `Arc<str>` をそのままキーにする。ブックの `SharedStringTable`（読んだ項目）は書き出しで変わらない。スタイルの重複は導出した `Hash` の表で引く。
+- 列の寸法（`Columns`）は列番号の順序付きの表: `column_dimensions()` は列の順、変更は `column_dimension_by_number_mut`・`set_column_dimension`・`set_column_dimensions`・`retain_column_dimensions`。
+- 書き出しの時間は `cargo run --release --example write_cells` で測る（60 万セルの組み立て・書き出し 3 回・読み込み）。2026-12-12: 書き出し 623〜672 ms（M4 の前は 728〜749 ms）。
 
 以前は `HashMap<(row, col), Box<Cell>>` と、行の順・列の順の索引（`BTreeSet`）2 本だった。範囲を読むたびにセルごとにハッシュを引き、行・列の挿入と削除のたびにマップと索引を全部作り直していた。
 

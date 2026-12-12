@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M3 を実施した。RAS は同じ名前のブランチで M0〜M3 に合わせた。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M4 を実施した。RAS は同じ名前のブランチで M0〜M4 に合わせた。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -37,6 +37,7 @@
 | M1 | 済み | 本家 `a13d6261`（v0.20.0）まで取り込み、追従を終えた。`Calc::circular`・手動計算・表示桁の精度は残した。 |
 | M2 | 1〜5・7 は済み | 6 の `helper/prefixes.rs`（M6 へ。下の「M2 の 6 を M6 に残す理由」）。往復テストの `SETTLES_LATER` の例外もそのとき外す。 |
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
+| M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -58,6 +59,22 @@
 - `Workbook::edit_lines(sheet, &LineEdit)`・`rewrite_formulas(&mut FormulaFn)` の引数。`helper::date` は `gridcraft_core::date`。
 - 共有数式のメンバーの `text` は空ではなく、ばらした数式。
 
+**M4 で決めたこと**:
+- **共有文字列**: ブックの `SharedStringTable` は読んだ項目の並びだけ（読むときにセルが引く）。書き手は自分の表（`SharedStrings`）を書くたびに作り、ふりがなも装飾もない文字列はセルの `Arc<str>` をそのままキーにする（項目を作らない）。リッチテキスト・ふりがな付きは項目の XML をキーにする。書き出しはブックを変えない。
+- **スタイル**: `Style` とその中の型は `Hash` を導出する（`f64` を持つ `DoubleValue`・`Color` は手書き）。`Stylesheet` はスタイルのハッシュ → `maked_style_list` の位置の表（`style_index`）を持ち、候補を `==` で確かめる。フォント・塗りつぶし・罫線・dxf の表は `==` で探す（数が少ない）。md5 の `hash_code`・`get_hash_code`・`hash_string`・`md5_hash` と依存の `md-5` は消した。
+- **行と列の寸法**: `cell_mut`・`set_cell` は行・列の寸法を作らない（新しいセルは、行か列に書式があればそれを写す）。書き手は `Cells` の行を順に歩き、行の寸法は引くだけ。寸法のない行は何も設定のない `<row>` として書く。寸法だけの行（セルなし）は間に挟んで書く。列（`Columns`）は列番号の順序付きの表。
+- **セルの反復**: セルは行・列の順に持っているので、`cells()`・`Cells::iter_collection` がその順で返す 1 つの形。`cells_sorted`・`collection`・`collection_sorted`・`collection_mut`・`collection_by_row`・`collection_by_column`・`*_to_hashmap`・`iter_cells_sorted_by_*`・`iter_coordinates_sorted_by_*`・`iter_rows_with_cells_by_column`・`iter_columns_with_cells_by_row`・`cell_by_range`・`set_fast`・`Cells::set`・`Cell::set_obj` は消した。`_crate` の別名のうちシートのセル・行・列のもの（`cells_crate`・`row_dimensions_crate`・`column_dimensions_crate`）は消した。
+- **`Cell.coordinate`（5 の調べた結果）**: 置き場所（行の束と `(列, Box<Cell>)`）から求められるので、持たなくてもモデルは成り立つ。ただ `Cell::coordinate()` はセル単体から座標を読む公開の関数で、core 37・RAS 13・xljs 27 か所が使い、`set_cell(Cell)` もセルの座標で置き場所を決める。消すには反復を `(列, 行, &Cell)` で返し、`set_cell` に場所を渡す形にホストごと変える必要がある。xljs を合わせる M8 で行う。それまでは今のとおり（行・列の編集で座標を書き換えてから `Cells::reindex`。呼ぶのは `Cells` の中の 2 か所だけ）。`$` の固定の欄（セルあたり 2 バイト＋詰め物）もそのとき消える。
+
+**M4 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
+- セルに書いただけの行・列は寸法を持たない: `row_dimension(n)`・`column_dimension_by_number(n)` は `None`、書き出しに `<col>` が出ない（前は触った列がすべて既定の幅で出ていた）。
+- `column_dimensions()` は列の順の `Vec<&Column>`、`column_dimensions_mut()`・`cells_mut()` は反復子（`Vec` ではないので `retain`・`push`・代入はできない）。列を入れ替えるのは `set_column_dimensions(列の並び)`、1 つ置くのは `set_column_dimension(Column)`、間引くのは `retain_column_dimensions(|c| ...)`。
+- `Worksheet::active_cell`・`set_active_cell`（選択は `sheet_views` の `Selection`）、`sheet_state`・`set_sheet_state`（書き出されていなかった。`state`・`set_state` を使う）はない。
+- `cells_sorted()` は `cells()`、`collection_by_row` などは `cell_collection()` の `iter_cells_by_row`・`iter_cells_by_column`・`iter_block`。
+- `has_sheet_data()` は、行の寸法かセルがあれば真。
+
+M4 の計測（リリースビルド、`cargo run --release --example write_cells`。6 万行 × 10 列 = 60 万セル、文字列 1,000 種・数値・数式・2 列に書式）: 書く時間 728〜749 ms → 623〜672 ms。読む時間は 532〜600 ms で変わらない。
+
 M2 の計測（リリースビルド、M0 の時点 `a794fcd` と比べる）:
 
 | ファイル | 読む時間 | 読んだ後のメモリ | 書く時間 | 書くときのメモリ |
@@ -65,7 +82,7 @@ M2 の計測（リリースビルド、M0 の時点 `a794fcd` と比べる）:
 | `aaa_large_string.xlsx` | 613–623 ms → 612–621 ms | 199 MB → 199 MB | 1,085 ms → 1,110 ms | 207 MB → 223 MB |
 | `issue_188_2.xlsx` | 122 ms → 83 ms | 32 MB → 28 MB | | |
 
-書くときの +16 MB は、共有文字列の表を書くたびに作り直すことの代価（セルごとに項目を作っている）。`SharedStringTable::set_cell` が `Arc<str>` を共有すれば減る（M4 で）。
+書くときの +16 MB は、共有文字列の表を書くたびに作り直すことの代価（セルごとに項目を作っている）。M4 で書き手の表が `Arc<str>` を共有するようにした（メモリは測り直していない）。
 
 出力の変わったところ（往復は安定）: `xl/sharedStrings.xml` の並びとセルの `<v>` の番号。運んだ部品の `.rels` の Target は読んだときの形（相対）。セルの画像のメディアに Override が付く。`/_rels/.rels` への余分な Override は書かない。
 
