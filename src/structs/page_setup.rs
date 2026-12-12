@@ -31,7 +31,9 @@ pub struct PageSetup {
     fit_to_page:    BooleanValue,
     horizontal_dpi: UInt32Value,
     vertical_dpi:   UInt32Value,
-    object_data:    Option<Vec<u8>>,
+    /// The settings of the printer (`xl/printerSettings/printerSettings1.bin`),
+    /// kept as read.
+    object_data:    Option<crate::structs::KeptPart>,
     /// The attributes not modelled above (`blackAndWhite`, `firstPageNumber`,
     /// `useFirstPageNumber`, `pageOrder`, `cellComments`, `errors`...), as read.
     other_attributes: Vec<(Box<str>, Box<str>)>,
@@ -202,10 +204,15 @@ impl PageSetup {
         self
     }
 
+    /// The part of the settings of the printer, to write.
+    pub(crate) fn object_part(&self) -> Option<&crate::structs::KeptPart> {
+        self.object_data.as_ref()
+    }
+
     #[inline]
     #[must_use]
     pub fn object_data(&self) -> Option<&[u8]> {
-        self.object_data.as_deref()
+        self.object_data.as_ref().and_then(crate::structs::KeptPart::bytes)
     }
 
     #[inline]
@@ -217,7 +224,7 @@ impl PageSetup {
 
     #[inline]
     pub fn object_data_mut(&mut self) -> Option<&mut Vec<u8>> {
-        self.object_data.as_mut()
+        self.object_data.as_mut().and_then(crate::structs::KeptPart::bytes_mut)
     }
 
     #[inline]
@@ -228,7 +235,15 @@ impl PageSetup {
 
     #[inline]
     pub fn set_object_data(&mut self, value: impl Into<Vec<u8>>) -> &mut Self {
-        self.object_data = Some(value.into());
+        let path = self.object_data.as_ref().map_or_else(
+            || format!("{}/printerSettings1.bin", crate::helper::const_str::PKG_PRNTR_SETTINGS),
+            |part| part.path().to_string(),
+        );
+        self.object_data = Some(crate::structs::KeptPart::binary(
+            &path,
+            crate::helper::const_str::PRNTR_SETTINGS_TYPE,
+            value.into(),
+        ));
         self
     }
 
@@ -386,9 +401,7 @@ impl PageSetup {
         }
 
         if let Some(r_id) = get_attribute(e, b"r:id") {
-            if let Some(related) = relationships.and_then(|rels| rels.related(&r_id)) {
-                self.set_object_data(related.data);
-            }
+            self.object_data = relationships.and_then(|rels| rels.binary(&r_id));
         }
     }
 

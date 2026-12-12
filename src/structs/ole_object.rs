@@ -40,7 +40,8 @@ pub struct OleObject {
     requires:                   StringValue,
     prog_id:                    StringValue,
     object_extension:           Box<str>,
-    object_data:                Option<Vec<u8>>,
+    /// What it embeds (`xl/embeddings/oleObject1.bin`), kept as read.
+    object_data:                Option<crate::structs::KeptPart>,
     embedded_object_properties: EmbeddedObjectProperties,
     two_cell_anchor:            TwoCellAnchor,
     shape:                      Shape,
@@ -104,12 +105,54 @@ impl OleObject {
     #[inline]
     pub fn set_object_extension<S: Into<String>>(&mut self, value: S) {
         self.object_extension = value.into().into_boxed_str();
+        // (What it embeds is named by its extension.)
+        if let Some(part) = self.object_data.take() {
+            let same = part
+                .path()
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case(&self.object_extension));
+            self.object_data = Some(if same {
+                part
+            } else {
+                self.part_of(part.data().into_owned())
+            });
+        }
+    }
+
+    /// The part of what it embeds, to write.
+    pub(crate) fn object_part(&self) -> Option<&crate::structs::KeptPart> {
+        self.object_data.as_ref()
+    }
+
+    /// A part of `data` under the name Excel gives what is embedded with
+    /// the extension of the object (`oleObject1.bin`,
+    /// `Microsoft_Excel_Worksheet1.xlsx`, `Microsoft_Word_Document1.docx`).
+    fn part_of(&self, data: Vec<u8>) -> crate::structs::KeptPart {
+        let ext = self.object_extension.to_ascii_lowercase();
+        let (stem, content_type) = match ext.as_str() {
+            "bin" | "" => ("oleObject", crate::helper::const_str::OLE_OBJECT_TYPE),
+            "xlsx" => ("Microsoft_Excel_Worksheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "docx" => ("Microsoft_Word_Document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            "docm" => ("Microsoft_Word_Macro-Enabled_Document", "application/vnd.ms-word.document.macroEnabled.12"),
+            "pptx" => ("Microsoft_PowerPoint_Presentation", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            "pptm" => ("Microsoft_PowerPoint_Macro-Enabled_Presentation", "application/vnd.ms-powerpoint.presentation.macroEnabled.12"),
+            "sldx" => ("Microsoft_PowerPoint_Slide", "application/vnd.openxmlformats-officedocument.presentationml.slide"),
+            "xlsm" => ("Microsoft_Excel_Macro-Enabled_Worksheet", "application/vnd.ms-excel.sheet.macroEnabled.12"),
+            "xlsb" => ("Microsoft_Excel_Binary_Worksheet", "application/vnd.ms-excel.sheet.binary.macroEnabled.main"),
+            _ => ("Package", "application/vnd.openxmlformats-officedocument.package"),
+        };
+        let ext = if ext.is_empty() { "bin" } else { &ext };
+        crate::structs::KeptPart::binary(
+            &format!("{}/{stem}1.{ext}", crate::helper::const_str::PKG_EMBEDDINGS),
+            content_type,
+            data,
+        )
     }
 
     #[inline]
     #[must_use]
     pub fn object_data(&self) -> Option<&[u8]> {
-        self.object_data.as_deref()
+        self.object_data.as_ref().and_then(crate::structs::KeptPart::bytes)
     }
 
     #[inline]
@@ -121,7 +164,7 @@ impl OleObject {
 
     #[inline]
     pub fn object_data_mut(&mut self) -> Option<&mut Vec<u8>> {
-        self.object_data.as_mut()
+        self.object_data.as_mut().and_then(crate::structs::KeptPart::bytes_mut)
     }
 
     #[inline]
@@ -132,7 +175,7 @@ impl OleObject {
 
     #[inline]
     pub fn set_object_data(&mut self, value: impl Into<Vec<u8>>) -> &mut Self {
-        self.object_data = Some(value.into());
+        self.object_data = Some(self.part_of(value.into()));
         self
     }
 
@@ -247,11 +290,6 @@ impl OleObject {
         &*self.object_extension == "bin"
     }
 
-    #[inline]
-    pub(crate) fn is_xlsx(&self) -> bool {
-        &*self.object_extension == "xlsx"
-    }
-
     /// Whether the object is a package (a workbook, a document of Word, a
     /// presentation...) rather than an OLE object (`.bin`).
     #[inline]
@@ -288,8 +326,8 @@ impl OleObject {
 
                             let r_id = get_attribute(e, b"r:id").unwrap();
                             if let Some(related) = relationships.related(&r_id) {
-                                self.set_object_extension(related.extension());
-                                self.set_object_data(related.data);
+                                self.object_extension = related.extension().into();
+                                self.object_data = relationships.binary(&r_id);
                             }
                         }
                     }

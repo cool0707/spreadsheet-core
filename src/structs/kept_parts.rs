@@ -534,6 +534,24 @@ impl KeptPart {
         self.content.bytes()
     }
 
+    /// A part of the bytes `data` (never read as XML, whatever its name).
+    pub(crate) fn binary(path: &str, content_type: &str, data: Vec<u8>) -> Self {
+        Self {
+            path: path.to_string(),
+            content: Content::Bytes(data),
+            content_type: content_type.to_string(),
+            relationships: Vec::new(),
+        }
+    }
+
+    /// The bytes, when it is kept as bytes.
+    pub(crate) fn bytes_mut(&mut self) -> Option<&mut Vec<u8>> {
+        match &mut self.content {
+            Content::Bytes(data) => Some(data),
+            Content::Xml { .. } => None,
+        }
+    }
+
     /// The content, when it is kept as bytes (not as a tree).
     pub(crate) fn bytes(&self) -> Option<&[u8]> {
         match &self.content {
@@ -981,6 +999,14 @@ impl Relationships<'_> {
         let path = self.path(rel);
         let data = self.store.xml(&path).unwrap_or_default();
         Some(Related { path, data })
+    }
+
+    /// The part the relationship `id` goes to, to keep as its bytes, with
+    /// the type the package gives it.
+    pub(crate) fn binary(&self, id: &str) -> Option<KeptPart> {
+        let related = self.related(id)?;
+        let content_type = self.store.content_type(&related.path);
+        Some(KeptPart::binary(&related.path, &content_type, related.data))
     }
 
     /// The package they were read from.

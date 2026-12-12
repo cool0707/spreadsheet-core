@@ -186,10 +186,8 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
     });
     let ole_objects = embeddings::write(worksheet, writer_manager)?;
     media::write(worksheet, writer_manager)?;
-    let printer_settings = match worksheet.page_setup().object_data() {
-        Some(_) => some(printer_settings::write(worksheet, writer_manager)?, &|no| {
-            format!("../printerSettings/printerSettings{no}.bin")
-        }),
+    let printer_settings = match worksheet.page_setup().object_part() {
+        Some(_) => Some(printer_settings::write(worksheet, writer_manager)?),
         None => None,
     };
     let tables = table::write(worksheet, writer_manager)?
