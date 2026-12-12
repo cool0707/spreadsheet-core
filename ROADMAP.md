@@ -82,7 +82,7 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 - 手動計算: RAS は自前のフラグ（`Book::manual`）で、再計算を呼ぶかどうかを決め、手動のときに入力した数式だけを自分で評価している（`book.rs:2097`）。エンジンの `Manual` の分岐と同じ仕事の二重。
 - 表示桁の精度: RAS は `PrecisionAsDisplayed` の名前を知っているだけで、実装はない。umya は `fullPrecision` を読んでいる（`CalculationProperties::full_precision`）。
 
-**未決**: `Calc::circular`（循環参照の一覧）と `last_recalc_cells` は誰も読んでいない。循環参照の警告を出す予定があれば残す。
+`Calc::circular`（循環参照の一覧）も残す: RAS が後で循環参照の警告に使う。`last_recalc_cells` は消す。
 
 **完了の条件**: `cargo test --workspace` が通る。RAS の計算のテストが通る。
 
