@@ -721,7 +721,7 @@ fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
 /// embedded objects, which are listed as their VML shapes give them
 /// (`kind` "Pict").
 #[must_use]
-pub fn sheet_controls(ws: &Worksheet) -> Vec<Control> {
+pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
     let mut list: Vec<Control> = Vec::new();
     for c in ws.sheet_controls().list() {
         let i = at(&mut list, c.shape_id(), "");

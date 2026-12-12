@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 を実施した。RAS は同じ名前のブランチで M0〜M5 に合わせた。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1・2 と 5 の一部を実施した。RAS は同じ名前のブランチで M0〜M5 に合わせた（M6 の分は RAS の変更なしで通る）。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -39,6 +39,7 @@
 | M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
+| M6 | 1・2 は済み、5 は `theme_colors` だけ | 3（型付きの編集、`add_object` が XML を作らない）、4（VML）、5 の残り（色の計算の 1 本化、`controls_of` が木を直に読む、MS-OFORMS の解析の 1 本化、`xml_tree::Node`）、6（RAS の表示の載せ替えと、その後の削除）。M0・M2 から持ち越した `OleObject::two_cell_anchor`・`ole_id`、`vml_style`、`helper/prefixes.rs`、`SETTLES_LATER` もそのまま。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
@@ -86,6 +87,24 @@
 - `structs::Chart`・`ChartType`・`drawing::charts::*`、`Worksheet::add_chart(Chart)`・`chart_collection*`・`chart`・`charts`、`WorksheetDrawing::chart_collection*`・`graphic_frame_collection*`、`TwoCellAnchor::graphic_frame*`・`is_support` はない。グラフは `chart_frames()`・`chart_xml(id)`・`chart_spec(id)` で読み、`Workbook::add_chart`・`set_chart`（か `add_object`・`set_chart_xml`）で作る・変える。
 - 読んだグラフの枠は、どれも `AnchorContent::other`（前は、型付きで読めるグラフだけ `graphic_frame` で、描画とは別の `chart_collection` にあった）。重なり順・位置・名前の変更は `edit_object`。
 - グラフの複製（`duplicate_object`）は前と同じく `AddError::NotCopied`。
+
+**M6 で決めたこと**（1・2）:
+- 描画は、アンカーと `mc:AlternateContent` を文書の順の 1 本の並びで持つ（`WorksheetDrawing::items()` の `DrawingItem::{Anchor, Alternate}`）。並びの順が描く順で、足したものは最後。`Place`・`Slot`・`ToWrite`・`Model`・`Image` の構造体はない。画像は「絵かグループを持つアンカー」で、`DrawingAnchor` の関数（`new_image`・`change_image`・`image_name` など）で扱う。
+- アンカーはいつもモデルから書く。読んだときにモデルから書いてみて比べる処理（`written_alike`）、`Debug` のハッシュ、行・列の編集で木も動かす処理（`adjust_both`・`move_both`）はない。消す前に、テストのブックのアンカー 1392 個（部品を参照するもの 61 個を含む）をモデルから書いて読んだものと比べ、違いが 1 個（比べ方の都合: 自分で `xmlns:a` を宣言する `a:blip`）だけなのを確かめた。
+- アンカーが持つのは、モデルが読まない中身が参照する部品だけ（`AnchorParts`: グラフの部品・SmartArt・リンク。`KeptShape` はない）。`KeptAnchor` は、読むときと `add_object` で、XML をモデルに読ませるまでの形としてだけ残る（3 でなくなる）。
+- テーマは、読んだ木を書き、名前・`a:clrScheme`・`a:fontScheme` はモデルのものを入れる（`Theme::written_tree`）。モデルの書式のスキーム（`format_scheme`）を変えても、木のあるテーマでは書かれない（読んだテーマのそこを変えるホストはない）。`clrScheme` と `fontScheme` の中でモデルが読まない子（Excel は書かない）は落ちる。
+- `Workbook::theme_colors` はモデルの色のスキーム（`ColorScheme::color_map`）から答える（テーマを書いて読み直さない）。
+- メモの枠（VML の `Shape`）の「型 + 木 + ハッシュ」は残っている（4）。ハッシュの関数は `model_hash`。
+
+**M6 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
+- `structs::Image` はない。`Worksheet::image_collection()`・`image(…)`・`images(…)` は `DrawingAnchor`（`Vec<&DrawingAnchor>`・`Option<&DrawingAnchor>`）を返す。`add_image` は `DrawingAnchor::new_image(path, marker)`・`new_image_with_dimensions(…)` の値を受ける。`image.two_cell_anchor()`・`one_cell_anchor()` の代わりに `DrawingAnchor::Two(…)`・`One(…)` で分ける。`Worksheet::get_image*` の別名はない。
+- `WorksheetDrawing` の `*_collection()` は見方（`Vec<&T>`）で、`one_cell_anchor_collection()`・`two_cell_anchor_collection()` は絵のアンカーも含む。`*_collection_mut()` は `Vec<&mut T>`（足すのは `add_anchor`・`add_two_cell_anchor_collection` など）。`get_*` の別名、`forget_kept_shapes` はない。
+- `drawingml::controls::sheet_controls(ws)` は `controls_of(ws)`（`Worksheet::sheet_controls()` と名前が同じだった）。
+- `KeptAnchor::xml()`・`tree()` はない（アンカーの XML は `Worksheet::drawing_tree`）。
+
+**命名の整理の状態**（下の表。2026-12-12 に見直した）:
+- 直したもの: `chart_parts` → `parts`、`KeptRelationships` → `KeptContent`（`kept_content`・`package_kept`）、`rewrite_parts`・`rewrite_elements` → `rewrite_xml`・`rewrite_kept_elements`、`*_crate`（`set_result*`・`type_code`・`merged_ranges`・`set_*_opt`・`*_as_read`・`add_sheet_as_read`）、VML の `adjustment_*`（削除）、`Place`（なくなった）、`KeptShape`（なくなり、部品の持ち主は `AnchorParts`）、`sheet_controls(ws)` → `controls_of(ws)`。
+- 残っているもの: `other_attributes`（8 ファイル。`Unknown` に替えるのは型の変更）、`Worksheet::value()`・`cell_value()`・`raw_value()` と `cells()`・`cell_collection()`（ホストから見える名前。xljs を合わせるときに）、`shift_ranges`・`shift_cells_within`・`shift_within`・`shift_elements`・`shift_ignored_errors` と `Coordinate::offset_col_num`・`offset_row_num`（`edit_lines` から呼ぶ補助）、`KeptVmlShape`（4 と一緒に）、`shape_id`・`spid`・`control_shape_id`・`ole_id` の型分け、`mirror`・copy・写しの統一（`CopyOf` は複製の元で、コントロールの写しではない）、`xml_tree::Node` と `tree::Node`。`PartStore.overrides` は [Content_Types] の Override そのものなので残す。
 
 M4 の計測（リリースビルド、`cargo run --release --example write_cells`。6 万行 × 10 列 = 60 万セル、文字列 1,000 種・数値・数式・2 列に書式）: 書く時間 728〜749 ms → 623〜672 ms。読む時間は 532〜600 ms で変わらない。
 

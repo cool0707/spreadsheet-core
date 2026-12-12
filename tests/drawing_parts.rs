@@ -153,13 +153,13 @@ fn the_parts_of_the_drawings_are_those_of_the_workbook_written() {
 }
 
 /// The drawing, the VML drawing and the controls of a sheet read from the
-/// model (`Worksheet::drawing_tree`, `vml_tree`, `sheet_controls`) are those
+/// model (`Worksheet::drawing_tree`, `vml_tree`, `controls_of`) are those
 /// of the workbook written.
 #[test]
 fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
     use umya_spreadsheet::drawingml::controls::{
         Control,
-        sheet_controls,
+        controls_of,
     };
     let mut seen = 0;
     for name in [
@@ -240,7 +240,7 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
                     })
                     .collect::<Vec<_>>()
             };
-            let read = shapes(sheet_controls(ws));
+            let read = shapes(controls_of(ws));
             assert_eq!(read, shapes(controls(&whole, &part)), "{name} {sheet}");
             seen += usize::from(drawing.is_some()) + usize::from(vml.is_some()) + read.len();
         }

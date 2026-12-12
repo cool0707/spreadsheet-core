@@ -3,7 +3,7 @@
 //! readers of this module take (what the model would write of them, parsed;
 //! no part, no relationship and no archive is made), and the theme's colors.
 //! The controls of a sheet are read so by
-//! [`sheet_controls`](super::controls::sheet_controls).
+//! [`controls_of`](super::controls::controls_of).
 
 use std::collections::HashMap;
 
