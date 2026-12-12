@@ -19,7 +19,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         return Ok(());
     }
     let writer = wb.macros_code().unwrap();
-    writer_mng.add_bin(PKG_VBA_PROJECT, writer)?;
+    writer_mng.add_bin_part(PKG_VBA_PROJECT, crate::helper::const_str::VBA_TYPE, writer)?;
     // The signatures of the project as it was read.
     if wb.vba_signatures().is_empty() {
         return Ok(());

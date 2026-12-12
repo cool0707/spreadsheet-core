@@ -37,5 +37,5 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     stylesheet.write_to(&mut writer);
 
-    writer_mng.add_writer(PKG_STYLES, writer)
+    writer_mng.add_part(PKG_STYLES, crate::helper::const_str::STYLES_TYPE, writer)
 }

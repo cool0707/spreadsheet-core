@@ -134,6 +134,8 @@ pub(crate) struct PartStore<'a> {
     overrides: HashMap<String, String>,
     /// `Default` of `[Content_Types].xml`: extension (lower case) -> type.
     defaults:  HashMap<String, String>,
+    /// The same as they were read, in their order: (extension, type).
+    extension_types: Vec<(String, String)>,
 }
 
 impl<'a> PartStore<'a> {
@@ -143,6 +145,7 @@ impl<'a> PartStore<'a> {
             package:   Box::new(Archive::new(reader)?),
             overrides: HashMap::new(),
             defaults:  HashMap::new(),
+            extension_types: Vec::new(),
         };
         if let Some(data) = store.bytes(CONTENT_TYPES) {
             store.read_content_types(&data);
@@ -157,6 +160,7 @@ impl<'a> PartStore<'a> {
             package:   Box::new(Held(parts.into_iter().collect())),
             overrides: HashMap::new(),
             defaults:  HashMap::new(),
+            extension_types: Vec::new(),
         }
     }
 
@@ -226,7 +230,8 @@ impl<'a> PartStore<'a> {
                             get_attribute(&e, b"Extension"),
                             get_attribute(&e, b"ContentType"),
                         ) {
-                            self.defaults.insert(ext.to_ascii_lowercase(), t);
+                            self.defaults.insert(ext.to_ascii_lowercase(), t.clone());
+                            self.extension_types.push((ext, t));
                         }
                     }
                     _ => {}
@@ -235,6 +240,21 @@ impl<'a> PartStore<'a> {
                 Ok(_) => {}
             }
         }
+    }
+
+    /// The type `[Content_Types].xml` gives the part at `path` by its name
+    /// (an `Override`; names are compared without regard to case).
+    pub(crate) fn override_type(&self, path: &str) -> Option<String> {
+        let name = format!("/{path}");
+        self.overrides
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+            .map(|(_, t)| t.clone())
+    }
+
+    /// The types `[Content_Types].xml` gives by extension, as read.
+    pub(crate) fn extension_types(&self) -> &[(String, String)] {
+        &self.extension_types
     }
 
     /// A part of the content `data` named `path`, of the type the package

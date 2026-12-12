@@ -39,5 +39,5 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     wb.properties()
         .write_to_app(&mut writer, wb.sheet_collection());
 
-    writer_mng.add_writer(ARC_APP, writer)
+    writer_mng.add_part(ARC_APP, crate::helper::const_str::XPROPS_TYPE, writer)
 }

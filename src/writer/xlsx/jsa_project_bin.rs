@@ -17,5 +17,8 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         return Ok(());
     }
     let writer = wb.jsa_macros_code().unwrap();
-    writer_mng.add_bin(PKG_JSA_PROJECT, writer)
+    match wb.jsa_content_type() {
+        Some(content_type) => writer_mng.add_bin_part(PKG_JSA_PROJECT, content_type, writer),
+        None => writer_mng.add_bin(PKG_JSA_PROJECT, writer),
+    }
 }

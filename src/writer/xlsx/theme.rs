@@ -42,11 +42,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         .and_then(|t| Some((t, t.document_element()?)))
     {
         tree.write_node(&mut writer, root, false)?;
-        return writer_mng.add_writer(PKG_THEME, writer);
+        return writer_mng.add_part(PKG_THEME, crate::helper::const_str::THEME_TYPE, writer);
     }
 
     // a:theme
     theme.write_to(&mut writer);
 
-    writer_mng.add_writer(PKG_THEME, writer)
+    writer_mng.add_part(PKG_THEME, crate::helper::const_str::THEME_TYPE, writer)
 }

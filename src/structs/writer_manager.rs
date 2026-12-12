@@ -10,35 +10,17 @@ use crate::{
     helper::const_str::{
         CHART_TYPE,
         COMMENTS_TYPE,
-        PERSON_TYPE,
         THREADED_COMMENTS_TYPE,
-        CORE_PROPS_TYPE,
-        CUSTOM_PROPS_TYPE,
         DRAWING_TYPE,
         OLE_OBJECT_TYPE,
-        PIVOT_CACHE_DEF_TYPE,
-        PIVOT_CACHE_REC_TYPE,
-        PIVOT_TABLE_TYPE,
         PKG_CHARTS,
         PKG_DRAWINGS,
         PKG_EMBEDDINGS,
         PKG_PRNTR_SETTINGS,
         PKG_TABLES,
-        SHARED_STRINGS_TYPE,
-        SHEET_METADATA_TYPE,
-        SHEET_TYPE,
-        STYLES_TYPE,
         TABLE_TYPE,
-        THEME_TYPE,
-        VBA_TYPE,
-        WORKBOOK_MACRO_TYPE,
-        WORKBOOK_TYPE,
-        XPROPS_TYPE,
     },
-    structs::{
-        Workbook,
-        XlsxError,
-    },
+    structs::XlsxError,
     writer::driver::{
         make_file_from_bin,
         make_file_from_writer,
@@ -135,6 +117,32 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
         self.table_no
     }
 
+    /// Adds a part written here, of the type `content_type`.
+    pub(crate) fn add_part(
+        &mut self,
+        target: &str,
+        content_type: &str,
+        writer: Writer<Cursor<Vec<u8>>>,
+    ) -> Result<(), XlsxError> {
+        self.add_writer(target, writer)?;
+        self.add_content_type(target, content_type);
+        Ok(())
+    }
+
+    /// As [`Self::add_part`], of bytes.
+    pub(crate) fn add_bin_part(
+        &mut self,
+        target: &str,
+        content_type: &str,
+        data: &[u8],
+    ) -> Result<(), XlsxError> {
+        self.add_bin(target, data)?;
+        self.add_content_type(target, content_type);
+        Ok(())
+    }
+
+    /// Adds a part whose type is that of its extension (a picture, the
+    /// relationships of a part).
     #[inline]
     pub(crate) fn add_writer(
         &mut self,
@@ -192,7 +200,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             index += 1;
             let file_path = format!("{PKG_DRAWINGS}/drawing{index}.xml");
             if !self.check_file_exist(&file_path) {
-                self.add_writer(&file_path, writer)?;
+                self.add_part(&file_path, DRAWING_TYPE, writer)?;
                 return Ok(index);
             }
         }
@@ -222,7 +230,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             index += 1;
             let file_path = format!("xl/comments{index}.xml");
             if !self.check_file_exist(&file_path) {
-                self.add_writer(&file_path, writer)?;
+                self.add_part(&file_path, COMMENTS_TYPE, writer)?;
                 return Ok(index);
             }
         }
@@ -237,7 +245,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             index += 1;
             let file_path = format!("xl/threadedComments/threadedComment{index}.xml");
             if !self.check_file_exist(&file_path) {
-                self.add_writer(&file_path, writer)?;
+                self.add_part(&file_path, THREADED_COMMENTS_TYPE, writer)?;
                 return Ok(index);
             }
         }
@@ -252,7 +260,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             index += 1;
             let file_path = format!("{PKG_CHARTS}/chart{index}.xml");
             if !self.check_file_exist(&file_path) {
-                self.add_writer(&file_path, writer)?;
+                self.add_part(&file_path, CHART_TYPE, writer)?;
                 return Ok(index);
             }
         }
@@ -264,7 +272,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             index += 1;
             let file_path = format!("{PKG_EMBEDDINGS}/oleObject{index}.bin");
             if !self.check_file_exist(&file_path) {
-                self.add_bin(&file_path, writer)?;
+                self.add_bin_part(&file_path, OLE_OBJECT_TYPE, writer)?;
                 return Ok(index);
             }
         }
@@ -329,7 +337,7 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
         table_no: i32,
     ) -> Result<i32, XlsxError> {
         let file_path = format!("{PKG_TABLES}/table{table_no}.xml");
-        self.add_writer(&file_path, writer)?;
+        self.add_part(&file_path, TABLE_TYPE, writer)?;
         Ok(table_no)
     }
 
@@ -343,167 +351,17 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
         })
     }
 
-    pub(crate) fn make_context_type_override(&mut self, wb: &Workbook) -> Vec<(String, String)> {
-        /// The type of the workbook part: the one it was read with (it is
-        /// that of the file's extension: Excel does not open an `.xlsm`
-        /// without a VBA project written as an `.xlsx`, nor a template
-        /// written as a workbook), its macro-enabled form when it has a VBA
-        /// project.
-        fn workbook_type(wb: &Workbook) -> &str {
-            const TEMPLATE: &str =
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml";
-            const TEMPLATE_MACRO: &str = "application/vnd.ms-excel.template.macroEnabled.main+xml";
-            const ADDIN: &str = "application/vnd.ms-excel.addin.macroEnabled.main+xml";
-            let read = wb
-                .backup_context_types()
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("/xl/workbook.xml"))
-                .map(|(_, t)| &**t)
-                .filter(|t| {
-                    [
-                        WORKBOOK_TYPE,
-                        WORKBOOK_MACRO_TYPE,
-                        TEMPLATE,
-                        TEMPLATE_MACRO,
-                        ADDIN,
-                    ]
-                    .contains(t)
-                });
-            match (read, wb.has_macros()) {
-                (Some(TEMPLATE | TEMPLATE_MACRO), true) => TEMPLATE_MACRO,
-                (Some(t @ ADDIN), true) | (Some(t), false) => t,
-                (_, true) => WORKBOOK_MACRO_TYPE,
-                (None, false) => WORKBOOK_TYPE,
-            }
-        }
-
+    /// The parts written that have a type of their own, in the order of
+    /// their names: (name, type).
+    pub(crate) fn content_type_overrides(&mut self) -> Vec<(String, String)> {
         self.file_list_sort();
-
-        let mut list: Vec<(String, String)> = Vec::new();
-        for file in &self.files {
-            let file = format!("/{file}");
-            // Parts written as they were read, with the types they had.
-            if let Some((_, t)) = self.content_types.iter().find(|(n, _)| *n == file) {
-                list.push((file, t.clone()));
-                continue;
-            }
-            let mut content_type = "";
-
-            // Override workbook
-            if file.starts_with("/xl/workbook.xml") {
-                content_type = workbook_type(wb);
-            }
-
-            // Override sheet
-            if file.starts_with("/xl/worksheets/sheet") {
-                content_type = SHEET_TYPE;
-            }
-
-            // Override table
-            if file.starts_with("/xl/tables/table") {
-                content_type = TABLE_TYPE;
-            }
-
-            // Override pivot table
-            if file.starts_with("/xl/pivotTables/pivotTable") {
-                content_type = PIVOT_TABLE_TYPE;
-            }
-
-            // Override pivot cache definition
-            if file.starts_with("/xl/pivotCache/pivotCacheDefinition") {
-                content_type = PIVOT_CACHE_DEF_TYPE;
-            }
-
-            // Override pivot cache records
-            if file.starts_with("/xl/pivotCache/pivotCacheRecords") {
-                content_type = PIVOT_CACHE_REC_TYPE;
-            }
-
-            // Override comments
-            if file.starts_with("/xl/comments") {
-                content_type = COMMENTS_TYPE;
-            }
-
-            // Override threaded comments and their authors
-            if file.starts_with("/xl/threadedComments/threadedComment") {
-                content_type = THREADED_COMMENTS_TYPE;
-            }
-            if file == "/xl/persons/person.xml" {
-                content_type = PERSON_TYPE;
-            }
-
-            // Override theme
-            if file.starts_with("/xl/theme/theme") {
-                content_type = THEME_TYPE;
-            }
-
-            // Override styles
-            if file.starts_with("/xl/styles.xml") {
-                content_type = STYLES_TYPE;
-            }
-
-            // Override sharedStrings
-            if file.starts_with("/xl/sharedStrings.xml") {
-                content_type = SHARED_STRINGS_TYPE;
-            }
-
-            // Override metadata
-            if file == "/xl/metadata.xml" {
-                content_type = SHEET_METADATA_TYPE;
-            }
-
-            if file.starts_with("/xl/calcChain.xml") {
-                content_type = crate::helper::const_str::CALC_CHAIN_TYPE;
-            }
-
-            // Override drawing
-            if file.starts_with("/xl/drawings/drawing") {
-                content_type = DRAWING_TYPE;
-            }
-
-            // Override chart
-            if file.starts_with("/xl/charts/chart") {
-                content_type = CHART_TYPE;
-            }
-
-            // Override embeddings
-            if file.starts_with("/xl/embeddings/oleObject") {
-                content_type = OLE_OBJECT_TYPE;
-            }
-
-            // Override xl/vbaProject.bin
-            if file.starts_with("/xl/vbaProject.bin") {
-                content_type = VBA_TYPE;
-            }
-
-            // Override docProps/core
-            if file.starts_with("/docProps/core.xml") {
-                content_type = CORE_PROPS_TYPE;
-            }
-
-            // Override docProps/app
-            if file.starts_with("/docProps/app.xml") {
-                content_type = XPROPS_TYPE;
-            }
-
-            // Override docProps/custom
-            if file.starts_with("/docProps/custom.xml") {
-                content_type = CUSTOM_PROPS_TYPE;
-            }
-
-            // Override Unsupported
-            if content_type.is_empty() {
-                for (old_part_name, old_content_type) in wb.backup_context_types() {
-                    if **old_part_name == file {
-                        content_type = old_content_type;
-                    }
-                }
-            }
-
-            if !content_type.is_empty() {
-                list.push((file, content_type.to_string()));
-            }
-        }
-        list
+        self.files
+            .iter()
+            .filter_map(|file| {
+                let name = format!("/{file}");
+                let (_, t) = self.content_types.iter().find(|(n, _)| *n == name)?;
+                Some((name, t.clone()))
+            })
+            .collect()
     }
 }

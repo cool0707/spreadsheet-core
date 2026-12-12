@@ -111,7 +111,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             .chain(optional_extensions.iter())
             .any(|(k, _)| k.eq_ignore_ascii_case(e))
     };
-    for (extension, content_type) in wb.backup_default_types() {
+    for (extension, content_type) in wb.extension_types() {
         if known(extension) {
             continue;
         }
@@ -129,7 +129,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
 
     // Override
-    for (part_name, content_type) in writer_mng.make_context_type_override(wb) {
+    for (part_name, content_type) in writer_mng.content_type_overrides() {
         write_start_tag(
             &mut writer,
             "Override",

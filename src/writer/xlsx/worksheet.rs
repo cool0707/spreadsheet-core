@@ -143,7 +143,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
 
     let target = format!("{PKG_SHEET}{sheet_no}.xml");
-    writer_mng.add_writer(&target, writer)?;
+    writer_mng.add_part(&target, crate::helper::const_str::SHEET_TYPE, writer)?;
     rels.write(&format!("{PKG_SHEET_RELS}{sheet_no}.xml.rels"), writer_mng)
 }
 

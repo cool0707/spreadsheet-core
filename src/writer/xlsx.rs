@@ -95,7 +95,11 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
         // The calculation chain read, of the cells that still have formulas.
         let calc_chain = match wb.calc_chain().xml(wb) {
             Some(xml) => {
-                writer_manager.add_bin(crate::helper::const_str::PKG_CALC_CHAIN, &xml)?;
+                writer_manager.add_bin_part(
+                    crate::helper::const_str::PKG_CALC_CHAIN,
+                    crate::helper::const_str::CALC_CHAIN_TYPE,
+                    &xml,
+                )?;
                 true
             }
             None => false,

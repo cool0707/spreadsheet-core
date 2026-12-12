@@ -41,10 +41,13 @@ pub struct Workbook {
     theme:                 Theme,
     stylesheet:            Stylesheet,
     workbook_view:         WorkbookView,
-    backup_context_types:  Vec<(Box<str>, Box<str>)>,
+    /// The type the workbook part was read with.
+    content_type_read:     Option<Box<str>>,
+    /// The type the JSA macros were read with.
+    jsa_content_type:      Option<Box<str>>,
     /// The types the file read gives by extension (`Default`): (extension,
     /// type).
-    backup_default_types:  Vec<(Box<str>, Box<str>)>,
+    extension_types:  Vec<(Box<str>, Box<str>)>,
     workbook_protection:   Option<Box<WorkbookProtection>>,
     defined_names:         Vec<DefinedName>,
     date1904:              bool,
@@ -1027,35 +1030,36 @@ impl Workbook {
             .any(Worksheet::has_defined_names)
     }
 
+    /// The type the workbook part was read with.
     #[inline]
-    pub(crate) fn backup_context_types(&self) -> &[(Box<str>, Box<str>)] {
-        &self.backup_context_types
+    pub(crate) fn content_type_read(&self) -> Option<&str> {
+        self.content_type_read.as_deref()
+    }
+
+    /// The type the file read gives the JSA macros by their name (none:
+    /// that of their extension).
+    #[inline]
+    pub(crate) fn jsa_content_type(&self) -> Option<&str> {
+        self.jsa_content_type.as_deref()
+    }
+
+    /// The types the file read gives the workbook part and the JSA macros.
+    pub(crate) fn set_types_read(&mut self, workbook: Option<String>, jsa: Option<String>) {
+        self.content_type_read = workbook.map(String::into_boxed_str);
+        self.jsa_content_type = jsa.map(String::into_boxed_str);
     }
 
     #[inline]
-    pub(crate) fn backup_default_types(&self) -> &[(Box<str>, Box<str>)] {
-        &self.backup_default_types
+    pub(crate) fn extension_types(&self) -> &[(Box<str>, Box<str>)] {
+        &self.extension_types
     }
 
     #[inline]
-    pub(crate) fn set_backup_default_types(&mut self, value: Vec<(String, String)>) {
-        self.backup_default_types = value
+    pub(crate) fn set_extension_types(&mut self, value: Vec<(String, String)>) {
+        self.extension_types = value
             .into_iter()
             .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
             .collect();
-    }
-
-    #[inline]
-    pub(crate) fn set_backup_context_types(
-        &mut self,
-        value: impl Into<Vec<(String, String)>>,
-    ) -> &mut Self {
-        self.backup_context_types = value
-            .into()
-            .into_iter()
-            .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
-            .collect();
-        self
     }
 
     #[inline]

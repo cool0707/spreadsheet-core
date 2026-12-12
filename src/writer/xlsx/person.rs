@@ -63,5 +63,5 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     }
 
     write_end_tag(&mut writer, "personList");
-    writer_mng.add_writer(PKG_PERSON, writer)
+    writer_mng.add_part(PKG_PERSON, crate::helper::const_str::PERSON_TYPE, writer)
 }

@@ -34,7 +34,6 @@ use crate::{
 
 pub(crate) mod chart;
 pub(crate) mod comment;
-mod content_types;
 mod doc_props_app;
 mod doc_props_core;
 mod doc_props_custom;
@@ -65,7 +64,11 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
     doc_props_custom::read(store, &mut book)?;
     vba_project_bin::read(store, &mut book)?;
     jsa_project_bin::read(store, &mut book)?;
-    content_types::read(store, &mut book)?;
+    book.set_types_read(
+        store.override_type(PKG_WORKBOOK),
+        store.override_type(crate::helper::const_str::PKG_JSA_PROJECT),
+    );
+    book.set_extension_types(store.extension_types().to_vec());
     let workbook_rels = store.relationships(PKG_WORKBOOK);
     let part_of = |rel_type: &str| {
         workbook_rels
