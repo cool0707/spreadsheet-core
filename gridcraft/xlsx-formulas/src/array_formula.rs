@@ -5,7 +5,7 @@
 //! intersected with the formula's row or column, and a multi-valued result shows its top-left
 //! value. Dynamic-array Excel displays such a formula with the implicit intersection operator `@`
 //! inserted where that happens (Microsoft support, "Implicit intersection operator: @"). The
-//! reader does the same ([`apply_legacy`]), so the dynamic-array evaluator computes the legacy
+//! reader does the same ([`apply_legacy_in`]), so the dynamic-array evaluator computes the legacy
 //! result; the writer ([`export`]) saves a formula that is the legacy reading of some text as
 //! that text, without the implied `@` (an `@` of a single value stays, as `_xlfn.SINGLE`), and
 //! gives every other formula dynamic-array metadata.
@@ -23,7 +23,7 @@ use gridcraft_core::CellRef;
 use gridcraft_formula::{BinOp, Expr, RefKind, SheetSel, StructItem, UnOp};
 // xljs: names, tables and sheets are asked of an `Outline` (they were read from a `&Workbook`).
 use gridcraft_calc::Outline;
-use gridcraft_model::{Formula, Workbook};
+use gridcraft_model::Formula;
 
 use crate::FunctionInfo;
 
@@ -141,12 +141,8 @@ fn remove_at(e: Expr) -> Expr {
 
 /// Rewrites the legacy cell formulas at `cells` (model sheet index, positions) to their
 /// dynamic-array reading, with `@` where Excel intersects. Runs once names and tables are loaded.
-pub(crate) fn apply_legacy(wb: &mut Workbook, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
-    apply_legacy_in(wb, cells, functions);
-}
-
-/// xljs: [`apply_legacy`] for any holder of the cells: the formulas are read and replaced through
-/// `gridcraft_calc::Cells`, names and tables are asked of it as an `Outline`.
+/// The formulas are read and replaced through `gridcraft_calc::Cells`, names and tables are asked
+/// of it as an `Outline`.
 pub(crate) fn apply_legacy_in<B: gridcraft_calc::Cells>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
     // Defined names do not change during the pass: each is analysed once for all the cells.
     let mut names = NameCache::default();
@@ -263,8 +259,8 @@ struct NameInfo {
     closure: Vec<(NameKey, Kind, bool)>,
 }
 
-/// A defined name as [`Legacy::names`] keys it: upper-case name, scope, collapsed.
-type NameKey = (String, usize, bool);
+/// A defined name's upper-case name, definition scope, evaluation sheet and collapsed mode.
+type NameKey = (String, Option<usize>, usize, bool);
 
 /// Defined names analysed so far, shared by the formulas of one pass (reading a workbook, or
 /// writing one) so that a name is parsed and analysed once, not once per formula that refers
@@ -300,10 +296,9 @@ struct Legacy<'a> {
     functions: FunctionInfo,
     remaining: usize,
     locals: Vec<(String, Kind)>,
-    /// Kinds of the names analysed so far, by upper-case name, scope and whether one-cell ranges
-    /// counted as collapsed ones, with whether the definition reached a one-cell range written as
-    /// a range; `None` while a name's definition is being analysed (a cycle).
-    names: HashMap<(String, usize, bool), Option<(Kind, bool)>>,
+    /// Kinds of the names analysed so far and whether each reached a one-cell range.
+    /// `None` means the name's definition is still being analysed (a cycle).
+    names: HashMap<NameKey, Option<(Kind, bool)>>,
     /// How many `@` were inserted.
     inserted: usize,
     /// The analysis covered only established legacy semantics.
@@ -521,15 +516,15 @@ impl<'a> Legacy<'a> {
     }
 
     fn name(&mut self, n: &str, sheet: usize, depth: usize) -> Kind {
-        if let Some((_, kind)) = self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(n)) {
+        let workbook_name = n.starts_with(gridcraft_formula::WORKBOOK_NAME_PREFIX);
+        if !workbook_name && let Some((_, kind)) = self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(n)) {
             return *kind;
         }
-        let (scope, bare) = match n.rsplit_once('!') {
-            Some((s, name)) => (self.wb.sheet_index(&gridcraft_core::unquote_sheet(s)).unwrap_or(sheet), name),
-            None => (sheet, n),
-        };
-        if let Some(def) = self.wb.name(bare, scope) {
-            let key = (bare.to_ascii_uppercase(), scope, self.collapsed);
+        // xljs: the name from the outline.
+        let Some((bare, definition)) = gridcraft_calc::outline::name_reference(self.wb, sheet, n) else { return Kind::Scalar };
+        if let Some(def) = definition {
+            let scope = def.scope.unwrap_or(sheet);
+            let key = (bare.to_ascii_uppercase(), def.scope, scope, self.collapsed);
             match self.names.get(&key) {
                 Some(Some((kind, one_cell_range))) => {
                     self.reused = true;
@@ -577,7 +572,7 @@ impl<'a> Legacy<'a> {
                 std::mem::replace(&mut self.reused, false),
                 std::mem::replace(&mut self.deepest, 0),
             );
-            let kind = self.kind_of(expr, def.scope.unwrap_or(scope), depth + 1);
+            let kind = self.kind_of(expr, scope, depth + 1);
             let one_cell_range = std::mem::replace(&mut self.one_cell_range, seen);
             self.read.push((key.clone(), kind, one_cell_range));
             let cacheable = self.complete && !self.position_dependent && !self.reused;
@@ -602,7 +597,7 @@ impl<'a> Legacy<'a> {
             self.names.insert(key, Some((kind, one_cell_range)));
             return kind;
         }
-        if self.wb.table(bare).is_some() { Kind::Ref } else { Kind::Scalar }
+        if !workbook_name && self.wb.table(bare).is_some() { Kind::Ref } else { Kind::Scalar }
     }
 
     fn call(&mut self, name: String, args: Vec<Expr>, sheet: usize, ctx: Ctx, depth: usize) -> (Expr, Kind) {

@@ -83,16 +83,13 @@ pub(crate) fn render_text_within(sec: &Section, text: &str, max_units: usize) ->
     Some(out)
 }
 
-/// Renders a number through a General section (literals around the General keyword).
-pub(crate) fn render_general(sec: &Section, v: f64, width: usize) -> Out {
+/// Renders a number through a General section: `general` (the number already written as General)
+/// with the section's literals around it.
+pub(crate) fn render_general(sec: &Section, general: &str) -> Out {
     let mut out = Out::default();
     for t in &sec.toks {
         match t {
-            Tok::General => match sec.kanji {
-                // xljs: `[DBNum1]G/標準` writes the number in kanji, with units.
-                Some(k) => out.push(&general_kanji(k, v, width)),
-                None => out.push(&format_general_fit(v, width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11)))),
-            },
+            Tok::General => out.push(general),
             Tok::Fill(c) => out.fill(*c),
             other => out.push_tok(other),
         }
@@ -103,7 +100,7 @@ pub(crate) fn render_general(sec: &Section, v: f64, width: usize) -> Out {
 /// xljs: a non-negative number in the General format, in kanji: the whole part with units
 /// (千二百三十四), decimals digit by digit after the point. A number General would abbreviate
 /// (twelve digits or more show as `1.23457E+11`) is written out, as far as kanji has units (京).
-fn general_kanji(k: Kanji, v: f64, width: usize) -> String {
+pub(crate) fn general_kanji(k: Kanji, v: f64, width: usize) -> String {
     let Some(text) = format_general_fit(v, width) else { return "#".repeat(width.clamp(1, 11)) };
     if text.contains('E') && (1.0..1e20).contains(&v) {
         return k.positional(&fixed(v, 0).0);

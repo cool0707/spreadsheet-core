@@ -99,7 +99,8 @@ fn round_dir(x: f64, digits: i32, up: bool) -> f64 {
 // Sums and products
 
 fn sum(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    num_val(numbers(a)?.iter().sum())
+    // Left to right, each addition rounded; Excel snaps only the last one to zero.
+    num_val(gridcraft_core::arith::sum_snapped(&numbers(a)?))
 }
 
 /// PERCENTOF(data_subset, data_all) = SUM(data_subset) / SUM(data_all).
@@ -775,8 +776,8 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         f!("LOG", 1, 2, MathTrig, S, "LOG(number, [base])", "Logarithm to the given base (10 by default).", log),
         f!("LOG10", 1, 1, MathTrig, S, "LOG10(number)", "Base-10 logarithm.", log10),
         f!("PI", 0, 0, MathTrig, S, "PI()", "The constant pi to 15 digits.", pi),
-        f!(volatile; "RAND", 0, 0, MathTrig, S, "RAND()", "A random number between 0 and 1, recalculated every time.", rand),
-        f!(volatile; "RANDBETWEEN", 2, 2, MathTrig, S, "RANDBETWEEN(bottom, top)", "A random integer between two bounds, inclusive.", randbetween),
+        f!("RAND", 0, 0, MathTrig, S, "RAND()", "A random number between 0 and 1, recalculated every time.", rand),
+        f!("RANDBETWEEN", 2, 2, MathTrig, S, "RANDBETWEEN(bottom, top)", "A random integer between two bounds, inclusive.", randbetween),
         f!("FACT", 1, 1, MathTrig, S, "FACT(number)", "Factorial of a number.", fact),
         f!("FACTDOUBLE", 1, 1, MathTrig, S, "FACTDOUBLE(number)", "Double factorial of a number.", factdouble),
         f!("COMBIN", 2, 2, MathTrig, S, "COMBIN(number, number_chosen)", "Number of combinations without repetition.", combin),

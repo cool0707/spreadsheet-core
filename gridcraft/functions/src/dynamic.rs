@@ -1059,8 +1059,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         ),
         f!("UNIQUE", 1, 3, Lookup, A, "UNIQUE(array, [by_col], [exactly_once])", "Returns the distinct rows or columns of an array.", unique),
         f!("SEQUENCE", 1, 4, MathTrig, A, "SEQUENCE(rows, [columns], [start], [step])", "Builds an array of evenly stepped numbers.", sequence),
-        f!(volatile;
-            "RANDARRAY",
+        f!("RANDARRAY",
             0,
             5,
             MathTrig,
@@ -1237,6 +1236,21 @@ mod tests {
         is_err(ev("SORTBY", vec![av(col(&[1.0, 2.0])), av(col(&[1.0, 2.0])), n(0.0)]), CellError::Value);
     }
 
+    /// SORT and SORTBY order numbers exactly, not at 15 digits (observed in Excel 365).
+    #[test]
+    fn sort_orders_numbers_exactly() {
+        for (t, e) in [(0.3, 0.1 + 0.2), (100.0, 100.0 + 1e-14), (3.3, 1.1 * 3.0)] {
+            for input in [[e, t], [t, e]] {
+                let asc = vec![vec![nv(t)], vec![nv(e)]];
+                let desc = vec![vec![nv(e)], vec![nv(t)]];
+                assert_eq!(rows_of(&ev("SORT", vec![av(col(&input))])), asc);
+                assert_eq!(rows_of(&ev("SORT", vec![av(col(&input)), n(1.0), n(-1.0)])), desc);
+                assert_eq!(rows_of(&ev("SORTBY", vec![av(col(&input)), av(col(&input))])), asc);
+                assert_eq!(rows_of(&ev("SORTBY", vec![av(col(&input)), av(col(&input)), n(-1.0)])), desc);
+            }
+        }
+    }
+
     #[test]
     fn unique_keeps_rows_containing_separator_apart() {
         let m = arr(vec![vec![tv("a"), tv("b\u{1}tc")], vec![tv("a\u{1}tb"), tv("c")]]);
@@ -1273,7 +1287,6 @@ mod tests {
         let x = ev("RANDARRAY", vec![]);
         assert!(x.as_f64().is_some_and(|x| (0.0..1.0).contains(&x)) || matches!(x, Value::Array(_)));
         is_err(ev("RANDARRAY", vec![n(1.0), n(1.0), n(5.0), n(1.0)]), CellError::Value);
-        assert!(crate::lookup("RANDARRAY").unwrap().volatile);
     }
 
     #[test]

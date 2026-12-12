@@ -1,7 +1,15 @@
-use super::format::{cell_format_code, r1c1_to_a1};
+use super::format::{calc_a1_to_excel, cell_format_code, r1c1_to_a1};
 use super::{Area, Arg, Array, CellError, Ev, Evaluator, Expr, FnCtx, MAX_CELLS, Value, err};
 use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
+use gridcraft_model::IndirectReferenceSyntax;
+use std::borrow::Cow;
 use std::sync::Arc;
+
+enum ReferenceTextSyntax {
+    ExcelA1,
+    ExcelR1C1,
+    CalcA1 { excel_fallback: bool },
+}
 
 impl<'h> Evaluator<'h> {
     /// Whole rows/columns trimmed for ROW()/COLUMN() arrays.
@@ -10,7 +18,6 @@ impl<'h> Evaluator<'h> {
     }
 
     pub(super) fn offset(&mut self, args: &[Expr]) -> Ev {
-        self.host.note_volatile();
         if args.len() < 3 || args.len() > 5 {
             return err(CellError::Value);
         }
@@ -49,7 +56,6 @@ impl<'h> Evaluator<'h> {
     }
 
     pub(super) fn indirect(&mut self, args: &[Expr]) -> Ev {
-        self.host.note_volatile();
         if args.is_empty() || args.len() > 2 {
             return err(CellError::Value);
         }
@@ -58,24 +64,65 @@ impl<'h> Evaluator<'h> {
             Some(Err(e)) => return err(e),
             None => return err(CellError::Value),
         };
-        let a1 = match args.get(1) {
-            None | Some(Expr::Missing) => true,
-            Some(e) => {
-                let v = self.value(e);
-                v.scalar().to_bool().unwrap_or(true)
-            }
+        let syntax = match self.indirect_ref_syntax(args.get(1)) {
+            Ok(syntax) => syntax,
+            Err(e) => return err(e),
         };
-        // With a1 = FALSE, text that isn't R1C1 can still be a name, but never an A1 reference.
-        let (text, a1_ok) = if a1 {
-            (text, true)
-        } else {
-            match r1c1_to_a1(&text, self.at) {
-                Ok(Some(a1_text)) => (a1_text, true),
-                Ok(None) => (text, false),
-                Err(e) => return err(e),
+        match syntax {
+            ReferenceTextSyntax::ExcelA1 => self.indirect_reference(&text, true),
+            ReferenceTextSyntax::ExcelR1C1 => match r1c1_to_a1(&text, self.at) {
+                Ok(Some(a1_text)) => self.indirect_reference(&a1_text, true),
+                // A defined name or structured reference is still valid in R1C1 mode.
+                Ok(None) => self.indirect_reference(&text, false),
+                Err(e) => err(e),
+            },
+            ReferenceTextSyntax::CalcA1 { excel_fallback } => {
+                // xljs: the sheet's name from the outline.
+                let Some(sheet_name) = self.host.book().sheet_name(self.sheet).map(Cow::into_owned) else { return err(CellError::Ref) };
+                match calc_a1_to_excel(&text, &sheet_name) {
+                    Some(Cow::Borrowed(a1_text)) => self.indirect_reference(a1_text, true),
+                    Some(Cow::Owned(a1_text)) => match self.indirect_reference(&text, false) {
+                        result @ Ev::R(_) => result,
+                        _ => self.indirect_reference(&a1_text, true),
+                    },
+                    None => self.indirect_reference(&text, excel_fallback),
+                }
             }
+        }
+    }
+
+    fn indirect_ref_syntax(&mut self, flag: Option<&Expr>) -> Result<ReferenceTextSyntax, CellError> {
+        // xljs: the settings from the outline.
+        let workbook = self.host.book();
+        let date_system = workbook.date_system();
+        let Some(syntax) = workbook.calc_settings().indirect_reference_syntax else {
+            // Preserve GridCraft's existing Excel behavior for workbooks without the extension.
+            let a1 = match flag {
+                None | Some(Expr::Missing) => true,
+                Some(expr) => self.value(expr).scalar().to_bool().unwrap_or(true),
+            };
+            return Ok(if a1 { ReferenceTextSyntax::ExcelA1 } else { ReferenceTextSyntax::ExcelR1C1 });
         };
-        match gridcraft_formula::parse(&text) {
+        // In Calc only a supplied zero overrides the workbook convention. A missing
+        // argument slot counts as zero; an entirely omitted argument does not.
+        let force_r1c1 = match flag {
+            None => false,
+            Some(Expr::Missing) => true,
+            Some(expr) => self.value(expr).scalar().to_number_in(date_system)? == 0.0,
+        };
+        if force_r1c1 {
+            return Ok(ReferenceTextSyntax::ExcelR1C1);
+        }
+        Ok(match syntax {
+            IndirectReferenceSyntax::ExcelA1 => ReferenceTextSyntax::ExcelA1,
+            IndirectReferenceSyntax::ExcelR1C1 => ReferenceTextSyntax::ExcelR1C1,
+            IndirectReferenceSyntax::CalcA1 | IndirectReferenceSyntax::Unspecified => ReferenceTextSyntax::CalcA1 { excel_fallback: false },
+            IndirectReferenceSyntax::CalcA1ExcelA1 => ReferenceTextSyntax::CalcA1 { excel_fallback: true },
+        })
+    }
+
+    fn indirect_reference(&mut self, text: &str, a1_ok: bool) -> Ev {
+        match gridcraft_formula::parse(text) {
             Ok(Expr::Ref(_)) if !a1_ok => err(CellError::Ref),
             // xljs: the text's tree is not the formula's.
             Ok(e @ (Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_))) => match self.eval_unshifted(&e) {
@@ -309,7 +356,7 @@ impl<'h> Evaluator<'h> {
             if let Value::Text(t) = self.host.cell_value(area.sheet, c) {
                 // As the kind of furigana shows them (full-width katakana when the text has none).
                 // xljs: the reading through `Host::outline`.
-                match self.host.outline().phonetic(&t) {
+                match self.host.book().phonetic(&t) {
                     Some(p) => out.push_str(&gridcraft_functions::phonetic_form(
                         &phonetic_text(&t, &p.runs),
                         p.props.as_ref().and_then(|props| props.kind.as_deref()),
@@ -335,7 +382,7 @@ impl<'h> Evaluator<'h> {
         let Some(a) = area else { return err(CellError::Ref) };
         let c = a.range.start;
         // xljs: each kind asks the outline its own question (they read the sheet and its styles).
-        let wb = self.host.outline();
+        let wb = self.host.book();
         match kind.as_str() {
             "address" => Ev::V(Value::text(format!("${}${}", gridcraft_core::col_to_letters(c.col), c.row + 1))),
             "row" => Ev::V(Value::number(c.row as f64 + 1.0)),
@@ -450,7 +497,7 @@ impl<'h> Evaluator<'h> {
                     for c in range.iter() {
                         let (hidden, nested) = {
                             // xljs: the rows through `Host::outline`.
-                            let wb = self.host.outline();
+                            let wb = self.host.book();
                             let hidden = if skip_hidden { wb.row_hidden(sheet, c.row) } else { skip_filtered && wb.row_filtered(sheet, c.row) };
                             // xljs: the formula through `Host::book`.
                             let nested = skip_nested

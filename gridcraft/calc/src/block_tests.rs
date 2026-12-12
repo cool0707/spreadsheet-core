@@ -42,8 +42,8 @@ fn put(wb: &mut Workbook, c: &str, input: &str) {
 fn shown(wb: &Workbook, range: &str) -> Vec<(String, Value)> {
     let mut wb = wb.clone();
     let mut calc = Calc::new();
-    calc.rebuild(&wb);
-    calc.recalc_all(&mut wb);
+    calc.rebuild_in(&wb);
+    calc.recalc_all_in(&mut wb);
     let sheet = wb.sheet(0).unwrap();
     RangeRef::parse(range).unwrap().iter().map(|c| (c.to_string(), sheet.value(c))).collect()
 }
@@ -232,10 +232,10 @@ fn a_block_an_array_spills_into_is_read_again() {
     // Calculated again, the spilled values are stored ones.
     let mut wb2 = wb.clone();
     let mut calc = Calc::new();
-    calc.rebuild(&wb2);
-    calc.recalc_all(&mut wb2);
+    calc.rebuild_in(&wb2);
+    calc.recalc_all_in(&mut wb2);
     put(&mut wb2, "A1", "0");
-    calc.cells_changed(&mut wb2, &[(0, a1("A1"))]);
+    calc.cells_changed_in(&mut wb2, &[(0, a1("A1"))]);
     assert_eq!(wb2.sheet(0).unwrap().value(a1("D1")), Value::Number(0.0));
     assert_eq!(wb2.sheet(0).unwrap().value(a1("D5")), Value::Error(CellError::NA));
 }
@@ -463,10 +463,10 @@ fn formula(wb: &mut Workbook, c: CellRef, text: &str) {
 fn timed(name: &str, wb: &mut Workbook) -> f64 {
     let mut calc = Calc::new();
     let t = Instant::now();
-    calc.rebuild(wb);
+    calc.rebuild_in(wb);
     let graph = t.elapsed().as_secs_f64() * 1000.0;
     let t = Instant::now();
-    calc.recalc_all(wb);
+    calc.recalc_all_in(wb);
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     println!("{name}: {ms:.1} ms (parsing and the graph before it: {graph:.1} ms)");
     ms
