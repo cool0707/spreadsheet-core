@@ -201,7 +201,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 
 - 名前の定義・テーブル・1904 年方式・反復計算の設定なども計算に効く。写すときは `gridcraft_model::Workbook` の `names`・`date_system`・`calc` などにも入れる。
 - 大きいブックでセルを写したくないときは、ホストのブックに `gridcraft_calc::Cells`（セル）と `Outline`（シート・名前・テーブルなどセルでないもの）を実装し、`Calc::rebuild_in`・`recalc_all_in`・`cells_changed_in` に渡す。
-  エンジンは解析済みの数式と依存関係だけを持つ。RAS はこの形で umya-spreadsheet のブックを直に計算する（2.9 の `CellFormula::set_parsed` に解析済みの数式を持たせる）。
+  エンジンは解析済みの数式と依存関係だけを持つ。RAS はこの形で umya-spreadsheet のブックを直に計算する（2.9 の `CellFormula::set_parsed` に、`helper::formula::ParsedFormula` を実装した解析済みの数式を持たせる）。
 - 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）も設定できる。
 - 作り・変えたところ・更新の手順は [gridcraft/README.md](gridcraft/README.md)。
 
@@ -250,13 +250,12 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | VBA プロジェクトの署名 | `Workbook::has_vba_signature`。プロジェクトを置き換えると消える |
 | フォームコントロールと ActiveX コントロールの VML の図形（読んだまま持つもの）と、描画の図形がどのコントロールの写しか | `Worksheet::vml_controls` / `vml_controls_mut`（`KeptVmlShape::shape_id` / `object_type` / `anchor` / `formulas` / `client_value` / `set_client_value` / `style` / `xml` / `tree` / `tree_mut`）、`NonVisualDrawingProperties::control_shape_id` |
 | シートのコントロール（`controls`）と、その部品（フォームコントロールのプロパティ、ActiveX の部品とデータ） | `Worksheet::sheet_controls` / `sheet_controls_mut`（`SheetControl::name` / `properties`（`ControlProperties`・`ControlAnchor`）/ `form`（`FormControlProperties::get` / `set`）/ `part`（`ActiveXPart::class_id` / `persistence` / `data` / `set_data`））。`linkedCell`・`listFillRange` とプロパティの数式（`fmlaLink` など）は数式の書き換えで変わる |
-| 行・列の挿入と削除が動かし・狭め・消すシートの範囲（結合・フィルター・条件付き書式・入力規則・テーブル・改ページ・メモ・描画・コントロール・ピボットテーブル・エラーを無視するセル・読んだまま持つ要素）。削除の前に取り、逆の挿入の後に戻すと、削除を元に戻せる（セルと行・列の大きさは呼ぶ側が戻す） | `Worksheet::areas` / `restore_areas`（`SheetAreas`） |
 | ふりがなの設定（種類・配置・フォント）: シートの既定と文字列ごと。ふりがなを表示するセル・行・列 | `Worksheet::phonetic_properties` / `set_phonetic_properties`、`CellValue::phonetic_properties` / `set_phonetic_properties` / `set_phonetic_runs`（`PhoneticProperties`・`PhoneticType`・`PhoneticAlignment`）、`Cell` / `Row` / `Column::set_show_phonetic` |
 | 書き込みのパスワードと読み取り専用の推奨（`fileSharing`） | `Workbook::file_sharing` / `file_sharing_mut`（`FileSharing::set_password`・`check_password`・`set_read_only_recommended`。パスワードは Excel 2013 以降と同じ SHA-512。Excel 2007 の `reservationPassword` も確かめられる） |
 | ファイルを書いたアプリケーションの版（`fileVersion`） | `Workbook::file_version` / `set_file_version`。新しいブックは Excel のもの（`FileVersion::excel`） |
 | エラーチェックを無視するセル（`ignoredErrors`） | `Worksheet::ignored_errors` / `ignored_errors_mut` / `add_ignored_error`（`IgnoredError`・`IgnoredErrorKind`）。行・列の挿入と削除で範囲が動き、すべて消えたものは消す |
 | シートを開いたときに全部を計算し直すか（`sheetCalcPr`） | `Worksheet::full_calc_on_load` / `set_full_calc_on_load` |
-| 名前の定義: スコープ（ブックかシート）を指定した追加・検索・削除、すべての名前とスコープ、コメント・マクロを名前として登録したもの（`function`・`vbProcedure`・`xlm`・関数の分類・ショートカットキー・説明など） | `Workbook::add_defined_name` / `defined_name` / `defined_name_mut` / `remove_defined_name` / `all_defined_names`、`DefinedName::comment` / `set_comment` / `function` / `set_function` などと `attribute` / `set_attribute`、名前に使えるかは `is_valid_defined_name`。モデルはシートを指す名前をスコープによらずそのシートに持つので、スコープは `localSheetId` で決まる |
+| 名前の定義: スコープ（ブックかシート）を指定した追加・検索・削除、すべての名前とスコープ、コメント・マクロを名前として登録したもの（`function`・`vbProcedure`・`xlm`・関数の分類・ショートカットキー・説明など） | `Workbook::add_defined_name` / `defined_name` / `defined_name_mut` / `remove_defined_name` / `all_defined_names`、`DefinedName::comment` / `set_comment` / `function` / `set_function` などと `attribute` / `set_attribute`、名前に使えるかは `is_valid_defined_name`。名前はブックの 1 つのリスト（`Workbook::defined_names`）に持ち、スコープは `localSheetId` で決まる（シートは名前を持たない）。参照先は文字列（`DefinedName::text` / `set_text`） |
 
 ### 2.2 xljs と RAS が共有するモジュール
 
@@ -386,7 +385,11 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 - `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
 - `Worksheet::cell_mut` は、すでにあるセルでは行と列の寸法の複製をしない（新しいセルに書式を写すときだけ）。`Worksheet::existing_cell_mut` は、セルがあるときだけ返し、何も作らない（計算の結果の書き戻し用）。
 - セルの文字列（`CellRawValue::String`）は `Arc<str>`。共有文字列から読んだセルは、同じ項目の文字列を 1 つだけ持って指し合う（`SharedStringItem` が最初に使われたときに作って覚える）。計算エンジンは文字列を写さずに参照を増やすだけで読める。
-- 数式に、計算するプログラムのもの（解析済みの数式など）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。比較には入らず、セルと一緒に動き、写される）。これを持つ数式はそのプログラムのもので、`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更はその文字列を書き換えない（プログラムが、保存の前に自分の持つものから書き出す）。共有数式をばらすときは持たせたものを引き継ぐ。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
+- 数式に、計算するプログラムのもの（解析済みの数式）を持たせられる（`CellFormula::parsed::<T>()` / `set_parsed` / `parsed_any` / `has_parsed`。`T` は `helper::formula::ParsedFormula` を実装する: 自分の木を返す `expr` と、書き換えた木から同じものを作る `rewritten`）。比較には入らず、セルと一緒に動き、写される。`Workbook::edit_lines`・`rewrite_formulas`・シートの名前の変更と削除は、これを持つ数式ではその木を書き換え、文字列と一緒に更新する（プログラムが同じ書き換えをもう一度かける必要はない）。RAS が、セルの写しをエンジンに持たずに計算するために使う（ロードマップ #76）。
+- 数式の書き換えは 1 か所（`helper/formula.rs`）で、`gridcraft_formula` の木の上で行う: 行・列の編集（`Workbook::edit_lines` と `LineEdit` だけ。`insert_new_row` などはない）、シートの名前の変更（`set_sheet_name`）、シートの削除（参照は `#REF!` になる）、シートの複製（`copy_sheet`）、テーブルの名前の付け替え、ホストの書き換え（`Workbook::rewrite_formulas(&mut |host, expr| ...)`。木を受け取り、変えたときだけ新しい木を返す）。セルの数式・名前・条件付き書式・入力規則・グラフ・読んだまま持つ部品の数式を同じ巡回で通る。書き出すシートの名前は、必要なときだけ引用符で囲む（`gridcraft_core::addr::quote_sheet`。`元!$B$2`、`'1月'!A1`）。
+- 共有数式は、読むときに各セルの `text` にばらし、書くときにまとめ直す（同じ `si` のセルのうち、先頭の数式を位置の差だけずらした形のものがメンバー。そうでないセルは普通の数式として書く）。`CellFormula` の数式は `text` だけ。
+- 条件付き書式（`Formula`）・入力規則（`office::excel::Formula`）・名前の定義（`DefinedName`）の数式は文字列だけ（`text` / `set_text`）。
+- セルの表示（`Cell::formatted_value`、列幅の自動調整）は `gridcraft-numfmt`、日付のシリアル値は `gridcraft_core::date`。
 - `CellValue::formula_obj_mut`（数式をその場で変える）、`CellValue::set_raw_value`（値をそのまま入れる。数式は残る。共有済みの文字列を写さない）、`Cells::bounds_where`（条件に合うセルを囲む最小の範囲。行の両端から読む）。
 - 無くした公開の API: `Worksheet::collection_to_hashmap`・`collection_to_hashmap_mut`（と `get_` 付きの古い名前）、`Cells::collection_to_hashmap`。`iter_collection` は行・列の順に返すようになった（以前は順不同）。
 
@@ -490,7 +493,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
   マクロのないブックのシートの `codeName`
 - **保護のパスワード**: シート・ブック・変更履歴の保護のパスワードのハッシュが Excel と違い、このクレートで設定したパスワードを Excel が受け付けなかった
   （SHA-512 を繰り返す各回で、前の回のハッシュではなく全部を 1 つのハッシュに足していた）。Excel が書いた `sheet_lock.xlsx` のハッシュで確かめる
-- **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address` が前の参照を消さずに足していた
+- **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address`（今の `set_text`）が前の参照を消さずに足していた
   （範囲でない数式は最後の部分だけが残った）。シートを削除すると、後ろのシートの名前の `localSheetId` がずれて別のシートの名前になり、ブックの名前のうち
   そのシートに持っていたものが消えていた。Excel と同じく、削除したシートの名前は消し、ほかの名前はそのシートへの参照を `#REF!` にする
 - **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）。読むと、ハイパーリンクのあるセルの列にファイルに無い列の幅（8.38）が付いていた
@@ -515,7 +518,7 @@ RAS は、プログラムがオブジェクトを変えたシートをシート�
 同じ日に、その一覧にあったものを直した（列の幅の `customWidth`、配列数式の `aca`、書式のある行の空のセル、空の共有文字列、前後に空白のある `str` の値の `xml:space`、`r` の無い行とセル（前の行・列の次として読む）、文書のプロパティの `lastPrinted`・`language`・`contentStatus`・`identifier`、ブックの表示の `firstSheet`、差分の書式の空の `alignment`、`srgbClr` の知らない属性 `a14:legacySpreadsheetColorIndex`、UTF-8 以外で宣言した部品（UTF-8 に直して読む）、終了タグ付きで書いた空の要素のスタイルとリレーション）。
 新しく落ちるものが出たら失敗し、直して落ちなくなったものはその一覧から消す。
 
-読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`edit_lines` でも `insert_new_row` などでも）:
+読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`Workbook::edit_lines`）:
 範囲の編集の許可・ウォッチ・スマートタグ（範囲がすべて消えたら要素ごと消す）、並べ替え、シナリオ、
 ユーザー設定のビューのウィンドウ枠・選択範囲・改ページ（消えた行・列の改ページは消し、数を数え直す）・フィルター（範囲と、列の番号 `colId`。
 消えた列のフィルターは消す）。コントロールの位置（`controls` の `from`・`to`）は `SheetControls::move_anchors` が動かす。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
@@ -654,7 +657,7 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - `tests/form_controls.rs`: フォームコントロールと ActiveX コントロールの VML と描画の写し、シートの `controls` と部品、行・列の挿入と削除、数式の書き換え。
   - `tests/drawing_add.rs`: 図形・絵・グラフの追加（id・名前・アンカー・部品とリレーション）、グラフの部品の書き換え、グループの複製（id の振り直し・名前・つなぎ先・置き場所）、オブジェクトの一覧（順・文字・左上のセル）。
   - `tests/control_edit.rs`: コントロールの編集（位置・削除・文字・設定・プロパティ・表示とマクロ・重なり順・名前、ActiveX のキャプションと大きさ）が 4 つの部品に書かれること。フォームコントロールの追加（4 つの部品、断ったときは変えない、読み直した一覧と文字）。
-  - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、範囲を戻す（`Worksheet::areas`）。
+  - `tests/edit_lines.rs`: 行・列の挿入と削除、シートのコピー、ピボットのキャッシュが 1 つの部品であること。
   - `tests/model_fixes.rs`: モデルの読み方・設定の直し（ハイパーリンクの列の幅など）。
 
 ## 7. 本家との関係

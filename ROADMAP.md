@@ -29,13 +29,34 @@
 
 ## 状態（2026-12-12）
 
-ブランチ `claude/practical-cannon-eqzlq1`。M0・M1・M2 を実施した。RAS と xljs はまだ合わせていない。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M3 を実施した。RAS は同じ名前のブランチで M0〜M3 に合わせた。xljs はまだ合わせていない（D7）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
 | M0 | 済み | `#[deprecated] get_*` の別名（約 1,900。RAS の置き換えが先）。`OleObject::two_cell_anchor` と `ole_id` の引数（M6 へ）。`vml_style` は 2 つのまま（引数の意味が違う。M6 へ）。`extern crate` 2 行。`byteorder`。 |
 | M1 | 済み | 本家 `a13d6261`（v0.20.0）まで取り込み、追従を終えた。`Calc::circular`・手動計算・表示桁の精度は残した。 |
-| M2 | 1・2・4・5・7 と、3 のうち `RichData`・`vba_signatures` は済み | 3 の `PageSetup.object_data`・`OleObject.object_data`（M6 へ）。3 のピボットのキャッシュの共有と `WriterManager.shared_parts`（部品を共有して持つ形が要る。M3 と一緒に）。6 の `helper/prefixes.rs`（型付きの描画の読み手を全部名前空間で読む形に変える仕事。M6 へ。往復テストの `SETTLES_LATER` の例外もそのとき外す）。 |
+| M2 | 1〜5・7 は済み | 6 の `helper/prefixes.rs`（M6 へ。下の「M2 の 6 を M6 に残す理由」）。往復テストの `SETTLES_LATER` の例外もそのとき外す。 |
+| M3 | 済み | 5 の `Coordinate`・`Range`・`Address` は公開の型として残した（下の「M3 で決めたこと」）。 |
+
+**M2 の 3（この段階で済ませた分）**:
+- `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
+- ピボットのキャッシュはブックが 1 つだけ持つ（`Workbook` の `kept_relationships`）。ピボットテーブルの部品は自分の写しを持たず、読んだ名前で指す（`KeptRelationship.shared`）。書き換えはブックの分の 1 回、書くのも 1 回で、`WriterManager.shared_parts` は消した。シートを複製すると、写しのピボットテーブルも同じキャッシュを指す（Excel と同じ）。
+
+**M2 の 6 を M6 に残す理由**: `helper/prefixes.rs` は、描画の部品を名前空間で読んで Office の接頭辞に書き直す前処理で、呼ぶのは `kept_anchor.rs` の `read_drawing` の 1 か所。消すには型付きの描画の読み手（168 ファイル、接頭辞付きの名前との照合が約 750 か所）を全部名前空間で照合する形に変える必要があり、その読み手は M6（アンカーの 1 本化、型付きの構造体と木の二重持ちをやめる）で書き直す。`SETTLES_LATER` の例外も、M6 の 2（読むときの `written_alike` をやめる）で原因がなくなる。
+
+**M3 で決めたこと**:
+- **数式の書き換えの形**: ホストに渡すのは文字列ではなく木（`helper::formula::FormulaFn = dyn FnMut(Option<&str>, &Expr) -> Option<Expr>`）。`CellFormula::parsed` に持たせるものは `ParsedFormula`（`expr`・`rewritten`）を実装し、書き換えはその木と文字列を一緒に更新する。
+- **`gridcraft-formula` に移したもの**: ファイルでの数式の書き方（`gridcraft_formula::file`。`xlsx-formulas` の `fmla`・`tables` は再エクスポート）。字句解析は外部ブックへの参照（`[1]Sheet1!A1`・`[1]!名前`）を読み、`#REF!$A$1` を `#REF!` として読む。
+- **`Coordinate`・`Range`・`Address` は残す**: `$` の有無と `A:C`・`1:3` のような片側だけの参照を文字のまま往復させる型で、`gridcraft_core` の `CellRef`・`RangeRef` はそれを持たない。解析は 1 つ（`helper::coordinate::index_from_coordinate`。`rewrite::parse_point`・`is_address` もこれを呼ぶ）、シート名の引用の規則も 1 つ（`gridcraft_core::addr::quote_sheet`。`helper::address::join_address`・`Address::address` が呼ぶ）。型を `RangeRef` に替えるのは M5（範囲の型に `gridcraft-core` を使う）で行う。
+- **消したもの**: `helper/formula.rs` の旧トークナイザ、`helper/sheet_rename.rs`、`traits.rs`（`AdjustmentCoordinate` など 4 つ）、`kept_parts::Shift`・`CellRef`・`adjust_formula`・`adjust_range`、`helper/number_format*`、`helper/date.rs`、`SheetAreas`・`Worksheet::areas`・`restore_areas`（RAS は使っていなかった）、`Worksheet` の名前の欄、`insert_new_row*`・`insert_new_column*`・`remove_row*`・`remove_column*`、`Workbook::ref_error`、依存の `fancy-regex`・`jiff`。
+
+**M3 でホストから見える動きが変わったところ**（xljs を合わせるときに見る）:
+- シートを消したときの参照は `#REF!`（前は `#REF!$B$2` の形）。
+- 書き換えた数式のシート名は、必要なときだけ引用符で囲む（前は常に `'元'!$B$2`）。書き換えた数式は `gridcraft_formula` の印字の形になる（`1E+3` → `1000` など）。解析できない数式はそのまま残す。
+- `Cell::formatted_value` は Excel の表示のとおり（`_)`・`_ ` の空白を残す、`AM/PM` は大文字、`[$-411]ggge` は元号）。
+- `DefinedName::address`・`set_address`、`Formula::address_str`・`set_string_value`、`office::excel::Formula::value` は `text`・`set_text` に。`Worksheet::defined_names*` はない（`Workbook::defined_names*` と `local_sheet_id`）。
+- `Workbook::edit_lines(sheet, &LineEdit)`・`rewrite_formulas(&mut FormulaFn)` の引数。`helper::date` は `gridcraft_core::date`。
+- 共有数式のメンバーの `text` は空ではなく、ばらした数式。
 
 M2 の計測（リリースビルド、M0 の時点 `a794fcd` と比べる）:
 
