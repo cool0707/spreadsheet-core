@@ -128,6 +128,8 @@ pub(crate) struct PartStore<'a> {
     defaults:  HashMap<String, String>,
     /// The same as they were read, in their order: (extension, type).
     extension_types: Vec<(String, String)>,
+    /// The pivot caches the workbook refers to (their names).
+    workbook_caches: std::sync::OnceLock<Vec<String>>,
 }
 
 impl<'a> PartStore<'a> {
@@ -138,6 +140,7 @@ impl<'a> PartStore<'a> {
             overrides: HashMap::new(),
             defaults:  HashMap::new(),
             extension_types: Vec::new(),
+            workbook_caches: std::sync::OnceLock::new(),
         };
         if let Some(data) = store.bytes(CONTENT_TYPES) {
             store.read_content_types(&data);
@@ -153,6 +156,7 @@ impl<'a> PartStore<'a> {
             overrides: HashMap::new(),
             defaults:  HashMap::new(),
             extension_types: Vec::new(),
+            workbook_caches: std::sync::OnceLock::new(),
         }
     }
 
@@ -285,6 +289,22 @@ impl<'a> PartStore<'a> {
             .collect()
     }
 
+    /// Whether `path` is a pivot cache the workbook refers to.
+    fn is_workbook_cache(&self, path: &str) -> bool {
+        self.workbook_caches
+            .get_or_init(|| {
+                let rels = self.relationships(crate::helper::const_str::PKG_WORKBOOK);
+                rels.list
+                    .iter()
+                    .filter(|r| !r.external && r.rel_type.ends_with("/pivotCacheDefinition"))
+                    .map(|r| rels.path(r))
+                    .filter(|p| self.bytes(p).is_some())
+                    .collect()
+            })
+            .iter()
+            .any(|p| p == path)
+    }
+
     /// The part and the parts it refers to, when it is in the store.
     pub(crate) fn part(&self, path: &str) -> Option<KeptPart> {
         self.part_at(path, 0)
@@ -295,7 +315,11 @@ impl<'a> PartStore<'a> {
         let mut relationships = Vec::new();
         if let Some(rels) = self.bytes(&rels_path(path)) {
             for rel in read_relationships(&rels) {
-                let part = if rel.external || depth >= MAX_DEPTH {
+                let target = (!rel.external).then(|| join_paths(directory(path), &rel.target));
+                // A pivot cache is the workbook's: a pivot table refers to
+                // the one the workbook keeps, and has none of its own.
+                let shared = target.filter(|t| self.is_workbook_cache(t));
+                let part = if rel.external || depth >= MAX_DEPTH || shared.is_some() {
                     None
                 } else {
                     self.part_at(&join_paths(directory(path), &rel.target), depth + 1)
@@ -306,6 +330,7 @@ impl<'a> PartStore<'a> {
                     target:   rel.target,
                     external: rel.external,
                     part:     part.map(Box::new),
+                    shared,
                 });
             }
         }
@@ -400,6 +425,10 @@ struct KeptRelationship {
     external: bool,
     /// The part it refers to, when that was in the file.
     part:     Option<Box<KeptPart>>,
+    /// The name (as read) of the part it refers to when that is not its own
+    /// but the workbook's (a pivot cache, of a pivot table): the workbook
+    /// keeps it, rewrites it and writes it, under that name.
+    shared:   Option<String>,
 }
 
 impl KeptPart {
@@ -420,17 +449,7 @@ impl KeptPart {
         &self,
         writer_mng: &mut WriterManager<W>,
     ) -> Result<String, XlsxError> {
-        // A pivot cache is the workbook's and its pivot tables': written once.
-        let shared = self.path.starts_with("xl/pivotCache/");
-        if shared {
-            if let Some(written) = writer_mng.shared_part(&self.path) {
-                return Ok(written.to_string());
-            }
-        }
         let path = free_name(writer_mng, &self.path);
-        if shared {
-            writer_mng.set_shared_part(&self.path, &path);
-        }
         writer_mng.add_bin(&path, &self.content.bytes())?;
         writer_mng.add_content_type(&path, &self.content_type);
         if self.relationships.is_empty() {
@@ -449,7 +468,11 @@ impl KeptPart {
                         format!("/{written}")
                     }
                 }
-                None => relationship.target.clone(),
+                None => match &relationship.shared {
+                    // (The workbook writes it under the name read.)
+                    Some(shared) if path != self.path => format!("/{shared}"),
+                    _ => relationship.target.clone(),
+                },
             });
         }
 
@@ -501,6 +524,7 @@ impl KeptPart {
             target:   target.to_string(),
             external: false,
             part:     Some(Box::new(part)),
+            shared:   None,
         });
         self
     }

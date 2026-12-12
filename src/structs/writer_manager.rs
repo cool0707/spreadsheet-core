@@ -33,9 +33,6 @@ pub struct WriterManager<W: io::Seek + io::Write> {
     table_no:              i32,
     /// Content types of parts written as they were read: part name -> type.
     content_types:         Vec<(String, String)>,
-    /// Parts kept as read that more than one part refers to (a pivot cache:
-    /// the workbook and its pivot tables): name read -> name written.
-    shared_parts:          std::collections::HashMap<String, String>,
     /// Only what the drawings of the sheets need is written: the sheets
     /// without their rows and cells (`write_drawing_parts`).
     drawings_only:         bool,
@@ -51,21 +48,9 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
             is_light: false,
             table_no: 0,
             content_types: Vec::new(),
-            shared_parts: std::collections::HashMap::new(),
             drawings_only: false,
             sheets_written: false,
         }
-    }
-
-    /// The name a shared part read as `path` was written under, if it was.
-    #[inline]
-    pub(crate) fn shared_part(&self, path: &str) -> Option<&str> {
-        self.shared_parts.get(path).map(String::as_str)
-    }
-
-    #[inline]
-    pub(crate) fn set_shared_part(&mut self, path: &str, written: &str) {
-        self.shared_parts.insert(path.to_string(), written.to_string());
     }
 
     #[inline]

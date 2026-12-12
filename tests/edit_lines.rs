@@ -315,3 +315,38 @@ fn what_is_kept_with_a_formula_follows_it() {
     let kept = sheet.cell("C4").unwrap().formula_obj().unwrap();
     assert_eq!((kept.text(), kept.parsed::<Kept>().unwrap().1), ("A1+1", 1));
 }
+
+/// A pivot cache is the workbook's: the pivot tables of the sheets (and of
+/// their copies) refer to the one part, which is written once and follows
+/// an edit once.
+#[test]
+fn a_pivot_cache_is_one_part() {
+    let mut book = open();
+    let _copy = book.copy_sheet(1, "写し", 2).unwrap();
+    book.edit_lines("元", &LineEdit::insert_rows(3, 2)).unwrap();
+    let file = write(&book);
+    let mut archive = zip::ZipArchive::new(Cursor::new(&file)).unwrap();
+    let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+    let caches: Vec<&String> = names
+        .iter()
+        .filter(|n| n.starts_with("xl/pivotCache/pivotCacheDefinition") && n.ends_with(".xml"))
+        .collect();
+    assert_eq!(caches.len(), 1, "{names:?}");
+    let tables: Vec<&String> = names
+        .iter()
+        .filter(|n| n.starts_with("xl/pivotTables/_rels/"))
+        .collect();
+    assert_eq!(tables.len(), 2, "{names:?}");
+    let cache = caches[0].rsplit('/').next().unwrap().to_string();
+    for rels in tables {
+        let mut text = String::new();
+        archive.by_name(rels).unwrap().read_to_string(&mut text).unwrap();
+        assert!(text.contains(&cache), "{rels}: {text}");
+    }
+    let mut text = String::new();
+    archive.by_name(caches[0]).unwrap().read_to_string(&mut text).unwrap();
+    assert!(text.contains("<worksheetSource ref=\"A1:B7\" sheet=\"元\""), "{text}");
+    // (And it is read back.)
+    let again = reader::xlsx::read_reader(Cursor::new(&file)).unwrap();
+    assert_eq!(again.sheet_by_name("写し").unwrap().pivot_table_areas().len(), 1);
+}
