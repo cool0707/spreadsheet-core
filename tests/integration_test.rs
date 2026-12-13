@@ -1155,7 +1155,7 @@ fn issue_147() {
     let mut tarcell = source_cell.clone();
 
     let mut to_sheet = book.sheet_mut(1).unwrap();
-    to_sheet.set_cell(tarcell);
+    to_sheet.set_cell((2, 3), tarcell);
 
     let path = std::path::Path::new("./tests/result_files/issue_147.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1281,17 +1281,12 @@ fn issue_187() {
     let mut book = reader::xlsx::read(path).unwrap();
     let mut sheet = book.sheet_mut(0).unwrap();
 
-    let mut cell = sheet.cell("C4").unwrap().clone();
-    cell.set_coordinate("B5");
-    sheet.set_cell(cell);
-
-    let mut cell = sheet.cell("C4").unwrap().clone();
-    cell.set_coordinate("D6");
-    sheet.set_cell(cell);
-
-    let mut cell = sheet.cell("C4").unwrap().clone();
-    cell.set_coordinate("C7");
-    sheet.set_cell(cell);
+    // A cell copied to another place, its formula moved with it.
+    for (to, columns, rows) in [("B5", -1, 1), ("D6", 1, 2), ("C7", 0, 3)] {
+        let mut cell = sheet.cell("C4").unwrap().clone();
+        cell.move_formula(columns, rows);
+        sheet.set_cell(to, cell);
+    }
 
     let path = std::path::Path::new("./tests/result_files/issue_187.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1518,7 +1513,7 @@ fn issue_210() {
     let path = std::path::Path::new("./tests/test_files/issue_210.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
     let sheet = book.sheet(0).unwrap();
-    for cell in sheet.cells() {
+    for (_, _, cell) in sheet.cells() {
         if let Some(varA) = cell.style().alignment() {
             let horizontal = varA.horizontal().value_string();
             let vertical = varA.vertical().value_string();

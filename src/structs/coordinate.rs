@@ -54,12 +54,6 @@ impl Coordinate {
     }
 
     #[inline]
-    pub(crate) fn offset_col_num(&mut self, value: i32) -> &mut Self {
-        self.column.offset_num(value);
-        self
-    }
-
-    #[inline]
     #[must_use]
     pub fn row_num(&self) -> u32 {
         self.row.num()
@@ -75,12 +69,6 @@ impl Coordinate {
     #[inline]
     pub fn set_row_num(&mut self, value: u32) -> &mut Self {
         self.row.set_num(value);
-        self
-    }
-
-    #[inline]
-    pub(crate) fn offset_row_num(&mut self, value: i32) -> &mut Self {
-        self.row.offset_num(value);
         self
     }
 

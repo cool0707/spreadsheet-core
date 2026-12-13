@@ -282,7 +282,7 @@ impl Column {
             None => 11f64,
         };
 
-        for cell in cells.iter_cells_by_column(self.col_num()) {
+        for (_, _, cell) in cells.iter_cells_by_column(self.col_num()) {
             let column_width = cell.width_point(column_font_size);
 
             if column_width > column_width_max {

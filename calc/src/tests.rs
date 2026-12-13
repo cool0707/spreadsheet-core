@@ -526,7 +526,7 @@ fn a_spill_is_saved_as_cells_and_read_back() {
     // And written again, it is the same file.
     let (twice, _) = saved_and_read(&mut again);
     let cells = |book: &Workbook| -> Vec<(String, String, String)> {
-        book.sheet_collection()[0].cells().iter().map(|c| (c.coordinate().to_string(), c.value().to_string(), c.formula().to_string())).collect()
+        book.sheet_collection()[0].cells().map(|(col, row, c)| (format!("{col},{row}"), c.value().to_string(), c.formula().to_string())).collect()
     };
     assert_eq!(cells(&file), cells(&twice));
 }

@@ -328,35 +328,37 @@ impl Row {
             Event::Empty(ref e) => {
                 if e.name().into_inner() == b"c" {
                     let mut obj = Cell::default();
-                    obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
+                    let mut at = (previous_col + 1, row);
                     obj.set_attributes(
                         reader,
                         e,
                         shared_string_table,
                         stylesheet,
                         true,
-                        formula_shared_list
+                        formula_shared_list,
+                        &mut at
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
-                    previous_col = obj.coordinate().col_num();
-                    cells.add(obj);
+                    previous_col = at.0;
+                    cells.add(at.0, at.1, obj);
                 }
             },
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"c" {
                     let mut obj = Cell::default();
-                    obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
+                    let mut at = (previous_col + 1, row);
                     obj.set_attributes(
                         reader,
                         e,
                         shared_string_table,
                         stylesheet,
                         false,
-                        formula_shared_list
+                        formula_shared_list,
+                        &mut at
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
-                    previous_col = obj.coordinate().col_num();
-                    cells.add(obj);
+                    previous_col = at.0;
+                    cells.add(at.0, at.1, obj);
                 }
             },
             Event::End(ref e) => {

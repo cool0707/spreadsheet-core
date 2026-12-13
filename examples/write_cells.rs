@@ -51,12 +51,7 @@ fn main() {
             println!(
                 "read: {:?} ({} cells)",
                 start.elapsed(),
-                again
-                    .sheet(0)
-                    .unwrap()
-                    .cell_collection()
-                    .iter_collection()
-                    .count()
+                again.sheet(0).unwrap().cell_collection().len()
             );
         }
     }

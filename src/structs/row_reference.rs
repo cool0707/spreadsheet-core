@@ -36,29 +36,6 @@ impl RowReference {
     }
 
     #[inline]
-    pub(crate) fn offset_num(&mut self, value: i32) -> &mut Self {
-        if value > 0 {
-            self.plus_num(value.try_into().unwrap());
-        }
-        if value < 0 {
-            self.minus_num((-value).try_into().unwrap());
-        }
-        self
-    }
-
-    #[inline]
-    pub(crate) fn plus_num(&mut self, value: u32) -> &mut Self {
-        self.num += value;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn minus_num(&mut self, value: u32) -> &mut Self {
-        self.num -= value;
-        self
-    }
-
-    #[inline]
     #[must_use]
     pub fn is_lock(&self) -> bool {
         self.is_lock

@@ -9,10 +9,11 @@ pub fn coord(at: CellRef) -> (u32, u32) {
     (at.col + 1, at.row + 1)
 }
 
-/// The engine's place of a cell of the workbook.
-pub fn at_of(c: &Cell) -> CellRef {
-    let co = c.coordinate();
-    CellRef::new(co.row_num().saturating_sub(1), co.col_num().saturating_sub(1))
+/// The engine's place of umya-spreadsheet's (column, row), counted from 1 (the place the
+/// sheet gives with its cells: `Worksheet::cells`).
+#[inline]
+pub fn at_of(col: u32, row: u32) -> CellRef {
+    CellRef::new(row.saturating_sub(1), col.saturating_sub(1))
 }
 
 /// The engine's error for one of the workbook.

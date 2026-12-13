@@ -348,16 +348,16 @@ impl Worksheet {
     // ************************
     // Cell
     // ************************
-    /// Get Cell List.
+    /// Every cell with its place, by row and then by column: (column, row,
+    /// cell). A cell does not hold its place: the sheet does.
     #[inline]
-    #[must_use]
-    pub fn cells(&self) -> Vec<&Cell> {
-        self.cells.iter_collection().collect()
+    pub fn cells(&self) -> impl Iterator<Item = (u32, u32, &Cell)> {
+        self.cells.iter()
     }
 
-    /// Get Cell List in mutable.
+    /// Every cell with its place, to change what it holds.
     #[inline]
-    pub fn cells_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
+    pub fn cells_mut(&mut self) -> impl Iterator<Item = (u32, u32, &mut Cell)> {
         self.cells.iter_mut()
     }
 
@@ -484,12 +484,12 @@ impl Worksheet {
     }
 
     /// The cells written for the spilled values ([`Self::spills`]), row by
-    /// row: the cell of the sheet with the value, when it holds nothing of
-    /// its own, or a new one with the style of its row or column. A spilled
-    /// value where a cell holds a value or a formula is not written (the
-    /// cell is), and neither is an empty one.
+    /// row, as (column, row, cell): the cell of the sheet with the value,
+    /// when it holds nothing of its own, or a new one with the style of its
+    /// row or column. A spilled value where a cell holds a value or a
+    /// formula is not written (the cell is), and neither is an empty one.
     #[must_use]
-    pub fn spilled_cells(&self) -> Vec<Cell> {
+    pub fn spilled_cells(&self) -> Vec<(u32, u32, Cell)> {
         let mut out = Vec::new();
         for (at, value) in self.spills.values() {
             let raw = match value {
@@ -505,7 +505,6 @@ impl Worksheet {
                 Some(cell) => cell.clone(),
                 None => {
                     let mut cell = Cell::default();
-                    cell.coordinate_mut().set_col_num(col).set_row_num(row);
                     if let Some(style) = Self::style_of_lines(&self.rows, &self.columns, col, row) {
                         cell.set_style(style.clone());
                     }
@@ -513,7 +512,7 @@ impl Worksheet {
                 }
             };
             cell.cell_value_mut().set_raw_value(raw);
-            out.push(cell);
+            out.push((col, row, cell));
         }
         out
     }
@@ -526,12 +525,16 @@ impl Worksheet {
         self.cell_mut(coordinate)
     }
 
-    /// Set Cell
-    /// # Arguments
-    /// * `cell` - Cell
-    pub fn set_cell(&mut self, cell: Cell) -> &mut Self {
-        // (The cell brings its own style: its row and column give it none.)
-        self.cells.add(cell);
+    /// Puts `cell` at `coordinate`, in place of the cell there. The cell
+    /// brings its own style (its row and column give it none) and its
+    /// formula as it is: a cell copied from another place has its formula
+    /// moved with [`Cell::move_formula`].
+    pub fn set_cell<T>(&mut self, coordinate: T, cell: Cell) -> &mut Self
+    where
+        T: Into<CellCoordinates>,
+    {
+        let CellCoordinates { col, row } = coordinate.into();
+        self.cells.add(col, row, cell);
         self
     }
 
@@ -2365,7 +2368,7 @@ impl Worksheet {
     pub(crate) fn rewrite_formulas_with(&mut self, f: &mut crate::helper::formula::Rewriter<'_>) {
         let title = self.title.to_string();
         let host = Some(title.as_str());
-        for cell in self.cells.iter_mut() {
+        for (_, _, cell) in self.cells.iter_mut() {
             if let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() {
                 f.cell(host, formula);
             }
@@ -2425,14 +2428,10 @@ impl Worksheet {
         if edit.insert {
             // Cells pushed off the sheet are dropped.
             let max = edit.max();
-            let over = |c: &Cell| match edit.axis {
-                LineAxis::Rows => c.coordinate().row_num() + edit.count > max,
-                LineAxis::Columns => c.coordinate().col_num() + edit.count > max,
-            };
-            let gone: Vec<(u32, u32)> = self.cells.iter_collection().filter(|c| over(c)).map(|c| (c.coordinate().col_num(), c.coordinate().row_num())).collect();
-            for at in gone {
-                self.remove_cell(at);
-            }
+            self.cells.retain(|col, row, _| match edit.axis {
+                LineAxis::Rows => row + edit.count <= max,
+                LineAxis::Columns => col + edit.count <= max,
+            });
         }
         self.cells.shift_lines(edit);
         self.shift_spills(edit);
@@ -2842,11 +2841,10 @@ impl Worksheet {
         }
 
         // Iterate row by row, collecting cell information (do I copy)
-        let mut copy_cells: Vec<Cell> = self
+        let copy_cells: Vec<(u32, u32, Cell)> = self
             .cells
-            .iter_all_cells_by_range_sorted_by_row(range)
-            .flatten()
-            .cloned()
+            .iter_block(row_start, row_end, col_start, col_end)
+            .map(|(col, row, cell)| (col, row, cell.clone()))
             .collect();
 
         // Delete cell information as iterating through in move mode
@@ -2861,10 +2859,9 @@ impl Worksheet {
         }
 
         // repaste by setting cell values
-        for cell in &mut copy_cells {
-            cell.coordinate_mut().offset_col_num(column);
-            cell.coordinate_mut().offset_row_num(row);
-            self.set_cell(cell.clone());
+        for (col_num, row_num, cell) in copy_cells {
+            let to = (col_num.saturating_add_signed(column), row_num.saturating_add_signed(row));
+            self.cells.add(to.0, to.1, cell);
         }
 
         // The hyperlinks of the cells go with them (those all within the
@@ -2913,11 +2910,11 @@ impl Worksheet {
                 let mut indexes: Vec<(u32, u32)> = Vec::new();
                 {
                     let cells = self.cells.iter_cells_by_row(row);
-                    for cell in cells {
+                    for (col, row, cell) in cells {
                         if !cell.is_visually_empty() {
                             return;
                         }
-                        indexes.push((cell.coordinate().row_num(), cell.coordinate().col_num()));
+                        indexes.push((row, col));
                     }
                 }
 

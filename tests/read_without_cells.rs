@@ -22,7 +22,7 @@ fn a_workbook_read_without_its_cells_has_the_rest() {
     {
         assert_eq!(a.name(), b.name());
         had_cells |= !a.cell_collection().is_empty();
-        assert!(b.cell_collection().iter_collection().next().is_none());
+        assert!(b.cell_collection().iter().next().is_none());
         assert_eq!(a.hyperlinks(), b.hyperlinks());
         assert_eq!(a.has_drawing_object(), b.has_drawing_object());
         assert_eq!(a.merge_cells().len(), b.merge_cells().len());

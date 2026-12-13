@@ -91,16 +91,6 @@ impl Rows {
         })
     }
 
-    fn values(&self) -> impl Iterator<Item = &RowCells> {
-        self.iter().map(|(_, cells)| cells)
-    }
-
-    fn values_mut(&mut self) -> impl Iterator<Item = &mut RowCells> {
-        self.bands
-            .values_mut()
-            .flat_map(|band| band.iter_mut().filter(|cells| !cells.is_empty()))
-    }
-
     /// The rows of `range` that have cells, in order.
     fn range(&self, range: std::ops::RangeInclusive<u32>) -> impl Iterator<Item = (u32, &RowCells)> {
         let (first, last) = (*range.start(), *range.end());
@@ -116,26 +106,15 @@ impl Rows {
             })
     }
 
-    /// Keeps the rows `keep` says to, and those it leaves with cells.
-    fn retain(&mut self, mut keep: impl FnMut(&mut RowCells) -> bool) {
-        self.bands.retain(|_, band| {
-            let mut any = false;
-            for cells in band.iter_mut().filter(|cells| !cells.is_empty()) {
-                if keep(cells) && !cells.is_empty() {
-                    any = true;
-                } else {
-                    *cells = Vec::new();
-                }
-            }
-            any
-        });
-    }
-
     /// Every row that has cells, in order, taken out.
-    fn into_rows(self) -> impl Iterator<Item = RowCells> {
-        self.bands
-            .into_values()
-            .flat_map(|band| band.into_iter().filter(|cells| !cells.is_empty()))
+    fn into_rows(self) -> impl Iterator<Item = (u32, RowCells)> {
+        self.bands.into_iter().flat_map(|(key, band)| {
+            let band: Box<[RowCells]> = band;
+            (0..BAND)
+                .zip(Vec::from(band))
+                .filter(|(_, cells)| !cells.is_empty())
+                .map(move |(i, cells)| (key * BAND + i, cells))
+        })
     }
 }
 
@@ -143,8 +122,8 @@ impl Rows {
 /// map, the cells of a row in a vector in the order of their columns. Rows
 /// and blocks are walked in order without looking each cell up, and rows
 /// are inserted and removed by moving the rows after them (see `README.md`, 2.9).
-/// Each cell also knows its coordinate ([`Cell::coordinate`]), which is
-/// kept the same as its place here.
+/// A cell does not hold its place: the readers give it with the cell, as
+/// (column, row, cell).
 #[derive(Clone, Default, Debug)]
 pub struct Cells {
     rows:               Rows,
@@ -168,21 +147,24 @@ impl Cells {
         self.len == 0
     }
 
-    /// Iterates all [`Cell`]s, by row and then by column.
+    /// Every cell with its place, by row and then by column: (column, row,
+    /// cell).
     #[inline]
-    pub fn iter_collection(&self) -> impl Iterator<Item = &Cell> {
+    pub fn iter(&self) -> impl Iterator<Item = (u32, u32, &Cell)> {
         self.rows
-            .values()
-            .flat_map(|row| row.iter().map(|(_, cell)| cell.as_ref()))
+            .iter()
+            .flat_map(|(row_num, row)| row.iter().map(move |(col, cell)| (*col, row_num, cell.as_ref())))
     }
 
-    /// Every cell, to change what it holds. Its coordinate is not to be
-    /// changed this way, unless [`Self::reindex`] follows.
+    /// Every cell with its place, to change what it holds.
     #[inline]
-    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
-        self.rows
-            .values_mut()
-            .flat_map(|row| row.iter_mut().map(|(_, cell)| cell.as_mut()))
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (u32, u32, &mut Cell)> {
+        self.rows.bands.iter_mut().flat_map(|(key, band)| {
+            let base = key * BAND;
+            (base..)
+                .zip(band.iter_mut())
+                .flat_map(|(row_num, row)| row.iter_mut().map(move |(col, cell)| (*col, row_num, cell.as_mut())))
+        })
     }
 
     #[inline]
@@ -191,33 +173,35 @@ impl Cells {
         !self.rows.contains_key(row_num)
     }
 
-    /// Iterates all [`Cell`]s in a given column, sorted by the row index.
+    /// The cells of a column with their places, in the order of the rows:
+    /// (column, row, cell).
     #[inline]
-    pub fn iter_cells_by_column(&self, column_num: u32) -> impl Iterator<Item = &Cell> {
+    pub fn iter_cells_by_column(&self, column_num: u32) -> impl Iterator<Item = (u32, u32, &Cell)> {
         self.column_cells(column_num, 0, u32::MAX)
     }
 
     /// The cells of a column in the rows `row_start..=row_end`, in the
     /// order of the rows: none of the rows is walked when the column is
     /// empty.
-    fn column_cells(&self, column_num: u32, row_start: u32, row_end: u32) -> impl Iterator<Item = &Cell> {
+    fn column_cells(&self, column_num: u32, row_start: u32, row_end: u32) -> impl Iterator<Item = (u32, u32, &Cell)> {
         let rows = if self.columns.contains_key(&column_num) && row_start <= row_end {
             Some(self.rows.range(row_start..=row_end))
         } else {
             None
         };
-        rows.into_iter().flatten().filter_map(move |(_, row)| {
-            place(row, column_num).ok().map(|i| row[i].1.as_ref())
+        rows.into_iter().flatten().filter_map(move |(row_num, row)| {
+            place(row, column_num).ok().map(|i| (column_num, row_num, row[i].1.as_ref()))
         })
     }
 
-    /// Iterates all [`Cell`]s in a given column, sorted by the column index.
+    /// The cells of a row with their places, in the order of the columns:
+    /// (column, row, cell).
     #[inline]
-    pub fn iter_cells_by_row(&self, row_num: u32) -> impl Iterator<Item = &Cell> {
+    pub fn iter_cells_by_row(&self, row_num: u32) -> impl Iterator<Item = (u32, u32, &Cell)> {
         self.rows
             .get(row_num)
             .into_iter()
-            .flat_map(|row| row.iter().map(|(_, cell)| cell.as_ref()))
+            .flat_map(move |row| row.iter().map(move |(col, cell)| (*col, row_num, cell.as_ref())))
     }
 
     /// The cells of a block with their places, sorted by row then by
@@ -323,11 +307,12 @@ impl Cells {
         row_end: u32,
     ) -> impl Iterator<Item = (u32, u32)> + '_ {
         self.iter_cells_by_range_sorted_by_column(col_start, col_end, row_start, row_end)
-            .map(|cell| (cell.coordinate().col_num(), cell.coordinate().row_num()))
+            .map(|(col, row, _)| (col, row))
     }
 
-    /// Iterates all [`Cell`]s in a range, sorted by column then by row:
-    /// each column that has cells is looked up in the rows of the range.
+    /// The cells of a range with their places, sorted by column then by
+    /// row: (column, row, cell). Each column that has cells is looked up in
+    /// the rows of the range.
     #[inline]
     pub fn iter_cells_by_range_sorted_by_column(
         &self,
@@ -335,7 +320,7 @@ impl Cells {
         col_end: u32,
         row_start: u32,
         row_end: u32,
-    ) -> impl Iterator<Item = &Cell> {
+    ) -> impl Iterator<Item = (u32, u32, &Cell)> {
         let columns = if col_start <= col_end {
             Some(self.columns.range(col_start..=col_end))
         } else {
@@ -366,12 +351,12 @@ impl Cells {
     }
 
     /// The rows that have cells, in order, each with its cells in the order
-    /// of their columns.
+    /// of their columns: (column, cell).
     #[inline]
-    pub(crate) fn iter_rows(&self) -> impl Iterator<Item = (u32, impl Iterator<Item = &Cell> + Clone)> {
+    pub(crate) fn iter_rows(&self) -> impl Iterator<Item = (u32, impl Iterator<Item = (u32, &Cell)> + Clone)> {
         self.rows
             .iter()
-            .map(|(row, cells)| (row, cells.iter().map(|(_, cell)| cell.as_ref())))
+            .map(|(row, cells)| (row, cells.iter().map(|(col, cell)| (*col, cell.as_ref()))))
     }
 
     /// The cell of a place, when there is one, to change what it holds.
@@ -395,8 +380,6 @@ impl Cells {
             Ok(i) => i,
             Err(i) => {
                 let mut c = Cell::default();
-                c.coordinate_mut().set_col_num(col);
-                c.coordinate_mut().set_row_num(row);
                 if let Some(style) = style {
                     c.set_style(style.clone());
                 }
@@ -427,16 +410,13 @@ impl Cells {
             .map_or(&self.default_style, |c| c.style())
     }
 
-    /// Puts a cell at the place its coordinate says, in place of the cell
-    /// there.
+    /// Puts a cell at a place, in place of the cell there.
     #[inline]
-    pub(crate) fn add(&mut self, cell: Cell) {
-        self.add_boxed(Box::new(cell));
+    pub(crate) fn add(&mut self, col: u32, row: u32, cell: Cell) {
+        self.add_boxed(col, row, Box::new(cell));
     }
 
-    fn add_boxed(&mut self, cell: Box<Cell>) {
-        let col = cell.coordinate().col_num();
-        let row = cell.coordinate().row_num();
+    fn add_boxed(&mut self, col: u32, row: u32, cell: Box<Cell>) {
         let cells = self.rows.row_mut(row);
         match place(cells, col) {
             Ok(i) => cells[i].1 = cell,
@@ -475,19 +455,22 @@ impl Cells {
         }
     }
 
-    /// Keeps the cells `keep` says to.
-    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Cell) -> bool) {
+    /// Keeps the cells `keep` says to: it is given the column, the row and
+    /// the cell.
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(u32, u32, &Cell) -> bool) {
         let mut gone: Vec<u32> = Vec::new();
-        self.rows.retain(|cells| {
-            cells.retain(|(col, cell)| {
-                let stays = keep(cell);
-                if !stays {
-                    gone.push(*col);
-                }
-                stays
-            });
-            !cells.is_empty()
-        });
+        for (key, band) in &mut self.rows.bands {
+            for (row_num, cells) in (key * BAND..).zip(band.iter_mut()) {
+                cells.retain(|(col, cell)| {
+                    let stays = keep(*col, row_num, cell);
+                    if !stays {
+                        gone.push(*col);
+                    }
+                    stays
+                });
+            }
+        }
+        self.rows.bands.retain(|_, band| band.iter().any(|cells| !cells.is_empty()));
         self.len -= gone.len();
         for col in gone {
             self.column_left(col);
@@ -556,78 +539,70 @@ impl Cells {
     /// those pushed off the sheet.
     pub(crate) fn shift_within(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         use crate::helper::rewrite::LineAxis;
-        self.retain_mut(|cell| {
-            let (col, row) = (cell.coordinate().col_num(), cell.coordinate().row_num());
+        self.move_cells(|col, row, _| {
             let (line, other) = match edit.axis {
                 LineAxis::Rows => (row, col),
                 LineAxis::Columns => (col, row),
             };
             if !edit.reaches(other) {
-                return true;
+                return Some((col, row));
             }
-            let Some(new) = edit.index(line) else { return false };
-            match edit.axis {
-                LineAxis::Rows => cell.coordinate_mut().set_row_num(new),
-                LineAxis::Columns => cell.coordinate_mut().set_col_num(new),
-            };
-            true
-        });
-        self.reindex();
-    }
-
-    /// [`Self::retain`] with cells that may be given other coordinates:
-    /// [`Self::reindex`] is to follow.
-    fn retain_mut(&mut self, mut keep: impl FnMut(&mut Cell) -> bool) {
-        self.rows.retain(|cells| {
-            cells.retain_mut(|(_, cell)| keep(cell));
-            !cells.is_empty()
+            let new = edit.index(line)?;
+            Some(match edit.axis {
+                LineAxis::Rows => (col, new),
+                LineAxis::Columns => (new, row),
+            })
         });
     }
 
-    /// Puts every cell at the place its coordinate says, after the
-    /// coordinates were changed (rows or columns inserted or removed). A
-    /// row whose cells are still together and in order, as after any such
-    /// edit of whole rows or columns, is moved as a whole.
-    pub(crate) fn reindex(&mut self) {
+    /// Moves the cells with the whole rows or columns inserted or removed
+    /// (those removed go).
+    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
+        self.move_cells(|col, row, cell| {
+            if edit.removes_col(col) || edit.removes_row(row) {
+                return None;
+            }
+            cell.shift_lines(edit);
+            Some((edit.col(col), edit.row(row)))
+        });
+    }
+
+    /// Puts every cell at the place `to` gives it, or drops it (`None`);
+    /// `to` may also change what the cell holds. A row whose cells stay
+    /// together and in order, as after any edit of whole rows or columns,
+    /// is moved as a whole.
+    fn move_cells(&mut self, mut to: impl FnMut(u32, u32, &mut Cell) -> Option<(u32, u32)>) {
         let old = std::mem::take(&mut self.rows);
         self.columns.clear();
         self.len = 0;
-        let mut apart: Vec<Box<Cell>> = Vec::new();
-        for mut cells in old.into_rows() {
-            let Some(row) = cells.first().map(|(_, c)| c.coordinate().row_num()) else {
-                continue;
-            };
-            let mut together = !self.rows.contains_key(row);
-            let mut previous = None;
-            for (col, cell) in &mut cells {
-                *col = cell.coordinate().col_num();
-                together &= cell.coordinate().row_num() == row && previous < Some(*col);
-                previous = Some(*col);
-            }
-            if together {
+        let mut apart: Vec<(u32, u32, Box<Cell>)> = Vec::new();
+        // The new rows of the cells of a row, in their order.
+        let mut rows: Vec<u32> = Vec::new();
+        for (row_num, mut cells) in old.into_rows() {
+            rows.clear();
+            cells.retain_mut(|(col, cell)| match to(*col, row_num, cell) {
+                Some((c, r)) => {
+                    *col = c;
+                    rows.push(r);
+                    true
+                }
+                None => false,
+            });
+            let Some(&new_row) = rows.first() else { continue };
+            let together = rows.iter().all(|r| *r == new_row) && cells.windows(2).all(|w| w[0].0 < w[1].0);
+            if together && !self.rows.contains_key(new_row) {
                 self.len += cells.len();
                 for (col, _) in &cells {
                     *self.columns.entry(*col).or_insert(0) += 1;
                 }
-                self.rows.insert(row, cells);
+                self.rows.insert(new_row, cells);
             } else {
-                apart.extend(cells.into_iter().map(|(_, cell)| cell));
+                apart.extend(cells.into_iter().zip(&rows).map(|((col, cell), row)| (col, *row, cell)));
             }
         }
-        for cell in apart {
-            self.add_boxed(cell);
+        for (col, row, cell) in apart {
+            self.add_boxed(col, row, cell);
         }
-    }
-}
-impl Cells {
-    /// Moves the cells with the whole rows or columns inserted or removed
-    /// (those removed go).
-    pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
-        self.retain(|x| !x.coordinate().removed_by(edit));
-        for cell in self.iter_mut() {
-            cell.shift_lines(edit);
-        }
-        self.reindex();
     }
 }
 
@@ -641,23 +616,19 @@ mod tests {
     /// (row, col) -> the text of the cell, as a plain map would hold it.
     type Plain = BTreeMap<(u32, u32), String>;
 
-    fn cell(col: u32, row: u32, text: &str) -> Cell {
+    fn cell(text: &str) -> Cell {
         let mut c = Cell::default();
-        c.coordinate_mut().set_col_num(col).set_row_num(row);
         c.set_value_string(text);
         c
     }
 
-    /// The cells are where their coordinates say, in order, and counted.
+    /// The cells are where the plain map has them, in order, and counted.
     fn same(cells: &Cells, plain: &Plain, what: &str) {
         let held: Vec<((u32, u32), String)> = cells
             .rows
             .iter()
             .flat_map(|(row, row_cells)| {
-                row_cells.iter().map(move |(col, c)| {
-                    assert_eq!((c.coordinate().col_num(), c.coordinate().row_num()), (*col, row));
-                    ((row, *col), c.value().to_string())
-                })
+                row_cells.iter().map(move |(col, c)| ((row, *col), c.value().to_string()))
             })
             .collect();
         let expected: Vec<((u32, u32), String)> = plain.iter().map(|(k, v)| (*k, v.clone())).collect();
@@ -695,7 +666,7 @@ mod tests {
                 match rng.below(14) {
                     0..=5 => {
                         let text = format!("v{step}");
-                        cells.add(cell(col, row, &text));
+                        cells.add(col, row, cell(&text));
                         plain.insert((row, col), text);
                     }
                     6 => {
@@ -735,6 +706,12 @@ mod tests {
                     }
                 }
                 same(&cells, &plain, &what);
+                let all: Vec<((u32, u32), String)> = cells.iter().map(|(c, r, cell)| ((r, c), cell.value().to_string())).collect();
+                assert_eq!(all, plain.iter().map(|(k, v)| (*k, v.clone())).collect::<Vec<_>>(), "{what}");
+                let in_row: Vec<(u32, u32)> = cells.iter_cells_by_row(row).map(|(c, r, _)| (c, r)).collect();
+                assert_eq!(in_row, plain.keys().filter(|(r, _)| *r == row).map(|(r, c)| (*c, *r)).collect::<Vec<_>>(), "{what}");
+                let in_column: Vec<(u32, u32)> = cells.iter_cells_by_column(col).map(|(c, r, _)| (c, r)).collect();
+                assert_eq!(in_column, plain.keys().filter(|(_, c)| *c == col).map(|(r, c)| (*c, *r)).collect::<Vec<_>>(), "{what}");
                 // What the readers give.
                 assert_eq!(cells.get((col, row)).map(|c| c.value().to_string()), plain.get(&(row, col)).cloned(), "{what}");
                 let (r0, c0) = (rng.below(200) + 1, rng.below(12) + 1);

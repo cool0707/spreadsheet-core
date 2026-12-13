@@ -165,8 +165,7 @@ wb.sheets.clear();
 let mut formulas = Vec::new(); // (シート, 列, 行)
 for (i, ws) in book.sheet_collection().iter().enumerate() {
     let mut sheet = Sheet::new(ws.name());
-    for cell in ws.cell_collection().iter_collection() {
-        let (col, row) = (cell.coordinate().col_num(), cell.coordinate().row_num());
+    for (col, row, cell) in ws.cells() {
         let value = if cell.is_formula() {
             formulas.push((i, col, row));
             Cell::formula(Formula::new(cell.formula()))
@@ -442,7 +441,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 シートのセルは、行ごと・列の順に持つ（RAS のロードマップの 76。計算エンジンが umya のセルを直に読むための土台）。
 
 - 行は 64 行ずつの束（`[RowCells; 64]`）を順序付きマップに入れ、行の中は `(列, Box<Cell>)` を列の順に並べた `Vec`。セルの無い行は空の `Vec`、セルの無い束は行を消したときに外す。列ごとのセルの数（`columns`）を持ち、最後の列・空の列はそこから答える。
-- セルは今までどおり自分の座標を持つ（`Cell::coordinate`）。座標は置き場所と同じに保つ。行・列の挿入と削除は、セルの座標を今までの `adjustment_*`・`shift_within` で書き換えてから `Cells::reindex` で置き直す。行のセルが揃ったまま順に並んでいれば（行・列まるごとの編集の後は必ずそう）、行ごと動かす。
+- セルは自分の座標を持たない（`Cell::coordinate` はない）。場所は置き場所そのもので、セルを読むものはセルと一緒に場所を返す（`(列, 行, &Cell)`）。セルを置くのは場所を渡して（`Worksheet::set_cell(座標, Cell)`。数式はそのまま。別の場所から写したセルは `Cell::move_formula(列, 行)` で数式の参照を動かしてから置く）。行・列の挿入と削除は、セルを新しい場所へ置き直す（`Cells::shift_lines`・`shift_within`。行のセルが揃ったまま順に並んでいれば（行・列まるごとの編集の後は必ずそう）、行ごと動かす）。読み込みは `<c>` の `r`（なければ前のセルの次の列）を場所にし、書き出しは場所から `r` を書く。
 - 範囲を読むもの: `Cells::iter_block`（ブロックのセルを行・列の順に、場所付きで）、`Cells::visit_block`（同じことを素のループで。数式が範囲を読むときのように大量に読む側はこちら）、列の順は `iter_cells_by_range_sorted_by_column`（セルのある列だけを、行の束から引く）。シートからは `Worksheet::cell_collection`。
 - `Cell` は値（`CellValue`）を `Box` に入れずに持つ（1 セルあたりの確保が 1 回減り、読むときの間接参照も 1 回減る）。
 - **計算の状態もブックが持つ**（M7。計算するのは `spreadsheet-calc`。2.11）:
@@ -458,7 +457,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - 条件付き書式（`Formula`）・入力規則（`office::excel::Formula`）・名前の定義（`DefinedName`）の数式は文字列だけ（`text` / `set_text`）。
 - セルの表示（`Cell::formatted_value`、列幅の自動調整）は `gridcraft-numfmt`、日付のシリアル値は `gridcraft_core::date`。
 - `CellValue::formula_obj_mut`（数式をその場で変える）、`CellValue::set_raw_value`（値をそのまま入れる。数式は残る。共有済みの文字列を写さない）、`Cells::bounds_where`（条件に合うセルを囲む最小の範囲。行の両端から読む）。
-- セルを全部たどるのは 1 つの形: `Worksheet::cells()`（`Vec<&Cell>`）・`Cells::iter_collection`（反復子）が行・列の順に返し、`Worksheet::cells_mut()` は反復子。`cells_sorted`・`collection*`・`*_to_hashmap` はない。
+- セルを全部たどるのは 1 つの形: `Worksheet::cells()`・`Cells::iter()` が `(列, 行, &Cell)` を行・列の順に返し、`Worksheet::cells_mut()` は `(列, 行, &mut Cell)`。行・列ごとの `Cells::iter_cells_by_row`・`iter_cells_by_column`・`iter_cells_by_range_sorted_by_column` も同じ形で返す。`Worksheet::spilled_cells()` は `(列, 行, Cell)`。`cells_sorted`・`collection*`・`*_to_hashmap` はない。
 - 書き出し: シートは `Cells` の行を順に歩いて書く（行の寸法は引くだけ。寸法のない行は設定のない `<row>`）。共有文字列は書き手が書くたびに作る表（`SharedStrings`）で、ふりがなも装飾もない文字列はセルの `Arc<str>` をそのままキーにする。ブックの `SharedStringTable`（読んだ項目）は書き出しで変わらない。スタイルの重複は導出した `Hash` の表で引く。
 - 列の寸法（`Columns`）は列番号の順序付きの表: `column_dimensions()` は列の順、変更は `column_dimension_by_number_mut`・`set_column_dimension`・`set_column_dimensions`・`retain_column_dimensions`。
 - 書き出しの時間は `cargo run --release --example write_cells` で測る（60 万セルの組み立て・書き出し 3 回・読み込み）。2026-12-12: 書き出し 623〜672 ms（M4 の前は 728〜749 ms）。
@@ -497,12 +496,12 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 | `Info<'a>(&'a Workbook)` | セルでないもの（`BookInfo`）。シート、名前（`name`・`defined_name`）、テーブル（`table`・`table_at`・`table_of`・`in_table`）、`merged_in`、`row_hidden`・`col_hidden`・`row_filtered`、`number_format`、セルのふりがな（`phonetic`）、計算の設定など。そのつどブックから答え、変換して持っておくものはない |
 | `load(&mut Workbook, &mut Shapes, &Supports, FunctionInfo) -> Vec<Key>` | 読んだブックの数式をエンジンのものにする（1 回）: 数式を解析して `CellFormula::parsed` に持たせ（同じ形の数式は木を共有。`Shapes` はホストが持つ共有の表）、エンジンが Excel と同じに計算できない数式（`unsupported`）はファイルの数式のまま保存された値の定数にし、配列数式が埋めた範囲を `Worksheet::spills` に入れてセルの値をそこへ移し、動的配列の印のない数式を旧来の読み方にする（`apply_legacy`）。返すのは保存された値のない数式（ホストが `Calc::rebuild` の後に計算する） |
 | `Supports { function, name_outside }`・`unsupported(Info, sheet, &Expr, &Supports)` | 計算させない数式を決める規則。ホストが決めるのは、関数を計算させるか（`function`。既定はエンジンの関数 = `Supports::ENGINE`）と、名前の定義が他のブックを指すか（`name_outside`）だけ。ブックにない名前・テーブル、`[` を含むシート名（外部参照）は共通 |
-| `read_formula(&Cell) -> Option<(Formula, Kind)>`・`Kind` | ファイルの数式 1 つをエンジンの数式にし、どう保存されていたか（旧来・動的配列・配列数式と範囲）を返す |
+| `read_formula(&Cell, CellRef) -> Option<(Formula, Kind)>`・`Kind` | ファイルの数式 1 つをエンジンの数式にし、どう保存されていたか（旧来・動的配列・配列数式と範囲）を返す |
 | `save_formulas(&mut Workbook, FunctionInfo, &mut Names)` | 保存の前に、エンジンが計算する数式をファイルの形にする: 文字列（`_xlfn.` など）と、配列数式か・動的配列の印（`cm`）・範囲（`ref` = 今スピルしている範囲）。解析済みの数式は残るので、そのまま計算を続けられる |
 | `take(&mut Worksheet, CellRef) -> Option<(Value, Option<Arc<Formula>>)>` | セルを空にして、持っていた値と数式を返す（書式は残る。書式もなければセルを消す） |
 | `value_of(&Cell)`・`set_raw(&mut Cell, &Value)` | セルの値 ⇄ エンジンの値。数式のない空文字列は空、リッチテキストは同じ文字列なら保つ。ファイルが持てないエラーは `CellRawValue::CalcError` |
 | `error_of` | umya-spreadsheet のエラー → エンジンのエラー（逆は `CellRawValue::of_error`） |
-| `coord(CellRef) -> (列, 行)`・`at_of(&Cell)` | 位置の変換（エンジンは 0 から、umya-spreadsheet は 1 から） |
+| `coord(CellRef) -> (列, 行)`・`at_of(列, 行) -> CellRef` | 位置の変換（エンジンは 0 から、umya-spreadsheet は 1 から） |
 | `Parsed(Arc<Formula>)`・`kept`・`parsed`・`parsed_arc`・`file_formula`・`share` | エンジンの解析済みの数式を `CellFormula::parsed` に持たせる形（`helper::formula::ParsedFormula` の実装。行・列の編集で文字列と一緒に書き換わる）。`file_formula` は入力した数式をファイルの書き方（`_xlfn.` など）の `CellFormula` にする。`share` は同じ形の数式で木を共有する |
 | `seen`・`stored_bounds`・`WHOLE` | セルをエンジンが見る形（`CellView`）で渡す、値か計算する数式のあるセルの範囲、シート全体の範囲 |
 | `range_of`・`merges`・`tables`・`table_info`・`table_name`・`table_range`・`filters`・`filter_hides`・`names`・`name_formula`・`builtin_name`・`style_at`・`locked` | `Info` が答えるのに使う、umya-spreadsheet の型からの読み取り。ホストが自分の用（一覧を作る、など）で同じ読み方をするために公開している |

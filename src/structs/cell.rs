@@ -14,10 +14,7 @@ use quick_xml::{
 };
 
 use crate::{
-    helper::{
-        coordinate::CellCoordinates,
-        formula::SharedMaster,
-    },
+    helper::formula::SharedMaster,
     reader::driver::get_attribute_value,
     structs::{
         CellFormula,
@@ -26,7 +23,6 @@ use crate::{
         CellFormulaValues,
         CellRawValue,
         CellValue,
-        Coordinate,
         NumberingFormat,
         RichText,
         SharedStringItem,
@@ -46,7 +42,6 @@ use crate::{
 
 #[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
 pub struct Cell {
-    coordinate:            Coordinate,
     pub(crate) cell_value: CellValue,
     style:                 Box<Style>,
     cell_meta_index:       UInt32Value,
@@ -118,48 +113,18 @@ impl Cell {
         self
     }
 
-    #[inline]
-    #[must_use]
-    pub fn coordinate(&self) -> &Coordinate {
-        &self.coordinate
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate()")]
-    pub fn get_coordinate(&self) -> &Coordinate {
-        self.coordinate()
-    }
-
-    #[inline]
-    pub fn coordinate_mut(&mut self) -> &mut Coordinate {
-        &mut self.coordinate
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_mut()")]
-    pub fn get_coordinate_mut(&mut self) -> &mut Coordinate {
-        self.coordinate_mut()
-    }
-
-    /// Change the coordinate.
-    /// Change the formula address as well.
-    pub fn set_coordinate<T>(&mut self, coordinate: T) -> &mut Self
-    where
-        T: Into<CellCoordinates>,
-    {
-        let CellCoordinates { col, row } = coordinate.into();
-
+    /// The references of its formula moved as when the cell is copied
+    /// `columns` to the right and `rows` down (left and up when negative):
+    /// the relative ones move, those with `$` stay. A cell does not know
+    /// where it is (the sheet does): this is for a cell put elsewhere
+    /// ([`crate::Worksheet::set_cell`]).
+    pub fn move_formula(&mut self, columns: i64, rows: i64) -> &mut Self {
         let formula = self.cell_value.formula();
         if !formula.is_empty() {
-            let dc = i64::from(col) - i64::from(self.coordinate.col_num());
-            let dr = i64::from(row) - i64::from(self.coordinate.row_num());
-            if let Some(moved) = crate::helper::formula::moved(formula, dr, dc) {
+            if let Some(moved) = crate::helper::formula::moved(formula, rows, columns) {
                 self.cell_value.set_formula(moved);
             }
         }
-        self.coordinate.set_col_num(col);
-        self.coordinate.set_row_num(row);
         self
     }
 
@@ -541,7 +506,10 @@ impl Cell {
         }
     }
 
+    /// Reads the cell `e`. `at` is where it is: the place after the cell
+    /// before it, changed to the place its `r` says when it has one.
     #[allow(clippy::many_single_char_names, reason = "the names of the attributes")]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -550,6 +518,7 @@ impl Cell {
         stylesheet: &Stylesheet,
         empty_flag: bool,
         formula_shared_list: &mut HashMap<u32, SharedMaster>,
+        at: &mut (u32, u32),
     ) {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
@@ -574,8 +543,12 @@ impl Cell {
             let v = get_attribute_value(&attr).unwrap();
             match attr.key.into_inner() {
                 b"r" => {
+                    if let (Some(col), Some(row), ..) =
+                        crate::helper::coordinate::index_from_coordinate(&v)
+                    {
+                        *at = (col, row);
+                    }
                     cell_reference = v;
-                    self.coordinate.set_coordinate(&cell_reference);
                 }
                 b"s" => {
                     if let Ok(id) = v.parse::<usize>() {
@@ -596,10 +569,10 @@ impl Cell {
             }
         }
 
-        // (A cell without `r` is the one after the cell before it: the
-        // coordinate was set so before reading.)
+        // (A cell without `r` is the one after the cell before it: `at`
+        // was set so before reading.)
         if !r {
-            cell_reference = self.coordinate.to_string();
+            cell_reference = crate::helper::coordinate::coordinate_from_index(at.0, at.1);
         }
 
         if empty_flag {
@@ -708,8 +681,11 @@ impl Cell {
         }
     }
 
+    /// Writes the cell, which is at `(col, row)`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn write_to(
         &self,
+        (col, row): (u32, u32),
         writer: &mut Writer<Cursor<Vec<u8>>>,
         shared_string_table: &mut SharedStrings,
         stylesheet: &mut Stylesheet,
@@ -725,7 +701,7 @@ impl Cell {
 
         // c
         let mut attributes: crate::structs::AttrCollection = Vec::new();
-        let coordinate = self.coordinate.to_string();
+        let coordinate = crate::helper::coordinate::coordinate_from_index(col, row);
         attributes.push(("r", &coordinate).into());
         if self.type_code() == "s"
             || self.type_code() == "b"
@@ -775,8 +751,7 @@ impl Cell {
         write_start_tag(writer, "c", attributes, false);
         // f
         if let Some(v) = &self.cell_value.formula {
-            let at = (self.coordinate.col_num(), self.coordinate.row_num());
-            let shared = match formula_shared_list.get(&at) {
+            let shared = match formula_shared_list.get(&(col, row)) {
                 Some(Some(reference)) => crate::structs::cell_formula::SharedWrite::Master(reference),
                 Some(None) => crate::structs::cell_formula::SharedWrite::Member,
                 None => crate::structs::cell_formula::SharedWrite::No,
@@ -825,9 +800,9 @@ impl Cell {
     }
 }
 impl Cell {
-    /// Moves the cell with the rows or columns inserted or removed.
+    /// What the cell holds moved with the rows or columns inserted or
+    /// removed (the cell itself is moved by [`super::Cells`]).
     pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
-        self.coordinate.shift_lines(edit);
         // The range an array formula fills moves with its cell.
         if let Some(formula) = self.cell_value.formula.as_deref_mut() {
             formula.shift_lines(edit);
@@ -856,6 +831,7 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
+            &mut (1, 1),
         );
 
         assert_eq!(cell.value(), "0050");
@@ -879,6 +855,7 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
+            &mut (1, 1),
         );
         cell
     }
@@ -923,6 +900,7 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
+            &mut (1, 1),
         );
 
         assert_eq!(cell.formula(), "IF(TRUE,\"\",\"x\")");
