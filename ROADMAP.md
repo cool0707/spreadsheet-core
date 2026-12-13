@@ -29,7 +29,7 @@
 
 ## 状態（2026-12-13）
 
-ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。M7 は 7（xljs）を除いて実施した（下の「M7 で決めたこと」の 3 つ）。RAS は同じ名前のブランチで M0〜M7 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
+ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。M7 は 7（xljs）を除いて実施した（下の「M7 で決めたこと」の 3 つ）。RAS は同じ名前のブランチで M0〜M7 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。M0〜M7 は `main` に取り込んだ。M8 はブランチ `claude/magical-gates-ob0i17` で進めている（xljs を合わせたこと（D7・M7 の 7）も。下の「M8 の進み具合」）。
 
 | 段階 | 状態 | 持ち越したもの |
 |---|---|---|
@@ -41,7 +41,7 @@
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
 | M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。VML の図形の番号と `cNvPr` の id を型で分けることは、公開の関数の形が変わるので xljs を合わせるときに（下の「命名の整理の状態」）。 |
 | M8 | 一部 | 1 の 4 つ（外部リンク・ヘッダー・フッターの絵・ファイルが定義する表示形式・セルの画像）と 3（xljs）、2 の一部（RAS の `own_formats`・ヘッダー・フッターの絵の読み直しと保存の後の書き込み・`write_links` の zip の編集）は済み。残りは下の「M8 の進み具合」。 |
-| M7 | 済み（7 の xljs を除く） | 7（xljs を合わせる。D7。下の「M7 でホストから見える名前と動きが変わったところ」）。`spreadsheet-calc` がまだ答えないもの（ブックのファイル名、ピボットテーブル）は README の 2.11。RAS に残った (値, 数式) の組（`Held`）と保存しない評価用の `Calc`（`SIDE`）は下の「M7 で決めたこと」（2・3・6）。RAS の `Cargo.lock` は、このブランチを `main` に取り込んでから進める（`main` に `spreadsheet-calc` がまだないので、今のロックには入っていない）。 |
+| M7 | 済み | 7（xljs を合わせる。D7。下の「M7 でホストから見える名前と動きが変わったところ」）は M8 のブランチで行った。`spreadsheet-calc` がまだ答えないもの（ブックのファイル名、ピボットテーブル）は README の 2.11。RAS に残った (値, 数式) の組（`Held`）と保存しない評価用の `Calc`（`SIDE`）は下の「M7 で決めたこと」（2・3・6）。RAS の `Cargo.lock` は、このブランチを `main` に取り込んでから進める（`main` に `spreadsheet-calc` がまだないので、今のロックには入っていない）。 |
 
 **M2 の 3（この段階で済ませた分）**:
 - `PageSetup.object_data`・`OleObject.object_data` は `KeptPart`（読んだ名前と型のまま書く。`object_data()`・`set_object_data()` の公開の形は同じ）。`WriterManager::add_file_at_ole_object`・`add_file_at_excel`・`add_file_at_package`・`add_file_at_printer_settings` は消した。
