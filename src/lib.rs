@@ -210,6 +210,7 @@
     clippy::collapsible_match
 )]
 
+pub mod command;
 pub mod drawingml;
 pub mod helper;
 pub mod metrics;

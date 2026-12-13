@@ -119,6 +119,131 @@ pub struct Worksheet {
 }
 
 impl Worksheet {
+    /// The parts `parts` as they are now ([`crate::command`]).
+    pub(crate) fn parts_now(&self, parts: &[crate::command::SheetPart]) -> crate::command::SheetParts {
+        use crate::command::{DrawingParts, LookParts, PageParts, SheetPart};
+        let mut out = crate::command::SheetParts::default();
+        for part in parts {
+            match part {
+                SheetPart::Drawing => {
+                    out.drawing = Some(Box::new(DrawingParts {
+                        drawing:  self.worksheet_drawing.clone(),
+                        ole:      self.ole_objects.clone(),
+                        vml:      self.vml_controls.clone(),
+                        controls: self.sheet_controls.clone(),
+                    }));
+                }
+                SheetPart::Comments => out.comments = Some((self.comments.clone(), self.threaded_comments.clone())),
+                SheetPart::Conditional => {
+                    out.conditional = Some((
+                        self.conditional_formatting_collection.clone(),
+                        self.conditional_formatting_2010_collection.clone(),
+                    ));
+                }
+                SheetPart::Validations => {
+                    out.validations = Some((self.data_validations.clone(), self.data_validations_2010.clone()));
+                }
+                SheetPart::Hyperlinks => out.hyperlinks = Some(self.hyperlinks.clone()),
+                SheetPart::Tables => out.tables = Some(self.tables.clone()),
+                SheetPart::Filter => out.filter = Some(self.auto_filter.clone()),
+                SheetPart::Merges => out.merges = Some(self.merge_cells.clone()),
+                SheetPart::Page => {
+                    out.page = Some(Box::new(PageParts {
+                        setup:         self.page_setup.clone(),
+                        margins:       self.page_margins.clone(),
+                        header_footer: self.header_footer.clone(),
+                        options:       self.print_options.clone(),
+                        column_breaks: self.column_breaks.clone(),
+                        row_breaks:    self.row_breaks.clone(),
+                    }));
+                }
+                SheetPart::Views => out.views = Some(self.sheet_views.clone()),
+                SheetPart::Protection => out.protection = Some(self.sheet_protection.clone()),
+                SheetPart::Look => {
+                    out.look = Some(Box::new(LookParts {
+                        tab_color:      self.tab_color.clone(),
+                        state:          self.state.clone(),
+                        code_name:      self.code_name.clone(),
+                        outline:        self.outline_properties.clone(),
+                        format:         self.sheet_format_properties.clone(),
+                        pr_attributes:  self.sheet_pr_attributes.clone(),
+                        phonetic:       self.phonetic_properties.clone(),
+                        ignored_errors: self.ignored_errors.clone(),
+                        full_calc:      self.full_calc_on_load,
+                    }));
+                }
+                SheetPart::Kept => out.kept = Some(self.kept_content.clone()),
+            }
+        }
+        out
+    }
+
+    /// Puts the parts `parts` holds in place, and leaves in it those they
+    /// replaced ([`crate::command`]).
+    pub(crate) fn swap_parts(&mut self, parts: &mut crate::command::SheetParts) {
+        use std::mem::swap;
+        if let Some(d) = parts.drawing.as_deref_mut() {
+            swap(&mut self.worksheet_drawing, &mut d.drawing);
+            swap(&mut self.ole_objects, &mut d.ole);
+            swap(&mut self.vml_controls, &mut d.vml);
+            swap(&mut self.sheet_controls, &mut d.controls);
+        }
+        if let Some((c, t)) = parts.comments.as_mut() {
+            swap(&mut self.comments, c);
+            swap(&mut self.threaded_comments, t);
+        }
+        if let Some((m, x)) = parts.conditional.as_mut() {
+            swap(&mut self.conditional_formatting_collection, m);
+            swap(&mut self.conditional_formatting_2010_collection, x);
+        }
+        if let Some((v, x)) = parts.validations.as_mut() {
+            swap(&mut self.data_validations, v);
+            swap(&mut self.data_validations_2010, x);
+        }
+        if let Some(h) = parts.hyperlinks.as_mut() {
+            swap(&mut self.hyperlinks, h);
+        }
+        if let Some(t) = parts.tables.as_mut() {
+            swap(&mut self.tables, t);
+        }
+        if let Some(f) = parts.filter.as_mut() {
+            swap(&mut self.auto_filter, f);
+        }
+        if let Some(m) = parts.merges.as_mut() {
+            swap(&mut self.merge_cells, m);
+        }
+        if let Some(p) = parts.page.as_deref_mut() {
+            swap(&mut self.page_setup, &mut p.setup);
+            swap(&mut self.page_margins, &mut p.margins);
+            swap(&mut self.header_footer, &mut p.header_footer);
+            swap(&mut self.print_options, &mut p.options);
+            swap(&mut self.column_breaks, &mut p.column_breaks);
+            swap(&mut self.row_breaks, &mut p.row_breaks);
+        }
+        if let Some(v) = parts.views.as_mut() {
+            swap(&mut self.sheet_views, v);
+        }
+        if let Some(p) = parts.protection.as_mut() {
+            swap(&mut self.sheet_protection, p);
+        }
+        if let Some(l) = parts.look.as_deref_mut() {
+            swap(&mut self.tab_color, &mut l.tab_color);
+            swap(&mut self.state, &mut l.state);
+            swap(&mut self.code_name, &mut l.code_name);
+            swap(&mut self.outline_properties, &mut l.outline);
+            swap(&mut self.sheet_format_properties, &mut l.format);
+            swap(&mut self.sheet_pr_attributes, &mut l.pr_attributes);
+            swap(&mut self.phonetic_properties, &mut l.phonetic);
+            swap(&mut self.ignored_errors, &mut l.ignored_errors);
+            swap(&mut self.full_calc_on_load, &mut l.full_calc);
+        }
+        if let Some(k) = parts.kept.as_mut() {
+            swap(&mut self.kept_content, k);
+        }
+    }
+}
+
+impl Worksheet {
     // ************************
     // Value
     // ************************

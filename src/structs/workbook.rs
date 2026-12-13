@@ -70,6 +70,78 @@ pub struct Workbook {
 }
 
 impl Workbook {
+    /// Puts the parts `parts` holds in place, and leaves in it those they
+    /// replaced ([`crate::command`]).
+    pub(crate) fn swap_book_parts(&mut self, parts: &mut crate::command::BookParts) {
+        use std::mem::swap;
+        if let Some(n) = parts.names.as_mut() {
+            swap(&mut self.defined_names, n);
+        }
+        if let Some(p) = parts.protection.as_mut() {
+            swap(&mut self.workbook_protection, p);
+        }
+        if let Some(v) = parts.views.as_mut() {
+            swap(&mut self.workbook_view, v);
+        }
+        if let Some(k) = parts.kept.as_mut() {
+            swap(&mut self.kept_content, k);
+        }
+        if let Some(m) = parts.macros.as_deref_mut() {
+            swap(&mut self.macros_code, &mut m.code);
+            swap(&mut self.vba_signatures, &mut m.signatures);
+            swap(&mut self.code_name, &mut m.code_name);
+        }
+        if let Some(p) = parts.persons.as_mut() {
+            swap(&mut self.persons, p);
+        }
+    }
+
+    /// The protection of the workbook as it holds it ([`crate::command`]).
+    pub(crate) fn workbook_protection_boxed(&self) -> Option<&Box<WorkbookProtection>> {
+        self.workbook_protection.as_ref()
+    }
+
+    /// The VBA project as it holds it ([`crate::command`]).
+    pub(crate) fn macro_parts(&self) -> crate::command::MacroParts {
+        crate::command::MacroParts {
+            code:       self.macros_code.clone(),
+            signatures: self.vba_signatures.clone(),
+            code_name:  self.code_name.clone(),
+        }
+    }
+
+    /// Puts the sheet `sheet` at `at` as it is ([`crate::command::Command::InsertSheet`]): the
+    /// names local to the sheets from `at` on keep their sheets.
+    pub(crate) fn insert_sheet_as_is(&mut self, at: usize, sheet: Worksheet) {
+        for d in &mut self.defined_names {
+            if d.has_local_sheet_id() && d.local_sheet_id() as usize >= at {
+                d.set_local_sheet_id(d.local_sheet_id() + 1);
+            }
+        }
+        self.work_sheet_collection.insert(at, sheet);
+    }
+
+    /// Takes the sheet at `at` out as it is ([`crate::command::Command::TakeSheet`]): its
+    /// names go with it, those local to the sheets after it keep their sheets.
+    pub(crate) fn take_sheet_as_is(&mut self, at: usize) -> Result<Worksheet, XlsxError> {
+        if at >= self.work_sheet_collection.len() {
+            return Err(XlsxError::NotFound());
+        }
+        self.defined_names.retain_mut(|d| {
+            if !d.has_local_sheet_id() {
+                return true;
+            }
+            let i = d.local_sheet_id() as usize;
+            if i > at {
+                d.set_local_sheet_id(d.local_sheet_id() - 1);
+            }
+            i != at
+        });
+        Ok(self.work_sheet_collection.remove(at))
+    }
+}
+
+impl Workbook {
     // ************************
     // update Coordinate
     // ************************
