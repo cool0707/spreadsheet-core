@@ -55,6 +55,17 @@ use crate::{
     },
 };
 
+/// A macro as Excel writes it where an object or a control runs it: one of
+/// the workbook (`Module1.run`) as `[0]!Module1.run`; one named with its
+/// workbook (`'Book2.xlsm'!run`) as it is.
+pub(crate) fn macro_value(name: &str) -> String {
+    if name.contains('!') {
+        name.to_string()
+    } else {
+        format!("[0]!{name}")
+    }
+}
+
 /// What is changed of a control (`None`: as it is).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControlEdit {
@@ -95,7 +106,8 @@ pub struct ControlEdit {
     /// control's is the name VBA knows it by, so an identifier).
     pub rename:      Option<String>,
     pub hidden:      Option<bool>,
-    /// The macro it runs when clicked (a form control's; `Some(None)`: none).
+    /// The macro it runs when clicked (a form control's, `Module1.run`;
+    /// `Some(None)`: none). Written as Excel writes it (`[0]!Module1.run`).
     pub macro_name:  Option<Option<String>>,
     /// Its place among the objects drawn over one another (its mirror's).
     pub order:       Option<Order>,
@@ -1188,7 +1200,8 @@ impl Controls {
         hidden: Option<bool>,
         macro_name: Option<&Option<String>>,
     ) {
-        if let Some(m) = macro_name {
+        let macro_name = macro_name.map(|m| m.as_deref().map(macro_value));
+        if let Some(m) = &macro_name {
             if let Some(pr) = self.list.get_mut(id).and_then(SheetControl::properties_mut) {
                 pr.macro_name.clone_from(m);
             }
@@ -1198,7 +1211,7 @@ impl Controls {
                 let style = styled_visibility(s.style(), h);
                 s.set_style(&style);
             }
-            if let Some(m) = macro_name {
+            if let Some(m) = &macro_name {
                 s.set_macro(m.as_deref());
             }
         }

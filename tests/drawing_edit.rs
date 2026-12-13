@@ -387,7 +387,7 @@ fn properties_order_names_and_deletion() {
         "{a}"
     );
     assert!(a.contains(r#"fLocksText="0""#), "{a}");
-    assert!(a.contains(r#"macro="Module1.Go""#), "{a}");
+    assert!(a.contains(r#"macro="[0]!Module1.Go""#), "{a}");
     assert!(a.contains(r#"name="Renamed""#), "{a}");
     assert!(a.contains(r#"hidden="1""#), "{a}");
 
@@ -967,4 +967,29 @@ fn a_chart_moved_keeps_its_part_as_read_and_takes_another() {
     assert_eq!(changed, 1);
     let a = anchor_of(&book, "グラフ 1");
     assert!(a.contains(&marker(0, 0, 0, 0)), "{a}");
+}
+
+#[test]
+fn a_chart_runs_a_macro() {
+    // (Its frame is kept as read: the macro is set on it.)
+    let mut book = book();
+    let e = ObjectEdit {
+        macro_name: Some(Some("Sheet1.chartClick".into())),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(2), &e).unwrap();
+    let all = anchors(&book);
+    let chart = all.iter().find(|a| a.contains("グラフ 1")).unwrap();
+    assert!(
+        chart.contains(r#"<xdr:graphicFrame macro="[0]!Sheet1.chartClick">"#),
+        "{chart}"
+    );
+    let e = ObjectEdit {
+        macro_name: Some(None),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Id(2), &e).unwrap();
+    let all = anchors(&book);
+    let chart = all.iter().find(|a| a.contains("グラフ 1")).unwrap();
+    assert!(chart.contains(r#"<xdr:graphicFrame macro="">"#), "{chart}");
 }

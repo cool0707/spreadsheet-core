@@ -183,7 +183,8 @@ pub struct ObjectEdit {
     /// Its new name.
     pub rename:        Option<String>,
     pub hidden:        Option<bool>,
-    /// The macro it runs when clicked (`Some(None)`: none).
+    /// The macro it runs when clicked (`Module1.run`; `Some(None)`: none).
+    /// Written as Excel writes it (`[0]!Module1.run`).
     pub macro_name:    Option<Option<String>>,
 }
 
@@ -721,6 +722,15 @@ impl DrawingAnchor {
     fn set_macro(&mut self, name: &str) {
         if let Some(mut o) = self.obj() {
             o.set_macro(name);
+        } else if let Some(tree) = self.content_mut().other.as_deref_mut() {
+            // (A frame kept as read: a chart's, a diagram's.)
+            let root = tree.root();
+            let object = std::iter::once(root)
+                .chain(tree.children(root))
+                .find(|&n| tree.local_name(n).is_some_and(|l| OBJECTS.contains(&l)));
+            if let Some(n) = object {
+                tree.set_attribute(n, "macro", name);
+            }
         }
     }
 
@@ -780,7 +790,7 @@ fn properties(a: &mut DrawingAnchor, edit: &ObjectEdit) -> Result<(), EditError>
         a.set_locks_text(on);
     }
     if let Some(m) = &edit.macro_name {
-        a.set_macro(m.as_deref().unwrap_or(""));
+        a.set_macro(&m.as_deref().map(crate::structs::control_edit::macro_value).unwrap_or_default());
     }
     if let Some(h) = edit.hidden {
         a.set_hidden(h);
@@ -1551,7 +1561,7 @@ fn edit_member(
         if obj.kind() == Kind::Group {
             return Err(EditError::NoMacro);
         }
-        obj.set_macro(m.as_deref().unwrap_or(""));
+        obj.set_macro(&m.as_deref().map(crate::structs::control_edit::macro_value).unwrap_or_default());
     }
     if let Some(name) = &edit.rename {
         obj.nv().set_name(name.as_str());

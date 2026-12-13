@@ -347,9 +347,9 @@ fn a_control_is_hidden_and_given_a_macro() {
         "{shape}"
     );
     let at_fill = shape.find("<x:AutoFill>").unwrap();
-    let at_macro = shape.find("<x:FmlaMacro>Module1.go</x:FmlaMacro>").unwrap();
+    let at_macro = shape.find("<x:FmlaMacro>[0]!Module1.go</x:FmlaMacro>").unwrap();
     assert!(at_fill < at_macro && at_macro < shape.find("<x:TextHAlign>").unwrap());
-    assert!(entry(&sheet, 2049).contains("macro=\"Module1.go\""));
+    assert!(entry(&sheet, 2049).contains("macro=\"[0]!Module1.go\""));
 }
 
 #[test]

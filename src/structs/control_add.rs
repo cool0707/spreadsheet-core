@@ -287,7 +287,7 @@ fn vml_shape(
     let link = opt("FmlaLink", c.link.as_ref());
     let macro_ = opt(
         "FmlaMacro",
-        c.macro_name.as_ref().map(|m| format!("[0]!{m}")).as_ref(),
+        c.macro_name.as_deref().map(super::control_edit::macro_value).as_ref(),
     );
     let range = opt("FmlaRange", c.range.as_ref());
     let plain = "filled=\"f\" fillcolor=\"window [65]\" stroked=\"f\" strokecolor=\"windowText \
@@ -871,7 +871,7 @@ impl Worksheet {
         let macro_ = c
             .macro_name
             .as_ref()
-            .map(|m| format!(" macro=\"[0]!{}\"", escape(m.as_str())))
+            .map(|m| format!(" macro=\"{}\"", escape(&super::control_edit::macro_value(m))))
             .unwrap_or_default();
         let entry = entry(
             sizes,
