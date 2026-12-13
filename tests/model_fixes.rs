@@ -91,13 +91,17 @@ fn a_rule_without_operator_compares_between() {
 #[test]
 fn a_hyperlink_is_taken_away() {
     let mut book = umya_spreadsheet::new_file();
-    let cell = book.sheet_mut(0).unwrap().cell_mut("B2");
-    cell.set_value("link");
-    cell.hyperlink_mut().set_url("https://example.com/");
+    let ws = book.sheet_mut(0).unwrap();
+    ws.cell_mut("B2").set_value("link");
+    let mut link = umya_spreadsheet::Hyperlink::default();
+    link.set_range(gridcraft_core::RangeRef::parse("B2").unwrap())
+        .set_url("https://example.com/");
+    ws.set_hyperlink(link);
     let file = write(&book);
     assert!(part(&file, SHEET).contains("<hyperlink "));
     let mut book = read(&file);
-    book.sheet_mut(0).unwrap().cell_mut("B2").remove_hyperlink();
+    let b2 = gridcraft_core::RangeRef::parse("B2").unwrap();
+    assert_eq!(book.sheet_mut(0).unwrap().remove_hyperlinks(b2), 1);
     let file = write(&book);
     let sheet = part(&file, SHEET);
     assert!(!sheet.contains("hyperlink"), "{sheet}");
@@ -108,9 +112,9 @@ fn a_hyperlink_is_taken_away() {
         assert!(!text.contains("example.com"), "{text}");
     }
     let book = read(&file);
-    let cell = book.sheet(0).unwrap().cell("B2").unwrap();
-    assert!(cell.hyperlink().is_none());
-    assert_eq!(cell.value(), "link");
+    let ws = book.sheet(0).unwrap();
+    assert!(ws.hyperlink("B2").is_none());
+    assert_eq!(ws.cell("B2").unwrap().value(), "link");
 }
 
 /// Reading a hyperlink does not give its column a width of its own: a column
@@ -118,9 +122,12 @@ fn a_hyperlink_is_taken_away() {
 #[test]
 fn a_hyperlink_gives_its_column_no_width() {
     let mut book = umya_spreadsheet::new_file();
-    let cell = book.sheet_mut(0).unwrap().cell_mut("C3");
-    cell.set_value("link");
-    cell.hyperlink_mut().set_url("https://example.com/");
+    let ws = book.sheet_mut(0).unwrap();
+    ws.cell_mut("C3").set_value("link");
+    let mut link = umya_spreadsheet::Hyperlink::default();
+    link.set_range(gridcraft_core::RangeRef::parse("C3").unwrap())
+        .set_url("https://example.com/");
+    ws.set_hyperlink(link);
     // (The cell made above gave its column a width: the file has none.)
     let file = edit(&write(&book), |name, text| {
         if name != SHEET {
@@ -149,8 +156,10 @@ fn a_hyperlink_gives_its_column_no_width() {
         "{:?}",
         sheet.column_dimensions()
     );
-    assert!(sheet.cell("C3").unwrap().hyperlink().is_some());
-    assert!(sheet.cell("E5").unwrap().hyperlink().is_some());
+    assert!(sheet.hyperlink("C3").is_some());
+    assert!(sheet.hyperlink("E5").is_some());
+    // (A link makes no cell.)
+    assert!(sheet.cell("E5").is_none());
     let file = write(&book);
     assert!(
         !part(&file, SHEET).contains("<col "),

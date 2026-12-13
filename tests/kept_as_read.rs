@@ -361,19 +361,13 @@ fn the_text_of_a_link() {
     let mut book = umya_spreadsheet::new_file();
     let ws = book.sheet_mut(0).unwrap();
     ws.cell_mut("A1").set_value("site");
-    ws.cell_mut("A1")
-        .hyperlink_mut()
+    let mut link = umya_spreadsheet::Hyperlink::default();
+    link.set_range(gridcraft_core::RangeRef::parse("A1").unwrap())
         .set_url("https://example.com/")
         .set_display("サイト");
+    ws.set_hyperlink(link);
     let book = read(&write(&book));
-    let link = book
-        .sheet(0)
-        .unwrap()
-        .cell("A1")
-        .unwrap()
-        .hyperlink()
-        .unwrap()
-        .clone();
+    let link = book.sheet(0).unwrap().hyperlink("A1").unwrap().clone();
     assert_eq!(link.display(), "サイト");
     assert!(parts(&write(&book))["xl/worksheets/sheet1.xml"].contains(r#"display="サイト""#));
 }

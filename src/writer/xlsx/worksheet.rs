@@ -566,7 +566,8 @@ fn write_hyperlinks(
         return;
     }
     write_start_tag(writer, "hyperlinks", vec![], false);
-    for (coordinate, hyperlink) in worksheet.hyperlink_collection() {
+    for hyperlink in worksheet.hyperlinks() {
+        let coordinate = hyperlink.range().a1();
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         attributes.push(("ref", &coordinate).into());
         let r_id;
@@ -787,17 +788,17 @@ mod tests {
     fn test_write_hyperlinks() {
         let mut writer = setup_test_writer();
         let mut worksheet = setup_test_worksheet();
-        worksheet
-            .cell_mut("A1")
-            .hyperlink_mut()
+        let mut link = crate::Hyperlink::default();
+        link.set_range(gridcraft_core::RangeRef::parse("A1:B3").unwrap())
             .set_url("http://example.com");
+        worksheet.set_hyperlink(link);
         let mut rels = PartRelationships::new();
 
         write_hyperlinks(&mut writer, &worksheet, &mut rels);
 
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         assert!(
-            result.contains(r#"<hyperlink ref="A1" r:id="rId1"/>"#),
+            result.contains(r#"<hyperlink ref="A1:B3" r:id="rId1"/>"#),
             "{result}"
         );
         assert!(!rels.is_empty());

@@ -277,11 +277,8 @@ fn read_from_reader<R: io::BufRead>(
                     .set_attributes(&mut reader, e);
             }
             b"hyperlink" => {
-                if let Some((coor, hyperlink)) = get_hyperlink(
-                    e,
-                    Some(relationships)
-                ) {
-                    worksheet.cell_mut_as_read(coor).set_hyperlink(hyperlink);
+                if let Some(hyperlink) = get_hyperlink(e, Some(relationships)) {
+                    worksheet.hyperlinks_mut().push(hyperlink);
                 }
             }
             b"headerFooter" => {
@@ -332,27 +329,17 @@ fn read_from_reader<R: io::BufRead>(
     );
 }
 
-/// Reads a hyperlink and the cell it belongs to. `ref` can be a range (Excel
-/// writes the area of a merged cell), so the hyperlink is kept on its top-left
-/// cell; a hyperlink without a cell is skipped. A link with an address
-/// (`r:id`) and a `location` (a sheet and cell of another workbook, an anchor)
-/// keeps both.
+/// Reads a hyperlink with its cells (`ref`: a cell, or a range: Excel gives
+/// a range one link, and a merged cell's link has the merged area); one
+/// without cells is skipped. A link with an address (`r:id`) and a
+/// `location` (a sheet and cell of another workbook, an anchor) keeps both.
 fn get_hyperlink(
     e: &quick_xml::events::BytesStart<'_>,
     raw_relationships: Option<&Relationships<'_>>,
-) -> Option<(String, Hyperlink)> {
+) -> Option<Hyperlink> {
     let mut hyperlink = Hyperlink::default();
-
-    let coordinate = get_attribute(e, b"ref").unwrap_or_default();
-    let coordinate = coordinate
-        .split(':')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if coordinate.is_empty() {
-        return None;
-    }
+    let range = gridcraft_core::RangeRef::parse(&get_attribute(e, b"ref")?)?;
+    hyperlink.set_range(range);
     let location = get_attribute(e, b"location")
         .map(|v| escape::unescape(&v).map(|v| v.to_string()).unwrap_or(v));
     if let Some(v) = get_attribute(e, b"tooltip") {
@@ -379,5 +366,5 @@ fn get_hyperlink(
         }
         (None, None) => {}
     }
-    Some((coordinate, hyperlink))
+    Some(hyperlink)
 }

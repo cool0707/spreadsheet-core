@@ -27,7 +27,6 @@ use crate::{
         CellRawValue,
         CellValue,
         Coordinate,
-        Hyperlink,
         NumberingFormat,
         RichText,
         SharedStringItem,
@@ -50,7 +49,6 @@ pub struct Cell {
     coordinate:            Coordinate,
     pub(crate) cell_value: CellValue,
     style:                 Box<Style>,
-    hyperlink:             Option<Box<Hyperlink>>,
     cell_meta_index:       UInt32Value,
     value_meta_index:      UInt32Value,
     /// Whether its furigana are shown (`ph`).
@@ -162,48 +160,6 @@ impl Cell {
         }
         self.coordinate.set_col_num(col);
         self.coordinate.set_row_num(row);
-        self
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn hyperlink(&self) -> Option<&Hyperlink> {
-        self.hyperlink.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hyperlink()")]
-    pub fn get_hyperlink(&self) -> Option<&Hyperlink> {
-        self.hyperlink()
-    }
-
-    #[inline]
-    #[allow(clippy::unnecessary_unwrap)]
-    pub fn hyperlink_mut(&mut self) -> &mut Hyperlink {
-        if self.hyperlink.is_some() {
-            return self.hyperlink.as_mut().unwrap();
-        }
-        self.set_hyperlink(Hyperlink::default());
-        self.hyperlink.as_mut().unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hyperlink_mut()")]
-    pub fn get_hyperlink_mut(&mut self) -> &mut Hyperlink {
-        self.hyperlink_mut()
-    }
-
-    #[inline]
-    pub fn set_hyperlink(&mut self, value: Hyperlink) -> &mut Self {
-        self.hyperlink = Some(Box::new(value));
-        self
-    }
-
-    /// Takes the hyperlink of the cell away (its value and format stay).
-    #[inline]
-    pub fn remove_hyperlink(&mut self) -> &mut Self {
-        self.hyperlink = None;
         self
     }
 
@@ -565,9 +521,7 @@ impl Cell {
     // When opened in software such as Excel, it is visually blank.
     #[inline]
     pub(crate) fn is_visually_empty(&self) -> bool {
-        self.cell_value.is_visually_empty()
-            && self.style.is_visually_empty()
-            && self.hyperlink.is_none()
+        self.cell_value.is_visually_empty() && self.style.is_visually_empty()
     }
 
     /// Takes what the workbook's cell metadata says about the cell (`cm`)

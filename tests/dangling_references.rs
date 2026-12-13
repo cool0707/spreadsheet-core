@@ -78,10 +78,7 @@ fn hyperlink_with_a_dangling_relationship_id_has_no_url() {
     let mut book = umya_spreadsheet::new_file();
     let mut hyperlink = Hyperlink::default();
     hyperlink.set_url("https://example.com/");
-    book.sheet_mut(0)
-        .unwrap()
-        .cell_mut("A1")
-        .set_hyperlink(hyperlink);
+    book.sheet_mut(0).unwrap().set_hyperlink(hyperlink);
     let bytes = patch(
         &write(&book),
         |name| name == "xl/worksheets/sheet1.xml",
@@ -89,13 +86,7 @@ fn hyperlink_with_a_dangling_relationship_id_has_no_url() {
     );
 
     let book = read(bytes);
-    let hyperlink = book
-        .sheet(0)
-        .unwrap()
-        .cell("A1")
-        .unwrap()
-        .hyperlink()
-        .unwrap();
+    let hyperlink = book.sheet(0).unwrap().hyperlink("A1").unwrap();
     assert_eq!(hyperlink.url(), "");
 }
 

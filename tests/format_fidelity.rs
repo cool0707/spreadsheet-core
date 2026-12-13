@@ -77,14 +77,16 @@ fn with_table() -> Vec<u8> {
 fn hyperlinks_to_a_place_in_another_file() {
     let mut book = umya_spreadsheet::new_file();
     let ws = book.sheet_mut(0).unwrap();
-    ws.cell_mut("A1")
-        .hyperlink_mut()
+    let mut a1 = umya_spreadsheet::Hyperlink::default();
+    a1.set_range(gridcraft_core::RangeRef::parse("A1").unwrap())
         .set_url("other.xlsx")
         .set_target_location("Sheet2!B3");
-    ws.cell_mut("A2")
-        .hyperlink_mut()
+    ws.set_hyperlink(a1);
+    let mut a2 = umya_spreadsheet::Hyperlink::default();
+    a2.set_range(gridcraft_core::RangeRef::parse("A2").unwrap())
         .set_url("Sheet1!C1")
         .set_location(true);
+    ws.set_hyperlink(a2);
     let file = write(&book);
     let sheet = part(&file, "xl/worksheets/sheet1.xml");
     assert!(sheet.contains(r#"location="Sheet2!B3""#), "{sheet}");
@@ -95,12 +97,12 @@ fn hyperlinks_to_a_place_in_another_file() {
 
     let book = read(&file);
     let ws = book.sheet(0).unwrap();
-    let a1 = ws.cell("A1").unwrap().hyperlink().unwrap();
+    let a1 = ws.hyperlink("A1").unwrap();
     assert_eq!(
         (a1.url(), a1.location(), a1.target_location()),
         ("other.xlsx", false, "Sheet2!B3")
     );
-    let a2 = ws.cell("A2").unwrap().hyperlink().unwrap();
+    let a2 = ws.hyperlink("A2").unwrap();
     assert_eq!(
         (a2.url(), a2.location(), a2.target_location()),
         ("Sheet1!C1", true, "")
@@ -120,14 +122,11 @@ fn a_hyperlink_on_a_merged_area_is_read() {
         }
     });
     let book = read(&file);
-    let link = book
-        .sheet(0)
-        .unwrap()
-        .cell("B2")
-        .unwrap()
-        .hyperlink()
-        .unwrap();
+    let sheet = book.sheet(0).unwrap();
+    let link = sheet.hyperlink("C3").unwrap();
     assert_eq!(link.url(), "Sheet1!A1");
+    assert_eq!(link.range().a1(), "B2:C3");
+    assert_eq!(sheet.hyperlinks().len(), 1);
 }
 
 #[test]

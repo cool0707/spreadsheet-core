@@ -355,13 +355,6 @@ impl Cells {
         )
     }
 
-    /// Has Hyperlink
-    #[inline]
-    #[must_use]
-    pub fn has_hyperlink(&self) -> bool {
-        self.iter_collection().find_map(|c| c.hyperlink()).is_some()
-    }
-
     #[inline]
     pub fn get<T>(&self, coordinate: T) -> Option<&Cell>
     where

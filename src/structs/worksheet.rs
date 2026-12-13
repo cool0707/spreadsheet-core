@@ -17,7 +17,6 @@ use crate::{
         coordinate::{
             CellCoordinates,
             column_index_from_string,
-            coordinate_from_index,
             string_from_column_index,
         },
         range::{
@@ -97,6 +96,7 @@ pub struct Worksheet {
     conditional_formatting_collection: Vec<ConditionalFormatting>,
     conditional_formatting_2010_collection: Vec<ConditionalFormatting>,
     merge_cells:                       MergeCells,
+    hyperlinks:                        Vec<Hyperlink>,
     auto_filter:                       Option<AutoFilter>,
     comments:                          Vec<Comment>,
     threaded_comments:                 Vec<ThreadedComment>,
@@ -864,25 +864,50 @@ impl Worksheet {
     // ************************
     // Hyperlink
     // ************************
-    /// (This method is crate only.)
-    /// Get Hyperlink convert to vec.
-    pub(crate) fn hyperlink_collection(&self) -> Vec<(String, &Hyperlink)> {
-        let mut result: Vec<(String, &Hyperlink)> = Vec::new();
-        for cell in self.cells.iter_collection() {
-            if let Some(hyperlink) = cell.hyperlink() {
-                let coordition =
-                    coordinate_from_index(cell.coordinate().col_num(), cell.coordinate().row_num());
-                result.push((coordition, hyperlink));
-            }
-        }
-        result
+    /// The hyperlinks of the sheet, each with its cells
+    /// ([`Hyperlink::range`]), in the order of the file.
+    #[inline]
+    #[must_use]
+    pub fn hyperlinks(&self) -> &[Hyperlink] {
+        &self.hyperlinks
     }
 
-    /// (This method is crate only.)
-    /// Has Hyperlink
+    #[inline]
+    pub fn hyperlinks_mut(&mut self) -> &mut Vec<Hyperlink> {
+        &mut self.hyperlinks
+    }
+
+    /// The hyperlink of the cell `coordinate`: the one whose range holds it.
+    #[must_use]
+    pub fn hyperlink<T>(&self, coordinate: T) -> Option<&Hyperlink>
+    where
+        T: Into<CellCoordinates>,
+    {
+        let CellCoordinates { col, row } = coordinate.into();
+        let at = gridcraft_core::CellRef::new(row.checked_sub(1)?, col.checked_sub(1)?);
+        self.hyperlinks.iter().find(|h| h.range().contains(at))
+    }
+
+    /// Gives the cells of `link`'s range the link, as Excel's "リンクの挿入"
+    /// does: the links that meet the range are taken away first (all of
+    /// each, as Excel keeps a link to its whole range).
+    pub fn set_hyperlink(&mut self, link: Hyperlink) -> &mut Self {
+        self.remove_hyperlinks(link.range());
+        self.hyperlinks.push(link);
+        self
+    }
+
+    /// Takes away the hyperlinks that meet `range` (all of each), as Excel's
+    /// "ハイパーリンクの削除" does; returns how many there were.
+    pub fn remove_hyperlinks(&mut self, range: gridcraft_core::RangeRef) -> usize {
+        let before = self.hyperlinks.len();
+        self.hyperlinks.retain(|h| !h.range().intersects(&range));
+        before - self.hyperlinks.len()
+    }
+
     #[inline]
     pub(crate) fn has_hyperlink(&self) -> bool {
-        self.cells.has_hyperlink()
+        !self.hyperlinks.is_empty()
     }
 
     // ************************
@@ -2348,7 +2373,8 @@ impl Worksheet {
     }
 
     /// The ranges of the sheet moved, narrowed or removed: the merged
-    /// cells, the filter, the conditional formats and the data validations.
+    /// cells, the hyperlinks, the filter, the conditional formats and the
+    /// data validations.
     fn shift_ranges(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         fn ranges(list: &mut Vec<Range>, edit: &crate::helper::rewrite::LineEdit) {
             list.retain_mut(|r| match edit.area(&r.range()) {
@@ -2360,6 +2386,15 @@ impl Worksheet {
             });
         }
         ranges(self.merge_cells.range_collection_mut(), edit);
+        self.hyperlinks.retain_mut(|h| {
+            match edit.area(&h.range().a1()).and_then(|a| gridcraft_core::RangeRef::parse(&a)) {
+                Some(new) => {
+                    h.set_range(new);
+                    true
+                }
+                None => false,
+            }
+        });
         if let Some(filter) = &self.auto_filter {
             match edit.area(&filter.range().range()) {
                 Some(new) => self.auto_filter.as_mut().unwrap().set_range(new),
@@ -2692,6 +2727,38 @@ impl Worksheet {
             cell.coordinate_mut().offset_col_num(column);
             cell.coordinate_mut().offset_row_num(row);
             self.set_cell(cell.clone());
+        }
+
+        // The hyperlinks of the cells go with them (those all within the
+        // range), in place of those where they land.
+        let from = gridcraft_core::RangeRef::new(
+            gridcraft_core::CellRef::new(row_start - 1, col_start - 1),
+            gridcraft_core::CellRef::new(row_end - 1, col_end - 1),
+        );
+        let shifted = |r: gridcraft_core::RangeRef| {
+            Some(gridcraft_core::RangeRef::new(
+                r.start.offset(i64::from(row), i64::from(column))?,
+                r.end.offset(i64::from(row), i64::from(column))?,
+            ))
+        };
+        let to = shifted(from);
+        let carried: Vec<Hyperlink> = self
+            .hyperlinks
+            .iter()
+            .filter(|h| from.contains_range(&h.range()))
+            .cloned()
+            .collect();
+        if is_move {
+            self.hyperlinks.retain(|h| !from.contains_range(&h.range()));
+        }
+        if let Some(to) = to {
+            self.remove_hyperlinks(to);
+            for mut h in carried {
+                if let Some(r) = shifted(h.range()) {
+                    h.set_range(r);
+                    self.hyperlinks.push(h);
+                }
+            }
         }
 
         self

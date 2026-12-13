@@ -276,6 +276,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | シートの表示（枠線、行列番号、ゼロ値、右から左、数式、枠線の色、アウトライン記号） | `SheetView::show_grid_lines` などと `remove_pane`。`showGridLines` がないときは「表示する」と読む |
 | ブックのウィンドウ（シート見出し・スクロールバー） | `WorkbookView::show_sheet_tabs` |
 | ほかのファイルの場所へのハイパーリンク（アドレスと場所の両方） | `Hyperlink::target_location` |
+| ハイパーリンクはシートが範囲ごとに持つ（Excel は範囲に 1 つのリンクを付け、結合セルのリンクは結合した範囲を持つ）。セルのどれからも引け、付けると範囲に重なるリンクを丸ごと外す（Excel の「リンクの挿入」）。行・列の挿入・削除、`move_range` / `copy_range` でセルと一緒に動く。セルの `hyperlink` / `hyperlink_mut` / `set_hyperlink` / `remove_hyperlink` はなくした | `Hyperlink::range` / `set_range`、`Worksheet::hyperlinks` / `hyperlinks_mut` / `hyperlink(セル)` / `set_hyperlink` / `remove_hyperlinks(範囲)` |
 | フィルターの条件（値・比較・トップテン・色・アイコン）と、条件で言えない絞り込み | `FilterColumn::criteria` / `is_filtered`（`FilterCriteria::Color` / `Icon`）、`set_color` / `set_icon`。色の絞り込みに使う差分書式は `Workbook::add_differential_format` で足す。日付のグループなどは読んだまま書き戻す |
 | シートのアンカー（`xdr:absoluteAnchor`）の図形・画像・グループ | `WorksheetDrawing::absolute_anchor_collection` / `_mut`（`AbsoluteAnchor::position` / `extent` / `shape` / `picture` / `group_shape` など）。行・列の挿入と削除では動かない |
 | 図形を印刷するか・ロックするか、代替テキスト、画像やコネクタのマクロ | `ClientData`、`NonVisualDrawingProperties::description` / `title`、`Picture::set_macro` |
@@ -587,7 +588,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 - **名前の定義**: `function`・`vbProcedure`・`comment` などの属性（マクロを名前として登録したもの）。`DefinedName::set_address`（今の `set_text`）が前の参照を消さずに足していた
   （範囲でない数式は最後の部分だけが残った）。シートを削除すると、後ろのシートの名前の `localSheetId` がずれて別のシートの名前になり、ブックの名前のうち
   そのシートに持っていたものが消えていた。Excel と同じく、削除したシートの名前は消し、ほかの名前はそのシートへの参照を `#REF!` にする
-- **ハイパーリンク**: `display`。セルのハイパーリンクを外す方法がなかった（`Cell::remove_hyperlink`）。読むと、ハイパーリンクのあるセルの列にファイルに無い列の幅（8.38）が付いていた
+- **ハイパーリンク**: `display`。範囲のハイパーリンク（`ref="A1:C3"`。Excel が範囲に付けるリンク）は左上のセルだけに縮んでいた: シートが範囲ごとに持つ（`Worksheet::hyperlinks`。下の 2.1）。読むと、ハイパーリンクのあるセルの列にファイルに無い列の幅（8.38）が付いていた
 - **入力規則・条件付き書式**: 演算子のないもの（Excel は書かない）を「次の値より小さい」と読んでいた（Excel と同じく「次の値の間」）。種類「すべての値」（`none`）を
   別の値で書いていた。`SequenceOfReferences::set_sqref` が前の範囲を消さずに足していた
 - **接頭辞の付いた `workbook.xml`**（`<x:workbook>`。Open XML SDK で作ったもの）: シートを 1 枚も読まず、シートの無いブックを書いていた。シートと同じく名前空間で読む

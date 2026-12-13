@@ -140,7 +140,7 @@ pub fn take(ws: &mut Worksheet, at: CellRef) -> Option<(Value, Option<Arc<Formul
     let c = ws.existing_cell_mut(coord(at))?;
     let (value, formula) = (value_of(c), parsed_arc(c));
     c.cell_value_mut().set_blank();
-    if *c.style() == Style::default() && c.hyperlink().is_none() {
+    if *c.style() == Style::default() {
         ws.remove_cell(coord(at));
     }
     (formula.is_some() || !value.is_empty()).then_some((value, formula))
