@@ -4,8 +4,8 @@
 //! cell, and the height of a row of the font.
 //!
 //! A column's width is held three ways:
-//! - in the file (`<col width>`, [`Column::width`]): digits with the padding
-//!   of the cell, in 256ths;
+//! - in the file (`<col width>`, [`Column::width`]): digits with the padding of
+//!   the cell, in 256ths;
 //! - as Excel's 列の幅 dialog and VBA's `ColumnWidth` show it: the digits
 //!   without the padding, to 2 decimals ([`FontMetrics::column_width`]);
 //! - in pixels at 100% ([`FontMetrics::width_px`]).
@@ -34,7 +34,12 @@ pub struct FontMetrics {
 /// the width of a digit (pixels) and the height of a row (points) there.
 /// (Not all checked on Excel: see the module.)
 const FONTS: &[(&[&str], f64, f64, f64)] = &[
-    (&["游ゴシック", "Yu Gothic", "游明朝", "Yu Mincho"], 11.0, 8.0, 18.75),
+    (
+        &["游ゴシック", "Yu Gothic", "游明朝", "Yu Mincho"],
+        11.0,
+        8.0,
+        18.75,
+    ),
     (
         &[
             "ＭＳ Ｐゴシック",
@@ -54,7 +59,12 @@ const FONTS: &[(&[&str], f64, f64, f64)] = &[
     (&["BIZ UD"], 11.0, 8.0, 18.75),
     (&["맑은 고딕", "Malgun Gothic"], 11.0, 8.0, 16.5),
     (&["等线", "DengXian"], 11.0, 8.0, 14.25),
-    (&["新細明體", "PMingLiU", "細明體", "MingLiU"], 12.0, 8.0, 15.0),
+    (
+        &["新細明體", "PMingLiU", "細明體", "MingLiU"],
+        12.0,
+        8.0,
+        15.0,
+    ),
     (&["Calibri"], 11.0, 7.0, 15.0),
     (&["Aptos"], 11.0, 7.0, 15.0),
     (&["Arial"], 10.0, 7.0, 12.75),
@@ -63,15 +73,15 @@ const FONTS: &[(&[&str], f64, f64, f64)] = &[
 ];
 
 impl FontMetrics {
-    /// 游ゴシック 11, Excel's Normal font in Japanese.
-    pub const YU_GOTHIC_11: Self = Self {
-        digit_width: 8.0,
-        row_height:  18.75,
-    };
     /// Calibri 11, Excel's Normal font in English (2007 to 2021).
     pub const CALIBRI_11: Self = Self {
         digit_width: 7.0,
         row_height:  15.0,
+    };
+    /// 游ゴシック 11, Excel's Normal font in Japanese.
+    pub const YU_GOTHIC_11: Self = Self {
+        digit_width: 8.0,
+        row_height:  18.75,
     };
 
     /// The sizes of the font `name` at `size` points: those of a font known
@@ -139,7 +149,11 @@ impl FontMetrics {
     #[must_use]
     pub fn column_width_of_px(&self, px: f64) -> f64 {
         let (d, pad) = (self.digit_width, self.padding());
-        let chars = if px < d + pad { px / (d + pad) } else { (px - pad) / d };
+        let chars = if px < d + pad {
+            px / (d + pad)
+        } else {
+            (px - pad) / d
+        };
         ((chars * 100.0 + 0.5).trunc() / 100.0).max(0.0)
     }
 
@@ -160,10 +174,10 @@ impl FontMetrics {
         (self.column_width_px(chars) / self.digit_width * 256.0).trunc() / 256.0
     }
 
-    /// The pixels of a column of a sheet that gives none (no `defaultColWidth`),
-    /// `base` digits wide (`baseColWidth`; 0: 8), as ECMA-376 works it out:
-    /// the digits and the padding, up to a multiple of 8 (64 with Calibri 11,
-    /// 72 with 游ゴシック 11).
+    /// The pixels of a column of a sheet that gives none (no
+    /// `defaultColWidth`), `base` digits wide (`baseColWidth`; 0: 8), as
+    /// ECMA-376 works it out: the digits and the padding, up to a multiple of 8
+    /// (64 with Calibri 11, 72 with 游ゴシック 11).
     #[must_use]
     pub fn default_width_px(&self, base: u32) -> f64 {
         let base = if base == 0 { 8.0 } else { f64::from(base) };
@@ -178,6 +192,7 @@ impl FontMetrics {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
 
@@ -196,13 +211,16 @@ mod tests {
         let c = FontMetrics::CALIBRI_11;
         assert_eq!(c.default_width_px(0), 64.0);
         assert_eq!(c.column_width_of_px(64.0), 8.43);
-        assert_eq!(c.file_width(8.43), 9.140625);
-        assert_eq!(c.column_width(12.7109375), 12.0);
+        assert_eq!(c.file_width(8.43), 9.140_625);
+        assert_eq!(c.column_width(12.710_937_5), 12.0);
     }
 
     #[test]
     fn fonts_are_known_by_name_and_scaled_to_their_size() {
-        assert_eq!(FontMetrics::of("游ゴシック", 11.0), FontMetrics::YU_GOTHIC_11);
+        assert_eq!(
+            FontMetrics::of("游ゴシック", 11.0),
+            FontMetrics::YU_GOTHIC_11
+        );
         assert_eq!(FontMetrics::of("Calibri", 11.0), FontMetrics::CALIBRI_11);
         assert_eq!(FontMetrics::of("Arial", 10.0).digit_width, 7.0);
         assert_eq!(FontMetrics::of("ＭＳ Ｐゴシック", 11.0).row_height, 13.5);

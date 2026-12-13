@@ -47,7 +47,12 @@ fn the_links_of_a_workbook() {
     assert_eq!(l.sheets, ["Sheet1"]);
     assert_eq!(
         l.values,
-        [ExternalCell { sheet: 0, col: 1, row: 1, value: ExternalValue::Number(42.0) }]
+        [ExternalCell {
+            sheet: 0,
+            col:   1,
+            row:   1,
+            value: ExternalValue::Number(42.0),
+        }]
     );
     // Written as read.
     assert_eq!(read(&save(&book)).external_links(), links);
@@ -61,14 +66,34 @@ fn links_are_changed_added_and_taken_away() {
     links[0].target = Some("other.xlsx".into());
     links[0].absolute = Some("file:///D:/data/other.xlsx".into());
     links[0].values = vec![
-        ExternalCell { sheet: 0, col: 2, row: 3, value: ExternalValue::Text("a & b".into()) },
-        ExternalCell { sheet: 0, col: 1, row: 3, value: ExternalValue::Bool(true) },
-        ExternalCell { sheet: 0, col: 1, row: 1, value: ExternalValue::Error("#N/A".into()) },
+        ExternalCell {
+            sheet: 0,
+            col:   2,
+            row:   3,
+            value: ExternalValue::Text("a & b".into()),
+        },
+        ExternalCell {
+            sheet: 0,
+            col:   1,
+            row:   3,
+            value: ExternalValue::Bool(true),
+        },
+        ExternalCell {
+            sheet: 0,
+            col:   1,
+            row:   1,
+            value: ExternalValue::Error("#N/A".into()),
+        },
     ];
     // Added before it: a workbook never saved.
     let mut fresh = ExternalLink::new("Book2", None, true);
     fresh.sheets = vec!["Sheet1".into(), "表".into()];
-    fresh.values = vec![ExternalCell { sheet: 1, col: 1, row: 2, value: ExternalValue::Number(1.5) }];
+    fresh.values = vec![ExternalCell {
+        sheet: 1,
+        col:   1,
+        row:   2,
+        value: ExternalValue::Number(1.5),
+    }];
     let want = vec![fresh, links[0].clone()];
     book.set_external_links(&want);
     let file = save(&book);
@@ -98,7 +123,13 @@ fn links_are_changed_added_and_taken_away() {
     book.set_external_links(&[]);
     let file = save(&book);
     assert!(read(&file).external_links().is_empty());
-    assert!(!part(&file, "xl/workbook.xml").unwrap().contains("externalReference"));
+    assert!(
+        !part(&file, "xl/workbook.xml")
+            .unwrap()
+            .contains("externalReference")
+    );
     let mut archive = zip::ZipArchive::new(Cursor::new(&file[..])).unwrap();
-    assert!((0..archive.len()).all(|i| !archive.by_index(i).unwrap().name().contains("externalLink")));
+    assert!(
+        (0..archive.len()).all(|i| !archive.by_index(i).unwrap().name().contains("externalLink"))
+    );
 }

@@ -13,6 +13,7 @@ use std::{
 };
 
 use umya_spreadsheet::{
+    ShapeId,
     Workbook,
     drawingml::{
         controls::Control,
@@ -20,8 +21,8 @@ use umya_spreadsheet::{
     },
     helper::rewrite::LineEdit,
     reader,
-    writer,
     tree::Tree,
+    writer,
 };
 
 fn file(name: &str) -> Vec<u8> {
@@ -289,7 +290,7 @@ fn a_copy_of_a_control_changed_through_the_model_stays_one() {
         let props = shape
             .non_visual_shape_properties_mut()
             .non_visual_drawing_properties_mut();
-        if props.control_shape_id() == 0 {
+        if props.control_shape_id().is_none() {
             continue;
         }
         let name = format!("{}2", props.name());
@@ -421,7 +422,7 @@ fn the_controls_of_the_sheet_and_their_parts_are_written_as_read() {
 fn the_controls_of_the_sheet_are_in_the_model() {
     let book = read(&file("excel_features.xlsx"));
     let controls = book.sheet(2).unwrap().sheet_controls();
-    let button = controls.get(2049).unwrap();
+    let button = controls.get(ShapeId(2049)).unwrap();
     assert_eq!(button.name(), Some("実行ボタン"));
     let pr = button.properties().unwrap();
     assert_eq!(pr.print, Some(false));
@@ -438,7 +439,7 @@ fn the_controls_of_the_sheet_are_in_the_model() {
     assert_eq!(form.number("sel"), Some(2));
     let book = read(&file("activex_controls.xlsm"));
     let controls = book.sheet(0).unwrap().sheet_controls();
-    let button = controls.get(1026).unwrap();
+    let button = controls.get(ShapeId(1026)).unwrap();
     assert!(button.is_activex());
     let Some(umya_spreadsheet::structs::ControlPart::ActiveX(part)) = button.part() else {
         panic!()
@@ -493,7 +494,8 @@ fn the_controls_excel_2010_keeps_in_an_alternate_content_are_read() {
             let xml = String::from_utf8(data).unwrap();
             let start = xml.find("<controls>").unwrap();
             let end = xml.find("</controls>").unwrap() + "</controls>".len();
-            let fallback = r#"<controls><control shapeId="2049" r:id="rId3" name="実行ボタン"/></controls>"#;
+            let fallback =
+                r#"<controls><control shapeId="2049" r:id="rId3" name="実行ボタン"/></controls>"#;
             data = format!(
                 r#"{}<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x14">{}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>{}"#,
                 &xml[..start],
@@ -508,9 +510,19 @@ fn the_controls_excel_2010_keeps_in_an_alternate_content_are_read() {
     }
     let file = out.finish().unwrap().into_inner();
     let book = read(&file);
-    let button = book.sheet(2).unwrap().sheet_controls().get(2049).unwrap();
+    let button = book
+        .sheet(2)
+        .unwrap()
+        .sheet_controls()
+        .get(ShapeId(2049))
+        .unwrap();
     assert_eq!(button.name(), Some("実行ボタン"));
-    assert!(button.properties().and_then(|p| p.anchor.as_ref()).is_some());
+    assert!(
+        button
+            .properties()
+            .and_then(|p| p.anchor.as_ref())
+            .is_some()
+    );
     assert_eq!(
         sheet_controls_of(&write(&book), "sheet3.xml"),
         sheet_controls_of(&src, "sheet3.xml")

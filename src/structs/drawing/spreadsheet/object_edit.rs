@@ -29,29 +29,33 @@ use super::{
 };
 use crate::{
     drawingml::sizes::Sizes,
-    structs::drawing::{
-        BodyProperties,
-        EffectList,
-        Glow,
-        NoFill,
-        OuterShadow,
-        Outline,
-        Paragraph,
-        ParagraphProperties,
-        PercentageType,
-        PresetColor,
-        Reflection,
-        RgbColorModelHex,
-        Run,
-        RunProperties,
-        SchemeColor,
-        SchemeColorValues,
-        ShapeGuide,
-        SolidFill,
-        TextAlignmentTypeValues,
-        TextFontType,
-        TextWrappingValues,
-        Transform2D,
+    structs::{
+        ObjectId,
+        ShapeId,
+        drawing::{
+            BodyProperties,
+            EffectList,
+            Glow,
+            NoFill,
+            OuterShadow,
+            Outline,
+            Paragraph,
+            ParagraphProperties,
+            PercentageType,
+            PresetColor,
+            Reflection,
+            RgbColorModelHex,
+            Run,
+            RunProperties,
+            SchemeColor,
+            SchemeColorValues,
+            ShapeGuide,
+            SolidFill,
+            TextAlignmentTypeValues,
+            TextFontType,
+            TextWrappingValues,
+            Transform2D,
+        },
     },
     tree::{
         Node,
@@ -220,7 +224,7 @@ impl ObjectEdit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which<'a> {
     Name(&'a str),
-    Id(u32),
+    Id(ObjectId),
 }
 
 /// Why an object was not changed (nothing of it is then).
@@ -793,7 +797,11 @@ fn properties(a: &mut DrawingAnchor, edit: &ObjectEdit) -> Result<(), EditError>
         a.set_locks_text(on);
     }
     if let Some(m) = &edit.macro_name {
-        a.set_macro(&m.as_deref().map(crate::structs::control_edit::macro_value).unwrap_or_default());
+        a.set_macro(
+            &m.as_deref()
+                .map(crate::structs::control_edit::macro_value)
+                .unwrap_or_default(),
+        );
     }
     if let Some(h) = edit.hidden {
         a.set_hidden(h);
@@ -1588,7 +1596,11 @@ fn edit_member(
         if obj.kind() == Kind::Group {
             return Err(EditError::NoMacro);
         }
-        obj.set_macro(&m.as_deref().map(crate::structs::control_edit::macro_value).unwrap_or_default());
+        obj.set_macro(
+            &m.as_deref()
+                .map(crate::structs::control_edit::macro_value)
+                .unwrap_or_default(),
+        );
     }
     if let Some(name) = &edit.rename {
         obj.nv().set_name(name.as_str());
@@ -1614,6 +1626,17 @@ impl DrawingItem {
                 alternate.anchors().any(|a| a.content().mirrors_control())
             }
             Self::Anchor(_) => false,
+        }
+    }
+
+    /// The control (or embedded object) it is the mirror of: the number of
+    /// its VML shape.
+    fn control(&self) -> Option<ShapeId> {
+        match self {
+            Self::Alternate(alternate) => alternate
+                .anchors()
+                .find_map(|a| a.content().control_shape_id()),
+            Self::Anchor(_) => None,
         }
     }
 
@@ -1673,7 +1696,7 @@ impl WorksheetDrawing {
     ) -> Result<(), EditError> {
         let is_it = |item: &DrawingItem| {
             item.id_name().is_some_and(|(id, name)| match which {
-                Which::Id(n) => id == n,
+                Which::Id(n) => id == n.0,
                 Which::Name(n) => name == n,
             })
         };
@@ -1682,7 +1705,7 @@ impl WorksheetDrawing {
         if let Some(new) = &edit.rename {
             let own = match which {
                 Which::Name(n) => Some(n.to_string()),
-                Which::Id(id) => self.name_of(id),
+                Which::Id(id) => self.name_of(id.0),
             };
             let new = new.to_lowercase();
             let same = |n: &String| n.to_lowercase() == new;
@@ -1693,7 +1716,7 @@ impl WorksheetDrawing {
         }
         let Some(at) = self.items().iter().position(is_it) else {
             return match which {
-                Which::Id(id) => self.edit_group_member(sizes, id, edit),
+                Which::Id(id) => self.edit_group_member(sizes, id.0, edit),
                 Which::Name(_) => Err(EditError::NotFound),
             };
         };
@@ -1883,12 +1906,12 @@ pub(crate) struct MirrorSettings<'a> {
 }
 
 /// Whether the object of an anchor is the mirror of the control `id`.
-fn mirrors_id(c: &super::AnchorContent, id: u32) -> bool {
+fn mirrors_id(c: &super::AnchorContent, id: ShapeId) -> bool {
     c.shape.as_ref().is_some_and(|s| {
         s.non_visual_shape_properties()
             .non_visual_drawing_properties()
             .control_shape_id()
-            == id
+            == Some(id)
     })
 }
 
@@ -1897,7 +1920,7 @@ impl WorksheetDrawing {
     /// `_x0000_s1025`) is: the `mc:AlternateContent` (of
     /// `alternate_content_collection`) Excel 2010 and later write it in
     /// (those written without one are read into one).
-    pub(crate) fn control_mirror(&self, id: u32) -> Option<usize> {
+    pub(crate) fn control_mirror(&self, id: ShapeId) -> Option<usize> {
         self.alternate_content_collection()
             .iter()
             .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
@@ -1905,7 +1928,7 @@ impl WorksheetDrawing {
 
     /// The name of the mirror of the control (or embedded object) whose
     /// shape is `id`.
-    pub(crate) fn mirror_name(&self, id: u32) -> Option<String> {
+    pub(crate) fn mirror_name(&self, id: ShapeId) -> Option<String> {
         self.alternate_content_collection()
             .iter()
             .flat_map(|k| k.anchors())
@@ -1923,7 +1946,7 @@ impl WorksheetDrawing {
 
     /// The number of the shape of the control whose mirror in the drawing
     /// is named `name` (1025 of `_x0000_s1025`).
-    pub(crate) fn mirror_named(&self, name: &str) -> Option<u32> {
+    pub(crate) fn mirror_named(&self, name: &str) -> Option<ShapeId> {
         self.alternate_content_collection()
             .iter()
             .flat_map(|k| k.anchors())
@@ -1934,7 +1957,7 @@ impl WorksheetDrawing {
                     .as_ref()?
                     .non_visual_shape_properties()
                     .non_visual_drawing_properties();
-                (nv.control_shape_id() != 0 && nv.name() == name).then(|| nv.control_shape_id())
+                nv.control_shape_id().filter(|_| nv.name() == name)
             })
     }
 
@@ -1971,7 +1994,7 @@ impl WorksheetDrawing {
     fn each_mirror_anchor(
         &mut self,
         m: Option<usize>,
-        id: u32,
+        id: ShapeId,
         f: &mut dyn FnMut(&mut DrawingAnchor),
     ) {
         match m {
@@ -1992,7 +2015,7 @@ impl WorksheetDrawing {
 
     /// The mirror `m` of the control `id` moved and sized to the box `b`
     /// (px): every anchor of it, and the transforms of their objects.
-    pub(crate) fn place_mirror(&mut self, m: Option<usize>, id: u32, sizes: &Sizes, b: Bx) {
+    pub(crate) fn place_mirror(&mut self, m: Option<usize>, id: ShapeId, sizes: &Sizes, b: Bx) {
         self.each_mirror_anchor(m, id, &mut |a| {
             a.set_bx(sizes, b);
             a.set_xfrm(b);
@@ -2000,7 +2023,7 @@ impl WorksheetDrawing {
     }
 
     /// The names the mirror `m` of the control `id` has.
-    pub(crate) fn mirror_names(&mut self, m: Option<usize>, id: u32) -> Vec<String> {
+    pub(crate) fn mirror_names(&mut self, m: Option<usize>, id: ShapeId) -> Vec<String> {
         let mut out = Vec::new();
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(mut o) = a.obj() {
@@ -2011,13 +2034,13 @@ impl WorksheetDrawing {
     }
 
     /// The mirror `m` of the control `id` named `name`.
-    pub(crate) fn rename_mirror(&mut self, m: Option<usize>, id: u32, name: &str) {
+    pub(crate) fn rename_mirror(&mut self, m: Option<usize>, id: ShapeId, name: &str) {
         self.each_mirror_anchor(m, id, &mut |a| a.set_name(name));
     }
 
     /// The text of the mirror `m` of the control `id` replaced (its
     /// shapes').
-    pub(crate) fn mirror_text(&mut self, m: Option<usize>, id: u32, text: &str) {
+    pub(crate) fn mirror_text(&mut self, m: Option<usize>, id: ShapeId, text: &str) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(Obj::Shape(sp)) = a.obj() {
                 set_text(sp, text);
@@ -2029,7 +2052,7 @@ impl WorksheetDrawing {
     /// anchor's `editAs` (of two cells), its `clientData`'s
     /// `fPrintsWithSheet` and `fLocksWithSheet`, its shape's `fLocksText`
     /// ("0" when off).
-    pub(crate) fn mirror_settings(&mut self, m: Option<usize>, id: u32, s: MirrorSettings<'_>) {
+    pub(crate) fn mirror_settings(&mut self, m: Option<usize>, id: ShapeId, s: MirrorSettings<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(p) = s.placement {
                 a.set_edit_as(p);
@@ -2048,7 +2071,7 @@ impl WorksheetDrawing {
     /// The text of the mirror `m` of the form button `id` formatted as its
     /// VML text box: its runs' font, its paragraphs' alignment, its body's
     /// vertical anchor and insets.
-    pub(crate) fn mirror_format(&mut self, m: Option<usize>, id: u32, f: &MirrorFormat<'_>) {
+    pub(crate) fn mirror_format(&mut self, m: Option<usize>, id: ShapeId, f: &MirrorFormat<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(Obj::Shape(sp)) = a.obj() {
                 if let Some(body) = sp.text_body_mut() {
@@ -2199,8 +2222,8 @@ fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
 /// [`WorksheetDrawing::listed_objects`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedObject {
-    /// Its id (`cNvPr/@id`; a control's mirror's, its shape's number).
-    pub id:      u32,
+    /// Its id (`cNvPr/@id`).
+    pub id:      ObjectId,
     /// Its name (`cNvPr/@name`).
     pub name:    String,
     /// The text of a shape (its paragraphs a line each); empty for the
@@ -2209,8 +2232,9 @@ pub struct ListedObject {
     /// The cell its top left corner is in (column, row; from 0), of an
     /// anchor of cells.
     pub from:    Option<(u32, u32)>,
-    /// The mirror of a form or `ActiveX` control.
-    pub control: bool,
+    /// The control (form or `ActiveX`) it is the mirror of: the number of
+    /// its VML shape (the same as `id`, as Excel writes the mirrors).
+    pub control: Option<ShapeId>,
 }
 
 impl WorksheetDrawing {
@@ -2224,7 +2248,7 @@ impl WorksheetDrawing {
             let Some((id, name)) = item.id_name() else {
                 continue;
             };
-            let control = item.is_control();
+            let control = item.control();
             let first = item.first();
             let from = first
                 .and_then(DrawingAnchor::from_marker)
@@ -2241,9 +2265,13 @@ impl WorksheetDrawing {
                 })
                 .unwrap_or_default();
             out.push(ListedObject {
-                id,
+                id: ObjectId(id),
                 name,
-                text: if control { String::new() } else { text },
+                text: if control.is_some() {
+                    String::new()
+                } else {
+                    text
+                },
                 from,
                 control,
             });
@@ -2268,14 +2296,16 @@ impl WorksheetDrawing {
                 EditAsValues::Absolute => a.bx(was),
                 EditAsValues::OneCell => {
                     let (x0, y0, x1, y1) = a.bx(was);
-                    let DrawingAnchor::Two(two) = &*a else { continue };
+                    let DrawingAnchor::Two(two) = &*a else {
+                        continue;
+                    };
                     let (x, y) = marker_xy(now, two.from_marker());
                     (x, y, x + (x1 - x0), y + (y1 - y0))
                 }
                 EditAsValues::TwoCell => continue,
             };
-            // (Written again even where its box reads the same: an offset past the end of a
-            // column made narrower goes into the next.)
+            // (Written again even where its box reads the same: an offset past
+            // the end of a column made narrower goes into the next.)
             a.set_bx(now, b);
             moved = true;
         }

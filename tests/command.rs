@@ -5,8 +5,15 @@
 use std::io::Cursor;
 
 use umya_spreadsheet::{
-    command::{BookPart, Command, SheetPart},
-    reader, writer, DefinedName, Workbook,
+    DefinedName,
+    Workbook,
+    command::{
+        BookPart,
+        Command,
+        SheetPart,
+    },
+    reader,
+    writer,
 };
 
 fn write(book: &Workbook) -> Vec<u8> {
@@ -46,15 +53,29 @@ fn a_sheet_removed_is_put_back_with_what_referred_to_it() {
     let before = write(&book);
     let undo = book.remove_sheet_undoable(1).unwrap();
     assert_eq!(book.sheet_count(), 2);
-    assert!(book.sheet(0).unwrap().cell("A1").unwrap().formula().contains("#REF!"));
+    assert!(
+        book.sheet(0)
+            .unwrap()
+            .cell("A1")
+            .unwrap()
+            .formula()
+            .contains("#REF!")
+    );
     // (The name local to the last sheet keeps its sheet.)
-    let here = book.defined_names().iter().find(|d| d.name() == "Here").unwrap();
+    let here = book
+        .defined_names()
+        .iter()
+        .find(|d| d.name() == "Here")
+        .unwrap();
     assert_eq!(here.local_sheet_id(), 1);
     let after = write(&book);
     let redo = book.run(undo).unwrap();
     assert_eq!(book.sheet_count(), 3);
     assert!(write(&book) == before, "put back");
-    assert_eq!(book.sheet(0).unwrap().cell("A1").unwrap().formula(), "Data!B2*2");
+    assert_eq!(
+        book.sheet(0).unwrap().cell("A1").unwrap().formula(),
+        "Data!B2*2"
+    );
     // Made again, undone again.
     let undo = book.run(redo).unwrap();
     assert!(write(&book) == after, "made again");
@@ -74,7 +95,11 @@ fn parts_of_a_sheet_and_of_the_workbook_are_put_back() {
     ]);
     let ws = book.sheet_mut(0).unwrap();
     ws.add_merge_cells("C3:D4");
-    ws.set_tab_color(umya_spreadsheet::Color::default().set_argb_str("FFFF0000").to_owned());
+    ws.set_tab_color(
+        umya_spreadsheet::Color::default()
+            .set_argb_str("FFFF0000")
+            .to_owned(),
+    );
     ws.sheet_views_mut().sheet_view_list_mut()[0].set_zoom_scale(150);
     ws.cell_mut("B2").set_value("new");
     ws.cell_mut("A2").set_value_number(4);
@@ -97,8 +122,14 @@ fn a_group_that_fails_leaves_the_workbook_as_it_was() {
     let before = write(&book);
     let cmd = Command::Group(vec![
         book.cells_now(0, &[(5, 5)]).unwrap(),
-        Command::TakeSheet { at: 0, names: None },
-        Command::TakeSheet { at: 9, names: None },
+        Command::TakeSheet {
+            at:    0,
+            names: None,
+        },
+        Command::TakeSheet {
+            at:    9,
+            names: None,
+        },
     ]);
     book.sheet_mut(0).unwrap().cell_mut("E5").set_value("x");
     let made = write(&book);
@@ -123,7 +154,11 @@ fn a_sheet_added_is_taken_out_with_the_names_as_they_were() {
         book.defined_names_mut().push(local);
         let after = write(&book);
         let take = Command::TakeSheet { at, names: None };
-        let undo = Command::Group(if names_first { vec![names, take] } else { vec![take, names] });
+        let undo = Command::Group(if names_first {
+            vec![names, take]
+        } else {
+            vec![take, names]
+        });
         let redo = book.run(undo).unwrap();
         assert!(write(&book) == before, "put back");
         let undo = book.run(redo).unwrap();

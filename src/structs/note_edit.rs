@@ -1,7 +1,7 @@
-//! Notes (the comments of cells) written as Excel's 新しいメモ writes them: the text in the
-//! note font of the workbook's Excel (ＭＳ Ｐゴシック 9pt in a Japanese workbook, Tahoma 9pt in
-//! another), the box 128 × 79 pixels beside the cell, placed by the sheet's column widths and
-//! row heights.
+//! Notes (the comments of cells) written as Excel's 新しいメモ writes them: the
+//! text in the note font of the workbook's Excel (ＭＳ Ｐゴシック 9pt in a
+//! Japanese workbook, Tahoma 9pt in another), the box 128 × 79 pixels beside
+//! the cell, placed by the sheet's column widths and row heights.
 
 use crate::{
     drawingml::sizes::Sizes,
@@ -18,9 +18,9 @@ use crate::{
     },
 };
 
-/// The text of a note as Excel writes it: one run in the note font, of the note's color.
-/// `japanese`: in the note font of Japanese Excel (ＭＳ Ｐゴシック), else of English Excel
-/// (Tahoma).
+/// The text of a note as Excel writes it: one run in the note font, of the
+/// note's color. `japanese`: in the note font of Japanese Excel (ＭＳ
+/// Ｐゴシック), else of English Excel (Tahoma).
 #[must_use]
 pub fn note_rich_text(text: &str, japanese: bool) -> RichText {
     let mut font = Font::default();
@@ -45,18 +45,20 @@ pub fn note_rich_text(text: &str, japanese: bool) -> RichText {
 }
 
 impl Comment {
-    /// Gives the note the text `text` in the note font ([`note_rich_text`]): its author and
-    /// box stay.
+    /// Gives the note the text `text` in the note font ([`note_rich_text`]):
+    /// its author and box stay.
     pub fn set_note_text(&mut self, text: &str, japanese: bool) -> &mut Self {
-        self.text_mut().set_rich_text(note_rich_text(text, japanese));
+        self.text_mut()
+            .set_rich_text(note_rich_text(text, japanese));
         self
     }
 
-    /// A new note of the cell `(col, row)` (from 1) as Excel's 新しいメモ makes it: by
-    /// `author`, its text in the note font, its box hidden, 128 × 79 pixels, 15 pixels into
-    /// the next column and into the row above (2 into the first row), anchored to the cells
-    /// under it as `sizes` has them.
+    /// A new note of the cell `(col, row)` (from 1) as Excel's 新しいメモ makes
+    /// it: by `author`, its text in the note font, its box hidden, 128 × 79
+    /// pixels, 15 pixels into the next column and into the row above (2 into
+    /// the first row), anchored to the cells under it as `sizes` has them.
     #[must_use]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn new_note(
         (col, row): (u32, u32),
         text: &str,
@@ -75,7 +77,8 @@ impl Comment {
         let (c2, dx2, r2, dy2) = sizes.marker(left + 128.0, top + 79.0);
         let shape = note.shape_mut();
         shape.set_style(format!(
-            "position:absolute;margin-left:{}pt;margin-top:{}pt;width:96pt;height:59.25pt;z-index:1;visibility:hidden",
+            "position:absolute;margin-left:{}pt;margin-top:{}pt;width:96pt;height:59.25pt;z-index:\
+             1;visibility:hidden",
             left * 0.75,
             top * 0.75
         ));
@@ -94,10 +97,11 @@ impl Comment {
 }
 
 impl Worksheet {
-    /// Adds the note `note` (made by [`Comment::new_note`]). A sheet without a VML drawing gets
-    /// one whose shapes are numbered in `new_block` ([`Workbook::new_vml_block`]: a block no
-    /// other sheet's drawing has); the frame of a note on a sheet with one is numbered after
-    /// the others in its first block.
+    /// Adds the note `note` (made by [`Comment::new_note`]). A sheet without a
+    /// VML drawing gets one whose shapes are numbered in `new_block`
+    /// ([`Workbook::new_vml_block`]: a block no other sheet's drawing has); the
+    /// frame of a note on a sheet with one is numbered after the others in its
+    /// first block.
     pub fn add_note(&mut self, mut note: Comment, new_block: u32) {
         if !self.has_legacy_drawing() {
             note.shape_mut()
@@ -106,11 +110,12 @@ impl Worksheet {
         self.comments_mut().push(note);
     }
 
-    /// Gives the cell `(col, row)` (from 1) the note `text` as Excel writes it: in place of the
-    /// text of the note it has (its author and box stay), or a new note by `author`
-    /// ([`Comment::new_note`]; the box placed by the sheet's sizes, of the default font
-    /// `font`); None takes its note away. `japanese`: in the note font of Japanese Excel.
-    /// A sheet without a VML drawing gets one whose shapes are numbered in `new_block`
+    /// Gives the cell `(col, row)` (from 1) the note `text` as Excel writes it:
+    /// in place of the text of the note it has (its author and box stay), or a
+    /// new note by `author` ([`Comment::new_note`]; the box placed by the
+    /// sheet's sizes, of the default font `font`); None takes its note away.
+    /// `japanese`: in the note font of Japanese Excel. A sheet without a VML
+    /// drawing gets one whose shapes are numbered in `new_block`
     /// ([`Workbook::new_vml_block`]: a block no other sheet's drawing has).
     /// Returns whether the cell had a note.
     pub fn put_note(
@@ -122,9 +127,7 @@ impl Worksheet {
         japanese: bool,
         new_block: u32,
     ) -> bool {
-        let at = |c: &Comment| {
-            c.coordinate().col_num() == col && c.coordinate().row_num() == row
-        };
+        let at = |c: &Comment| c.coordinate().col_num() == col && c.coordinate().row_num() == row;
         let found = self.comments().iter().position(at);
         match (text, found) {
             (None, None) => false,
@@ -147,16 +150,18 @@ impl Worksheet {
 }
 
 impl Workbook {
-    /// Whether the notes of the workbook are in the note font of Japanese Excel: its default
-    /// font's name is not ASCII (游ゴシック, ＭＳ Ｐゴシック...).
+    /// Whether the notes of the workbook are in the note font of Japanese
+    /// Excel: its default font's name is not ASCII (游ゴシック, ＭＳ
+    /// Ｐゴシック...).
     #[must_use]
     pub fn japanese_notes(&self) -> bool {
         self.default_font()
             .is_some_and(|(name, _)| !name.is_empty() && !name.is_ascii())
     }
 
-    /// [`Worksheet::put_note`] on the sheet `sheet` (from 0), with the workbook's default font
-    /// and the note font of its Excel ([`Workbook::japanese_notes`]).
+    /// [`Worksheet::put_note`] on the sheet `sheet` (from 0), with the
+    /// workbook's default font and the note font of its Excel
+    /// ([`Workbook::japanese_notes`]).
     ///
     /// # Errors
     /// No such sheet.
@@ -177,6 +182,7 @@ impl Workbook {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
 
@@ -195,7 +201,8 @@ mod tests {
         let font = run.run_properties().unwrap();
         assert_eq!(font.name(), "MS P ゴシック");
         assert_eq!(font.size(), 9.0);
-        // (Beside the cell: 15 pixels into column C and into row 1, 128 × 79 pixels.)
+        // (Beside the cell: 15 pixels into column C and into row 1, 128 × 79
+        // pixels.)
         let sizes = Sizes::of(ws, book.font_metrics());
         let a = note.shape().client_data().anchor();
         // (The VML anchor's offsets are pixels.)
@@ -216,8 +223,8 @@ mod tests {
         assert!(book.sheet(0).unwrap().comments().is_empty());
     }
 
-    /// The VML drawing made for the notes of a sheet has a block of shape numbers no other
-    /// sheet's has; its notes are numbered in it.
+    /// The VML drawing made for the notes of a sheet has a block of shape
+    /// numbers no other sheet's has; its notes are numbered in it.
     #[test]
     fn the_notes_of_another_sheet_are_numbered_in_a_block_of_their_own() {
         let mut book = crate::new_file();
@@ -225,10 +232,11 @@ mod tests {
         book.put_note(0, (1, 1), Some("a"), "me").unwrap();
         book.put_note(1, (1, 1), Some("b"), "me").unwrap();
         book.put_note(1, (2, 2), Some("c"), "me").unwrap();
-        let ids = |i: usize| {
-            crate::writer::xlsx::vml_drawing::shape_ids(book.sheet(i).unwrap())
-        };
+        let ids = |i: usize| crate::writer::xlsx::vml_drawing::shape_ids(book.sheet(i).unwrap());
         assert_eq!((ids(0).comments, ids(0).blocks), (vec![1025], vec![1]));
-        assert_eq!((ids(1).comments, ids(1).blocks), (vec![2049, 2050], vec![2]));
+        assert_eq!(
+            (ids(1).comments, ids(1).blocks),
+            (vec![2049, 2050], vec![2])
+        );
     }
 }

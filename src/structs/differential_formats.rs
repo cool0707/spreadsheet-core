@@ -111,14 +111,14 @@ impl DifferentialFormats {
                     .filter(|n| n.number_format_id() == 999_999)
                     .map(super::NumberingFormat::format_code);
                 let id = match code {
-                    Some(code) => match ids.iter().find(|(c, _)| *c == code) {
-                        Some((_, id)) => *id,
-                        None => {
+                    Some(code) => {
+                        let found = ids.iter().find(|(c, _)| *c == code).map(|(_, id)| *id);
+                        found.unwrap_or_else(|| {
                             next += 1;
                             ids.push((code, next));
                             next
-                        }
-                    },
+                        })
+                    }
                     None => 0,
                 };
                 differential_format.write_to_tag(writer, "dxf", id);

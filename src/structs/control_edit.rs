@@ -16,6 +16,7 @@ use std::fmt;
 use crate::{
     drawingml::sizes::Sizes,
     structs::{
+        ShapeId,
         Worksheet,
         activex_stream::{
             AUTO_SIZE,
@@ -515,11 +516,11 @@ struct Controls {
 pub type LinkedValue = (String, String);
 
 impl Controls {
-    fn shape(&self, id: u32) -> Option<usize> {
+    fn shape(&self, id: ShapeId) -> Option<usize> {
         self.vml.iter().position(|s| s.shape_id() == id)
     }
 
-    fn mirror(&self, id: u32) -> Option<usize> {
+    fn mirror(&self, id: ShapeId) -> Option<usize> {
         self.drawing.control_mirror(id)
     }
 
@@ -531,7 +532,12 @@ impl Controls {
     }
 
     /// Moved and sized, or deleted.
-    fn change(&mut self, sizes: &Sizes, id: u32, edit: &ControlEdit) -> Result<(), ControlError> {
+    fn change(
+        &mut self,
+        sizes: &Sizes,
+        id: ShapeId,
+        edit: &ControlEdit,
+    ) -> Result<(), ControlError> {
         let entry = self.list.get(id);
         let activex = entry.is_some_and(SheetControl::is_activex);
         let shape = self.shape(id);
@@ -625,7 +631,7 @@ impl Controls {
     /// the cell then).
     fn configure(
         &mut self,
-        id: u32,
+        id: ShapeId,
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         if self.list.get(id).is_some_and(SheetControl::is_activex) {
@@ -756,7 +762,9 @@ impl Controls {
                 .filter(|r| !r.is_empty());
             let count = items.as_deref().map_or(0, cells_of);
             if sel > count {
-                return Err(ControlError::ItemOutOfRange(usize::try_from(count).unwrap_or(0)));
+                return Err(ControlError::ItemOutOfRange(
+                    usize::try_from(count).unwrap_or(0),
+                ));
             }
             set.push(("sel", "Sel", Some(sel.to_string())));
         }
@@ -890,7 +898,7 @@ impl Controls {
     /// linked cell and items in its `controlPr`.
     fn configure_activex(
         &mut self,
-        id: u32,
+        id: ShapeId,
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         let Some(ControlPart::ActiveX(part)) = self.list.get(id).and_then(SheetControl::part)
@@ -1121,7 +1129,7 @@ impl Controls {
     /// Its settings in `<controls>` (`controlPr`): オブジェクトを印刷する,
     /// ロック ("0" when off), 代替テキスト, オブジェクトの位置関係 (its
     /// anchor's `moveWithCells`, `sizeWithCells`).
-    fn sheet_settings(&mut self, id: u32, edit: &ControlEdit) -> Result<(), ControlError> {
+    fn sheet_settings(&mut self, id: ShapeId, edit: &ControlEdit) -> Result<(), ControlError> {
         let pr = self.list.get_mut(id).and_then(SheetControl::properties_mut);
         let Some(pr) = pr else {
             // (Its VML shape has the others too.)
@@ -1152,7 +1160,7 @@ impl Controls {
     /// `x:MoveWithCells` and `x:SizeWithCells` there when it does not move or
     /// size with the cells, `x:PrintObject`, `x:Locked` and `x:LockText` False
     /// when off) and its mirror in the drawing.
-    fn placed(&mut self, id: u32, edit: &ControlEdit) -> Result<(), ControlError> {
+    fn placed(&mut self, id: ShapeId, edit: &ControlEdit) -> Result<(), ControlError> {
         if let Some(i) = self.shape(id) {
             let s = &mut self.vml[i];
             let mut drop: Vec<&str> = Vec::new();
@@ -1213,7 +1221,7 @@ impl Controls {
     /// clicked (its `controlPr`'s `macro` and its VML `x:FmlaMacro`).
     fn shown_and_macro(
         &mut self,
-        id: u32,
+        id: ShapeId,
         hidden: Option<bool>,
         macro_name: Option<&Option<String>>,
     ) {
@@ -1236,7 +1244,7 @@ impl Controls {
 
     /// Named `new`: in `<controls>`, in its mirror, and (an `ActiveX`
     /// control) in its VML shape (named after it).
-    fn rename(&mut self, id: u32, new: &str) -> Result<(), ControlError> {
+    fn rename(&mut self, id: ShapeId, new: &str) -> Result<(), ControlError> {
         let entry = self.list.get(id);
         if entry.is_some_and(SheetControl::is_activex) {
             let mut chars = new.chars();
@@ -1304,7 +1312,7 @@ impl Worksheet {
     /// named `name`: of the sheet's controls, else of the mirrors in its
     /// drawing.
     #[must_use]
-    pub fn control_named(&self, name: &str) -> Option<u32> {
+    pub fn control_named(&self, name: &str) -> Option<ShapeId> {
         self.sheet_controls()
             .list()
             .iter()
@@ -1324,7 +1332,7 @@ impl Worksheet {
     /// as it shows: a form control's of its text box, an `ActiveX`
     /// control's caption. None when it has none.
     #[must_use]
-    pub fn control_text(&self, id: u32) -> Option<String> {
+    pub fn control_text(&self, id: ShapeId) -> Option<String> {
         if let Some(ControlPart::ActiveX(part)) =
             self.sheet_controls().get(id).and_then(SheetControl::part)
         {
@@ -1358,7 +1366,7 @@ impl Worksheet {
     pub fn edit_control(
         &mut self,
         sizes: &Sizes,
-        id: u32,
+        id: ShapeId,
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         let mut c = Controls {

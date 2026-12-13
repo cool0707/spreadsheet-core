@@ -167,7 +167,7 @@ impl Worksheet {
                         outline:        self.outline_properties.clone(),
                         format:         self.sheet_format_properties.clone(),
                         pr_attributes:  self.sheet_pr_attributes.clone(),
-                        phonetic:       self.phonetic_properties.clone(),
+                        phonetic:       self.phonetic_properties,
                         ignored_errors: self.ignored_errors.clone(),
                         full_calc:      self.full_calc_on_load,
                     }));

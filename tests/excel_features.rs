@@ -20,6 +20,7 @@ use std::{
 };
 
 use umya_spreadsheet::{
+    ObjectId,
     Workbook,
     reader,
     writer,
@@ -527,7 +528,7 @@ fn smartart_survives_a_round_trip() {
         .worksheet_drawing_mut()
         .edit_object(
             &umya_spreadsheet::drawingml::sizes::Sizes::new(64.0, 20.0),
-            umya_spreadsheet::structs::drawing::spreadsheet::Which::Id(8),
+            umya_spreadsheet::structs::drawing::spreadsheet::Which::Id(ObjectId(8)),
             &edit,
         )
         .unwrap();

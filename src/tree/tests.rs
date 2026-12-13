@@ -106,7 +106,14 @@ fn an_element_of_a_stream_declares_the_namespaces_it_uses() {
 fn vml_line_breaks() {
     let xml = b"<v:textbox><div>one<br>two<br>three</div></v:textbox>";
     assert!(Tree::parse(xml).is_err());
-    let tree = Tree::parse_with(xml, ReadOptions { lenient_br: true, ..ReadOptions::default() }).unwrap();
+    let tree = Tree::parse_with(
+        xml,
+        ReadOptions {
+            lenient_br: true,
+            ..ReadOptions::default()
+        },
+    )
+    .unwrap();
     assert_eq!(
         tree.to_xml(),
         "<v:textbox><div>one<br/>two<br/>three</div></v:textbox>"
@@ -114,7 +121,10 @@ fn vml_line_breaks() {
     // `<br></br>` and `<br/>` too; an empty element with its end stays so.
     let tree = Tree::parse_with(
         b"<div>a<br></br>b<br/>c</div>",
-        ReadOptions { lenient_br: true, ..ReadOptions::default() },
+        ReadOptions {
+            lenient_br: true,
+            ..ReadOptions::default()
+        },
     )
     .unwrap();
     assert_eq!(tree.to_xml(), "<div>a<br/>b<br/>c</div>");
@@ -779,7 +789,10 @@ fn elements_by_local_name() {
     )
     .unwrap();
     let n = tree.top().unwrap();
-    assert_eq!((n.name(), n.qname(), n.attr("k")), ("r", "a:r", Some("v & w")));
+    assert_eq!(
+        (n.name(), n.qname(), n.attr("k")),
+        ("r", "a:r", Some("v & w"))
+    );
     // (The declarations of namespaces are not attributes.)
     assert_eq!(n.attrs().collect::<Vec<_>>(), [("k", "v & w")]);
     assert_eq!(n.val_flag("b"), Some(false));
@@ -794,9 +807,16 @@ fn elements_by_local_name() {
     assert_eq!(n.path(&["c", "d"]).unwrap().parent(), Some(c));
     assert_eq!(n.parent(), None);
     assert!(!n.flag("k", true) && n.flag("none", true));
-    assert_eq!(n.elements().map(Element::name).collect::<Vec<_>>(), ["b", "c"]);
+    assert_eq!(
+        n.elements().map(Element::name).collect::<Vec<_>>(),
+        ["b", "c"]
+    );
     let t = Tree::read(b"<a><t>1</t><b><t>2<t>3</t></t></b></a>").unwrap();
-    assert_eq!(t.top().unwrap().find_all("t").len(), 2, "not below those found");
+    assert_eq!(
+        t.top().unwrap().find_all("t").len(),
+        2,
+        "not below those found"
+    );
     let n = Tree::read(b"<tx><rich><bodyPr/><p><r><t>A</t></r><r><t>B</t></r></p><p><r><t> C </t></r></p></rich></tx>").unwrap();
     assert_eq!(n.top().unwrap().rich_text(), "AB\n C");
 }

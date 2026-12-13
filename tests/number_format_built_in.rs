@@ -46,8 +46,18 @@ fn a_format_the_file_defines_is_not_built_in() {
 
     let format = |file: &[u8], at: &str| {
         let book = reader::xlsx::read_reader(Cursor::new(file)).unwrap();
-        let f = book.sheet(0).unwrap().style(at).number_format().unwrap().clone();
-        (f.number_format_id(), f.format_code().to_string(), f.is_built_in())
+        let f = book
+            .sheet(0)
+            .unwrap()
+            .style(at)
+            .number_format()
+            .unwrap()
+            .clone();
+        (
+            f.number_format_id(),
+            f.format_code().to_string(),
+            f.is_built_in(),
+        )
     };
     assert_eq!(format(&file, "A1"), (14, "m/d/yyyy".into(), true));
     assert!(!format(&file, "A2").2);

@@ -28,11 +28,11 @@ use umya_spreadsheet::{
         ObjectName,
         ObjectPlace,
     },
-    writer,
     tree::{
         Element,
         Tree,
     },
+    writer,
 };
 
 /// A workbook with a table of data on its first sheet: names in row 1,
@@ -366,7 +366,7 @@ fn in_order(node: Element<'_>, parent: &str, what: &str) {
     let list = if node.name() == "ser" {
         Some(series_order(parent))
     } else {
-        order(&node.name())
+        order(node.name())
     };
     if let Some(list) = list {
         let mut at = 0;
@@ -375,7 +375,11 @@ fn in_order(node: Element<'_>, parent: &str, what: &str) {
                 .iter()
                 .position(|n| *n == child.name())
                 .unwrap_or_else(|| {
-                    panic!("{what}: <{}> is not a child of <{}>", child.name(), node.name())
+                    panic!(
+                        "{what}: <{}> is not a child of <{}>",
+                        child.name(),
+                        node.name()
+                    )
                 });
             assert!(
                 i >= at,
@@ -591,7 +595,10 @@ fn round(book: &Workbook) -> (Workbook, Vec<u8>) {
 #[test]
 fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
     let mut book = book();
-    let sizes = Sizes::of(book.sheet(0).unwrap(), umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11);
+    let sizes = Sizes::of(
+        book.sheet(0).unwrap(),
+        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+    );
     let spec = settled(&ChartSpec::from_source(
         &book,
         0,

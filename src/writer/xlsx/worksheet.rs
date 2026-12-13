@@ -245,6 +245,7 @@ fn write_worksheet_properties(
 ///
 /// * `writer` - The XML writer to write to
 /// * `worksheet` - The worksheet containing dimension and view settings
+///
 /// (`row_height`: of a row of the workbook's default font.)
 fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet, row_height: f64) {
     write_start_tag(

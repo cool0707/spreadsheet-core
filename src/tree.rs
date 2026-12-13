@@ -2297,12 +2297,12 @@ fn escape_attribute<S: Sink>(s: &str, out: &mut S) {
 mod element;
 mod unknown;
 
+pub use element::Element;
 #[cfg(test)]
 pub(crate) use element::{
     parse,
     parse_lenient,
 };
-pub use element::Element;
 pub use unknown::Unknown;
 pub(crate) use unknown::{
     NamespaceScope,

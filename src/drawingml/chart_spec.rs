@@ -26,6 +26,7 @@ use crate::{
     Worksheet,
     structs::{
         CellRawValue,
+        ObjectId,
         drawing::spreadsheet::{
             AddError,
             AddObject,
@@ -632,9 +633,7 @@ fn rich_text(title: Element<'_>) -> Option<String> {
     let rich = title.child("tx")?.child("rich")?;
     let lines: Vec<String> = rich
         .children("p")
-        .map(|p| {
-            p.find_all("t").into_iter().map(|t| t.text()).collect()
-        })
+        .map(|p| p.find_all("t").into_iter().map(Element::text).collect())
         .collect();
     Some(lines.join("\n"))
 }
@@ -762,7 +761,10 @@ impl ChartSpec {
                                 }
                                 texts.resize(i + 1, String::new());
                             }
-                            texts[i] = pt.child("v").map(|v| v.text().into_owned()).unwrap_or_default();
+                            texts[i] = pt
+                                .child("v")
+                                .map(|v| v.text().into_owned())
+                                .unwrap_or_default();
                         }
                         Some(Categories::Texts(texts))
                     }
@@ -1594,7 +1596,7 @@ impl Workbook {
         place: Option<ObjectPlace>,
         name: ObjectName,
         lang: &str,
-    ) -> Result<u32, AddError> {
+    ) -> Result<ObjectId, AddError> {
         let xml = self.chart_xml(sheet, spec, lang).into_bytes();
         let add = AddObject {
             object: NewObject::Chart { xml },
@@ -1616,7 +1618,7 @@ impl Workbook {
     pub fn set_chart(
         &mut self,
         sheet: usize,
-        id: u32,
+        id: ObjectId,
         spec: &ChartSpec,
         lang: &str,
     ) -> Result<(), EditError> {
@@ -1632,7 +1634,7 @@ impl Worksheet {
     /// The chart `id` of the sheet; None when there is none, or it is one
     /// that is not made here ([`ChartSpec::read`]).
     #[must_use]
-    pub fn chart_spec(&self, id: u32) -> Option<ChartSpec> {
+    pub fn chart_spec(&self, id: ObjectId) -> Option<ChartSpec> {
         ChartSpec::read(&self.worksheet_drawing().chart_xml(id)?)
     }
 }

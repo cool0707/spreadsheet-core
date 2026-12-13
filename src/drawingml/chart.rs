@@ -218,12 +218,7 @@ impl DataSource {
             .unwrap_or_default();
         let cache = r
             .elements()
-            .find(|c| {
-                matches!(
-                    c.name(),
-                    "numCache" | "strCache" | "multiLvlStrCache"
-                )
-            })
+            .find(|c| matches!(c.name(), "numCache" | "strCache" | "multiLvlStrCache"))
             .unwrap_or(r);
         let cache = if cache.name() == "multiLvlStrCache" {
             cache.children("lvl").next().unwrap_or(cache)
@@ -250,7 +245,10 @@ impl DataSource {
                 points.resize(idx + 1, None);
             }
             points[idx] = Some(CachedPoint {
-                text:   p.child("v").map(|v| v.text().into_owned()).unwrap_or_default(),
+                text:   p
+                    .child("v")
+                    .map(|v| v.text().into_owned())
+                    .unwrap_or_default(),
                 format: p
                     .attr("formatCode")
                     .map_or_else(|| format.clone(), str::to_string),

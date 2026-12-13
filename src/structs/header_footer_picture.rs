@@ -4,6 +4,8 @@
 //! `CFFIRST`) with its image as a part of its own; the model keeps that
 //! drawing as it was read, and reads and puts the pictures here.
 
+use std::fmt::Write as _;
+
 use super::Worksheet;
 use crate::structs::kept_parts::KeptPart;
 
@@ -143,14 +145,15 @@ impl Worksheet {
             let (ext, mime) = crate::structs::drawing::spreadsheet::picture_info(&p.data)
                 .map_or(("png", "image/png"), |(ext, mime, _)| (ext, mime));
             let n = i + 1;
-            vml.push_str(&format!(
+            let _ = write!(
+                vml,
                 "<v:shape id=\"{}\" o:spid=\"_x0000_s{}\" type=\"#_x0000_t75\"\n  style='position:absolute;margin-left:0;margin-top:0;width:{}pt;height:{}pt;\n  z-index:{n}'>\n  <v:imagedata o:relid=\"rId{n}\" o:title=\"{}\"/>\n  <o:lock v:ext=\"edit\" rotation=\"t\"/>\n </v:shape>",
                 quick_xml::escape::escape(p.at.as_str()),
                 block as usize * 1024 + n,
                 round(p.width),
                 round(p.height),
                 quick_xml::escape::escape(p.title.as_str()),
-            ));
+            );
             images.push((format!("image{n}.{ext}"), mime, p.data.clone()));
         }
         vml.push_str("</xml>");

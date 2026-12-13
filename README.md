@@ -323,6 +323,14 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
   フォームコントロールのプロパティ（`ctrlProps`。`FormControlProperties`: スキーマの属性を順に）、ActiveX の部品とデータ（`ActiveXPart`。クラスと保存の仕方、`.bin`）、
   VML の図形（`Worksheet::vml_controls`。`VmlControlShape` の木と `x:ClientData` の設定の読み書き）、描画の写し（3 の仕組み）。読んで描くのは `drawingml::controls`。
   変えるのは `Worksheet::edit_control`（2.5）、新しく作るのは `Workbook::add_form_control` / `add_activex_control`（2.6）。
+- 描画のオブジェクトとコントロールを指す 2 つの番号は型で分ける: `ShapeId`（VML の図形の番号。`_x0000_s1025` の 1025。シートの `control/@shapeId`・`oleObject/@shapeId`、
+  写しの `a14:compatExt/@spid`。コントロール・埋め込みオブジェクト・メモの枠）と `ObjectId`（描画のオブジェクトの `cNvPr/@id`。図形・絵・グラフの枠・グループとその中のもの・コントロールの写し）。
+  コントロールの写しは両方を持ち、Excel は同じ値で書くので、`u32` のままだと片方を他方として渡せてしまう（2026-12-13 まではそうだった）。
+  `ShapeId` を受けて返すもの: `Worksheet::edit_control`・`control_named`・`control_text`、`SheetControl::shape_id`・`SheetControls::get` / `get_mut` / `remove`、`Control::shape_id`、
+  `embedded_shape_ids`、`spid_number`、`VmlControlShape::shape_id`、`NonVisualDrawingProperties::control_shape_id`（写しでなければ None）・`set_control_shape_id`、
+  `add_form_control` / `add_activex_control` の戻り値、`NewFormControl::shape`。`ObjectId` を受けて返すもの: `Which::Id`、`ListedObject::id`、`AddObject::id`、`CopyOf::id`、
+  `add_object`・`duplicate_object`・`Workbook::add_chart` の戻り値、`object_ids`、`chart_frames`、`chart_xml`・`set_chart_xml`・`Workbook::set_chart`・`Worksheet::chart_spec`。
+  `ListedObject::control` はコントロールの写しのときにそのコントロールの `ShapeId`。ファイルの属性をそのまま映す構造体の値（`NonVisualDrawingProperties::id` など）は `u32` のまま。
 - RAS の `crates/ras-ovba` には、バイトを保つ OPC パッケージの操作が残る。`pack` / `unpack`、シートの操作、`.xlsb` の読み取りなど。これらは変更のないパートを元のバイトのまま残すために、わざとこのクレートのモデルを通さない。
 
 ### 2.3 描画のオブジェクトの編集
@@ -350,7 +358,7 @@ RAS の `patch`（`ras book edit` の図形の編集）の規則を、このク�
 RAS の `patch` の図形・絵・グラフの作成と複製を、このクレートのモデルの上に移したもの（ROADMAP の 74 の (2)）。どれも Excel 2021 が作るものと同じ XML を作り、ほかのオブジェクトの上に置く。
 新しいオブジェクトの id は、2 からで、どのオブジェクトも持たない最も小さいもの（グループの中のもの、コントロールの写しも数える）。失敗したときは何も変えない。
 
-- `WorksheetDrawing::add_object(&Sizes, &AddObject) -> Result<u32, AddError>`: 図形（`NewObject::Shape`。形・文字・反転。テキスト ボックスと線の既定の書式も）、
+- `WorksheetDrawing::add_object(&Sizes, &AddObject) -> Result<ObjectId, AddError>`: 図形（`NewObject::Shape`。形・文字・反転。テキスト ボックスと線の既定の書式も）、
   絵（`NewObject::Picture`。PNG・JPEG・GIF・BMP の大きさを読む。1 つのセルのアンカー。部品の名前はブックで重ならないもの `Workbook::free_media_name(ext)`）、
   グラフ（`NewObject::Chart`。グラフの部品の XML はプログラムが作る。名前が重なると `AddError::NameTaken`）。名前は与えたものか、`ObjectName::Numbered(基)` で「基 id-1」。
   大きさを与えない図形と絵はそれぞれの既定の大きさ（`shape_size`・`picture_info`）、グラフは `CHART_SIZE`。
@@ -366,7 +374,7 @@ RAS の `patch` の図形・絵・グラフの作成と複製を、このクレ�
   - 変更は、`ChartSpec` が持つものから部品を書き直す: Excel で付けたそれ以外の設定（色・フォント・軸のオプション）は新しいグラフのものに戻る。
   - Excel での確認（作った各種類のグラフを修復なしで開くか）はまだしていない。`cargo run --example charts_all_kinds` が全種類のグラフを 1 つのブックに作る（`tests/result_files/charts_all_kinds.xlsx`）ので、それを Excel で開いて確かめる。テストはスキーマの子要素の順序・軸の相互参照・読み戻しを確かめている（`tests/chart_spec.rs`）。
 - `Worksheet::control_named(name)`: 名前でコントロールの図形の番号を探す（シートの `controls`、無ければ描画の写し）。
-- `Worksheet::listed_objects()` / `WorksheetDrawing::listed_objects()`: 描画のオブジェクトを Excel の `Shapes` の順に（`ListedObject`: id・名前・図形の文字・左上のセル・コントロールの写しか）。
+- `Worksheet::listed_objects()` / `WorksheetDrawing::listed_objects()`: 描画のオブジェクトを Excel の `Shapes` の順に（`ListedObject`: id・名前・図形の文字・左上のセル・コントロールの写しならそのコントロールの図形の番号）。
   グループの中のものは並べない。埋め込みオブジェクトの写しも描画の中の位置に並ぶ。図形の文字は段落ごとに 1 行、改行（`a:br`）とフィールド（`a:fld`）も入れる（`Paragraph` は読まない子として持つ）。
   `Worksheet::control_text(shape_id)`: コントロールの見せる文字（フォームコントロールはテキスト ボックス、ActiveX はキャプション）。RAS は `find`（見せるものでオブジェクトを探す）をこれで行う。
 

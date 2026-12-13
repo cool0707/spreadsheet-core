@@ -1,4 +1,5 @@
-//! A CR in the text of a cell is written as Excel writes it (`_x000D_`): read back, it is there.
+//! A CR in the text of a cell is written as Excel writes it (`_x000D_`): read
+//! back, it is there.
 
 #[test]
 fn a_cr_in_a_cell_is_read_back() {

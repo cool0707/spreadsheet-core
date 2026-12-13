@@ -19,11 +19,11 @@ use umya_spreadsheet::{
         package::Package,
     },
     reader,
-    writer,
     tree::{
         Element,
         Tree,
     },
+    writer,
 };
 
 struct Files(HashMap<String, Vec<u8>>);
@@ -115,7 +115,12 @@ fn element(n: Element<'_>) -> String {
     let mut attrs: Vec<String> = n.attrs().map(|(k, v)| format!("{k}={v}")).collect();
     attrs.sort();
     let children: Vec<String> = n.elements().map(element).collect();
-    format!("<{} {attrs:?} {:?}>{}", n.name(), n.text(), children.join(""))
+    format!(
+        "<{} {attrs:?} {:?}>{}",
+        n.name(),
+        n.text(),
+        children.join("")
+    )
 }
 
 /// A tree as [`element`] gives its top element.

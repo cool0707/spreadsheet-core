@@ -40,6 +40,7 @@ use crate::{
     },
     structs::{
         MediaObject,
+        ObjectId,
         drawing::{
             FillRectangle,
             Outline,
@@ -260,7 +261,7 @@ pub struct AddObject {
     /// Where (`None`: at the top left of the sheet, of its own size).
     pub place:  Option<ObjectPlace>,
     pub name:   ObjectName,
-    pub id:     Option<u32>,
+    pub id:     Option<ObjectId>,
 }
 
 /// Why an object was not put on a drawing, or duplicated (nothing is changed
@@ -314,7 +315,7 @@ pub struct CopyOf<'a> {
     /// A text box.
     pub text_box: bool,
     /// The id and name of the object copied.
-    pub id:       u32,
+    pub id:       ObjectId,
     pub name:     &'a str,
 }
 
@@ -560,10 +561,10 @@ struct Renumber<'a> {
 impl Renumber<'_> {
     /// The id and name of the next object of the copy.
     fn next(&mut self, of: &CopyOf<'_>) -> (u32, String) {
-        let id = self.fresh.get(self.next).copied().unwrap_or(of.id);
+        let id = self.fresh.get(self.next).copied().unwrap_or(of.id.0);
         let first = self.next == 0;
         self.next += 1;
-        self.map.insert(of.id, id);
+        self.map.insert(of.id.0, id);
         if let (true, Some(r)) = (first, self.rename) {
             return (id, r.to_string());
         }
@@ -585,7 +586,7 @@ impl Renumber<'_> {
             element,
             preset,
             text_box,
-            id: nv.id(),
+            id: ObjectId(nv.id()),
             name: &name,
         });
         nv.set_id(id);
@@ -684,7 +685,7 @@ impl Renumber<'_> {
                 element: &element,
                 preset: &preset,
                 text_box,
-                id: old_id,
+                id: ObjectId(old_id),
                 name: &name,
             });
             tree.set_attribute(pr, "id", id.to_string());
@@ -773,7 +774,12 @@ pub(super) fn frames_chart(c: &super::super::AnchorContent) -> bool {
 impl WorksheetDrawing {
     /// The ids of the objects of the drawing (and of those in groups).
     #[must_use]
-    pub fn object_ids(&self) -> HashSet<u32> {
+    pub fn object_ids(&self) -> HashSet<ObjectId> {
+        self.ids().into_iter().map(ObjectId).collect()
+    }
+
+    /// [`Self::object_ids`] as numbers.
+    pub(crate) fn ids(&self) -> HashSet<u32> {
         let mut out = HashSet::new();
         for item in self.items() {
             match item.group() {
@@ -788,19 +794,20 @@ impl WorksheetDrawing {
     /// chart of the newer kinds): their ids and names, in the order they are
     /// drawn.
     #[must_use]
-    pub fn chart_frames(&self) -> Vec<(u32, String)> {
+    pub fn chart_frames(&self) -> Vec<(ObjectId, String)> {
         self.items()
             .iter()
             .filter(|item| item.first().is_some_and(|a| frames_chart(a.content())))
             .filter_map(DrawingItem::id_name)
+            .map(|(id, name)| (ObjectId(id), name))
             .collect()
     }
 
     /// The part of the chart `id` (its XML as it will be written), of a
     /// chart read or put with [`Self::add_object`].
     #[must_use]
-    pub fn chart_xml(&self, id: u32) -> Option<String> {
-        let kept = self.items()[self.index_of(id)?].parts()?;
+    pub fn chart_xml(&self, id: ObjectId) -> Option<String> {
+        let kept = self.items()[self.index_of(id.0)?].parts()?;
         Some(kept.chart_part()?.text())
     }
 
@@ -810,8 +817,8 @@ impl WorksheetDrawing {
     /// # Errors
     ///
     /// When there is no such chart.
-    pub fn set_chart_xml(&mut self, id: u32, xml: Vec<u8>) -> Result<(), EditError> {
-        let at = self.index_of(id).ok_or(EditError::NotFound)?;
+    pub fn set_chart_xml(&mut self, id: ObjectId, xml: Vec<u8>) -> Result<(), EditError> {
+        let at = self.index_of(id.0).ok_or(EditError::NotFound)?;
         self.items_mut()[at]
             .parts_mut()
             .and_then(AnchorParts::chart_part_mut)
@@ -829,7 +836,7 @@ impl WorksheetDrawing {
 
     /// The `n` smallest ids from 2 that no object of the drawing has.
     fn free_ids(&self, n: usize) -> Vec<u32> {
-        let taken = self.object_ids();
+        let taken = self.ids();
         (2..).filter(|i| !taken.contains(i)).take(n).collect()
     }
 
@@ -843,7 +850,7 @@ impl WorksheetDrawing {
     ///
     /// When the picture is not one Excel takes, or a new chart's name is
     /// taken: nothing is changed then.
-    pub fn add_object(&mut self, sizes: &Sizes, add: &AddObject) -> Result<u32, AddError> {
+    pub fn add_object(&mut self, sizes: &Sizes, add: &AddObject) -> Result<ObjectId, AddError> {
         let own = match &add.object {
             NewObject::Shape { kind, .. } => shape_size(kind),
             NewObject::Picture { data, .. } => {
@@ -864,9 +871,10 @@ impl WorksheetDrawing {
             height: None,
         });
         let (x0, y0, x1, y1) = box_of(sizes, &place, own);
-        let taken = self.object_ids();
+        let taken = self.ids();
         let id = add
             .id
+            .map(|i| i.0)
             .filter(|i| !taken.contains(i))
             .unwrap_or_else(|| (2..=u32::MAX).find(|i| !taken.contains(i)).unwrap_or(2));
         let name = match &add.name {
@@ -922,7 +930,7 @@ impl WorksheetDrawing {
             }
         }
         self.add_two_cell_anchor_collection(anchor);
-        Ok(id)
+        Ok(ObjectId(id))
     }
 
     /// The object `which` (one of the drawing's own, not of a group)
@@ -945,13 +953,13 @@ impl WorksheetDrawing {
         place: Option<&ObjectPlace>,
         rename: Option<&str>,
         base: &dyn Fn(&CopyOf<'_>) -> Option<String>,
-    ) -> Result<u32, AddError> {
+    ) -> Result<ObjectId, AddError> {
         let at = self
             .items()
             .iter()
             .position(|item| {
                 item.id_name().is_some_and(|(id, name)| match which {
-                    Which::Id(n) => id == n,
+                    Which::Id(n) => id == n.0,
                     Which::Name(n) => name == n,
                 })
             })
@@ -1013,11 +1021,11 @@ impl WorksheetDrawing {
             place: Some(place),
             ..ObjectEdit::default()
         };
-        if let Err(e) = self.edit_object(sizes, Which::Id(new_id), &edit) {
+        if let Err(e) = self.edit_object(sizes, Which::Id(ObjectId(new_id)), &edit) {
             self.take_back(new_id);
             return Err(AddError::Place(e));
         }
-        Ok(new_id)
+        Ok(ObjectId(new_id))
     }
 
     /// The object `id` (a copy that could not be placed) taken away.

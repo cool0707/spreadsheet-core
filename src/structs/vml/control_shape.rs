@@ -13,6 +13,7 @@ use crate::{
     structs::{
         MediaObject,
         Relationships,
+        ShapeId,
     },
     tree::{
         Context,
@@ -37,7 +38,7 @@ pub struct VmlControlShape {
     /// The `v:shape` as it was read.
     tree:     Tree,
     /// Its number (`_x0000_s2049` → 2049).
-    shape_id: u32,
+    shape_id: ShapeId,
     /// The pictures it refers to (what Excel shows in place of an `ActiveX`
     /// control), each with the element whose `o:relid` names it.
     images:   Vec<(Node, MediaObject)>,
@@ -53,7 +54,14 @@ impl VmlControlShape {
         namespaces: &Context,
         rels: Option<&Relationships<'_>>,
     ) -> Option<Self> {
-        let mut tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true, ..ReadOptions::default() }).ok()?;
+        let mut tree = Tree::parse_with(
+            xml.as_bytes(),
+            ReadOptions {
+                lenient_br: true,
+                ..ReadOptions::default()
+            },
+        )
+        .ok()?;
         tree.set_context(namespaces.clone());
         Self::from_tree(tree, rels)
     }
@@ -62,7 +70,7 @@ impl VmlControlShape {
     /// whose relationships are `rels`. `None` for one without a number.
     pub(crate) fn from_tree(tree: Tree, rels: Option<&Relationships<'_>>) -> Option<Self> {
         let shape = tree.document_element()?;
-        let shape_id = super::Shape::shape_id_of(&tree, shape)?;
+        let shape_id = ShapeId(super::Shape::shape_id_of(&tree, shape)?);
         let mut images = Vec::new();
         for node in tree.descendants(shape) {
             let Some(id) = tree.attribute(node, "o:relid") else {
@@ -89,7 +97,7 @@ impl VmlControlShape {
     /// Its number in the VML drawing (`_x0000_s2049` → 2049), which the
     /// sheet's `controls` and the drawing refer to as well.
     #[must_use]
-    pub fn shape_id(&self) -> u32 {
+    pub fn shape_id(&self) -> ShapeId {
         self.shape_id
     }
 

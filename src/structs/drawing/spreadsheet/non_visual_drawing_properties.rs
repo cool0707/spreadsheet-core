@@ -21,6 +21,7 @@ use crate::{
         set_string_from_xml,
         xml_read_loop,
     },
+    structs::ShapeId,
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -136,18 +137,20 @@ impl NonVisualDrawingProperties {
     /// The number of the shape of the VML drawing whose mirror this shape is
     /// (`a14:compatExt`, `_x0000_s2049` → 2049): a form control's or an
     /// `ActiveX` control's, which Excel 2010 and later keep hidden in the
-    /// drawing. 0 for other shapes.
+    /// drawing. None for other shapes.
     #[inline]
     #[must_use]
-    pub fn control_shape_id(&self) -> u32 {
-        self.control_shape.value()
+    pub fn control_shape_id(&self) -> Option<ShapeId> {
+        Some(self.control_shape.value())
+            .filter(|&n| n != 0)
+            .map(ShapeId)
     }
 
     /// Makes the shape the mirror of the shape `shape_id` of the VML
     /// drawing (a control's, an embedded object's).
     #[inline]
-    pub fn set_control_shape_id(&mut self, shape_id: u32) -> &mut Self {
-        self.control_shape.set_value(shape_id);
+    pub fn set_control_shape_id(&mut self, shape_id: ShapeId) -> &mut Self {
+        self.control_shape.set_value(shape_id.0);
         self
     }
 

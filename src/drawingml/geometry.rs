@@ -135,7 +135,12 @@ pub fn preset(prst: &str, geom: Option<Element<'_>>, w: f64, h: f64) -> Option<G
 /// The paths of a text warp (bodyPr's `a:prstTxWarp` with its avLst) in a
 /// w × h (pt) text box, as points; None for textNoShape and unknown names.
 #[must_use]
-pub fn text_warp(prst: &str, warp: Option<Element<'_>>, w: f64, h: f64) -> Option<Vec<Vec<(f64, f64)>>> {
+pub fn text_warp(
+    prst: &str,
+    warp: Option<Element<'_>>,
+    w: f64,
+    h: f64,
+) -> Option<Vec<Vec<(f64, f64)>>> {
     let def = text_warps().get(prst)?;
     let g = evaluate(def, warp.and_then(|g| g.child("avLst")), w, h);
     let paths: Vec<Vec<(f64, f64)>> = g
@@ -283,7 +288,11 @@ fn evaluate(def: Element<'_>, av: Option<Element<'_>>, w: f64, h: f64) -> Geom {
     // An empty text box (as some writers give freeforms) is the whole box.
     let text = text.filter(|(l, t, r, b)| r > l && b > t);
     let mut paths = Vec::new();
-    for p in def.child("pathLst").into_iter().flat_map(|l| l.children("path")) {
+    for p in def
+        .child("pathLst")
+        .into_iter()
+        .flat_map(|l| l.children("path"))
+    {
         paths.push(path(&g, p, we, he));
     }
     Geom { paths, text }

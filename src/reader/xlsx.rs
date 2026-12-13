@@ -66,9 +66,7 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
 /// # Errors
 ///
 /// As [`read_reader`].
-pub fn read_reader_without_cells<R: io::Read + io::Seek>(
-    reader: R,
-) -> Result<Workbook, XlsxError> {
+pub fn read_reader_without_cells<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxError> {
     let mut book = read_package(reader, false)?;
     book.set_cells_left_out();
     Ok(book)

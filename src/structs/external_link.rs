@@ -4,6 +4,8 @@
 //! brought up to date). The model keeps the parts as it read them; they are
 //! read and put here.
 
+use std::fmt::Write as _;
+
 use super::Workbook;
 use crate::structs::kept_parts::KeptPart;
 use crate::tree::{
@@ -78,7 +80,7 @@ impl ExternalLink {
     }
 }
 
-fn local<'a>(tree: &'a Tree, n: Node) -> &'a str {
+fn local(tree: &Tree, n: Node) -> &str {
     tree.local_name(n).unwrap_or_default()
 }
 
@@ -279,21 +281,18 @@ impl Workbook {
                 let i = parts.iter().position(|(read, _)| read == id)?;
                 Some(parts.remove(i))
             });
-            let (id, part) = match read {
-                Some((id, mut part)) => {
-                    let was = now.iter().find(|l| l.read.as_ref() == Some(&id));
-                    retarget(&mut part, link, was);
-                    if was.is_none_or(|w| (&w.sheets, &w.values, w.refresh_error) != (&link.sheets, &link.values, link.refresh_error)) {
-                        if let Some(tree) = part.tree_mut() {
-                            put_cache(tree, link);
-                        }
+            let (id, part) = if let Some((id, mut part)) = read {
+                let was = now.iter().find(|l| l.read.as_ref() == Some(&id));
+                retarget(&mut part, link, was);
+                if was.is_none_or(|w| (&w.sheets, &w.values, w.refresh_error) != (&link.sheets, &link.values, link.refresh_error)) {
+                    if let Some(tree) = part.tree_mut() {
+                        put_cache(tree, link);
                     }
-                    (id, part)
                 }
-                None => {
-                    fresh += 1;
-                    (format!("rIdLink{fresh}"), new_part(link))
-                }
+                (id, part)
+            } else {
+                fresh += 1;
+                (format!("rIdLink{fresh}"), new_part(link))
             };
             ids.push(id.clone());
             kept.push(&id, EXTERNAL_LINK, part);
@@ -301,10 +300,10 @@ impl Workbook {
         if ids.is_empty() {
             return;
         }
-        let items: String = ids
-            .iter()
-            .map(|id| format!("<externalReference r:id=\"{}\"/>", quick_xml::escape::escape(id.as_str())))
-            .collect();
+        let mut items = String::new();
+        for id in &ids {
+            let _ = write!(items, "<externalReference r:id=\"{}\"/>", quick_xml::escape::escape(id.as_str()));
+        }
         kept.add_xml(
             "externalReferences",
             &format!("<externalReferences xmlns:r=\"{RELATIONSHIPS}\">{items}</externalReferences>"),

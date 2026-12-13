@@ -22,7 +22,7 @@ pub(crate) mod activex_stream;
 mod control_add;
 mod control_edit;
 mod note_edit;
-pub use note_edit::note_rich_text;
+mod object_ids;
 pub use control_add::{
     ActiveXData,
     NewActiveX,
@@ -34,6 +34,11 @@ pub use control_edit::{
     ControlError,
     ControlFormat,
     LinkedValue,
+};
+pub use note_edit::note_rich_text;
+pub use object_ids::{
+    ObjectId,
+    ShapeId,
 };
 
 pub_mod_use![

@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 
 use super::EMU_PX;
-use crate::{metrics::FontMetrics, structs::Worksheet};
+use crate::{
+    metrics::FontMetrics,
+    structs::Worksheet,
+};
 
 /// The last column and row (0-based) of a sheet.
 const LAST_COL: u32 = 16_383;

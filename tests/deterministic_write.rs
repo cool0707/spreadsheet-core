@@ -42,18 +42,28 @@ fn a_workbook_is_written_the_same_each_time() {
 fn the_authors_of_notes_are_written_in_their_order() {
     let mut book = umya_spreadsheet::new_file();
     let ws = book.sheet_mut(0).unwrap();
-    for (cell, author) in [("A1", "b"), ("A2", "a"), ("A3", "c"), ("A4", "b"), ("A5", "")] {
+    for (cell, author) in [
+        ("A1", "b"),
+        ("A2", "a"),
+        ("A3", "c"),
+        ("A4", "b"),
+        ("A5", ""),
+    ] {
         let mut note = umya_spreadsheet::Comment::default();
-        note.new_comment(cell).set_author(author).set_text_string("x");
+        note.new_comment(cell)
+            .set_author(author)
+            .set_text_string("x");
         ws.add_comments(note);
     }
     let file = write(&book);
     let mut zip = zip::ZipArchive::new(Cursor::new(&file[..])).unwrap();
     let mut xml = String::new();
-    std::io::Read::read_to_string(&mut zip.by_name("xl/comments1.xml").unwrap(), &mut xml)
-        .unwrap();
+    std::io::Read::read_to_string(&mut zip.by_name("xl/comments1.xml").unwrap(), &mut xml).unwrap();
     assert!(
-        xml.contains("<authors><author>b</author><author>a</author><author>c</author><author></author></authors>"),
+        xml.contains(
+            "<authors><author>b</author><author>a</author><author>c</author><author></author></\
+             authors>"
+        ),
         "{xml}"
     );
 }

@@ -97,7 +97,8 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             let col_id_str = col_id.to_string();
             attributes.push(("id", &col_id_str).into());
             attributes.push(("name", col.name()).into());
-            // (Only those the column has: Excel writes no empty label and no "none".)
+            // (Only those the column has: Excel writes no empty label and no
+            // "none".)
             if col.has_totals_row_label() {
                 attributes.push(("totalsRowLabel", col.totals_row_label_str()).into());
             }

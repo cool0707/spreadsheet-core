@@ -82,7 +82,7 @@ impl Stylesheet {
         }
         font.set_underline("single");
         font.color_mut().set_theme_index(10);
-        let font_id = self.fonts.font().len() as u32;
+        let font_id = u32::try_from(self.fonts.font().len()).unwrap_or(u32::MAX);
         self.fonts.set_font(font);
         let mut xf = CellFormat::default();
         xf.set_number_format_id(0)
@@ -97,7 +97,7 @@ impl Stylesheet {
         if let Some(a) = self.cell_style_formats.cell_format().first().and_then(CellFormat::alignment) {
             xf.set_alignment(a.clone());
         }
-        let xf_id = self.cell_style_formats.cell_format().len() as u32;
+        let xf_id = u32::try_from(self.cell_style_formats.cell_format().len()).unwrap_or(u32::MAX);
         self.cell_style_formats.set_cell_format(xf);
         let mut style = super::CellStyle::default();
         style.set_name("ハイパーリンク").set_builtin_id(8).set_format_id(xf_id);

@@ -318,7 +318,10 @@ fn the_anchors_of_drawings_stay_as_they_were() {
 
 #[test]
 fn the_vml_shapes_of_controls_stay_as_they_were() {
-    let options = ReadOptions { lenient_br: true, ..Default::default() };
+    let options = ReadOptions {
+        lenient_br: true,
+        ..Default::default()
+    };
     let mut compared = 0;
     for (name, [_, _, before, after]) in workbooks() {
         for (sheet, (was, _)) in before {

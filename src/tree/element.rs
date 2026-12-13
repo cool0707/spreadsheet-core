@@ -127,6 +127,7 @@ impl<'a> Element<'a> {
     }
 
     /// Its child elements, in order.
+    #[must_use]
     pub fn elements(self) -> impl DoubleEndedIterator<Item = Element<'a>> + 'a {
         let tree = self.tree;
         tree.children_of(self.at)
@@ -135,6 +136,7 @@ impl<'a> Element<'a> {
     }
 
     /// Its child elements named `name`.
+    #[must_use]
     pub fn children(self, name: &'a str) -> impl DoubleEndedIterator<Item = Element<'a>> + 'a {
         self.elements().filter(move |c| c.name() == name)
     }
@@ -172,7 +174,9 @@ impl<'a> Element<'a> {
     pub fn find(self, name: &str) -> Option<Element<'a>> {
         let tree = self.tree;
         tree.walk(self.at)
-            .find(|&n| tree.nodes[at(n)].tag < NAMES && tree.local(Name(tree.nodes[at(n)].tag)) == name)
+            .find(|&n| {
+                tree.nodes[at(n)].tag < NAMES && tree.local(Name(tree.nodes[at(n)].tag)) == name
+            })
             .map(|n| Element { tree, at: n })
     }
 
@@ -221,10 +225,9 @@ impl<'a> Element<'a> {
     pub fn tail(self) -> Cow<'a, str> {
         let tree = self.tree;
         let nodes = &tree.nodes;
-        let after = std::iter::successors(Some(nodes[at(self.at)].next), |&n| {
-            Some(nodes[at(n)].next)
-        })
-        .take_while(|&n| n != 0 && nodes[at(n)].tag >= NAMES);
+        let after =
+            std::iter::successors(Some(nodes[at(self.at)].next), |&n| Some(nodes[at(n)].next))
+                .take_while(|&n| n != 0 && nodes[at(n)].tag >= NAMES);
         texts(tree, after)
     }
 

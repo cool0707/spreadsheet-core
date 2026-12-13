@@ -20,13 +20,13 @@ use crate::{
             spreadsheet::HeldParts,
         },
     },
-    writer::{
-        relationships::PartRelationships,
-        xlsx::vml_drawing,
-    },
     tree::{
         Element,
         Tree,
+    },
+    writer::{
+        relationships::PartRelationships,
+        xlsx::vml_drawing,
     },
 };
 

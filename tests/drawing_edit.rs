@@ -11,6 +11,7 @@ use std::io::{
 };
 
 use umya_spreadsheet::{
+    ObjectId,
     drawingml::sizes::Sizes,
     reader,
     structs::{
@@ -378,7 +379,7 @@ fn properties_order_names_and_deletion() {
         order: Some(Order::Front),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(3), &e).unwrap();
+    edit(&mut book, Which::Id(ObjectId(3)), &e).unwrap();
     let all = anchors(&book);
     let a = &all[4];
     assert!(a.contains(r#"<xdr:twoCellAnchor editAs="oneCell">"#), "{a}");
@@ -540,7 +541,7 @@ fn an_object_of_a_group_is_moved_and_its_groups_grow() {
         text: Some("in".into()),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(4), &e).unwrap();
+    edit(&mut book, Which::Id(ObjectId(4)), &e).unwrap();
     let a = anchor_of(&book, "Group 5");
     assert!(
         a.contains(r#"<a:off x="2438400" y="190500"/><a:ext cx="609600" cy="1219200"/></a:xfrm><a:prstGeom prst="ellipse">"#),
@@ -560,12 +561,18 @@ fn an_object_of_a_group_is_moved_and_its_groups_grow() {
         fill: Some(None),
         ..Default::default()
     };
-    assert_eq!(edit(&mut book, Which::Id(5), &e), Err(EditError::Line));
+    assert_eq!(
+        edit(&mut book, Which::Id(ObjectId(5)), &e),
+        Err(EditError::Line)
+    );
     let e = ObjectEdit {
         order: Some(Order::Front),
         ..Default::default()
     };
-    assert_eq!(edit(&mut book, Which::Id(5), &e), Err(EditError::InGroup));
+    assert_eq!(
+        edit(&mut book, Which::Id(ObjectId(5)), &e),
+        Err(EditError::InGroup)
+    );
 }
 
 #[test]
@@ -575,11 +582,11 @@ fn the_objects_of_a_group_are_deleted_with_it_when_last() {
         delete: true,
         ..Default::default()
     };
-    edit(&mut book, Which::Id(4), &delete).unwrap();
+    edit(&mut book, Which::Id(ObjectId(4)), &delete).unwrap();
     let a = anchor_of(&book, "Group 5");
     assert!(!a.contains("Ellipse 3"), "{a}");
     assert!(a.contains("Line 4"), "{a}");
-    edit(&mut book, Which::Id(5), &delete).unwrap();
+    edit(&mut book, Which::Id(ObjectId(5)), &delete).unwrap();
     let all = anchors(&book);
     assert_eq!(all.len(), 4);
     assert!(all.iter().all(|a| !a.contains("Group 5")));
@@ -596,12 +603,18 @@ fn what_is_not_there_is_not_changed() {
         edit(&mut book, Which::Name("Nothing"), &e),
         Err(EditError::NotFound)
     );
-    assert_eq!(edit(&mut book, Which::Id(5), &e), Err(EditError::NoText));
+    assert_eq!(
+        edit(&mut book, Which::Id(ObjectId(5)), &e),
+        Err(EditError::NoText)
+    );
     let e = ObjectEdit {
         adjust: Some(vec![("adj".into(), 1)]),
         ..Default::default()
     };
-    assert_eq!(edit(&mut book, Which::Id(6), &e), Err(EditError::NotShape));
+    assert_eq!(
+        edit(&mut book, Which::Id(ObjectId(6)), &e),
+        Err(EditError::NotShape)
+    );
 }
 
 #[test]
@@ -620,7 +633,7 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
         ..Default::default()
     };
     // The text of the shape of the group: its run's properties kept.
-    edit(&mut book, Which::Id(21), &text("後\n二行")).unwrap();
+    edit(&mut book, Which::Id(ObjectId(21)), &text("後\n二行")).unwrap();
     let a = anchor_of(&book, "Kept group");
     assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
     assert!(
@@ -630,7 +643,7 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
     assert!(a.contains("<a:t>二行</a:t>"), "{a}");
     // A line of the group holds no text; its format is not changed here.
     assert_eq!(
-        edit(&mut book, Which::Id(22), &text("x")),
+        edit(&mut book, Which::Id(ObjectId(22)), &text("x")),
         Err(EditError::NoText)
     );
     let fill = ObjectEdit {
@@ -639,12 +652,12 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
     };
     // Its format, its name, its place (the group grows, its anchor with it), as
     // the model's groups.
-    edit(&mut book, Which::Id(21), &fill).unwrap();
+    edit(&mut book, Which::Id(ObjectId(21)), &fill).unwrap();
     let rename = ObjectEdit {
         rename: Some("改名".into()),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(21), &rename).unwrap();
+    edit(&mut book, Which::Id(ObjectId(21)), &rename).unwrap();
     let a = anchor_of(&book, "Kept group");
     assert!(a.contains(r#"<a:srgbClr val="FF0000"/>"#), "{a}");
     assert!(a.contains(r#"name="改名""#), "{a}");
@@ -660,7 +673,7 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
         }),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(21), &moved).unwrap();
+    edit(&mut book, Which::Id(ObjectId(21)), &moved).unwrap();
     let a = anchor_of(&book, "Kept group");
     assert!(a.starts_with("<xdr:absoluteAnchor>"), "{a}");
     // (Row 3 at 60 px: 571500 EMU; down to 571500 + 476250.)
@@ -669,7 +682,7 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
     assert_eq!(
         edit(
             &mut book,
-            Which::Id(21),
+            Which::Id(ObjectId(21)),
             &ObjectEdit {
                 order: Some(Order::Front),
                 ..Default::default()
@@ -682,9 +695,9 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
         delete: true,
         ..Default::default()
     };
-    edit(&mut book, Which::Id(22), &delete).unwrap();
+    edit(&mut book, Which::Id(ObjectId(22)), &delete).unwrap();
     assert!(!anchor_of(&book, "Kept group").contains("Line in group"));
-    edit(&mut book, Which::Id(21), &delete).unwrap();
+    edit(&mut book, Which::Id(ObjectId(21)), &delete).unwrap();
     assert!(!anchors(&book).iter().any(|a| a.contains("Kept group")));
 }
 
@@ -715,7 +728,7 @@ fn objects_anchored_to_the_sheet_with_relationships_are_formatted_and_moved() {
         text: Some("後".into()),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(30), &lined).unwrap();
+    edit(&mut book, Which::Id(ObjectId(30)), &lined).unwrap();
     // The picture of the group moved: the group grows.
     let moved = ObjectEdit {
         place: Some(ObjectPlace::At {
@@ -728,7 +741,7 @@ fn objects_anchored_to_the_sheet_with_relationships_are_formatted_and_moved() {
         }),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(41), &moved).unwrap();
+    edit(&mut book, Which::Id(ObjectId(41)), &moved).unwrap();
 
     // Written: each id refers to what it did.
     let mut out = Vec::new();
@@ -876,7 +889,7 @@ fn the_choice_and_the_fallback_are_changed_alike() {
         delete: true,
         ..Default::default()
     };
-    edit(&mut book, Which::Id(10), &e).unwrap();
+    edit(&mut book, Which::Id(ObjectId(10)), &e).unwrap();
     let all = anchors(&book);
     assert_eq!(all.len(), 2, "{all:#?}");
     assert!(all.iter().all(|a| !a.contains("AlternateContent")));
@@ -952,10 +965,15 @@ fn a_chart_moved_keeps_its_part_as_read_and_takes_another() {
 
     // Its part replaced after it was moved.
     let drawing = book.sheet_mut(0).unwrap().worksheet_drawing_mut();
-    let old = drawing.chart_xml(2).unwrap();
+    let old = drawing.chart_xml(ObjectId(2)).unwrap();
     let new = old.replace("</c:chartSpace>", "<!-- changed --></c:chartSpace>");
-    drawing.set_chart_xml(2, new.into_bytes()).unwrap();
-    assert_eq!(drawing.chart_frames(), vec![(2, "グラフ 1".to_string())]);
+    drawing
+        .set_chart_xml(ObjectId(2), new.into_bytes())
+        .unwrap();
+    assert_eq!(
+        drawing.chart_frames(),
+        vec![(ObjectId(2), "グラフ 1".to_string())]
+    );
     let mut out = Vec::new();
     writer::xlsx::write_writer(&book, &mut out).unwrap();
     let parts = chart_parts(&out);
@@ -977,7 +995,7 @@ fn a_chart_runs_a_macro() {
         macro_name: Some(Some("Sheet1.chartClick".into())),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(2), &e).unwrap();
+    edit(&mut book, Which::Id(ObjectId(2)), &e).unwrap();
     let all = anchors(&book);
     let chart = all.iter().find(|a| a.contains("グラフ 1")).unwrap();
     assert!(
@@ -988,7 +1006,7 @@ fn a_chart_runs_a_macro() {
         macro_name: Some(None),
         ..Default::default()
     };
-    edit(&mut book, Which::Id(2), &e).unwrap();
+    edit(&mut book, Which::Id(ObjectId(2)), &e).unwrap();
     let all = anchors(&book);
     let chart = all.iter().find(|a| a.contains("グラフ 1")).unwrap();
     assert!(chart.contains(r#"<xdr:graphicFrame macro="">"#), "{chart}");
@@ -1005,7 +1023,7 @@ fn objects_are_placed_again_as_rows_and_columns_change_their_sizes() {
             placement: Some(placement),
             ..Default::default()
         };
-        edit(&mut book, Which::Id(id), &e).unwrap();
+        edit(&mut book, Which::Id(ObjectId(id)), &e).unwrap();
     }
     // Row 1 (index 0) 80 px high, column B (index 1) 16 px wide.
     let mut now = sizes();
@@ -1014,14 +1032,15 @@ fn objects_are_placed_again_as_rows_and_columns_change_their_sizes() {
         .unwrap()
         .worksheet_drawing_mut()
         .keep_placed(&sizes(), &now);
-    // Rect 2 was at (64, 20)-(192, 100) and stays there: from the start of column B, 20 px
-    // into row 1; to 48 px into column D (B 64-80, C 80-144, D 144-208), the start of row 3
-    // (row 1 0-80, row 2 80-100).
+    // Rect 2 was at (64, 20)-(192, 100) and stays there: from the start of
+    // column B, 20 px into row 1; to 48 px into column D (B 64-80, C 80-144, D
+    // 144-208), the start of row 3 (row 1 0-80, row 2 80-100).
     let rect = anchor_of(&book, "Rect 2");
     assert!(rect.contains(&marker(1, 0, 0, 190_500)), "{rect}");
     assert!(rect.contains(&marker(3, 457_200, 2, 0)), "{rect}");
-    // Group 5 from F2, where F2 now is (272, 80), 128 × 40 px as it was: to the start of
-    // column H (F 272-336, G 336-400) and of row 4 (row 2 80-100, row 3 100-120).
+    // Group 5 from F2, where F2 now is (272, 80), 128 × 40 px as it was: to the
+    // start of column H (F 272-336, G 336-400) and of row 4 (row 2 80-100, row
+    // 3 100-120).
     let group = anchor_of(&book, "Group 5");
     assert!(group.contains(&marker(5, 0, 1, 0)), "{group}");
     assert!(group.contains(&marker(7, 0, 3, 0)), "{group}");

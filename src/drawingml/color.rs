@@ -191,12 +191,8 @@ fn from_hsl(h: f64, s: f64, l: f64) -> (f64, f64, f64) {
 
 /// The colour element among the children of `n`.
 fn color_element(n: Element<'_>) -> Option<Element<'_>> {
-    n.elements().find(|c| {
-        matches!(
-            c.name(),
-            "srgbClr" | "schemeClr" | "sysClr" | "prstClr"
-        )
-    })
+    n.elements()
+        .find(|c| matches!(c.name(), "srgbClr" | "schemeClr" | "sysClr" | "prstClr"))
 }
 
 /// The colour of a fill (`a:solidFill` and the like) or of anything with a
@@ -222,7 +218,10 @@ pub fn alpha_of(fill: Element<'_>) -> f64 {
 /// `a:noFill`, else the colour ("#RRGGBB") of `a:solidFill` or of the first
 /// stop of `a:gradFill`, with its alpha; None when it does not say.
 #[must_use]
-pub fn fill_color(props: Option<Element<'_>>, theme: &HashMap<String, String>) -> Option<(String, f64)> {
+pub fn fill_color(
+    props: Option<Element<'_>>,
+    theme: &HashMap<String, String>,
+) -> Option<(String, f64)> {
     let p = props?;
     if p.child("noFill").is_some() {
         return Some(("none".into(), 1.0));

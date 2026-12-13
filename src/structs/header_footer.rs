@@ -163,7 +163,7 @@ impl HeaderFooter {
 
     pub fn set_different_odd_even(&mut self, value: bool) -> &mut Self {
         // (The default is not written, as Excel writes it.)
-        self.different_odd_even = (value != false).then_some(value);
+        self.different_odd_even = value.then_some(value);
         self
     }
 
@@ -175,7 +175,7 @@ impl HeaderFooter {
 
     pub fn set_different_first(&mut self, value: bool) -> &mut Self {
         // (The default is not written, as Excel writes it.)
-        self.different_first = (value != false).then_some(value);
+        self.different_first = value.then_some(value);
         self
     }
 
@@ -187,7 +187,7 @@ impl HeaderFooter {
 
     pub fn set_scale_with_doc(&mut self, value: bool) -> &mut Self {
         // (The default is not written, as Excel writes it.)
-        self.scale_with_doc = (value != true).then_some(value);
+        self.scale_with_doc = (!value).then_some(value);
         self
     }
 
@@ -199,7 +199,7 @@ impl HeaderFooter {
 
     pub fn set_align_with_margins(&mut self, value: bool) -> &mut Self {
         // (The default is not written, as Excel writes it.)
-        self.align_with_margins = (value != true).then_some(value);
+        self.align_with_margins = (!value).then_some(value);
         self
     }
 

@@ -30,6 +30,7 @@ use super::{
 use crate::{
     structs::{
         ControlPart,
+        ShapeId,
         Worksheet,
         activex_stream::{
             BACK_STYLE,
@@ -41,16 +42,16 @@ use crate::{
             split_clsid,
         },
     },
-    writer::xlsx::vml_drawing,
     tree::Element,
+    writer::xlsx::vml_drawing,
 };
 
 /// 1025 of a shape id "_x0000_s1025" (VML, the mirror's `compatExt`), or of
 /// "1025".
 #[must_use]
-pub fn spid_number(s: &str) -> Option<u32> {
+pub fn spid_number(s: &str) -> Option<ShapeId> {
     let digits = s.rsplit(|c: char| !c.is_ascii_digit()).next()?;
-    digits.parse().ok()
+    digits.parse().ok().map(ShapeId)
 }
 
 /// A text as a control shows it.
@@ -143,7 +144,7 @@ pub enum CheckState {
 pub struct Control {
     /// The id of its shape (1025 of `_x0000_s1025`), which the sheet's
     /// `controls`, its VML and the mirror in its drawing share.
-    pub shape_id: u32,
+    pub shape_id: ShapeId,
     pub name:     String,
     /// The form control's object type ("Button", "CheckBox", "Radio",
     /// "Drop", "List", "Spin", "Scroll", "Label", "GBox", "EditBox"...),
@@ -277,7 +278,7 @@ impl Control {
 }
 
 /// The control of the shape `id` in `list`, added when there is none yet.
-fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
+fn at(list: &mut Vec<Control>, id: ShapeId, kind: &str) -> usize {
     if let Some(i) = list.iter().position(|x| x.shape_id == id) {
         return i;
     }
@@ -292,7 +293,11 @@ fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
 /// The control of a shape of a VML drawing (`sh`: a `v:shape`) read into
 /// `list`; the frame of a note and a shape without `x:ClientData` are no
 /// controls.
-fn read_vml_shape(list: &mut Vec<Control>, sh: Element<'_>, image: &dyn Fn(&str) -> Option<String>) {
+fn read_vml_shape(
+    list: &mut Vec<Control>,
+    sh: Element<'_>,
+    image: &dyn Fn(&str) -> Option<String>,
+) {
     let Some(data) = sh.child("ClientData") else {
         return;
     };
@@ -464,7 +469,11 @@ fn mirror_text(tx: Element<'_>, theme: &HashMap<String, String>) -> Option<Contr
         for r in p.elements() {
             match r.name() {
                 "r" | "fld" => {
-                    line.push_str(&r.child("t").map(|t| t.text().into_owned()).unwrap_or_default());
+                    line.push_str(
+                        &r.child("t")
+                            .map(|t| t.text().into_owned())
+                            .unwrap_or_default(),
+                    );
                     first = first.or(r.child("rPr"));
                 }
                 "br" => line.push('\n'),
@@ -592,10 +601,11 @@ fn activex_of(ocx: Element<'_>, bin: Option<&[u8]>) -> ActiveX {
 /// (`ws.ole_objects().ole_object()`): what an embedded object is (its
 /// program, its data) is read there.
 #[must_use]
-pub fn embedded_shape_ids(ws: &Worksheet) -> Vec<u32> {
+pub fn embedded_shape_ids(ws: &Worksheet) -> Vec<ShapeId> {
     vml_drawing::ole_shape_ids(ws)
         .into_iter()
         .filter_map(|n| u32::try_from(n).ok())
+        .map(ShapeId)
         .collect()
 }
 
@@ -784,9 +794,9 @@ mod tests {
 
     #[test]
     fn shape_ids() {
-        assert_eq!(spid_number("_x0000_s1025"), Some(1025));
-        assert_eq!(spid_number("2049"), Some(2049));
-        assert_eq!(spid_number("CommandButton1"), Some(1));
+        assert_eq!(spid_number("_x0000_s1025"), Some(ShapeId(1025)));
+        assert_eq!(spid_number("2049"), Some(ShapeId(2049)));
+        assert_eq!(spid_number("CommandButton1"), Some(ShapeId(1)));
         assert_eq!(spid_number("x"), None);
     }
 
@@ -961,7 +971,7 @@ mod tests {
         let check = &list[0];
         assert_eq!(
             (check.shape_id, check.name.as_str(), check.kind.as_str()),
-            (1025, "Check Box 1", "CheckBox")
+            (ShapeId(1025), "Check Box 1", "CheckBox")
         );
         assert_eq!(check.linked_cell(), Some("$D$3"));
         assert_eq!(check.checked(), CheckState::Checked);

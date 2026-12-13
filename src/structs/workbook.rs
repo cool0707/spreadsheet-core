@@ -97,8 +97,8 @@ impl Workbook {
     }
 
     /// The protection of the workbook as it holds it ([`crate::command`]).
-    pub(crate) fn workbook_protection_boxed(&self) -> Option<&Box<WorkbookProtection>> {
-        self.workbook_protection.as_ref()
+    pub(crate) fn workbook_protection_boxed(&self) -> Option<&WorkbookProtection> {
+        self.workbook_protection.as_deref()
     }
 
     /// The VBA project as it holds it ([`crate::command`]).

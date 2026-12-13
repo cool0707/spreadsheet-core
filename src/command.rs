@@ -17,13 +17,38 @@
 //! first).
 
 use crate::structs::{
-    AutoFilter, Cell, ColumnBreaks, Comment, ConditionalFormatting, DataValidations, DefinedName, HeaderFooter,
-    Hyperlink, KeptContent, MergeCells, OleObjects, PageMargins, PageSetup, PrintOptions, RowBreaks,
-    SheetControls, SheetFormatProperties, SheetProtection, SheetViews, Table, Workbook, WorkbookProtection,
-    WorkbookView, Worksheet, XlsxError,
+    AutoFilter,
+    Cell,
+    ColumnBreaks,
+    Comment,
+    ConditionalFormatting,
+    DataValidations,
+    DefinedName,
+    HeaderFooter,
+    Hyperlink,
+    KeptContent,
+    MergeCells,
+    OleObjects,
+    PageMargins,
+    PageSetup,
+    PrintOptions,
+    RowBreaks,
+    SheetControls,
+    SheetFormatProperties,
+    SheetProtection,
+    SheetViews,
+    Table,
+    Workbook,
+    WorkbookProtection,
+    WorkbookView,
+    Worksheet,
+    XlsxError,
     drawing::spreadsheet::WorksheetDrawing,
     office2010::excel::DataValidations as DataValidations2010,
-    office2019::{person::Person, threaded_comment::ThreadedComment},
+    office2019::{
+        person::Person,
+        threaded_comment::ThreadedComment,
+    },
     vml::VmlControlShape,
 };
 
@@ -79,7 +104,6 @@ impl SheetPart {
         SheetPart::Look,
         SheetPart::Kept,
     ];
-
     /// The parts that hold formulas or references to cells (what removing a
     /// sheet or rows of it rewrites).
     pub const REFERRING: [SheetPart; 7] = [
@@ -129,7 +153,9 @@ pub(crate) struct LookParts {
 
 /// Parts of a sheet besides its cells, rows and columns, as they were taken
 /// ([`Workbook::sheet_parts_now`]): those taken are put in place when the
-/// command runs, the others stay as they are.
+/// command runs, the others stay as they are. (A part the sheet may lack is
+/// taken as `Some(None)`.)
+#[allow(clippy::option_option)]
 #[derive(Clone, Debug, Default)]
 pub struct SheetParts {
     pub(crate) drawing:     Option<Box<DrawingParts>>,
@@ -188,6 +214,7 @@ pub enum BookPart {
 }
 
 /// Parts of the workbook, as they were taken ([`Workbook::book_parts_now`]).
+#[allow(clippy::option_option)]
 #[derive(Clone, Debug, Default)]
 pub struct BookParts {
     pub(crate) names:      Option<Vec<DefinedName>>,
@@ -206,26 +233,42 @@ pub(crate) struct MacroParts {
     pub(crate) code_name:  crate::StringValue,
 }
 
+/// A cell at its place (column, row, from 1), or none there.
+pub type PlacedCell = ((u32, u32), Option<Box<Cell>>);
+
 /// A command: what it puts in place, the sheets told by their places.
 #[derive(Clone, Debug)]
 pub enum Command {
     /// Puts parts of the sheet at `sheet` in place.
-    SheetParts { sheet: usize, parts: Box<SheetParts> },
+    SheetParts {
+        sheet: usize,
+        parts: Box<SheetParts>,
+    },
     /// Puts parts of the workbook in place.
     BookParts(Box<BookParts>),
     /// Puts cells of the sheet at `sheet` in place: at each place (column,
     /// row, from 1) the cell given, or none.
-    Cells { sheet: usize, cells: Vec<((u32, u32), Option<Box<Cell>>)> },
+    Cells {
+        sheet: usize,
+        cells: Vec<PlacedCell>,
+    },
     /// Puts the sheet `sheet` at `at`, as it is: what refers to it is not
     /// rewritten (the command that undoes [`Command::TakeSheet`]). The names
     /// are then `names`; none given, those local to the sheets from `at` on
     /// keep their sheets.
-    InsertSheet { at: usize, sheet: Box<Worksheet>, names: Option<Vec<DefinedName>> },
+    InsertSheet {
+        at:    usize,
+        sheet: Box<Worksheet>,
+        names: Option<Vec<DefinedName>>,
+    },
     /// Takes the sheet at `at` out, as it is: what refers to it is not
     /// rewritten (the command that undoes [`Command::InsertSheet`]). The names
     /// are then `names`; none given, the sheet's go with it and those local to
     /// the sheets after it keep their sheets.
-    TakeSheet { at: usize, names: Option<Vec<DefinedName>> },
+    TakeSheet {
+        at:    usize,
+        names: Option<Vec<DefinedName>>,
+    },
     /// Commands run in their order (undone from the last).
     Group(Vec<Command>),
 }
@@ -278,7 +321,9 @@ impl Command {
     #[must_use]
     pub fn moves_sheets(&self) -> bool {
         let mut found = false;
-        self.walk(&mut |c| found |= matches!(c, Command::InsertSheet { .. } | Command::TakeSheet { .. }));
+        self.walk(&mut |c| {
+            found |= matches!(c, Command::InsertSheet { .. } | Command::TakeSheet { .. });
+        });
         found
     }
 
@@ -313,7 +358,10 @@ impl Workbook {
     /// `NotFound` when there is no sheet there.
     pub fn sheet_parts_now(&self, sheet: usize, parts: &[SheetPart]) -> Result<Command, XlsxError> {
         let ws = self.sheet(sheet)?;
-        Ok(Command::SheetParts { sheet, parts: Box::new(ws.parts_now(parts)) })
+        Ok(Command::SheetParts {
+            sheet,
+            parts: Box::new(ws.parts_now(parts)),
+        })
     }
 
     /// The command that puts the parts `parts` of the workbook back as they
@@ -329,7 +377,10 @@ impl Workbook {
     /// `NotFound` when there is no sheet there.
     pub fn cells_now(&self, sheet: usize, places: &[(u32, u32)]) -> Result<Command, XlsxError> {
         let ws = self.sheet(sheet)?;
-        let cells = places.iter().map(|&(col, row)| ((col, row), ws.cell((col, row)).cloned().map(Box::new))).collect();
+        let cells = places
+            .iter()
+            .map(|&(col, row)| ((col, row), ws.cell((col, row)).cloned().map(Box::new)))
+            .collect();
         Ok(Command::Cells { sheet, cells })
     }
 
@@ -361,7 +412,10 @@ impl Workbook {
                     before.push(((col, row), was));
                 }
                 before.reverse();
-                Ok(Command::Cells { sheet, cells: before })
+                Ok(Command::Cells {
+                    sheet,
+                    cells: before,
+                })
             }
             Command::InsertSheet { at, sheet, names } => {
                 if at > self.sheet_count() {
@@ -372,7 +426,10 @@ impl Workbook {
                 if let Some(names) = names {
                     *self.defined_names_mut() = names;
                 }
-                Ok(Command::TakeSheet { at, names: Some(was) })
+                Ok(Command::TakeSheet {
+                    at,
+                    names: Some(was),
+                })
             }
             Command::TakeSheet { at, names } => {
                 let was = self.defined_names().to_vec();
@@ -380,7 +437,11 @@ impl Workbook {
                 if let Some(names) = names {
                     *self.defined_names_mut() = names;
                 }
-                Ok(Command::InsertSheet { at, sheet: Box::new(sheet), names: Some(was) })
+                Ok(Command::InsertSheet {
+                    at,
+                    sheet: Box::new(sheet),
+                    names: Some(was),
+                })
             }
             Command::Group(list) => {
                 let mut done: Vec<Command> = Vec::with_capacity(list.len());
@@ -388,7 +449,8 @@ impl Workbook {
                     match self.run(c) {
                         Ok(back) => done.push(back),
                         Err(e) => {
-                            // (What was done put back: it ran just before, it runs again.)
+                            // (What was done put back: it ran just before, it
+                            // runs again.)
                             for back in done.into_iter().rev() {
                                 drop(self.run(back));
                             }
@@ -425,14 +487,20 @@ impl Workbook {
             return Err(XlsxError::NotFound());
         }
         let name = self.sheet(index)?.name().to_lowercase();
-        let mut back =
-            vec![Command::InsertSheet { at: index, sheet: Box::new(self.sheet(index)?.clone()), names: None }];
+        let mut back = vec![Command::InsertSheet {
+            at:    index,
+            sheet: Box::new(self.sheet(index)?.clone()),
+            names: None,
+        }];
         back.push(self.book_parts_now(&[BookPart::Names, BookPart::Views, BookPart::Kept]));
         for (i, ws) in self.sheet_collection().iter().enumerate() {
             if i == index {
                 continue;
             }
-            back.push(Command::SheetParts { sheet: i, parts: Box::new(ws.parts_now(&SheetPart::REFERRING)) });
+            back.push(Command::SheetParts {
+                sheet: i,
+                parts: Box::new(ws.parts_now(&SheetPart::REFERRING)),
+            });
             let places: Vec<(u32, u32)> = ws
                 .cells()
                 .into_iter()
@@ -451,7 +519,12 @@ impl Workbook {
         for part in parts {
             match part {
                 BookPart::Names => out.names = Some(self.defined_names().to_vec()),
-                BookPart::Protection => out.protection = Some(self.workbook_protection_boxed().cloned()),
+                BookPart::Protection => {
+                    out.protection = Some(
+                        self.workbook_protection_boxed()
+                            .map(|p| Box::new(p.clone())),
+                    );
+                }
                 BookPart::Views => out.views = Some(self.workbook_view().clone()),
                 BookPart::Kept => out.kept = Some(self.kept_content().clone()),
                 BookPart::Macros => out.macros = Some(Box::new(self.macro_parts())),

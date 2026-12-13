@@ -90,7 +90,7 @@ fn get_authors(worksheet: &Worksheet) -> Vec<String> {
     worksheet
         .comments()
         .iter()
-        .map(|comment| comment.author())
+        .map(crate::structs::Comment::author)
         .filter(|author| seen.insert(*author))
         .map(str::to_string)
         .collect()
