@@ -97,12 +97,38 @@ fn a_group_that_fails_leaves_the_workbook_as_it_was() {
     let before = write(&book);
     let cmd = Command::Group(vec![
         book.cells_now(0, &[(5, 5)]).unwrap(),
-        Command::TakeSheet { at: 0 },
-        Command::TakeSheet { at: 9 },
+        Command::TakeSheet { at: 0, names: None },
+        Command::TakeSheet { at: 9, names: None },
     ]);
     book.sheet_mut(0).unwrap().cell_mut("E5").set_value("x");
     let made = write(&book);
     assert!(book.run(cmd).is_err());
     assert!(write(&book) == made);
     assert!(made != before);
+}
+
+#[test]
+fn a_sheet_added_is_taken_out_with_the_names_as_they_were() {
+    // The names put back before the sheet is taken out, or after: the same.
+    for names_first in [true, false] {
+        let mut book = book();
+        let before = write(&book);
+        let names = book.book_parts_now(&[BookPart::Names]);
+        book.new_sheet("Added").unwrap();
+        let at = book.sheet_count() - 1;
+        let mut local = DefinedName::default();
+        local.set_name("Mine");
+        local.set_text("Added!$A$1");
+        local.set_local_sheet_id(at as u32);
+        book.defined_names_mut().push(local);
+        let after = write(&book);
+        let take = Command::TakeSheet { at, names: None };
+        let undo = Command::Group(if names_first { vec![names, take] } else { vec![take, names] });
+        let redo = book.run(undo).unwrap();
+        assert!(write(&book) == before, "put back");
+        let undo = book.run(redo).unwrap();
+        assert!(write(&book) == after, "made again");
+        book.run(undo).unwrap();
+        assert!(write(&book) == before, "put back again");
+    }
 }

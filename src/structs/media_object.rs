@@ -2,7 +2,8 @@
 pub struct MediaObject {
     title: Box<str>,
     name:  Box<str>,
-    data:  Vec<u8>,
+    /// (Shared by its copies: a command that puts a drawing back keeps one.)
+    data:  std::sync::Arc<[u8]>,
 }
 impl std::fmt::Debug for MediaObject {
     /// The data as its length and a hash of it (the data of a picture is
@@ -70,7 +71,7 @@ impl MediaObject {
 
     #[inline]
     pub fn set_image_data(&mut self, value: impl Into<Vec<u8>>) -> &mut Self {
-        self.data = value.into();
+        self.data = value.into().into();
         self
     }
 

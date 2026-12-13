@@ -217,11 +217,15 @@ pub enum Command {
     /// row, from 1) the cell given, or none.
     Cells { sheet: usize, cells: Vec<((u32, u32), Option<Box<Cell>>)> },
     /// Puts the sheet `sheet` at `at`, as it is: what refers to it is not
-    /// rewritten (the command that undoes [`Command::TakeSheet`]).
-    InsertSheet { at: usize, sheet: Box<Worksheet> },
+    /// rewritten (the command that undoes [`Command::TakeSheet`]). The names
+    /// are then `names`; none given, those local to the sheets from `at` on
+    /// keep their sheets.
+    InsertSheet { at: usize, sheet: Box<Worksheet>, names: Option<Vec<DefinedName>> },
     /// Takes the sheet at `at` out, as it is: what refers to it is not
-    /// rewritten (the command that undoes [`Command::InsertSheet`]).
-    TakeSheet { at: usize },
+    /// rewritten (the command that undoes [`Command::InsertSheet`]). The names
+    /// are then `names`; none given, the sheet's go with it and those local to
+    /// the sheets after it keep their sheets.
+    TakeSheet { at: usize, names: Option<Vec<DefinedName>> },
     /// Commands run in their order (undone from the last).
     Group(Vec<Command>),
 }
@@ -359,16 +363,24 @@ impl Workbook {
                 before.reverse();
                 Ok(Command::Cells { sheet, cells: before })
             }
-            Command::InsertSheet { at, sheet } => {
+            Command::InsertSheet { at, sheet, names } => {
                 if at > self.sheet_count() {
                     return Err(XlsxError::NotFound());
                 }
+                let was = self.defined_names().to_vec();
                 self.insert_sheet_as_is(at, *sheet);
-                Ok(Command::TakeSheet { at })
+                if let Some(names) = names {
+                    *self.defined_names_mut() = names;
+                }
+                Ok(Command::TakeSheet { at, names: Some(was) })
             }
-            Command::TakeSheet { at } => {
+            Command::TakeSheet { at, names } => {
+                let was = self.defined_names().to_vec();
                 let sheet = self.take_sheet_as_is(at)?;
-                Ok(Command::InsertSheet { at, sheet: Box::new(sheet) })
+                if let Some(names) = names {
+                    *self.defined_names_mut() = names;
+                }
+                Ok(Command::InsertSheet { at, sheet: Box::new(sheet), names: Some(was) })
             }
             Command::Group(list) => {
                 let mut done: Vec<Command> = Vec::with_capacity(list.len());
@@ -398,11 +410,23 @@ impl Workbook {
     /// # Errors
     /// `NotFound` when there is no sheet at `index`.
     pub fn remove_sheet_undoable(&mut self, index: usize) -> Result<Command, XlsxError> {
+        let back = self.sheet_removal_undo(index)?;
+        self.remove_sheet(index)?;
+        Ok(back)
+    }
+
+    /// The command that puts the sheet at `index` back once it is removed
+    /// (by [`Workbook::remove_sheet`], or by a host that removes it itself),
+    /// taken before: as [`Workbook::remove_sheet_undoable`] gives it.
+    /// # Errors
+    /// `NotFound` when there is no sheet at `index`.
+    pub fn sheet_removal_undo(&self, index: usize) -> Result<Command, XlsxError> {
         if self.sheet_count() <= index {
             return Err(XlsxError::NotFound());
         }
         let name = self.sheet(index)?.name().to_lowercase();
-        let mut back = vec![Command::InsertSheet { at: index, sheet: Box::new(self.sheet(index)?.clone()) }];
+        let mut back =
+            vec![Command::InsertSheet { at: index, sheet: Box::new(self.sheet(index)?.clone()), names: None }];
         back.push(self.book_parts_now(&[BookPart::Names, BookPart::Views, BookPart::Kept]));
         for (i, ws) in self.sheet_collection().iter().enumerate() {
             if i == index {
@@ -419,7 +443,6 @@ impl Workbook {
                 back.push(self.cells_now(i, &places)?);
             }
         }
-        self.remove_sheet(index)?;
         Ok(Command::Group(back))
     }
 
