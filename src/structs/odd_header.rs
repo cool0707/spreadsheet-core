@@ -42,8 +42,9 @@ impl OddHeader {
     }
 
     #[inline]
+    /// (An empty one is not written, as Excel writes it.)
     pub(crate) fn has_param(&self) -> bool {
-        self.value.has_value()
+        self.value.has_value() && !self.value.value_str().is_empty()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

@@ -73,7 +73,12 @@ impl SheetView {
 
     #[inline]
     pub fn set_show_grid_lines(&mut self, value: bool) -> &mut Self {
-        self.show_grid_lines.set_value(value);
+        // (On is the default: not written, as Excel writes it.)
+        if value {
+            self.show_grid_lines.remove_value();
+        } else {
+            self.show_grid_lines.set_value(value);
+        }
         self
     }
 
@@ -160,7 +165,12 @@ impl SheetView {
 
     #[inline]
     pub fn set_view(&mut self, value: SheetViewValues) -> &mut Self {
-        self.view.set_value(value);
+        // (The normal view is the default: not written, as Excel writes it.)
+        if matches!(value, SheetViewValues::Normal) {
+            self.view.remove_value();
+        } else {
+            self.view.set_value(value);
+        }
         self
     }
 
@@ -183,6 +193,13 @@ impl SheetView {
         self
     }
 
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale(&mut self) -> &mut Self {
+        self.zoom_scale.remove_value();
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn zoom_scale_normal(&self) -> u32 {
@@ -199,6 +216,13 @@ impl SheetView {
     #[inline]
     pub fn set_zoom_scale_normal(&mut self, value: u32) -> &mut Self {
         self.zoom_scale_normal.set_value(value);
+        self
+    }
+
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale_normal(&mut self) -> &mut Self {
+        self.zoom_scale_normal.remove_value();
         self
     }
 
@@ -221,6 +245,13 @@ impl SheetView {
         self
     }
 
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale_page_layout_view(&mut self) -> &mut Self {
+        self.zoom_scale_page_layout_view.remove_value();
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn zoom_scale_sheet_layout_view(&self) -> u32 {
@@ -240,6 +271,13 @@ impl SheetView {
         self
     }
 
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale_sheet_layout_view(&mut self) -> &mut Self {
+        self.zoom_scale_sheet_layout_view.remove_value();
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn top_left_cell(&self) -> &str {
@@ -256,6 +294,13 @@ impl SheetView {
     #[inline]
     pub fn set_top_left_cell<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.top_left_cell.set_value(value);
+        self
+    }
+
+    /// Takes its top left cell away: shown from A1 (Excel writes none then).
+    #[inline]
+    pub fn remove_top_left_cell(&mut self) -> &mut Self {
+        self.top_left_cell.remove_value();
         self
     }
 
@@ -311,7 +356,12 @@ impl SheetView {
 
     #[inline]
     pub fn set_show_row_col_headers(&mut self, value: bool) -> &mut Self {
-        self.show_row_col_headers.set_value(value);
+        // (On is the default: not written, as Excel writes it.)
+        if value {
+            self.show_row_col_headers.remove_value();
+        } else {
+            self.show_row_col_headers.set_value(value);
+        }
         self
     }
 
@@ -324,7 +374,12 @@ impl SheetView {
 
     #[inline]
     pub fn set_show_zeros(&mut self, value: bool) -> &mut Self {
-        self.show_zeros.set_value(value);
+        // (On is the default: not written, as Excel writes it.)
+        if value {
+            self.show_zeros.remove_value();
+        } else {
+            self.show_zeros.set_value(value);
+        }
         self
     }
 

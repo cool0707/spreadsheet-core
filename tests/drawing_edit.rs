@@ -993,3 +993,39 @@ fn a_chart_runs_a_macro() {
     let chart = all.iter().find(|a| a.contains("グラフ 1")).unwrap();
     assert!(chart.contains(r#"<xdr:graphicFrame macro="">"#), "{chart}");
 }
+
+/// Rows and columns sized: an object that neither moves nor sizes with the
+/// cells stays where it was on the sheet, one that moves but does not size
+/// keeps its size from its cell, one that does both stretches.
+#[test]
+fn objects_are_placed_again_as_rows_and_columns_change_their_sizes() {
+    let mut book = book();
+    for (id, placement) in [(3, EditAsValues::Absolute), (6, EditAsValues::OneCell)] {
+        let e = ObjectEdit {
+            placement: Some(placement),
+            ..Default::default()
+        };
+        edit(&mut book, Which::Id(id), &e).unwrap();
+    }
+    // Row 1 (index 0) 80 px high, column B (index 1) 16 px wide.
+    let mut now = sizes();
+    now.set_height(0, 80.0).set_width(1, 16.0);
+    book.sheet_mut(0)
+        .unwrap()
+        .worksheet_drawing_mut()
+        .keep_placed(&sizes(), &now);
+    // Rect 2 was at (64, 20)-(192, 100) and stays there: from the start of column B, 20 px
+    // into row 1; to 48 px into column D (B 64-80, C 80-144, D 144-208), the start of row 3
+    // (row 1 0-80, row 2 80-100).
+    let rect = anchor_of(&book, "Rect 2");
+    assert!(rect.contains(&marker(1, 0, 0, 190_500)), "{rect}");
+    assert!(rect.contains(&marker(3, 457_200, 2, 0)), "{rect}");
+    // Group 5 from F2, where F2 now is (272, 80), 128 × 40 px as it was: to the start of
+    // column H (F 272-336, G 336-400) and of row 4 (row 2 80-100, row 3 100-120).
+    let group = anchor_of(&book, "Group 5");
+    assert!(group.contains(&marker(5, 0, 1, 0)), "{group}");
+    assert!(group.contains(&marker(7, 0, 3, 0)), "{group}");
+    // The chart stretches: its markers as they were.
+    let chart = anchor_of(&book, "グラフ 1");
+    assert!(chart.contains(&marker(4, 476_250, 17, 14_287)), "{chart}");
+}

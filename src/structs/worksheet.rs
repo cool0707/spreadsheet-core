@@ -1654,6 +1654,11 @@ impl Worksheet {
     }
 
     pub fn set_state(&mut self, value: SheetStateValues) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if matches!(value, SheetStateValues::Visible) {
+            self.state.remove_value();
+            return self;
+        }
         self.state.set_value(value);
         self
     }

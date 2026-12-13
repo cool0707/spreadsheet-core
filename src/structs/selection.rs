@@ -46,6 +46,11 @@ impl Selection {
 
     #[inline]
     pub fn set_pane(&mut self, value: PaneValues) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if matches!(value, PaneValues::TopLeft) {
+            self.pane.remove_value();
+            return self;
+        }
         self.pane.set_value(value);
         self
     }

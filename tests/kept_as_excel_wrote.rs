@@ -120,7 +120,8 @@ fn the_frames_of_the_notes_keep_their_numbers() {
     let vml = part(&written, "xl/drawings/vmlDrawing1.vml").unwrap();
     assert!(vml.contains("_x0000_s4097"), "{vml}");
     assert!(vml.contains("data=\"4\""), "{vml}");
-    // A note added gets a number of its own (in a block the drawing has).
+    // A note added gets a number of its own, after the others in the block
+    // the drawing has.
     let mut book = read(&written);
     let mut comment = umya_spreadsheet::Comment::default();
     comment.new_comment("C3");
@@ -128,10 +129,10 @@ fn the_frames_of_the_notes_keep_their_numbers() {
     book.sheet_mut(0).unwrap().add_comments(comment);
     let vml = part(&write(&book), "xl/drawings/vmlDrawing1.vml").unwrap();
     assert!(
-        vml.contains("_x0000_s4097") && vml.contains("_x0000_s1025"),
+        vml.contains("_x0000_s4097") && vml.contains("_x0000_s4098"),
         "{vml}"
     );
-    assert!(vml.contains("data=\"1,4\""), "{vml}");
+    assert!(vml.contains("data=\"4\""), "{vml}");
 }
 
 #[test]

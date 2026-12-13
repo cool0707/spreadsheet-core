@@ -412,7 +412,12 @@ pub(crate) fn shape_ids(worksheet: &Worksheet) -> ShapeIds {
             })
         })
         .collect();
-    let mut next = 1025;
+    // (New frames after the others, in the drawing's first block.)
+    let mut next = taken
+        .iter()
+        .filter(|&&n| n > 1024)
+        .min()
+        .map_or(1025, |&n| n / 1024 * 1024 + 1);
     let comments = read
         .into_iter()
         .map(|id| {

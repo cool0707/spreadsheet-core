@@ -83,6 +83,11 @@ impl WorkbookView {
 
     #[inline]
     pub fn set_active_tab(&mut self, value: u32) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value == 0 {
+            self.active_tab.remove_value();
+            return self;
+        }
         self.active_tab.set_value(value);
         self
     }

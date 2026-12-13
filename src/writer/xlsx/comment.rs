@@ -83,12 +83,15 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     Ok(file_no.to_string())
 }
 
+/// The authors of the comments, each once, in the order the comments name
+/// them first (the same file is written the same).
 fn get_authors(worksheet: &Worksheet) -> Vec<String> {
+    let mut seen = HashSet::new();
     worksheet
         .comments()
         .iter()
-        .map(|comment| comment.author().to_string())
-        .collect::<HashSet<_>>()
-        .into_iter()
+        .map(|comment| comment.author())
+        .filter(|author| seen.insert(*author))
+        .map(str::to_string)
         .collect()
 }

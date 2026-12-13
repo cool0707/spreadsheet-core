@@ -527,6 +527,11 @@ impl Shape {
         self.shape_id_read
     }
 
+    /// Gives it the number `id` (written when no other shape has it).
+    pub(crate) fn set_shape_id_read(&mut self, id: Option<u32>) {
+        self.shape_id_read = id;
+    }
+
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,

@@ -2193,3 +2193,34 @@ impl WorksheetDrawing {
         out
     }
 }
+
+impl WorksheetDrawing {
+    /// Its objects placed again after rows or columns changed their sizes
+    /// (from `was` to `now`) as Excel places them: one that neither moves
+    /// nor sizes with the cells (`editAs="absolute"`) stays where it was on
+    /// the sheet; one that moves but does not size (`editAs="oneCell"`)
+    /// keeps its size from where its cell now is; the others stretch with
+    /// their cells (their markers stay). Returns whether it has one that
+    /// does not size with the cells.
+    pub fn keep_placed(&mut self, was: &Sizes, now: &Sizes) -> bool {
+        let mut moved = false;
+        for a in self.anchors_mut() {
+            let DrawingAnchor::Two(two) = a else { continue };
+            let b = match two.edit_as() {
+                EditAsValues::Absolute => a.bx(was),
+                EditAsValues::OneCell => {
+                    let (x0, y0, x1, y1) = a.bx(was);
+                    let DrawingAnchor::Two(two) = &*a else { continue };
+                    let (x, y) = marker_xy(now, two.from_marker());
+                    (x, y, x + (x1 - x0), y + (y1 - y0))
+                }
+                EditAsValues::TwoCell => continue,
+            };
+            // (Written again even where its box reads the same: an offset past the end of a
+            // column made narrower goes into the next.)
+            a.set_bx(now, b);
+            moved = true;
+        }
+        moved
+    }
+}

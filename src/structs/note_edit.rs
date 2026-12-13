@@ -28,13 +28,12 @@ pub fn note_rich_text(text: &str, japanese: bool) -> RichText {
     let mut color = Color::default();
     color.set_indexed(81);
     font.set_color(color);
-    // (The name alone: `Font::set_name` would give it `scheme="none"`.)
     if japanese {
-        font.font_name_mut().set_val("MS P ゴシック");
+        font.set_name("MS P ゴシック");
         font.set_family(3);
         font.set_charset(128);
     } else {
-        font.font_name_mut().set_val("Tahoma");
+        font.set_name("Tahoma");
         font.set_family(2);
     }
     let mut run = TextElement::default();
@@ -95,10 +94,24 @@ impl Comment {
 }
 
 impl Worksheet {
+    /// Adds the note `note` (made by [`Comment::new_note`]). A sheet without a VML drawing gets
+    /// one whose shapes are numbered in `new_block` ([`Workbook::new_vml_block`]: a block no
+    /// other sheet's drawing has); the frame of a note on a sheet with one is numbered after
+    /// the others in its first block.
+    pub fn add_note(&mut self, mut note: Comment, new_block: u32) {
+        if !self.has_legacy_drawing() {
+            note.shape_mut()
+                .set_shape_id_read(Some(new_block * 1024 + 1));
+        }
+        self.comments_mut().push(note);
+    }
+
     /// Gives the cell `(col, row)` (from 1) the note `text` as Excel writes it: in place of the
     /// text of the note it has (its author and box stay), or a new note by `author`
     /// ([`Comment::new_note`]; the box placed by the sheet's sizes, of the default font
     /// `font`); None takes its note away. `japanese`: in the note font of Japanese Excel.
+    /// A sheet without a VML drawing gets one whose shapes are numbered in `new_block`
+    /// ([`Workbook::new_vml_block`]: a block no other sheet's drawing has).
     /// Returns whether the cell had a note.
     pub fn put_note(
         &mut self,
@@ -107,6 +120,7 @@ impl Worksheet {
         author: &str,
         font: FontMetrics,
         japanese: bool,
+        new_block: u32,
     ) -> bool {
         let at = |c: &Comment| {
             c.coordinate().col_num() == col && c.coordinate().row_num() == row
@@ -125,7 +139,7 @@ impl Worksheet {
             (Some(t), None) => {
                 let sizes = Sizes::of(self, font);
                 let note = Comment::new_note((col, row), t, author, japanese, &sizes);
-                self.comments_mut().push(note);
+                self.add_note(note, new_block);
                 false
             }
         }
@@ -155,9 +169,10 @@ impl Workbook {
     ) -> Result<bool, XlsxError> {
         let font = self.font_metrics();
         let japanese = self.japanese_notes();
+        let block = self.new_vml_block();
         Ok(self
             .sheet_mut(sheet)?
-            .put_note(cell, text, author, font, japanese))
+            .put_note(cell, text, author, font, japanese, block))
     }
 }
 
@@ -199,5 +214,21 @@ mod tests {
         assert_eq!(run.run_properties().unwrap().name(), "Tahoma");
         assert!(book.put_note(0, (2, 2), None, "").unwrap());
         assert!(book.sheet(0).unwrap().comments().is_empty());
+    }
+
+    /// The VML drawing made for the notes of a sheet has a block of shape numbers no other
+    /// sheet's has; its notes are numbered in it.
+    #[test]
+    fn the_notes_of_another_sheet_are_numbered_in_a_block_of_their_own() {
+        let mut book = crate::new_file();
+        book.new_sheet("Sheet2").unwrap();
+        book.put_note(0, (1, 1), Some("a"), "me").unwrap();
+        book.put_note(1, (1, 1), Some("b"), "me").unwrap();
+        book.put_note(1, (2, 2), Some("c"), "me").unwrap();
+        let ids = |i: usize| {
+            crate::writer::xlsx::vml_drawing::shape_ids(book.sheet(i).unwrap())
+        };
+        assert_eq!((ids(0).comments, ids(0).blocks), (vec![1025], vec![1]));
+        assert_eq!((ids(1).comments, ids(1).blocks), (vec![2049, 2050], vec![2]));
     }
 }

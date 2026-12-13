@@ -25,6 +25,12 @@ impl ByteValue {
     }
 
     #[inline]
+    pub(crate) fn remove_value(&mut self) -> &mut ByteValue {
+        self.value = None;
+        self
+    }
+
+    #[inline]
     pub(crate) fn has_value(&self) -> bool {
         self.value.is_some()
     }

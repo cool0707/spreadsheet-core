@@ -482,7 +482,14 @@ impl Stylesheet {
         self.cell_styles.write_to(writer);
 
         // dxfs
-        self.differential_formats.write_to(writer);
+        let taken = self
+            .numbering_formats
+            .numbering_format()
+            .keys()
+            .copied()
+            .max()
+            .unwrap_or(0);
+        self.differential_formats.write_to(writer, taken);
 
         // (The trees kept declare what the root does not.)
         let _scope = crate::tree::WrittenScope::enter(&[

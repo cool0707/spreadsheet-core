@@ -97,6 +97,13 @@ impl PageSetup {
         self
     }
 
+    /// Takes the attribute away: Excel's default (100%), which Excel does not write.
+    #[inline]
+    pub fn remove_scale(&mut self) -> &mut Self {
+        self.scale.remove_value();
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn fit_to_height(&self) -> u32 {
@@ -113,6 +120,13 @@ impl PageSetup {
     #[inline]
     pub fn set_fit_to_height(&mut self, value: u32) -> &mut Self {
         self.fit_to_height.set_value(value);
+        self
+    }
+
+    /// Takes the attribute away: Excel's default (1 page), which Excel does not write.
+    #[inline]
+    pub fn remove_fit_to_height(&mut self) -> &mut Self {
+        self.fit_to_height.remove_value();
         self
     }
 
@@ -135,6 +149,13 @@ impl PageSetup {
         self
     }
 
+    /// Takes the attribute away: Excel's default (1 page), which Excel does not write.
+    #[inline]
+    pub fn remove_fit_to_width(&mut self) -> &mut Self {
+        self.fit_to_width.remove_value();
+        self
+    }
+
     /// Whether the sheet is scaled to `fit_to_width` x `fit_to_height` pages
     /// instead of using `scale`. Stored as `<pageSetUpPr fitToPage="1"/>`
     /// in the sheet properties.
@@ -146,6 +167,11 @@ impl PageSetup {
 
     #[inline]
     pub fn set_fit_to_page(&mut self, value: bool) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if !value {
+            self.fit_to_page.remove_value();
+            return self;
+        }
         self.fit_to_page.set_value(value);
         self
     }

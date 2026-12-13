@@ -332,10 +332,11 @@ impl WorkbookProtection {
         set_string_from_xml!(self, e, lock_windows, "lockWindows");
     }
 
+    /// (Empty texts and no spin count are not written: a protection without a password.)
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // workbookProtection
         let mut attributes: crate::structs::AttrCollection = Vec::new();
-        if self.workbook_algorithm_name.has_value() {
+        if !self.workbook_algorithm_name.value_str().is_empty() {
             attributes.push(
                 (
                     "workbookAlgorithmName",
@@ -344,7 +345,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.workbook_hash_value.has_value() {
+        if !self.workbook_hash_value.value_str().is_empty() {
             attributes.push(
                 (
                     "workbookHashValue",
@@ -353,7 +354,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.workbook_salt_value.has_value() {
+        if !self.workbook_salt_value.value_str().is_empty() {
             attributes.push(
                 (
                     "workbookSaltValue",
@@ -363,13 +364,13 @@ impl WorkbookProtection {
             );
         }
         let workbook_spin_count = self.workbook_spin_count.value_string();
-        if self.workbook_spin_count.has_value() {
+        if self.workbook_spin_count.value() > 0 {
             attributes.push(("workbookSpinCount", &workbook_spin_count).into());
         }
-        if self.workbook_password.has_value() {
+        if !self.workbook_password.value_str().is_empty() {
             attributes.push(("workbookPassword", self.workbook_password.value_str()).into());
         }
-        if self.revisions_algorithm_name.has_value() {
+        if !self.revisions_algorithm_name.value_str().is_empty() {
             attributes.push(
                 (
                     "revisionsAlgorithmName",
@@ -378,7 +379,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.revisions_hash_value.has_value() {
+        if !self.revisions_hash_value.value_str().is_empty() {
             attributes.push(
                 (
                     "revisionsHashValue",
@@ -387,7 +388,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.revisions_salt_value.has_value() {
+        if !self.revisions_salt_value.value_str().is_empty() {
             attributes.push(
                 (
                     "revisionsSaltValue",
@@ -397,10 +398,10 @@ impl WorkbookProtection {
             );
         }
         let revisions_spin_count = self.revisions_spin_count.value_string();
-        if self.revisions_spin_count.has_value() {
+        if self.revisions_spin_count.value() > 0 {
             attributes.push(("revisionsSpinCount", &revisions_spin_count).into());
         }
-        if self.revisions_password.has_value() {
+        if !self.revisions_password.value_str().is_empty() {
             attributes.push(("revisionsPassword", self.revisions_password.value_str()).into());
         }
         if self.lock_revision.has_value() {

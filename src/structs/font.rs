@@ -119,10 +119,11 @@ impl Font {
         self.name()
     }
 
-    #[inline]
+    /// Sets the font by its name: no longer the theme's font (its `scheme`
+    /// goes, as Excel writes a font picked by name).
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.font_name.set_val(value);
-        self.set_scheme("none");
+        self.remove_scheme();
         self
     }
 

@@ -145,6 +145,11 @@ impl SheetFormatProperties {
 
     #[inline]
     pub fn set_outline_level_column(&mut self, value: u8) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value == 0 {
+            self.outline_level_column.remove_value();
+            return self;
+        }
         self.outline_level_column.set_value(value);
         self
     }
@@ -164,6 +169,11 @@ impl SheetFormatProperties {
 
     #[inline]
     pub fn set_outline_level_row(&mut self, value: u8) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value == 0 {
+            self.outline_level_row.remove_value();
+            return self;
+        }
         self.outline_level_row.set_value(value);
         self
     }

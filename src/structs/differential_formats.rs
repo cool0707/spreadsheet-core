@@ -82,7 +82,18 @@ impl DifferentialFormats {
         );
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
+    /// Writes `dxfs`. A number format of its own that has no id gets one as
+    /// Excel numbers them: the next after `taken`, the greatest id of the
+    /// workbook's number formats (one id for each format code).
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, taken: u32) {
+        let mut next = self
+            .differential_format
+            .iter()
+            .filter_map(|d| d.numbering_format.as_ref())
+            .map(super::NumberingFormat::number_format_id)
+            .filter(|id| *id != 999_999)
+            .fold(taken.max(163), u32::max);
+        let mut ids: Vec<(&str, u32)> = Vec::new();
         if !self.differential_format.is_empty() {
             // dxfs
             write_start_tag(
@@ -93,8 +104,24 @@ impl DifferentialFormats {
             );
 
             // dxf
-            for (i, differential_format) in self.differential_format.iter().enumerate() {
-                differential_format.write_to_tag(writer, "dxf", custom_numfmt_id(i));
+            for differential_format in &self.differential_format {
+                let code = differential_format
+                    .numbering_format
+                    .as_ref()
+                    .filter(|n| n.number_format_id() == 999_999)
+                    .map(super::NumberingFormat::format_code);
+                let id = match code {
+                    Some(code) => match ids.iter().find(|(c, _)| *c == code) {
+                        Some((_, id)) => *id,
+                        None => {
+                            next += 1;
+                            ids.push((code, next));
+                            next
+                        }
+                    },
+                    None => 0,
+                };
+                differential_format.write_to_tag(writer, "dxf", id);
             }
 
             write_end_tag(writer, "dxfs");
