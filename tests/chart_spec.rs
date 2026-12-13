@@ -29,9 +29,9 @@ use umya_spreadsheet::{
         ObjectPlace,
     },
     writer,
-    xml_tree::{
-        self,
-        Node,
+    tree::{
+        Element,
+        Tree,
     },
 };
 
@@ -362,32 +362,32 @@ fn series_order(group: &str) -> &'static [&'static str] {
     }
 }
 
-fn in_order(node: &Node, parent: &str, what: &str) {
-    let list = if node.name == "ser" {
+fn in_order(node: Element<'_>, parent: &str, what: &str) {
+    let list = if node.name() == "ser" {
         Some(series_order(parent))
     } else {
-        order(&node.name)
+        order(&node.name())
     };
     if let Some(list) = list {
         let mut at = 0;
-        for child in &node.children {
+        for child in node.elements() {
             let i = list
                 .iter()
-                .position(|n| *n == child.name)
+                .position(|n| *n == child.name())
                 .unwrap_or_else(|| {
-                    panic!("{what}: <{}> is not a child of <{}>", child.name, node.name)
+                    panic!("{what}: <{}> is not a child of <{}>", child.name(), node.name())
                 });
             assert!(
                 i >= at,
                 "{what}: <{}> comes too late in <{}>",
-                child.name,
-                node.name
+                child.name(),
+                node.name()
             );
             at = i;
         }
     }
-    for child in &node.children {
-        in_order(child, &node.name, what);
+    for child in node.elements() {
+        in_order(child, node.name(), what);
     }
 }
 
@@ -396,20 +396,19 @@ fn in_order(node: &Node, parent: &str, what: &str) {
 fn checked(book: &Workbook, spec: &ChartSpec) -> String {
     let what = spec.kind.name();
     let xml = book.chart_xml(0, spec, "ja-JP");
-    let root = xml_tree::parse(xml.as_bytes()).unwrap_or_else(|| panic!("{what}: not well-formed"));
-    assert_eq!(root.name, "chartSpace");
-    in_order(&root, "", what);
+    let tree = Tree::read(xml.as_bytes()).unwrap_or_else(|| panic!("{what}: not well-formed"));
+    let root = tree.top().unwrap();
+    assert_eq!(root.name(), "chartSpace");
+    in_order(root, "", what);
     let plot = root.path(&["chart", "plotArea"]).unwrap();
     let axes: Vec<&str> = plot
-        .children
-        .iter()
-        .filter(|c| c.name.ends_with("Ax"))
+        .elements()
+        .filter(|c| c.name().ends_with("Ax"))
         .map(|a| a.val("axId").unwrap())
         .collect();
     let group = plot
-        .children
-        .iter()
-        .find(|c| c.name.ends_with("Chart"))
+        .elements()
+        .find(|c| c.name().ends_with("Chart"))
         .unwrap();
     let used: Vec<&str> = group
         .children("axId")
@@ -417,7 +416,7 @@ fn checked(book: &Workbook, spec: &ChartSpec) -> String {
         .filter(|a| *a != "0")
         .collect();
     assert_eq!(used, axes, "{what}: the axes of the group");
-    for axis in plot.children.iter().filter(|c| c.name.ends_with("Ax")) {
+    for axis in plot.elements().filter(|c| c.name().ends_with("Ax")) {
         assert!(
             axes.contains(&axis.val("crossAx").unwrap()),
             "{what}: crossAx"
@@ -552,12 +551,13 @@ fn the_cache_holds_the_cells_of_the_model() {
     let book = book();
     let spec = ChartSpec::from_source(&book, 0, source(), None, ChartKind::Column);
     let xml = book.chart_xml(0, &spec, "en-US");
-    let root = xml_tree::parse(xml.as_bytes()).unwrap();
-    let ser = root.find("ser").unwrap();
-    let texts = |n: &Node| -> Vec<String> {
-        let mut pts = Vec::new();
-        n.find_all("v", &mut pts);
-        pts.into_iter().map(|v| v.text.clone()).collect()
+    let tree = Tree::read(xml.as_bytes()).unwrap();
+    let ser = tree.top().unwrap().find("ser").unwrap();
+    let texts = |n: Element<'_>| -> Vec<String> {
+        n.find_all("v")
+            .into_iter()
+            .map(|v| v.text().into_owned())
+            .collect()
     };
     assert_eq!(texts(ser.child("tx").unwrap()), ["東京"]);
     assert_eq!(

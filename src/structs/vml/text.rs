@@ -207,11 +207,12 @@ mod tests {
         for line in ["  a  b", " c ", "a b", "x\ty", "", "a   b    c", "  "] {
             let mut r = Reader::new();
             let xml = format!("<div>{}</div>", line_xml(line));
-            let div = crate::xml_tree::parse(xml.as_bytes()).unwrap();
-            r.push(Piece::Text(div.text_before()));
-            for c in &div.children {
-                r.push(Piece::Spacerun(&c.text));
-                r.push(Piece::Text(&c.tail));
+            let tree = crate::tree::Tree::read(xml.as_bytes()).unwrap();
+            let div = tree.top().unwrap();
+            r.push(Piece::Text(&div.text_before()));
+            for c in div.elements() {
+                r.push(Piece::Spacerun(&c.text()));
+                r.push(Piece::Text(&c.tail()));
             }
             assert_eq!(r.text(), line.replace('\t', " "), "{line:?}");
         }

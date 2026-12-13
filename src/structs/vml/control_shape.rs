@@ -53,7 +53,7 @@ impl VmlControlShape {
         namespaces: &Context,
         rels: Option<&Relationships<'_>>,
     ) -> Option<Self> {
-        let mut tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true }).ok()?;
+        let mut tree = Tree::parse_with(xml.as_bytes(), ReadOptions { lenient_br: true, ..ReadOptions::default() }).ok()?;
         tree.set_context(namespaces.clone());
         Self::from_tree(tree, rels)
     }

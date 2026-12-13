@@ -306,8 +306,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 
 | モジュール | 中身 | 使うところ |
 |---|---|---|
-| `xml_tree` | 読むだけの XML の木（`Node`。深さ 256 より下は捨てる）。読み方は 3 つ: `parse`（整形式だけ）、`parse_partial`（読めたところまで）、`parse_lenient`（終了タグを照合しない。終了タグのない `<br>` は改行として読む。VML 用） | xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
-| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3 | このクレートの中（読んだまま持つもの）。`VmlControlShape::tree`・`ShapeProperties::unknown` などから読める |
+| `tree` | 書き換えて書き戻せる XML の木（`Tree`）と、型付きの構造体が読まない子要素・属性の欄（`Unknown`）。2.3。読むだけの部品（描画・グラフ・VML・テーマ、xljs の開いていないブックの部品）も同じ木で読み、局所名で見る `Element`（子・属性・`val`・`path`・`find`・`find_all`・文字）で読む。読み方は 3 つ（どれも深さ 256 より下は捨てる）: `Tree::read`（整形式だけ）、`Tree::read_partial`（読めたところまで）、`Tree::read_lenient`（読めたところまでで、終了タグを照合しない。終了タグのない `<br>` は空の要素として読む。VML 用）。流し読みの途中の 1 つの要素は `Tree::read_subtree`、開始タグだけは `Tree::of_start` | このクレートの中（読んだまま持つもの）。`VmlControlShape::tree`・`ShapeProperties::unknown` などから読める。読むだけの部品は xljs `src/xml.rs`（再エクスポート）、RAS `view/xml.rs` |
 | `drawingml::geometry` | 図形の形。ECMA-376 の既定の図形とワードアートの文字の変形の定義（`src/drawingml/presets.zip`）、ガイドの式、フリーフォームのパスを評価して SVG のパスにする | xljs の印刷、RAS の `ras book view` |
 | `drawingml::color` | テーマの色、色の変換（`lumMod` など）、塗り、スタイルの参照。Office の既定のテーマの色の表は `structs::drawing::ColorScheme`（`NAMES`・`OFFICE`・`office_color`）の 1 つで、既定のテーマ（`Theme::default_value`）もそこから作る | 同上 |
 | `drawingml::anchor` | アンカーとセルの位置、`xfrm` | 同上 |
@@ -418,7 +417,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 
 | 読めるもの | API |
 |---|---|
-| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木と、木の中のリレーションの ID が指すもの。オブジェクトが無ければ None | `Worksheet::drawing_parts() -> Option<drawingml::model::TreeParts<'_>>`（`tree: xml_tree::Node`、`relationships: HashMap<ID, Relationship>`）。ID は書くときと同じ手順で振るので、1 つの ID は 1 つのリレーション（モデルが書く絵の ID と、読んだまま持つ部品の ID は重ならない）。木だけなら `Worksheet::drawing_tree()` |
+| シートの描画（`xdr:wsDr`。モデルが今書くもの）の木と、木の中のリレーションの ID が指すもの。オブジェクトが無ければ None | `Worksheet::drawing_parts() -> Option<drawingml::model::TreeParts<'_>>`（`tree: tree::Tree`、`relationships: HashMap<ID, Relationship>`）。ID は書くときと同じ手順で振るので、1 つの ID は 1 つのリレーション（モデルが書く絵の ID と、読んだまま持つ部品の ID は重ならない）。木だけなら `Worksheet::drawing_tree()` |
 | リレーションの先（`drawingml::model::Relationship { rel_type, target }`） | `Target::Part(RelatedPart { name, data, relationships })`: モデルの絵（`name` は `xl/media/<名前>`、`data` はモデルから借りる）と、アンカーが読んだまま持つ部品（グラフ・chartex・SmartArt のデータと描画・`a14:imgLayer` の写真など。`name` は読んだ名前、`data` は書く中身、`relationships` はその部品自身のリレーションの先。再帰）。`Target::External(アドレス)`: ブックの外（リンクした絵・ハイパーリンク）。`name` はファイルの部品の名前ではない（同じ名前の部品が 2 つあり得る）。SmartArt のデータは、描画を「シートの描画のリレーションの ID」で指す（`dsp:dataModelExt/@relId`。書くときと同じく、振り直した ID に直してある）。グラフの部品は `WorksheetDrawing::chart_xml`（フレームの ID で引く）でも読める |
 | シートの VML（メモ・埋め込みオブジェクト・コントロールの枠。書くときの番号つき）の木と、`o:relid` が指す絵 | `Worksheet::vml_parts() -> Option<TreeParts<'_>>`。木だけなら `Worksheet::vml_tree()` |
 | シートのコントロールと埋め込みオブジェクト（`Control`） | `drawingml::controls::controls_of(&Worksheet) -> Vec<Control>`。名前・アンカー・フォームコントロールのプロパティ・ActiveX の部品（木）とデータは `Worksheet::sheet_controls` から、枠とテキストはコントロールの VML の図形の木（`Worksheet::vml_controls`）から直に読む（VML を書いて読み直さない。埋め込みオブジェクトの図形だけは構造体なので、その 1 つを書いたものを読む）。埋め込みオブジェクトは `kind` が "Pict" で、名前（`progId`）・位置（`objectPr` のアンカー）・代わりの絵を `Worksheet::ole_objects` から入れる。図形の番号は書くときのもの（`drawingml::controls::embedded_shape_ids(&Worksheet)` が `ole_objects().ole_object()` の順に返す。プログラム ID・埋め込んだデータはそこから読む） |

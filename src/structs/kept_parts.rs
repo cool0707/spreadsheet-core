@@ -763,6 +763,7 @@ impl KeptContent {
     pub(crate) fn add_xml(&mut self, name: &str, xml: &str) {
         let options = crate::tree::ReadOptions {
             lenient_br: name.starts_with("v:"),
+            ..Default::default()
         };
         if let Ok(mut tree) = crate::tree::Tree::parse_with(xml.as_bytes(), options) {
             tree.set_context(self.context());

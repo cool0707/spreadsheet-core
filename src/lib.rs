@@ -219,7 +219,6 @@ pub mod structs;
 pub mod tree;
 pub mod vba;
 pub mod writer;
-pub mod xml_tree;
 
 pub use self::structs::*;
 

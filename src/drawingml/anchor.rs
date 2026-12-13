@@ -4,7 +4,7 @@
 //! (`a:xfrm`).
 
 use super::EMU_PT;
-use crate::xml_tree::Node;
+use crate::tree::Element;
 
 /// Where a drawing object is on its sheet: the cell markers (zero-based
 /// column and row, offsets in EMU) and/or the size and position in EMU.
@@ -18,7 +18,7 @@ pub struct Anchor {
 
 /// The anchor of a drawing object (the anchor element around it).
 #[must_use]
-pub fn anchor_of(a: &Node) -> Anchor {
+pub fn anchor_of(a: Element<'_>) -> Anchor {
     // A column or row out of range is taken as the nearest one.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let index = |v: i64| v.clamp(0, i64::from(u32::MAX)) as u32;
@@ -52,7 +52,7 @@ pub fn anchor_of(a: &Node) -> Anchor {
 /// one, its to. None for an absolute anchor and markers out of range.
 #[must_use]
 #[allow(clippy::type_complexity)]
-pub fn anchor_cells(a: &Node) -> Option<((u32, u32), Option<(u32, u32)>)> {
+pub fn anchor_cells(a: Element<'_>) -> Option<((u32, u32), Option<(u32, u32)>)> {
     let at = |n: &str| -> Option<(u32, u32)> {
         let m = a.child(n)?;
         let num = |k: &str| {
@@ -81,11 +81,10 @@ pub struct Xfrm {
 /// The transform of a shape, connector, picture or group (the `a:xfrm` of
 /// its `spPr` or `grpSpPr`); None when it has none.
 #[must_use]
-pub fn xfrm(obj: &Node) -> Option<Xfrm> {
+pub fn xfrm(obj: Element<'_>) -> Option<Xfrm> {
     let props = obj
-        .children
-        .iter()
-        .find(|c| matches!(c.name.as_str(), "spPr" | "grpSpPr"))?;
+        .elements()
+        .find(|c| matches!(c.name(), "spPr" | "grpSpPr"))?;
     let x = props.child("xfrm")?;
     let pair = |n: &str, a: &str, b: &str| -> (f64, f64) {
         x.child(n).map_or((0.0, 0.0), |e| {
@@ -112,13 +111,13 @@ pub fn xfrm(obj: &Node) -> Option<Xfrm> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::xml_tree::parse;
+    use crate::tree::parse;
 
     #[test]
     fn anchors() {
         let a = parse(br#"<xdr:twoCellAnchor xmlns:xdr="x"><xdr:from><xdr:col>4</xdr:col><xdr:colOff>12700</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>17</xdr:row><xdr:rowOff>-5</xdr:rowOff></xdr:to><xdr:sp/></xdr:twoCellAnchor>"#).unwrap();
         assert_eq!(
-            anchor_of(&a),
+            anchor_of(a),
             Anchor {
                 from: Some((4, 12700, 1, 0)),
                 to:   Some((11, 0, 17, -5)),
@@ -126,30 +125,30 @@ mod tests {
                 pos:  None,
             }
         );
-        assert_eq!(anchor_cells(&a), Some(((5, 2), Some((12, 18)))));
+        assert_eq!(anchor_cells(a), Some(((5, 2), Some((12, 18)))));
         let a = parse(
             br#"<absoluteAnchor><pos x="10" y="20"/><ext cx="300" cy="400"/></absoluteAnchor>"#,
         )
         .unwrap();
-        let an = anchor_of(&a);
+        let an = anchor_of(a);
         assert_eq!(
             (an.pos, an.ext, an.from),
             (Some((10, 20)), Some((300, 400)), None)
         );
-        assert_eq!(anchor_cells(&a), None);
+        assert_eq!(anchor_cells(a), None);
         // Markers out of range.
         let a = parse(
             br"<oneCellAnchor><from><col>-3</col><row>99999999999</row></from></oneCellAnchor>",
         )
         .unwrap();
-        assert_eq!(anchor_of(&a).from, Some((0, 0, u32::MAX, 0)));
-        assert_eq!(anchor_cells(&a), None);
+        assert_eq!(anchor_of(a).from, Some((0, 0, u32::MAX, 0)));
+        assert_eq!(anchor_cells(a), None);
     }
 
     #[test]
     fn transforms() {
         let sp = parse(br#"<grpSp><grpSpPr><xfrm rot="5400000" flipH="1"><off x="12700" y="25400"/><ext cx="127000" cy="63500"/><chOff x="0" y="0"/><chExt cx="254000" cy="127000"/></xfrm></grpSpPr></grpSp>"#).unwrap();
-        let x = xfrm(&sp).unwrap();
+        let x = xfrm(sp).unwrap();
         assert_eq!(
             x,
             Xfrm {
@@ -162,6 +161,6 @@ mod tests {
                 flip_v: false,
             }
         );
-        assert!(xfrm(&parse(b"<sp><spPr/></sp>").unwrap()).is_none());
+        assert!(xfrm(parse(b"<sp><spPr/></sp>").unwrap()).is_none());
     }
 }

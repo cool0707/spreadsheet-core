@@ -20,9 +20,9 @@ use umya_spreadsheet::{
     },
     reader,
     writer,
-    xml_tree::{
-        Node,
-        parse_lenient,
+    tree::{
+        Element,
+        Tree,
     },
 };
 
@@ -50,7 +50,7 @@ impl Files {
             return Vec::new();
         };
         let mut out = Vec::new();
-        for r in rels.all("Relationship") {
+        for r in rels.top().unwrap().children("Relationship") {
             let (id, kind) = (r.attr("Id").unwrap(), r.attr("Type").unwrap());
             let target = r.attr("Target").unwrap();
             if r.attr("TargetMode") == Some("External") {
@@ -104,9 +104,23 @@ fn told(rels: &Relationships<'_>) -> Vec<String> {
 }
 
 impl Package for Files {
-    fn xml(&self, part: &str) -> Option<Node> {
-        parse_lenient(self.0.get(part)?)
+    fn xml(&self, part: &str) -> Option<Tree> {
+        Tree::read_lenient(self.0.get(part)?)
     }
+}
+
+/// An element and all below it, its attributes sorted (with the ids of the
+/// relationships: they are those written).
+fn element(n: Element<'_>) -> String {
+    let mut attrs: Vec<String> = n.attrs().map(|(k, v)| format!("{k}={v}")).collect();
+    attrs.sort();
+    let children: Vec<String> = n.elements().map(element).collect();
+    format!("<{} {attrs:?} {:?}>{}", n.name(), n.text(), children.join(""))
+}
+
+/// A tree as [`element`] gives its top element.
+fn plain(t: &Tree) -> String {
+    t.top().map(element).unwrap_or_default()
 }
 
 fn read(bytes: &[u8]) -> Workbook {
@@ -150,14 +164,6 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
                     .map(|(_, target)| target)
             };
             let written = |kind: &str| part_of(kind).and_then(|target| whole.xml(&target));
-            // (With the ids of the relationships: they are those written.)
-            fn plain(n: &Node) -> String {
-                let mut attrs: Vec<String> =
-                    n.attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
-                attrs.sort();
-                let children: Vec<String> = n.children.iter().map(plain).collect();
-                format!("<{} {attrs:?} {:?}>{}", n.name, n.text, children.join(""))
-            }
             let same = |a: Option<String>, b: Option<String>, what: &str| {
                 let (a, b) = (a.unwrap_or_default(), b.unwrap_or_default());
                 let at = a
@@ -283,7 +289,7 @@ fn a_sheet_drawing_holds_the_parts_of_the_workbook_written() {
                 assert!(sd.drawing().is_none());
                 continue;
             };
-            assert_eq!(sd.drawing(), Some(&drawing), "{name}");
+            assert_eq!(sd.drawing().map(element), Some(plain(&drawing)), "{name}");
             let part = whole.sheet_part(ws.name()).unwrap();
             let written = whole
                 .rels(&part)

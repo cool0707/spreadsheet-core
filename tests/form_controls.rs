@@ -21,10 +21,7 @@ use umya_spreadsheet::{
     helper::rewrite::LineEdit,
     reader,
     writer,
-    xml_tree::{
-        Node,
-        parse_lenient,
-    },
+    tree::Tree,
 };
 
 fn file(name: &str) -> Vec<u8> {
@@ -69,8 +66,8 @@ impl Files {
 }
 
 impl Package for Files {
-    fn xml(&self, part: &str) -> Option<Node> {
-        parse_lenient(self.0.get(part)?)
+    fn xml(&self, part: &str) -> Option<Tree> {
+        Tree::read_lenient(self.0.get(part)?)
     }
 }
 

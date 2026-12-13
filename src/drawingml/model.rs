@@ -24,10 +24,9 @@ use crate::{
         relationships::PartRelationships,
         xlsx::vml_drawing,
     },
-    xml_tree::{
-        Node,
-        parse,
-        parse_lenient,
+    tree::{
+        Element,
+        Tree,
     },
 };
 
@@ -97,7 +96,8 @@ impl RelatedPart<'_> {
 /// [`Worksheet::vml_parts`]).
 #[derive(Clone, Debug)]
 pub struct TreeParts<'a> {
-    pub tree:          Node,
+    /// Read as [`Tree::read`] reads a part.
+    pub tree:          Tree,
     /// By the ids the tree names them (`r:embed`, `r:id`, `o:relid`...): each
     /// id is one relationship.
     pub relationships: Relationships<'a>,
@@ -171,7 +171,7 @@ impl Worksheet {
         let renamed = drawing.add_part_relationships(&mut rels, &mut held).ok()?;
         drawing.write_to(&mut writer, &mut rels, &renamed);
         Some(TreeParts {
-            tree:          parse(&writer.into_inner().into_inner())?,
+            tree:          Tree::read(&writer.into_inner().into_inner())?,
             relationships: self.related(&rels, &held),
         })
     }
@@ -182,7 +182,7 @@ impl Worksheet {
     ///
     /// [`WorksheetDrawing::chart_xml`]: crate::structs::drawing::spreadsheet::WorksheetDrawing::chart_xml
     #[must_use]
-    pub fn drawing_tree(&self) -> Option<Node> {
+    pub fn drawing_tree(&self) -> Option<Tree> {
         self.drawing_parts().map(|d| d.tree)
     }
 
@@ -194,15 +194,15 @@ impl Worksheet {
     pub fn vml_parts(&self) -> Option<TreeParts<'_>> {
         let (xml, rels) = vml_drawing::xml_with_relationships(self)?;
         Some(TreeParts {
-            tree:          parse_lenient(&xml)?,
+            tree:          Tree::read_lenient(&xml)?,
             relationships: self.related(&rels, &HeldParts::default()),
         })
     }
 
     /// The VML drawing of the sheet as [`Self::vml_parts`] gives it, alone.
     #[must_use]
-    pub fn vml_tree(&self) -> Option<Node> {
-        parse_lenient(&vml_drawing::xml(self)?)
+    pub fn vml_tree(&self) -> Option<Tree> {
+        Tree::read_lenient(&vml_drawing::xml(self)?)
     }
 
     /// The picture named `name` (as [`Control::image`] names the picture
@@ -234,7 +234,7 @@ impl Worksheet {
 #[derive(Clone, Debug, Default)]
 pub struct SheetDrawing {
     /// `xdr:wsDr`.
-    drawing: Option<Node>,
+    drawing: Option<Tree>,
     /// The parts referred to, by the names they have in the model (a
     /// picture's: `xl/media/image1.png`; a second part of the same name
     /// gets a number in front: `1/xl/media/image1.png`).
@@ -269,8 +269,8 @@ impl SheetDrawing {
     /// The drawing (`xdr:wsDr`: its anchors in the order they are drawn);
     /// None when the sheet has none.
     #[must_use]
-    pub fn drawing(&self) -> Option<&Node> {
-        self.drawing.as_ref()
+    pub fn drawing(&self) -> Option<Element<'_>> {
+        self.drawing.as_ref()?.top()
     }
 
     /// The relationships of the drawing: id -> (type, part).
@@ -326,8 +326,8 @@ impl SheetDrawing {
 /// The parts as XML and their relationships, for what reads a part by its
 /// name (the colors of a chart: `AutoColors::of_chart`).
 impl super::package::Package for SheetDrawing {
-    fn xml(&self, part: &str) -> Option<Node> {
-        parse(self.files.get(part)?)
+    fn xml(&self, part: &str) -> Option<Tree> {
+        Tree::read(self.files.get(part)?)
     }
 
     fn rels(&self, part: &str) -> HashMap<String, (String, String)> {

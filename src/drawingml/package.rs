@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use super::color::theme_colors;
-use crate::xml_tree::Node;
+use crate::tree::{
+    Element,
+    Tree,
+};
 
 /// `target` relative to the folder `dir` ("../drawings/drawing1.xml" from
 /// "xl/worksheets"), or absolute ("/xl/...").
@@ -34,9 +37,9 @@ pub fn resolve(dir: &str, target: &str) -> String {
 /// in the folder `dir`: id -> (type, part it points to). External ones
 /// (links to files and web pages) are left out.
 #[must_use]
-pub fn relationships(rels: &Node, dir: &str) -> HashMap<String, (String, String)> {
+pub fn relationships(rels: Element<'_>, dir: &str) -> HashMap<String, (String, String)> {
     let mut out = HashMap::new();
-    for r in rels.all("Relationship") {
+    for r in rels.children("Relationship") {
         let (Some(id), Some(target)) = (r.attr("Id"), r.attr("Target")) else {
             continue;
         };
@@ -61,13 +64,13 @@ pub fn relationships(rels: &Node, dir: &str) -> HashMap<String, (String, String)
 pub trait Package {
     /// The part named `part` ("xl/drawings/drawing1.xml") as XML; None when
     /// there is no such part or it cannot be read.
-    fn xml(&self, part: &str) -> Option<Node>;
+    fn xml(&self, part: &str) -> Option<Tree>;
 
     /// The relationships of a part: id -> (type, part it points to).
     fn rels(&self, part: &str) -> HashMap<String, (String, String)> {
         let (dir, file) = part.rsplit_once('/').unwrap_or(("", part));
         self.xml(&format!("{dir}/_rels/{file}.rels"))
-            .map(|root| relationships(&root, dir))
+            .and_then(|tree| Some(relationships(tree.top()?, dir)))
             .unwrap_or_default()
     }
 
@@ -75,8 +78,9 @@ pub trait Package {
     fn sheet_part(&self, sheet: &str) -> Option<String> {
         let wb = self.xml("xl/workbook.xml")?;
         let s = wb
+            .top()?
             .child("sheets")?
-            .all("sheet")
+            .children("sheet")
             .find(|s| s.attr("name") == Some(sheet))?;
         let id = s.attr("id")?;
         self.rels("xl/workbook.xml").remove(id).map(|(_, p)| p)
@@ -85,7 +89,7 @@ pub trait Package {
     /// The theme's colours by name (accent1, dk1, ...) as RRGGBB.
     fn theme_colors(&self) -> HashMap<String, String> {
         self.xml("xl/theme/theme1.xml")
-            .map(|t| theme_colors(&t))
+            .and_then(|t| Some(theme_colors(t.top()?)))
             .unwrap_or_default()
     }
 }
@@ -93,13 +97,12 @@ pub trait Package {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::xml_tree::parse;
 
     struct Files(HashMap<&'static str, &'static str>);
 
     impl Package for Files {
-        fn xml(&self, part: &str) -> Option<Node> {
-            parse(self.0.get(part)?.as_bytes())
+        fn xml(&self, part: &str) -> Option<Tree> {
+            Tree::read(self.0.get(part)?.as_bytes())
         }
     }
 

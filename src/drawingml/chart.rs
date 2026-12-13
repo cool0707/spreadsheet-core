@@ -18,7 +18,10 @@ use super::{
     },
     package::Package,
 };
-use crate::xml_tree::Node;
+use crate::tree::{
+    Element,
+    Tree,
+};
 
 /// The automatic colours of a chart's series and points, as Excel 2013 and
 /// later picks them: the chart's colour style (`xl/charts/colorsN.xml`, the
@@ -36,12 +39,11 @@ impl AutoColors {
     /// The colours of the colour style `style` (the root of a
     /// `chartColorStyle` part), or Office's default ones without it.
     #[must_use]
-    pub fn new(style: Option<&Node>, theme: &HashMap<String, String>) -> AutoColors {
+    pub fn new(style: Option<Element<'_>>, theme: &HashMap<String, String>) -> AutoColors {
         if let Some(st) = style {
             let colors: Vec<String> = st
-                .children
-                .iter()
-                .filter(|c| matches!(c.name.as_str(), "srgbClr" | "schemeClr" | "sysClr"))
+                .elements()
+                .filter(|c| matches!(c.name(), "srgbClr" | "schemeClr" | "sysClr"))
                 .filter_map(|c| {
                     modified(&base_color(c, theme)?, &mods_of(c)).map(|x| x[1..].to_string())
                 })
@@ -49,7 +51,7 @@ impl AutoColors {
             if !colors.is_empty() {
                 return AutoColors {
                     colors,
-                    variations: st.all("variation").map(mods_of).collect(),
+                    variations: st.children("variation").map(mods_of).collect(),
                 };
             }
         }
@@ -96,7 +98,7 @@ impl AutoColors {
             .into_values()
             .find(|(t, _)| t.ends_with("/chartColorStyle"))
             .and_then(|(_, p)| parts.xml(&p));
-        AutoColors::new(style.as_ref(), theme)
+        AutoColors::new(style.as_ref().and_then(Tree::top), theme)
     }
 
     /// The colour ("#RRGGBB") of the i-th series (its `c:idx`) or point.
@@ -120,7 +122,7 @@ impl AutoColors {
 /// ("#RRGGBB"), and whether it has none (`a:noFill`).
 #[must_use]
 pub fn paint(
-    sp: Option<&Node>,
+    sp: Option<Element<'_>>,
     line: bool,
     theme: &HashMap<String, String>,
 ) -> (Option<String>, bool) {
@@ -203,35 +205,34 @@ pub struct DataSource {
 impl DataSource {
     /// The data of `n` (`c:cat` and the like); None when it has none.
     #[must_use]
-    pub fn read(n: &Node) -> Option<DataSource> {
-        let r = n.children.iter().find(|c| {
+    pub fn read(n: Element<'_>) -> Option<DataSource> {
+        let r = n.elements().find(|c| {
             matches!(
-                c.name.as_str(),
+                c.name(),
                 "numRef" | "strRef" | "multiLvlStrRef" | "numLit" | "strLit"
             )
         })?;
         let formula = r
             .child("f")
-            .map(|f| f.text.trim().to_string())
+            .map(|f| f.text().trim().to_string())
             .unwrap_or_default();
         let cache = r
-            .children
-            .iter()
+            .elements()
             .find(|c| {
                 matches!(
-                    c.name.as_str(),
+                    c.name(),
                     "numCache" | "strCache" | "multiLvlStrCache"
                 )
             })
             .unwrap_or(r);
-        let cache = if cache.name == "multiLvlStrCache" {
-            cache.all("lvl").next().unwrap_or(cache)
+        let cache = if cache.name() == "multiLvlStrCache" {
+            cache.children("lvl").next().unwrap_or(cache)
         } else {
             cache
         };
         let format = cache
             .child("formatCode")
-            .map(|f| f.text.trim().to_string())
+            .map(|f| f.text().trim().to_string())
             .unwrap_or_default();
         let count = cache
             .val("ptCount")
@@ -239,7 +240,7 @@ impl DataSource {
             .unwrap_or(0)
             .min(MAX_POINTS);
         let mut points = vec![None; count];
-        for p in cache.all("pt") {
+        for p in cache.children("pt") {
             let idx = p
                 .attr("idx")
                 .and_then(|v| v.parse::<usize>().ok())
@@ -249,14 +250,14 @@ impl DataSource {
                 points.resize(idx + 1, None);
             }
             points[idx] = Some(CachedPoint {
-                text:   p.child("v").map(|v| v.text.clone()).unwrap_or_default(),
+                text:   p.child("v").map(|v| v.text().into_owned()).unwrap_or_default(),
                 format: p
                     .attr("formatCode")
                     .map_or_else(|| format.clone(), str::to_string),
             });
         }
         Some(DataSource {
-            kind: r.name.clone(),
+            kind: r.name().to_string(),
             formula,
             format,
             points,
@@ -279,7 +280,7 @@ impl DataSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::xml_tree::parse;
+    use crate::tree::parse;
 
     #[test]
     fn default_auto_colors() {
@@ -295,7 +296,7 @@ mod tests {
     #[test]
     fn color_styles() {
         let st = parse(br#"<cs:colorStyle xmlns:cs="c" xmlns:a="a" meth="cycle" id="10"><a:schemeClr val="accent2"/><a:srgbClr val="00ff00"/><cs:variation/><cs:variation><a:lumMod val="60000"/></cs:variation></cs:colorStyle>"#).unwrap();
-        let a = AutoColors::new(Some(&st), &HashMap::new());
+        let a = AutoColors::new(Some(st), &HashMap::new());
         let got: Vec<String> = (0..4).map(|i| a.nth(i).unwrap()).collect();
         assert_eq!(got, ["#ED7D31", "#00FF00", "#9E480E", "#009900"]);
     }
@@ -308,10 +309,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            paint(Some(&sp), false, &theme),
+            paint(Some(sp), false, &theme),
             (Some("#FF0000".into()), false)
         );
-        assert_eq!(paint(Some(&sp), true, &theme), (None, true));
+        assert_eq!(paint(Some(sp), true, &theme), (None, true));
         assert_eq!(paint(None, true, &theme), (None, false));
     }
 
@@ -331,7 +332,7 @@ mod tests {
     #[test]
     fn sources() {
         let n = parse(br#"<val><numRef><f> Sheet1!$B$2:$B$4 </f><numCache><formatCode>0.0</formatCode><ptCount val="3"/><pt idx="0"><v>1.5</v></pt><pt idx="2" formatCode="0%"><v>0.25</v></pt></numCache></numRef></val>"#).unwrap();
-        let s = DataSource::read(&n).unwrap();
+        let s = DataSource::read(n).unwrap();
         assert!(s.numeric());
         assert_eq!(
             (s.formula.as_str(), s.format.as_str()),
@@ -347,16 +348,16 @@ mod tests {
         assert_eq!(s.points, [pt("1.5", "0.0"), None, pt("0.25", "0%")]);
         // Categories with levels: the innermost; literals.
         let n = parse(br#"<cat><multiLvlStrRef><f>S!$A$2:$B$3</f><multiLvlStrCache><ptCount val="2"/><lvl><pt idx="1"><v>b</v></pt></lvl><lvl><pt idx="0"><v>X</v></pt></lvl></multiLvlStrCache></multiLvlStrRef></cat>"#).unwrap();
-        assert_eq!(DataSource::read(&n).unwrap().points, [None, pt("b", "")]);
+        assert_eq!(DataSource::read(n).unwrap().points, [None, pt("b", "")]);
         let n =
             parse(br#"<tx><strLit><ptCount val="1"/><pt idx="0"><v>Name</v></pt></strLit></tx>"#)
                 .unwrap();
-        let s = DataSource::read(&n).unwrap();
+        let s = DataSource::read(n).unwrap();
         assert!(!s.numeric() && s.formula.is_empty() && s.points == [pt("Name", "")]);
-        assert!(DataSource::read(&parse(b"<val/>").unwrap()).is_none());
+        assert!(DataSource::read(parse(b"<val/>").unwrap()).is_none());
         // A count beyond what is read.
         let n = parse(br#"<val><numLit><ptCount val="4000000000"/><pt idx="4000000001"><v>1</v></pt></numLit></val>"#).unwrap();
-        let s = DataSource::read(&n).unwrap();
+        let s = DataSource::read(n).unwrap();
         assert_eq!(s.points.len(), MAX_POINTS + 1);
     }
 }

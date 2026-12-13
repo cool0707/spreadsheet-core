@@ -72,7 +72,7 @@ impl Worksheet {
         let Some((_, part)) = self.header_footer_drawing() else {
             return Vec::new();
         };
-        let options = crate::tree::ReadOptions { lenient_br: true };
+        let options = crate::tree::ReadOptions { lenient_br: true, ..Default::default() };
         let Ok(tree) = crate::tree::Tree::parse_with(&part.data(), options) else {
             return Vec::new();
         };

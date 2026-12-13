@@ -106,7 +106,7 @@ fn an_element_of_a_stream_declares_the_namespaces_it_uses() {
 fn vml_line_breaks() {
     let xml = b"<v:textbox><div>one<br>two<br>three</div></v:textbox>";
     assert!(Tree::parse(xml).is_err());
-    let tree = Tree::parse_with(xml, ReadOptions { lenient_br: true }).unwrap();
+    let tree = Tree::parse_with(xml, ReadOptions { lenient_br: true, ..ReadOptions::default() }).unwrap();
     assert_eq!(
         tree.to_xml(),
         "<v:textbox><div>one<br/>two<br/>three</div></v:textbox>"
@@ -114,7 +114,7 @@ fn vml_line_breaks() {
     // `<br></br>` and `<br/>` too; an empty element with its end stays so.
     let tree = Tree::parse_with(
         b"<div>a<br></br>b<br/>c</div>",
-        ReadOptions { lenient_br: true },
+        ReadOptions { lenient_br: true, ..ReadOptions::default() },
     )
     .unwrap();
     assert_eq!(tree.to_xml(), "<div>a<br/>b<br/>c</div>");
@@ -768,4 +768,114 @@ fn random_changes() {
             assert_eq!(Tree::parse(xml.as_bytes()).unwrap().to_xml(), xml);
         }
     }
+}
+
+// ---- reading by local name (`Element`) ----
+
+#[test]
+fn elements_by_local_name() {
+    let tree = Tree::read(
+        br#"<?xml version="1.0"?><a:r xmlns:a="a" xmlns:x="x" x:k="v &amp; w"><b val="0"/><c>t&lt;<d>u</d>!</c></a:r>"#,
+    )
+    .unwrap();
+    let n = tree.top().unwrap();
+    assert_eq!((n.name(), n.qname(), n.attr("k")), ("r", "a:r", Some("v & w")));
+    // (The declarations of namespaces are not attributes.)
+    assert_eq!(n.attrs().collect::<Vec<_>>(), [("k", "v & w")]);
+    assert_eq!(n.val_flag("b"), Some(false));
+    assert_eq!(n.val_flag("c"), Some(true));
+    assert_eq!(n.val_flag("x"), None);
+    assert_eq!(n.val("b"), Some("0"));
+    let c = n.child("c").unwrap();
+    assert_eq!(c.all_text(), "t<u!");
+    assert_eq!((c.text().as_ref(), c.text_before().as_ref()), ("t<!", "t<"));
+    assert_eq!(n.find("d").map(|d| d.text().into_owned()), Some("u".into()));
+    assert_eq!(n.path(&["c", "d"]).unwrap().tail(), "!");
+    assert_eq!(n.path(&["c", "d"]).unwrap().parent(), Some(c));
+    assert_eq!(n.parent(), None);
+    assert!(!n.flag("k", true) && n.flag("none", true));
+    assert_eq!(n.elements().map(Element::name).collect::<Vec<_>>(), ["b", "c"]);
+    let t = Tree::read(b"<a><t>1</t><b><t>2<t>3</t></t></b></a>").unwrap();
+    assert_eq!(t.top().unwrap().find_all("t").len(), 2, "not below those found");
+    let n = Tree::read(b"<tx><rich><bodyPr/><p><r><t>A</t></r><r><t>B</t></r></p><p><r><t> C </t></r></p></rich></tx>").unwrap();
+    assert_eq!(n.top().unwrap().rich_text(), "AB\n C");
+}
+
+#[test]
+fn what_is_read_of_parts_not_well_formed() {
+    assert!(Tree::read(b"<a><b></a>").is_none());
+    assert!(Tree::read(b"").is_none());
+    let p = Tree::read_partial(b"<a><b>x").unwrap();
+    assert_eq!(p.top().unwrap().child("b").unwrap().text(), "x");
+    // An end that does not match: where a partial read stops, and what a
+    // lenient one closes.
+    let xml = b"<a><p>x<br>y</p><q/></a>";
+    assert!(Tree::read(xml).is_none());
+    let p = Tree::read_partial(xml).unwrap();
+    assert!(p.top().unwrap().child("q").is_none());
+    let tree = Tree::read_lenient(xml).unwrap();
+    let l = tree.top().unwrap();
+    // `<br>` without an end is a line break.
+    assert!(l.path(&["p", "br"]).unwrap().text().is_empty());
+    assert_eq!(l.child("p").unwrap().all_text(), "xy");
+    assert!(l.child("q").is_some());
+    // Another element without an end: each end closes the innermost one.
+    let tree = Tree::read_lenient(b"<a><p>x<b>y</p><q/></a>").unwrap();
+    let l = tree.top().unwrap();
+    assert_eq!(l.path(&["p", "b"]).unwrap().text(), "y");
+    assert!(l.path(&["p", "q"]).is_some());
+    // A `<br></br>` stays one.
+    let tree = Tree::read_lenient(b"<a><p>x<br></br>y</p><q/></a>").unwrap();
+    let l = tree.top().unwrap();
+    assert_eq!(l.child("p").unwrap().elements().count(), 1);
+    assert!(l.child("q").is_some());
+}
+
+#[test]
+fn subtrees_of_a_stream() {
+    let xml = b"<doc><skip>1</skip><keep k=\"v\"><x>2</x></keep><after/><cut><y>3";
+    let mut r = Reader::from_reader(&xml[..]);
+    let mut buf = Vec::new();
+    let mut got = Vec::new();
+    loop {
+        match r.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if matches!(e.local_name().as_ref(), b"keep" | b"cut") => {
+                let e = e.into_owned();
+                got.push(Tree::read_subtree(&mut r, &e, false));
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    let [keep, cut] = got.as_slice() else {
+        panic!("{got:?}")
+    };
+    let keep = keep.top().unwrap();
+    assert_eq!((keep.attr("k"), keep.all_text().as_str()), (Some("v"), "2"));
+    // (What there is of one the part ends in.)
+    assert_eq!(cut.top().unwrap().path(&["y"]).unwrap().text(), "3");
+}
+
+#[test]
+fn deep_nesting_is_cut() {
+    let n = 100_000;
+    let xml = format!("<r>{}x{}<after/></r>", "<e>".repeat(n), "</e>".repeat(n));
+    let tree = Tree::read(xml.as_bytes()).unwrap();
+    let root = tree.top().unwrap();
+    let mut depth = 0;
+    let mut cur = root;
+    while let Some(c) = cur.child("e") {
+        cur = c;
+        depth += 1;
+    }
+    assert_eq!(depth, MAX_DEPTH - 1);
+    assert!(
+        root.child("after").is_some(),
+        "what follows the deep part is kept"
+    );
+    assert_eq!(root.all_text(), "");
+    // Read whole otherwise.
+    let tree = Tree::parse(xml.as_bytes()).unwrap();
+    assert_eq!(tree.text(tree.root()), "x");
 }

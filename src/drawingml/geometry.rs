@@ -22,9 +22,10 @@ use std::{
 };
 
 use super::EMU_PT;
-use crate::xml_tree::{
+use crate::tree::{
+    Element,
     Node,
-    parse,
+    Tree,
 };
 
 /// How a path is filled: as the shape, not at all, or shaded.
@@ -60,38 +61,66 @@ pub struct Geom {
 
 static PRESETS: &[u8] = include_bytes!("presets.zip");
 
-/// The definitions of the file `name` of `presets.zip` by name.
-fn definitions(name: &str) -> HashMap<String, Node> {
-    let read = || -> Option<Vec<u8>> {
-        let mut zip = zip::ZipArchive::new(Cursor::new(PRESETS)).ok()?;
-        let mut f = zip.by_name(name).ok()?;
-        let mut out = Vec::new();
-        f.read_to_end(&mut out).ok()?;
-        Some(out)
-    };
-    let root = read().and_then(|x| parse(&x)).unwrap_or_default();
-    root.children
-        .into_iter()
-        .map(|c| (c.name.clone(), c))
-        .collect()
+/// The definitions of a file of `presets.zip`, by name.
+#[derive(Default)]
+struct Definitions {
+    tree:    Tree,
+    by_name: HashMap<String, Node>,
+}
+
+impl Definitions {
+    /// Those of the file `name` of `presets.zip`.
+    fn read(name: &str) -> Definitions {
+        let read = || -> Option<Vec<u8>> {
+            let mut zip = zip::ZipArchive::new(Cursor::new(PRESETS)).ok()?;
+            let mut f = zip.by_name(name).ok()?;
+            let mut out = Vec::new();
+            f.read_to_end(&mut out).ok()?;
+            Some(out)
+        };
+        let Some(tree) = read().and_then(|x| Tree::read(&x)) else {
+            return Definitions::default();
+        };
+        let by_name = tree
+            .top()
+            .into_iter()
+            .flat_map(Element::elements)
+            .map(|c| (c.name().to_string(), c.node()))
+            .collect();
+        Definitions { tree, by_name }
+    }
+
+    fn get(&self, name: &str) -> Option<Element<'_>> {
+        self.tree.element(*self.by_name.get(name)?)
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.by_name.len()
+    }
+
+    #[cfg(test)]
+    fn keys(&self) -> impl Iterator<Item = &String> {
+        self.by_name.keys()
+    }
 }
 
 /// The preset shape definitions by name.
-fn presets() -> &'static HashMap<String, Node> {
-    static P: OnceLock<HashMap<String, Node>> = OnceLock::new();
-    P.get_or_init(|| definitions("preset_shapes.xml"))
+fn presets() -> &'static Definitions {
+    static P: OnceLock<Definitions> = OnceLock::new();
+    P.get_or_init(|| Definitions::read("preset_shapes.xml"))
 }
 
 /// The preset text warp definitions (`a:prstTxWarp`) by name.
-fn text_warps() -> &'static HashMap<String, Node> {
-    static P: OnceLock<HashMap<String, Node>> = OnceLock::new();
-    P.get_or_init(|| definitions("preset_text_warps.xml"))
+fn text_warps() -> &'static Definitions {
+    static P: OnceLock<Definitions> = OnceLock::new();
+    P.get_or_init(|| Definitions::read("preset_text_warps.xml"))
 }
 
 /// The geometry of a preset (`a:prstGeom` with its avLst) in a w × h (pt)
 /// box; None for presets that are not defined.
 #[must_use]
-pub fn preset(prst: &str, geom: Option<&Node>, w: f64, h: f64) -> Option<Geom> {
+pub fn preset(prst: &str, geom: Option<Element<'_>>, w: f64, h: f64) -> Option<Geom> {
     let def = presets().get(prst)?;
     let mut g = evaluate(def, geom.and_then(|g| g.child("avLst")), w, h);
     // Some definitions (chartPlus, chartStar, chartX) put their lines
@@ -106,7 +135,7 @@ pub fn preset(prst: &str, geom: Option<&Node>, w: f64, h: f64) -> Option<Geom> {
 /// The paths of a text warp (bodyPr's `a:prstTxWarp` with its avLst) in a
 /// w × h (pt) text box, as points; None for textNoShape and unknown names.
 #[must_use]
-pub fn text_warp(prst: &str, warp: Option<&Node>, w: f64, h: f64) -> Option<Vec<Vec<(f64, f64)>>> {
+pub fn text_warp(prst: &str, warp: Option<Element<'_>>, w: f64, h: f64) -> Option<Vec<Vec<(f64, f64)>>> {
     let def = text_warps().get(prst)?;
     let g = evaluate(def, warp.and_then(|g| g.child("avLst")), w, h);
     let paths: Vec<Vec<(f64, f64)>> = g
@@ -120,7 +149,7 @@ pub fn text_warp(prst: &str, warp: Option<&Node>, w: f64, h: f64) -> Option<Vec<
 
 /// The geometry of a freeform (`a:custGeom`) in a w × h (pt) box.
 #[must_use]
-pub fn custom(geom: &Node, w: f64, h: f64) -> Geom {
+pub fn custom(geom: Element<'_>, w: f64, h: f64) -> Geom {
     evaluate(geom, None, w, h)
 }
 
@@ -230,8 +259,8 @@ impl Guides {
         }
     }
 
-    fn add(&mut self, list: Option<&Node>) {
-        for gd in list.into_iter().flat_map(|l| l.all("gd")) {
+    fn add(&mut self, list: Option<Element<'_>>) {
+        for gd in list.into_iter().flat_map(|l| l.children("gd")) {
             if let (Some(name), Some(f)) = (gd.attr("name"), gd.attr("fmla")) {
                 let v = self.eval(f);
                 self.vars
@@ -241,7 +270,7 @@ impl Guides {
     }
 }
 
-fn evaluate(def: &Node, av: Option<&Node>, w: f64, h: f64) -> Geom {
+fn evaluate(def: Element<'_>, av: Option<Element<'_>>, w: f64, h: f64) -> Geom {
     let (we, he) = (w * EMU_PT, h * EMU_PT);
     let mut g = Guides::new(we, he);
     g.add(def.child("avLst"));
@@ -254,14 +283,14 @@ fn evaluate(def: &Node, av: Option<&Node>, w: f64, h: f64) -> Geom {
     // An empty text box (as some writers give freeforms) is the whole box.
     let text = text.filter(|(l, t, r, b)| r > l && b > t);
     let mut paths = Vec::new();
-    for p in def.child("pathLst").into_iter().flat_map(|l| l.all("path")) {
+    for p in def.child("pathLst").into_iter().flat_map(|l| l.children("path")) {
         paths.push(path(&g, p, we, he));
     }
     Geom { paths, text }
 }
 
 #[allow(clippy::cast_precision_loss, clippy::many_single_char_names)]
-fn path(g: &Guides, p: &Node, we: f64, he: f64) -> GPath {
+fn path(g: &Guides, p: Element<'_>, we: f64, he: f64) -> GPath {
     let size = |k: &str| {
         p.attr(k)
             .and_then(|v| v.parse::<f64>().ok())
@@ -279,7 +308,7 @@ fn path(g: &Guides, p: &Node, we: f64, he: f64) -> GPath {
         _ => Fill::Norm,
     };
     let stroke = !matches!(p.attr("stroke"), Some("0" | "false"));
-    let pt = |c: &Node| (g.opt(c.attr("x")), g.opt(c.attr("y")));
+    let pt = |c: Element<'_>| (g.opt(c.attr("x")), g.opt(c.attr("y")));
     let xy = |(x, y): (f64, f64)| format!("{},{}", num(x * kx), num(y * ky));
     let mut d = String::new();
     let mut cur = (0.0, 0.0);
@@ -293,9 +322,9 @@ fn path(g: &Guides, p: &Node, we: f64, he: f64) -> GPath {
             points.push(to_pt(f(f64::from(i) / 24.0)));
         }
     };
-    for c in &p.children {
-        let ps: Vec<(f64, f64)> = c.all("pt").map(pt).collect();
-        match c.name.as_str() {
+    for c in p.elements() {
+        let ps: Vec<(f64, f64)> = c.children("pt").map(pt).collect();
+        match c.name() {
             "moveTo" if !ps.is_empty() => {
                 cur = ps[0];
                 start = cur;
@@ -488,6 +517,7 @@ pub fn shade(color: &str, fill: Fill) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tree::parse;
 
     fn d(prst: &str, w: f64, h: f64) -> Vec<String> {
         preset(prst, None, w, h)
@@ -534,7 +564,7 @@ mod tests {
         // A rounded rectangle with its adjust value.
         let av = parse(br#"<prstGeom><avLst><gd name="adj" fmla="val 50000"/></avLst></prstGeom>"#)
             .unwrap();
-        let g = preset("roundRect", Some(&av), 10.0, 4.0).unwrap();
+        let g = preset("roundRect", Some(av), 10.0, 4.0).unwrap();
         assert!(
             g.paths[0].d.starts_with("M0,2 A2,2 0 0 1 2,0 L8,0"),
             "{}",
@@ -600,7 +630,7 @@ mod tests {
         let av =
             parse(br#"<prstTxWarp><avLst><gd name="adj" fmla="val 25000"/></avLst></prstTxWarp>"#)
                 .unwrap();
-        let top = text_warp("textInflate", Some(&av), 100.0, 60.0)
+        let top = text_warp("textInflate", Some(av), 100.0, 60.0)
             .unwrap()
             .remove(0);
         let min = top.iter().map(|p| p.1).fold(f64::MAX, f64::min);
@@ -622,13 +652,13 @@ mod tests {
     #[test]
     fn freeform() {
         let g = parse(br#"<custGeom><gdLst><gd name="x" fmla="*/ w 1 2"/></gdLst><pathLst><path w="100" h="50"><moveTo><pt x="0" y="0"/></moveTo><lnTo><pt x="100" y="50"/></lnTo></path><path fill="none"><moveTo><pt x="x" y="0"/></moveTo><lnTo><pt x="x" y="h"/></lnTo></path></pathLst></custGeom>"#).unwrap();
-        let g = custom(&g, 20.0, 10.0);
+        let g = custom(g, 20.0, 10.0);
         assert_eq!(g.paths[0].d, "M0,0 L20,10");
         assert_eq!(g.paths[1].d, "M10,0 L10,10");
         assert_eq!(g.paths[1].fill, Fill::None);
         // An arc with nothing before it starts where the pen is.
         let g = parse(br#"<custGeom><pathLst><path><arcTo wR="127000" hR="127000" stAng="0" swAng="5400000"/></path></pathLst></custGeom>"#).unwrap();
-        let g = custom(&g, 20.0, 10.0);
+        let g = custom(g, 20.0, 10.0);
         assert_eq!(g.paths[0].d, "M0,0 A10,10 0 0 1 -10,10");
         assert!(g.paths[0].open && g.text.is_none());
     }

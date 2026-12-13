@@ -14,22 +14,22 @@ use std::collections::HashMap;
 
 use crate::{
     structs::drawing::ColorScheme,
-    xml_tree::Node,
+    tree::Element,
 };
 
 /// The colours of a theme's colour scheme (`a:clrScheme` of a theme part)
 /// by name (accent1, dk1, ...) as RRGGBB.
 #[must_use]
-pub fn theme_colors(theme: &Node) -> HashMap<String, String> {
+pub fn theme_colors(theme: Element<'_>) -> HashMap<String, String> {
     let mut out = HashMap::new();
     if let Some(cs) = theme.find("clrScheme") {
-        for c in &cs.children {
+        for c in cs.elements() {
             let v = c
                 .child("srgbClr")
                 .and_then(|x| x.attr("val"))
                 .or_else(|| c.child("sysClr").and_then(|x| x.attr("lastClr")));
             if let Some(v) = v {
-                out.insert(c.name.clone(), v.to_uppercase());
+                out.insert(c.name().to_string(), v.to_uppercase());
             }
         }
     }
@@ -46,8 +46,8 @@ pub fn office_color(name: &str) -> Option<&'static str> {
 /// A colour element (`a:srgbClr`, `a:schemeClr`, `a:sysClr`, `a:prstClr`)
 /// as RRGGBB, before its modifiers.
 #[must_use]
-pub fn base_color(c: &Node, theme: &HashMap<String, String>) -> Option<String> {
-    Some(match c.name.as_str() {
+pub fn base_color(c: Element<'_>, theme: &HashMap<String, String>) -> Option<String> {
+    Some(match c.name() {
         "srgbClr" => c.attr("val")?.to_uppercase(),
         "sysClr" => c.attr("lastClr")?.to_uppercase(),
         "prstClr" => match c.attr("val")? {
@@ -81,13 +81,12 @@ pub fn base_color(c: &Node, theme: &HashMap<String, String>) -> Option<String> {
 /// The colour modifiers among the children of `n` (lumMod, lumOff, shade,
 /// tint) as fractions.
 #[must_use]
-pub fn mods_of(n: &Node) -> Vec<(String, f64)> {
-    n.children
-        .iter()
-        .filter(|c| matches!(c.name.as_str(), "lumMod" | "lumOff" | "shade" | "tint"))
+pub fn mods_of(n: Element<'_>) -> Vec<(String, f64)> {
+    n.elements()
+        .filter(|c| matches!(c.name(), "lumMod" | "lumOff" | "shade" | "tint"))
         .filter_map(|c| {
             Some((
-                c.name.clone(),
+                c.name().to_string(),
                 c.attr("val")?.parse::<f64>().ok()? / 100_000.0,
             ))
         })
@@ -191,10 +190,10 @@ fn from_hsl(h: f64, s: f64, l: f64) -> (f64, f64, f64) {
 }
 
 /// The colour element among the children of `n`.
-fn color_element(n: &Node) -> Option<&Node> {
-    n.children.iter().find(|c| {
+fn color_element(n: Element<'_>) -> Option<Element<'_>> {
+    n.elements().find(|c| {
         matches!(
-            c.name.as_str(),
+            c.name(),
             "srgbClr" | "schemeClr" | "sysClr" | "prstClr"
         )
     })
@@ -204,14 +203,14 @@ fn color_element(n: &Node) -> Option<&Node> {
 /// colour element (a gradient stop, an effect, a style reference) as
 /// "#RRGGBB".
 #[must_use]
-pub fn color_of(fill: &Node, theme: &HashMap<String, String>) -> Option<String> {
+pub fn color_of(fill: Element<'_>, theme: &HashMap<String, String>) -> Option<String> {
     let c = color_element(fill)?;
     modified(&base_color(c, theme)?, &mods_of(c))
 }
 
 /// The alpha of a fill's colour, 0 to 1 (alpha 100000 = opaque).
 #[must_use]
-pub fn alpha_of(fill: &Node) -> f64 {
+pub fn alpha_of(fill: Element<'_>) -> f64 {
     color_element(fill)
         .and_then(|c| c.child("alpha"))
         .and_then(|a| a.attr("val"))
@@ -223,7 +222,7 @@ pub fn alpha_of(fill: &Node) -> f64 {
 /// `a:noFill`, else the colour ("#RRGGBB") of `a:solidFill` or of the first
 /// stop of `a:gradFill`, with its alpha; None when it does not say.
 #[must_use]
-pub fn fill_color(props: Option<&Node>, theme: &HashMap<String, String>) -> Option<(String, f64)> {
+pub fn fill_color(props: Option<Element<'_>>, theme: &HashMap<String, String>) -> Option<(String, f64)> {
     let p = props?;
     if p.child("noFill").is_some() {
         return Some(("none".into(), 1.0));
@@ -233,8 +232,8 @@ pub fn fill_color(props: Option<&Node>, theme: &HashMap<String, String>) -> Opti
         .or_else(|| p.child("gradFill").and_then(|g| g.find("gs")))?;
     let color = color_of(fill, theme)?;
     let alpha = fill
-        .children
-        .first()
+        .elements()
+        .next()
         .and_then(|c| c.child("alpha"))
         .and_then(|a| a.attr("val"))
         .and_then(|v| v.parse::<f64>().ok())
@@ -247,7 +246,7 @@ pub fn fill_color(props: Option<&Node>, theme: &HashMap<String, String>) -> Opti
 /// fill reference of index 0 (none).
 #[must_use]
 pub fn style_ref(
-    sp: &Node,
+    sp: Element<'_>,
     name: &str,
     theme: &HashMap<String, String>,
 ) -> Option<(String, usize)> {
@@ -266,7 +265,7 @@ pub fn style_ref(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::xml_tree::parse;
+    use crate::tree::parse;
 
     fn m(v: &[(&str, f64)]) -> Vec<(String, f64)> {
         v.iter().map(|(k, x)| ((*k).to_string(), *x)).collect()
@@ -301,7 +300,7 @@ mod tests {
     fn elements() {
         let theme = HashMap::from([("accent1".to_string(), "112233".to_string())]);
         let fill = |xml: &str| parse(xml.as_bytes()).unwrap();
-        let c = |xml: &str| color_of(&fill(xml), &theme);
+        let c = |xml: &str| color_of(fill(xml), &theme);
         assert_eq!(
             c(r#"<solidFill><srgbClr val="ff0000"/></solidFill>"#).unwrap(),
             "#FF0000"
@@ -327,8 +326,8 @@ mod tests {
         assert!(c("<solidFill/>").is_none());
         let a =
             fill(r#"<solidFill><srgbClr val="000000"><alpha val="40000"/></srgbClr></solidFill>"#);
-        assert!((alpha_of(&a) - 0.4).abs() < 1e-9);
-        assert!((alpha_of(&fill("<solidFill/>")) - 1.0).abs() < 1e-9);
+        assert!((alpha_of(a) - 0.4).abs() < 1e-9);
+        assert!((alpha_of(fill("<solidFill/>")) - 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -345,13 +344,13 @@ mod tests {
             Some(("none".to_string(), 1.0))
         );
         assert_eq!(fill_color(sp.child("style"), &theme), None);
-        assert_eq!(style_ref(&sp, "lnRef", &theme), None);
+        assert_eq!(style_ref(sp, "lnRef", &theme), None);
         assert_eq!(
-            style_ref(&sp, "fillRef", &theme),
+            style_ref(sp, "fillRef", &theme),
             Some(("#ED7D31".to_string(), 1))
         );
         assert_eq!(
-            style_ref(&sp, "fontRef", &theme),
+            style_ref(sp, "fontRef", &theme),
             Some(("#FFFFFF".to_string(), 0))
         );
     }
@@ -359,7 +358,7 @@ mod tests {
     #[test]
     fn themes() {
         let t = parse(br#"<a:theme xmlns:a="a"><a:themeElements><a:clrScheme name="x"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:accent2><a:srgbClr val="ed7d31"/></a:accent2></a:clrScheme></a:themeElements></a:theme>"#).unwrap();
-        let colors = theme_colors(&t);
+        let colors = theme_colors(t);
         assert_eq!(colors.len(), 2);
         assert_eq!(colors["accent2"], "ED7D31");
     }
