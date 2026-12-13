@@ -276,6 +276,9 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | シートの表示（枠線、行列番号、ゼロ値、右から左、数式、枠線の色、アウトライン記号） | `SheetView::show_grid_lines` などと `remove_pane`。`showGridLines` がないときは「表示する」と読む |
 | ブックのウィンドウ（シート見出し・スクロールバー） | `WorkbookView::show_sheet_tabs` |
 | ほかのファイルの場所へのハイパーリンク（アドレスと場所の両方） | `Hyperlink::target_location` |
+| テーブルの列を後ろから減らす（テーブルのサイズ変更） | `Table::truncate_columns` |
+| シートをフィルター モード（`sheetPr/@filterMode`。詳細フィルターで行を隠したシート）にする・外す | `Worksheet::filter_mode` / `set_filter_mode` |
+| 組み込みのセルのスタイル「ハイパーリンク」（`builtinId="8"`）。ないブックには Excel と同じ形（標準のフォントに下線とテーマのリンクの色、標準のスタイルの配置）で足す。戻り値は `Style::set_format_id` に渡すスタイルの番号 | `Workbook::hyperlink_style` |
 | ハイパーリンクはシートが範囲ごとに持つ（Excel は範囲に 1 つのリンクを付け、結合セルのリンクは結合した範囲を持つ）。セルのどれからも引け、付けると範囲に重なるリンクを丸ごと外す（Excel の「リンクの挿入」）。行・列の挿入・削除、`move_range` / `copy_range` でセルと一緒に動く。セルの `hyperlink` / `hyperlink_mut` / `set_hyperlink` / `remove_hyperlink` はなくした | `Hyperlink::range` / `set_range`、`Worksheet::hyperlinks` / `hyperlinks_mut` / `hyperlink(セル)` / `set_hyperlink` / `remove_hyperlinks(範囲)` |
 | フィルターの条件（値・比較・トップテン・色・アイコン）と、条件で言えない絞り込み | `FilterColumn::criteria` / `is_filtered`（`FilterCriteria::Color` / `Icon`）、`set_color` / `set_icon`。色の絞り込みに使う差分書式は `Workbook::add_differential_format` で足す。日付のグループなどは読んだまま書き戻す |
 | シートのアンカー（`xdr:absoluteAnchor`）の図形・画像・グループ | `WorksheetDrawing::absolute_anchor_collection` / `_mut`（`AbsoluteAnchor::position` / `extent` / `shape` / `picture` / `group_shape` など）。行・列の挿入と削除では動かない |
