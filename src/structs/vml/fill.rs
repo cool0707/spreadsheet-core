@@ -39,13 +39,6 @@ impl Fill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color()")]
-    pub fn get_color(&self) -> &str {
-        self.color()
-    }
-
-    #[inline]
     pub fn set_color<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.color.set_value(value);
         self
@@ -55,13 +48,6 @@ impl Fill {
     #[must_use]
     pub fn color_2(&self) -> &str {
         self.color_2.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color_2()")]
-    pub fn get_color_2(&self) -> &str {
-        self.color_2()
     }
 
     #[inline]
@@ -77,13 +63,6 @@ impl Fill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use on()")]
-    pub fn get_on(&self) -> bool {
-        self.on()
-    }
-
-    #[inline]
     pub fn set_on(&mut self, value: bool) -> &mut Self {
         self.on.set_value(value);
         self
@@ -93,13 +72,6 @@ impl Fill {
     #[must_use]
     pub fn focus_size(&self) -> &str {
         self.focus_size.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use focus_size()")]
-    pub fn get_focus_size(&self) -> &str {
-        self.focus_size()
     }
 
     #[inline]
@@ -115,21 +87,8 @@ impl Fill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use image()")]
-    pub fn get_image(&self) -> Option<&MediaObject> {
-        self.image()
-    }
-
-    #[inline]
     pub fn image_mut(&mut self) -> Option<&mut MediaObject> {
         self.image.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_mut()")]
-    pub fn get_image_mut(&mut self) -> Option<&mut MediaObject> {
-        self.image_mut()
     }
 
     #[inline]

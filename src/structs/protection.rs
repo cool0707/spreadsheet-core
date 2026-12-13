@@ -30,13 +30,6 @@ impl Protection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use locked()")]
-    pub fn get_locked(&self) -> bool {
-        self.locked()
-    }
-
-    #[inline]
     pub fn set_locked(&mut self, value: bool) {
         self.locked.set_value(value);
     }
@@ -44,12 +37,6 @@ impl Protection {
     #[inline]
     pub fn hidden(&mut self) -> bool {
         self.hidden.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hidden()")]
-    pub fn get_hidden(&mut self) -> bool {
-        self.hidden()
     }
 
     #[inline]

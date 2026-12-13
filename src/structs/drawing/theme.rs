@@ -115,13 +115,6 @@ impl Theme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name.set_value(value);
         self
@@ -134,21 +127,8 @@ impl Theme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use theme_elements()")]
-    pub fn get_theme_elements(&self) -> &ThemeElements {
-        self.theme_elements()
-    }
-
-    #[inline]
     pub fn theme_elements_mut(&mut self) -> &mut ThemeElements {
         &mut self.theme_elements
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use theme_elements_mut()")]
-    pub fn get_theme_elements_mut(&mut self) -> &mut ThemeElements {
-        self.theme_elements_mut()
     }
 
     #[inline]

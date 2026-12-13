@@ -45,7 +45,7 @@ pub struct Column {
     /// Whether the furigana of its cells are shown (`phonetic`).
     pub(crate) phonetic: BooleanValue,
     /// Whether the width was set (`customWidth`): read as written, on for a
-    /// column made or whose width is set.
+    /// column whose width is set.
     pub(crate) custom_width: bool,
     style:               Box<Style>,
     auto_width:          BooleanValue,
@@ -54,11 +54,9 @@ pub struct Column {
 impl Default for Column {
     #[inline]
     fn default() -> Self {
-        let mut width = DoubleValue::default();
-        width.set_value(8.38f64);
         Self {
             col_num: UInt32Value::default(),
-            width,
+            width: DoubleValue::default(),
             hidden: BooleanValue::default(),
             outline_level: ByteValue::default(),
             collapsed: BooleanValue::default(),
@@ -66,7 +64,7 @@ impl Default for Column {
             style: Box::new(Style::default()),
             auto_width: BooleanValue::default(),
             phonetic: BooleanValue::default(),
-            custom_width: true,
+            custom_width: false,
         }
     }
 }
@@ -79,29 +77,49 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use col_num()")]
-    pub fn get_col_num(&self) -> u32 {
-        self.col_num()
-    }
-
-    #[inline]
     pub fn set_col_num(&mut self, value: u32) -> &mut Self {
         self.col_num.set_value(value);
         self
     }
 
+    /// The width as the file has it: digits of the workbook's default font
+    /// with the padding of the cell (see [`crate::metrics`]); 0 for a column
+    /// without a width of its own, which is as wide as the sheet's default
+    /// ([`Worksheet::column_width`](crate::structs::Worksheet::column_width)
+    /// gives the width Excel's 列の幅 shows).
     #[inline]
     #[must_use]
     pub fn width(&self) -> f64 {
         self.width.value()
     }
 
+    /// Whether the column has a width of its own (not the sheet's default).
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use width()")]
-    pub fn get_width(&self) -> f64 {
-        self.width()
+    pub fn has_width(&self) -> bool {
+        self.width.has_value()
+    }
+
+    /// Takes its own width away: the column is as wide as the sheet's
+    /// default.
+    #[inline]
+    pub fn remove_width(&mut self) -> &mut Self {
+        self.width = DoubleValue::default();
+        self.custom_width = false;
+        self
+    }
+
+    /// Whether it gives the column nothing (no width, format, outline, ...):
+    /// such a column is not written.
+    #[must_use]
+    pub(crate) fn is_plain(&self) -> bool {
+        !self.width.has_value()
+            && !self.hidden.value()
+            && !self.best_fit.value()
+            && self.outline_level.value() == 0
+            && !self.collapsed.value()
+            && !self.phonetic.value()
+            && !self.has_style()
     }
 
     #[inline]
@@ -115,13 +133,6 @@ impl Column {
     #[must_use]
     pub fn hidden(&self) -> bool {
         self.hidden.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hidden()")]
-    pub fn get_hidden(&self) -> bool {
-        self.hidden()
     }
 
     #[inline]
@@ -176,13 +187,6 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use best_fit()")]
-    pub fn get_best_fit(&self) -> bool {
-        self.best_fit()
-    }
-
-    #[inline]
     pub fn set_best_fit(&mut self, value: bool) -> &mut Self {
         self.best_fit.set_value(value);
         self
@@ -195,21 +199,8 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> &Style {
-        self.style()
-    }
-
-    #[inline]
     pub fn style_mut(&mut self) -> &mut Style {
         &mut self.style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style_mut(&mut self) -> &mut Style {
-        self.style_mut()
     }
 
     #[inline]
@@ -222,13 +213,6 @@ impl Column {
     #[must_use]
     pub fn auto_width(&self) -> bool {
         self.auto_width.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use auto_width()")]
-    pub fn get_auto_width(&self) -> bool {
-        self.auto_width()
     }
 
     #[inline]
@@ -250,7 +234,7 @@ impl Column {
             None => 11f64,
         };
 
-        for cell in cells.iter_cells_by_column(self.col_num()) {
+        for (_, _, cell) in cells.iter_cells_by_column(self.col_num()) {
             let column_width = cell.width_point(column_font_size);
 
             if column_width > column_width_max {

@@ -26,10 +26,7 @@ use umya_spreadsheet::{
             ChartSeries,
             ChartSpec,
         },
-        sizes::{
-            DefaultFont,
-            Sizes,
-        },
+        sizes::Sizes,
     },
     reader,
     structs::drawing::spreadsheet::{
@@ -276,7 +273,10 @@ fn a_new_chart_beside_kept_ones() {
         .iter()
         .position(|s| s.name() == "売上")
         .unwrap();
-    let sizes = Sizes::of(book.sheet(at).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let sizes = Sizes::of(
+        book.sheet(at).unwrap(),
+        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+    );
     let place = ObjectPlace::Cells {
         from_col: 11,
         from_row: 2,

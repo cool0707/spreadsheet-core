@@ -41,21 +41,8 @@ impl ConditionalFormatting {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sequence_of_references()")]
-    pub fn get_sequence_of_references(&self) -> &SequenceOfReferences {
-        self.sequence_of_references()
-    }
-
-    #[inline]
     pub fn sequence_of_references_mut(&mut self) -> &mut SequenceOfReferences {
         &mut self.sequence_of_references
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sequence_of_references_mut()")]
-    pub fn get_sequence_of_references_mut(&mut self) -> &mut SequenceOfReferences {
-        self.sequence_of_references_mut()
     }
 
     #[inline]
@@ -71,21 +58,8 @@ impl ConditionalFormatting {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use conditional_collection()")]
-    pub fn get_conditional_collection(&self) -> &[ConditionalFormattingRule] {
-        self.conditional_collection()
-    }
-
-    #[inline]
     pub fn conditional_collection_mut(&mut self) -> &mut Vec<ConditionalFormattingRule> {
         &mut self.conditional_collection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use conditional_collection_mut()")]
-    pub fn get_conditional_collection_mut(&mut self) -> &mut Vec<ConditionalFormattingRule> {
-        self.conditional_collection_mut()
     }
 
     #[inline]
@@ -153,7 +127,7 @@ impl ConditionalFormatting {
         // conditionalFormatting
         let mut attributes: crate::structs::AttrCollection = Vec::new();
 
-        let sequence_of_references = &self.sequence_of_references.get_sqref();
+        let sequence_of_references = &self.sequence_of_references.sqref();
         attributes.push(("sqref", sequence_of_references).into());
 
         write_start_tag(writer, "conditionalFormatting", attributes, !is_inner);
@@ -188,7 +162,7 @@ impl ConditionalFormatting {
             v.write_to_x14(writer);
         }
         write_start_tag(writer, "xm:sqref", vec![], false);
-        write_text_node(writer, self.sequence_of_references.get_sqref());
+        write_text_node(writer, self.sequence_of_references.sqref());
         write_end_tag(writer, "xm:sqref");
         write_end_tag(writer, "x14:conditionalFormatting");
     }

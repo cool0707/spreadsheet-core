@@ -35,13 +35,6 @@ impl GroupShapeLocks {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use no_change_aspect()")]
-    pub fn get_no_change_aspect(&self) -> bool {
-        self.no_change_aspect()
-    }
-
-    #[inline]
     pub fn set_no_change_aspect(&mut self, value: bool) {
         self.no_change_aspect.set_value(value);
     }

@@ -53,7 +53,7 @@ pub struct SheetView {
     color_id:                     UInt32Value,
     /// The attributes not modelled above (`windowProtection`, `showRuler`,
     /// `showWhiteSpace`, `zoomToFit`...), as read.
-    other_attributes:             Vec<(Box<str>, Box<str>)>,
+    unknown:             crate::tree::Unknown,
 }
 
 impl SheetView {
@@ -65,15 +65,13 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use show_grid_lines()")]
-    pub fn get_show_grid_lines(&self) -> bool {
-        self.show_grid_lines()
-    }
-
-    #[inline]
     pub fn set_show_grid_lines(&mut self, value: bool) -> &mut Self {
-        self.show_grid_lines.set_value(value);
+        // (On is the default: not written, as Excel writes it.)
+        if value {
+            self.show_grid_lines.remove_value();
+        } else {
+            self.show_grid_lines.set_value(value);
+        }
         self
     }
 
@@ -81,13 +79,6 @@ impl SheetView {
     #[must_use]
     pub fn tab_selected(&self) -> bool {
         self.tab_selected.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tab_selected()")]
-    pub fn get_tab_selected(&self) -> bool {
-        self.tab_selected()
     }
 
     #[inline]
@@ -103,13 +94,6 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_view_id()")]
-    pub fn get_workbook_view_id(&self) -> u32 {
-        self.workbook_view_id()
-    }
-
-    #[inline]
     pub fn set_workbook_view_id(&mut self, value: u32) -> &mut Self {
         self.workbook_view_id.set_value(value);
         self
@@ -122,21 +106,8 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pane()")]
-    pub fn get_pane(&self) -> Option<&Pane> {
-        self.pane()
-    }
-
-    #[inline]
     pub fn pane_mut(&mut self) -> Option<&mut Pane> {
         self.pane.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use pane_mut()")]
-    pub fn get_pane_mut(&mut self) -> Option<&mut Pane> {
-        self.pane_mut()
     }
 
     #[inline]
@@ -152,15 +123,13 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use view()")]
-    pub fn get_view(&self) -> &SheetViewValues {
-        self.view()
-    }
-
-    #[inline]
     pub fn set_view(&mut self, value: SheetViewValues) -> &mut Self {
-        self.view.set_value(value);
+        // (The normal view is the default: not written, as Excel writes it.)
+        if matches!(value, SheetViewValues::Normal) {
+            self.view.remove_value();
+        } else {
+            self.view.set_value(value);
+        }
         self
     }
 
@@ -171,15 +140,15 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use zoom_scale()")]
-    pub fn get_zoom_scale(&self) -> u32 {
-        self.zoom_scale()
-    }
-
-    #[inline]
     pub fn set_zoom_scale(&mut self, value: u32) -> &mut Self {
         self.zoom_scale.set_value(value);
+        self
+    }
+
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale(&mut self) -> &mut Self {
+        self.zoom_scale.remove_value();
         self
     }
 
@@ -190,15 +159,15 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use zoom_scale_normal()")]
-    pub fn get_zoom_scale_normal(&self) -> u32 {
-        self.zoom_scale_normal()
-    }
-
-    #[inline]
     pub fn set_zoom_scale_normal(&mut self, value: u32) -> &mut Self {
         self.zoom_scale_normal.set_value(value);
+        self
+    }
+
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale_normal(&mut self) -> &mut Self {
+        self.zoom_scale_normal.remove_value();
         self
     }
 
@@ -209,15 +178,15 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use zoom_scale_page_layout_view()")]
-    pub fn get_zoom_scale_page_layout_view(&self) -> u32 {
-        self.zoom_scale_page_layout_view()
-    }
-
-    #[inline]
     pub fn set_zoom_scale_page_layout_view(&mut self, value: u32) -> &mut Self {
         self.zoom_scale_page_layout_view.set_value(value);
+        self
+    }
+
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale_page_layout_view(&mut self) -> &mut Self {
+        self.zoom_scale_page_layout_view.remove_value();
         self
     }
 
@@ -228,15 +197,15 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use zoom_scale_sheet_layout_view()")]
-    pub fn get_zoom_scale_sheet_layout_view(&self) -> u32 {
-        self.zoom_scale_sheet_layout_view()
-    }
-
-    #[inline]
     pub fn set_zoom_scale_sheet_layout_view(&mut self, value: u32) -> &mut Self {
         self.zoom_scale_sheet_layout_view.set_value(value);
+        self
+    }
+
+    /// Takes the attribute away (not written).
+    #[inline]
+    pub fn remove_zoom_scale_sheet_layout_view(&mut self) -> &mut Self {
+        self.zoom_scale_sheet_layout_view.remove_value();
         self
     }
 
@@ -247,15 +216,15 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use top_left_cell()")]
-    pub fn get_top_left_cell(&self) -> &str {
-        self.top_left_cell()
-    }
-
-    #[inline]
     pub fn set_top_left_cell<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.top_left_cell.set_value(value);
+        self
+    }
+
+    /// Takes its top left cell away: shown from A1 (Excel writes none then).
+    #[inline]
+    pub fn remove_top_left_cell(&mut self) -> &mut Self {
+        self.top_left_cell.remove_value();
         self
     }
 
@@ -266,21 +235,8 @@ impl SheetView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use selection()")]
-    pub fn get_selection(&self) -> &[Selection] {
-        self.selection()
-    }
-
-    #[inline]
     pub fn selection_mut(&mut self) -> &mut Vec<Selection> {
         &mut self.selection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use selection_mut()")]
-    pub fn get_selection_mut(&mut self) -> &mut Vec<Selection> {
-        self.selection_mut()
     }
 
     #[inline]
@@ -311,7 +267,12 @@ impl SheetView {
 
     #[inline]
     pub fn set_show_row_col_headers(&mut self, value: bool) -> &mut Self {
-        self.show_row_col_headers.set_value(value);
+        // (On is the default: not written, as Excel writes it.)
+        if value {
+            self.show_row_col_headers.remove_value();
+        } else {
+            self.show_row_col_headers.set_value(value);
+        }
         self
     }
 
@@ -324,7 +285,12 @@ impl SheetView {
 
     #[inline]
     pub fn set_show_zeros(&mut self, value: bool) -> &mut Self {
-        self.show_zeros.set_value(value);
+        // (On is the default: not written, as Excel writes it.)
+        if value {
+            self.show_zeros.remove_value();
+        } else {
+            self.show_zeros.set_value(value);
+        }
         self
     }
 
@@ -421,7 +387,7 @@ impl SheetView {
                 b"windowProtection" | b"showRuler" | b"showWhiteSpace" | b"zoomToFit"
             ) {
                 if let Ok(value) = crate::reader::driver::get_attribute_value(&attr) {
-                    self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into()));
+                    self.unknown.keep_attribute(&String::from_utf8_lossy(key), &value);
                 }
             }
         }
@@ -506,9 +472,7 @@ impl SheetView {
         if self.color_id.has_value() {
             attributes.push(("colorId", &color_id).into());
         }
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
         let workbook_view_id = self.workbook_view_id.value_string();
         attributes.push(("workbookViewId", &workbook_view_id).into());
 

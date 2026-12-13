@@ -83,23 +83,8 @@ impl GroupShape {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_group_shape_properties()")]
-    pub fn get_non_visual_group_shape_properties(&self) -> &NonVisualGroupShapeProperties {
-        self.non_visual_group_shape_properties()
-    }
-
-    #[inline]
     pub fn non_visual_group_shape_properties_mut(&mut self) -> &mut NonVisualGroupShapeProperties {
         &mut self.non_visual_group_shape_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_group_shape_properties_mut()")]
-    pub fn get_non_visual_group_shape_properties_mut(
-        &mut self,
-    ) -> &mut NonVisualGroupShapeProperties {
-        self.non_visual_group_shape_properties_mut()
     }
 
     #[inline]
@@ -114,21 +99,8 @@ impl GroupShape {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use group_shape_properties()")]
-    pub fn get_group_shape_properties(&self) -> &GroupShapeProperties {
-        self.group_shape_properties()
-    }
-
-    #[inline]
     pub fn group_shape_properties_mut(&mut self) -> &mut GroupShapeProperties {
         &mut self.group_shape_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use group_shape_properties_mut()")]
-    pub fn get_group_shape_properties_mut(&mut self) -> &mut GroupShapeProperties {
-        self.group_shape_properties_mut()
     }
 
     #[inline]

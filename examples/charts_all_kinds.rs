@@ -12,10 +12,7 @@ use umya_spreadsheet::{
             ChartSpec,
             ChartTitle,
         },
-        sizes::{
-            DefaultFont,
-            Sizes,
-        },
+        sizes::Sizes,
     },
     structs::drawing::spreadsheet::{
         ObjectName,
@@ -43,7 +40,10 @@ fn main() {
             }
         }
     }
-    let sizes = Sizes::of(book.sheet(0).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let sizes = Sizes::of(
+        book.sheet(0).unwrap(),
+        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+    );
     for (n, kind) in ChartKind::all().enumerate() {
         // (The x values of a scatter or bubble chart: the numbers of column B.)
         let source = if kind.xy() { "B2:E6" } else { "A1:E6" };

@@ -57,21 +57,8 @@ impl HeaderFooter {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use odd_header()")]
-    pub fn get_odd_header(&self) -> &OddHeader {
-        self.odd_header()
-    }
-
-    #[inline]
     pub fn odd_header_mut(&mut self) -> &mut OddHeader {
         &mut self.odd_header
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use odd_header_mut()")]
-    pub fn get_odd_header_mut(&mut self) -> &mut OddHeader {
-        self.odd_header_mut()
     }
 
     #[inline]
@@ -87,21 +74,8 @@ impl HeaderFooter {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use odd_footer()")]
-    pub fn get_odd_footer(&self) -> &OddFooter {
-        self.odd_footer()
-    }
-
-    #[inline]
     pub fn odd_footer_mut(&mut self) -> &mut OddFooter {
         &mut self.odd_footer
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use odd_footer_mut()")]
-    pub fn get_odd_footer_mut(&mut self) -> &mut OddFooter {
-        self.odd_footer_mut()
     }
 
     #[inline]
@@ -162,7 +136,8 @@ impl HeaderFooter {
     }
 
     pub fn set_different_odd_even(&mut self, value: bool) -> &mut Self {
-        self.different_odd_even = Some(value);
+        // (The default is not written, as Excel writes it.)
+        self.different_odd_even = value.then_some(value);
         self
     }
 
@@ -173,7 +148,8 @@ impl HeaderFooter {
     }
 
     pub fn set_different_first(&mut self, value: bool) -> &mut Self {
-        self.different_first = Some(value);
+        // (The default is not written, as Excel writes it.)
+        self.different_first = value.then_some(value);
         self
     }
 
@@ -184,7 +160,8 @@ impl HeaderFooter {
     }
 
     pub fn set_scale_with_doc(&mut self, value: bool) -> &mut Self {
-        self.scale_with_doc = Some(value);
+        // (The default is not written, as Excel writes it.)
+        self.scale_with_doc = (!value).then_some(value);
         self
     }
 
@@ -195,7 +172,8 @@ impl HeaderFooter {
     }
 
     pub fn set_align_with_margins(&mut self, value: bool) -> &mut Self {
-        self.align_with_margins = Some(value);
+        // (The default is not written, as Excel writes it.)
+        self.align_with_margins = (!value).then_some(value);
         self
     }
 

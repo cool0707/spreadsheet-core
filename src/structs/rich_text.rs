@@ -24,13 +24,6 @@ impl RichText {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> Cow<'static, str> {
-        self.text()
-    }
-
-    #[inline]
     pub fn set_text<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.rich_text_elements.clear();
         let mut text_element = TextElement::default();
@@ -46,21 +39,8 @@ impl RichText {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rich_text_elements()")]
-    pub fn get_rich_text_elements(&self) -> &[TextElement] {
-        self.rich_text_elements()
-    }
-
-    #[inline]
     pub fn rich_text_elements_mut(&mut self) -> &mut Vec<TextElement> {
         &mut self.rich_text_elements
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use rich_text_elements_mut()")]
-    pub fn get_rich_text_elements_mut(&mut self) -> &mut Vec<TextElement> {
-        self.rich_text_elements_mut()
     }
 
     #[inline]

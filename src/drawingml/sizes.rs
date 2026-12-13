@@ -5,30 +5,14 @@
 use std::collections::BTreeMap;
 
 use super::EMU_PX;
-use crate::structs::Worksheet;
+use crate::{
+    metrics::FontMetrics,
+    structs::Worksheet,
+};
 
 /// The last column and row (0-based) of a sheet.
 const LAST_COL: u32 = 16_383;
 const LAST_ROW: u32 = 1_048_575;
-
-/// The default font of a workbook, as far as the sizes of its cells go.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DefaultFont {
-    /// The width of a digit in pixels, which the widths of columns are
-    /// counted in (游ゴシック 11: 8, Calibri 11: 7).
-    pub digit_width:   f64,
-    /// The height of a row of the font in points (游ゴシック 11: 18.75,
-    /// Calibri 11: 15).
-    pub row_height_pt: f64,
-}
-
-impl DefaultFont {
-    /// 游ゴシック 11, Excel's Normal font in Japanese.
-    pub const YU_GOTHIC_11: Self = Self {
-        digit_width:   8.0,
-        row_height_pt: 18.75,
-    };
-}
 
 /// The sizes of a sheet's columns and rows in pixels.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,29 +58,27 @@ impl Sizes {
         self
     }
 
-    /// The sizes of a sheet as the file gives them (the widths of columns
-    /// in digits of the default font, with the padding of the cell): a
-    /// column is as many pixels as its width in digits, rounded; a row its
+    /// The sizes of a sheet as the file gives them, with `font` the
+    /// metrics of the workbook's default font ([`Workbook::font_metrics`]):
+    /// a column is as many pixels as its width in digits, rounded; a row its
     /// height in points at 96 dpi, rounded; hidden ones none.
+    ///
+    /// [`Workbook::font_metrics`]: crate::structs::Workbook::font_metrics
     #[must_use]
-    pub fn of(ws: &Worksheet, font: DefaultFont) -> Self {
-        let px = |w: f64| (w * font.digit_width + 0.5).trunc();
-        let fmt = ws.sheet_format_properties();
-        let default_w = if fmt.default_column_width() > 0.0 {
-            px(fmt.default_column_width())
-        } else {
-            // 8.43 characters and the padding.
-            px(8.43 + 5.0 / font.digit_width)
-        };
-        let row_px = |pt: f64| (pt * 96.0 / 72.0).round();
-        let default_h = row_px(if fmt.default_row_height() > 0.0 {
-            fmt.default_row_height()
-        } else {
-            font.row_height_pt
-        });
+    pub fn of(ws: &Worksheet, font: FontMetrics) -> Self {
+        let px = |w: f64| font.width_px(w);
+        let default_w = ws.default_column_px(font);
+        let row_px = FontMetrics::height_px;
+        let default_h = row_px(ws.default_row_height(font));
         let mut sizes = Self::new(default_w, default_h);
         for c in ws.column_dimensions() {
-            let w = if c.hidden() { 0.0 } else { px(c.width()) };
+            let w = if c.hidden() {
+                0.0
+            } else if c.has_width() {
+                px(c.width())
+            } else {
+                default_w
+            };
             if let Some(col) = c.col_num().checked_sub(1) {
                 sizes.set_width(col, w);
             }

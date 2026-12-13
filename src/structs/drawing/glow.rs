@@ -47,13 +47,6 @@ impl Glow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use radius()")]
-    pub fn get_radius(&self) -> i64 {
-        self.radius()
-    }
-
-    #[inline]
     pub fn set_radius(&mut self, value: i64) -> &mut Glow {
         self.radius.set_value(value);
         self
@@ -63,13 +56,6 @@ impl Glow {
     #[must_use]
     pub fn scheme_color(&self) -> Option<&SchemeColor> {
         self.scheme_color.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use scheme_color()")]
-    pub fn get_scheme_color(&self) -> Option<&SchemeColor> {
-        self.scheme_color()
     }
 
     #[inline]

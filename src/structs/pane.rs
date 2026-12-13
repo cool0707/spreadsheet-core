@@ -38,13 +38,6 @@ impl Pane {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horizontal_split()")]
-    pub fn get_horizontal_split(&self) -> f64 {
-        self.horizontal_split()
-    }
-
-    #[inline]
     pub fn set_horizontal_split(&mut self, value: f64) -> &mut Self {
         self.horizontal_split.set_value(value);
         self
@@ -54,13 +47,6 @@ impl Pane {
     #[must_use]
     pub fn vertical_split(&self) -> f64 {
         self.vertical_split.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vertical_split()")]
-    pub fn get_vertical_split(&self) -> f64 {
-        self.vertical_split()
     }
 
     #[inline]
@@ -76,21 +62,8 @@ impl Pane {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use top_left_cell()")]
-    pub fn get_top_left_cell(&self) -> &Coordinate {
-        self.top_left_cell()
-    }
-
-    #[inline]
     pub fn top_left_cell_mut(&mut self) -> &mut Coordinate {
         &mut self.top_left_cell
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use top_left_cell_mut()")]
-    pub fn get_top_left_cell_mut(&mut self) -> &mut Coordinate {
-        self.top_left_cell_mut()
     }
 
     #[inline]
@@ -106,13 +79,6 @@ impl Pane {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_pane()")]
-    pub fn get_active_pane(&self) -> &PaneValues {
-        self.active_pane()
-    }
-
-    #[inline]
     pub fn set_active_pane(&mut self, value: PaneValues) -> &mut Self {
         self.active_pane.set_value(value);
         self
@@ -122,13 +88,6 @@ impl Pane {
     #[must_use]
     pub fn state(&self) -> &PaneStateValues {
         self.state.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use state()")]
-    pub fn get_state(&self) -> &PaneStateValues {
-        self.state()
     }
 
     #[inline]
@@ -166,7 +125,10 @@ impl Pane {
         }
         attributes.push(("topLeftCell", &coordinate).into());
         attributes.push(("activePane", self.active_pane.value_string()).into());
-        attributes.push(("state", self.state.value_string()).into());
+        // (Excel writes no `state` of a split, the default.)
+        if !matches!(self.state.value(), PaneStateValues::Split) {
+            attributes.push(("state", self.state.value_string()).into());
+        }
         write_start_tag(writer, "pane", attributes, true);
     }
 }

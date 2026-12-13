@@ -14,10 +14,7 @@ use quick_xml::{
 };
 
 use crate::{
-    helper::{
-        coordinate::CellCoordinates,
-        formula::SharedMaster,
-    },
+    helper::formula::SharedMaster,
     reader::driver::get_attribute_value,
     structs::{
         CellFormula,
@@ -26,8 +23,6 @@ use crate::{
         CellFormulaValues,
         CellRawValue,
         CellValue,
-        Coordinate,
-        Hyperlink,
         NumberingFormat,
         RichText,
         SharedStringItem,
@@ -47,10 +42,8 @@ use crate::{
 
 #[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
 pub struct Cell {
-    coordinate:            Coordinate,
     pub(crate) cell_value: CellValue,
     style:                 Box<Style>,
-    hyperlink:             Option<Box<Hyperlink>>,
     cell_meta_index:       UInt32Value,
     value_meta_index:      UInt32Value,
     /// Whether its furigana are shown (`ph`).
@@ -67,21 +60,8 @@ impl Cell {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_value()")]
-    pub fn get_cell_value(&self) -> &CellValue {
-        self.cell_value()
-    }
-
-    #[inline]
     pub fn cell_value_mut(&mut self) -> &mut CellValue {
         &mut self.cell_value
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_mut()")]
-    pub fn get_cell_value_mut(&mut self) -> &mut CellValue {
-        self.cell_value_mut()
     }
 
     #[inline]
@@ -97,21 +77,8 @@ impl Cell {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> &Style {
-        self.style()
-    }
-
-    #[inline]
     pub fn style_mut(&mut self) -> &mut Style {
         &mut self.style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style_mut()")]
-    pub fn get_style_mut(&mut self) -> &mut Style {
-        self.style_mut()
     }
 
     #[inline]
@@ -120,90 +87,18 @@ impl Cell {
         self
     }
 
-    #[inline]
-    #[must_use]
-    pub fn coordinate(&self) -> &Coordinate {
-        &self.coordinate
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate()")]
-    pub fn get_coordinate(&self) -> &Coordinate {
-        self.coordinate()
-    }
-
-    #[inline]
-    pub fn coordinate_mut(&mut self) -> &mut Coordinate {
-        &mut self.coordinate
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_mut()")]
-    pub fn get_coordinate_mut(&mut self) -> &mut Coordinate {
-        self.coordinate_mut()
-    }
-
-    /// Change the coordinate.
-    /// Change the formula address as well.
-    pub fn set_coordinate<T>(&mut self, coordinate: T) -> &mut Self
-    where
-        T: Into<CellCoordinates>,
-    {
-        let CellCoordinates { col, row } = coordinate.into();
-
+    /// The references of its formula moved as when the cell is copied
+    /// `columns` to the right and `rows` down (left and up when negative):
+    /// the relative ones move, those with `$` stay. A cell does not know
+    /// where it is (the sheet does): this is for a cell put elsewhere
+    /// ([`crate::Worksheet::set_cell`]).
+    pub fn move_formula(&mut self, columns: i64, rows: i64) -> &mut Self {
         let formula = self.cell_value.formula();
         if !formula.is_empty() {
-            let dc = i64::from(col) - i64::from(self.coordinate.col_num());
-            let dr = i64::from(row) - i64::from(self.coordinate.row_num());
-            if let Some(moved) = crate::helper::formula::moved(formula, dr, dc) {
+            if let Some(moved) = crate::helper::formula::moved(formula, rows, columns) {
                 self.cell_value.set_formula(moved);
             }
         }
-        self.coordinate.set_col_num(col);
-        self.coordinate.set_row_num(row);
-        self
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn hyperlink(&self) -> Option<&Hyperlink> {
-        self.hyperlink.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hyperlink()")]
-    pub fn get_hyperlink(&self) -> Option<&Hyperlink> {
-        self.hyperlink()
-    }
-
-    #[inline]
-    #[allow(clippy::unnecessary_unwrap)]
-    pub fn hyperlink_mut(&mut self) -> &mut Hyperlink {
-        if self.hyperlink.is_some() {
-            return self.hyperlink.as_mut().unwrap();
-        }
-        self.set_hyperlink(Hyperlink::default());
-        self.hyperlink.as_mut().unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hyperlink_mut()")]
-    pub fn get_hyperlink_mut(&mut self) -> &mut Hyperlink {
-        self.hyperlink_mut()
-    }
-
-    #[inline]
-    pub fn set_hyperlink(&mut self, value: Hyperlink) -> &mut Self {
-        self.hyperlink = Some(Box::new(value));
-        self
-    }
-
-    /// Takes the hyperlink of the cell away (its value and format stay).
-    #[inline]
-    pub fn remove_hyperlink(&mut self) -> &mut Self {
-        self.hyperlink = None;
         self
     }
 
@@ -215,13 +110,6 @@ impl Cell {
     #[must_use]
     pub fn cell_meta_index(&self) -> u32 {
         self.cell_meta_index.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_meta_index()")]
-    pub fn get_cell_meta_index(&self) -> u32 {
-        self.cell_meta_index()
     }
 
     #[inline]
@@ -279,22 +167,8 @@ impl Cell {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> Cow<'static, str> {
-        self.value()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn value_number(&self) -> Option<f64> {
         self.cell_value.value_number()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value_number()")]
-    pub fn get_value_number(&self) -> Option<f64> {
-        self.value_number()
     }
 
     /// Set the cell's value after trying to convert `value` into one of the
@@ -431,22 +305,8 @@ impl Cell {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_type()")]
-    pub fn get_data_type(&self) -> &str {
-        self.data_type()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn raw_value(&self) -> &CellRawValue {
         self.cell_value.raw_value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use raw_value()")]
-    pub fn get_raw_value(&self) -> &CellRawValue {
-        self.raw_value()
     }
 
     #[inline]
@@ -468,22 +328,8 @@ impl Cell {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula()")]
-    pub fn get_formula(&self) -> &str {
-        self.formula()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn formula_obj(&self) -> Option<&CellFormula> {
         self.cell_value.formula_obj()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula_obj()")]
-    pub fn get_formula_obj(&self) -> Option<&CellFormula> {
-        self.formula_obj()
     }
 
     #[inline]
@@ -495,13 +341,6 @@ impl Cell {
             }
         }
         None
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula_shared_index()")]
-    pub fn get_formula_shared_index(&self) -> Option<u32> {
-        self.formula_shared_index()
     }
 
     pub(crate) fn width_point(&self, column_font_size: f64) -> f64 {
@@ -556,18 +395,10 @@ impl Cell {
         .text
     }
 
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formatted_value()")]
-    pub fn get_formatted_value(&self) -> String {
-        self.formatted_value()
-    }
-
     // When opened in software such as Excel, it is visually blank.
     #[inline]
     pub(crate) fn is_visually_empty(&self) -> bool {
-        self.cell_value.is_visually_empty()
-            && self.style.is_visually_empty()
-            && self.hyperlink.is_none()
+        self.cell_value.is_visually_empty() && self.style.is_visually_empty()
     }
 
     /// Takes what the workbook's cell metadata says about the cell (`cm`)
@@ -587,7 +418,10 @@ impl Cell {
         }
     }
 
+    /// Reads the cell `e`. `at` is where it is: the place after the cell
+    /// before it, changed to the place its `r` says when it has one.
     #[allow(clippy::many_single_char_names, reason = "the names of the attributes")]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -596,6 +430,7 @@ impl Cell {
         stylesheet: &Stylesheet,
         empty_flag: bool,
         formula_shared_list: &mut HashMap<u32, SharedMaster>,
+        at: &mut (u32, u32),
     ) {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
@@ -620,8 +455,12 @@ impl Cell {
             let v = get_attribute_value(&attr).unwrap();
             match attr.key.into_inner() {
                 b"r" => {
+                    if let (Some(col), Some(row), ..) =
+                        crate::helper::coordinate::index_from_coordinate(&v)
+                    {
+                        *at = (col, row);
+                    }
                     cell_reference = v;
-                    self.coordinate.set_coordinate(&cell_reference);
                 }
                 b"s" => {
                     if let Ok(id) = v.parse::<usize>() {
@@ -642,10 +481,10 @@ impl Cell {
             }
         }
 
-        // (A cell without `r` is the one after the cell before it: the
-        // coordinate was set so before reading.)
+        // (A cell without `r` is the one after the cell before it: `at`
+        // was set so before reading.)
         if !r {
-            cell_reference = self.coordinate.to_string();
+            cell_reference = crate::helper::coordinate::coordinate_from_index(at.0, at.1);
         }
 
         if empty_flag {
@@ -754,8 +593,11 @@ impl Cell {
         }
     }
 
+    /// Writes the cell, which is at `(col, row)`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn write_to(
         &self,
+        (col, row): (u32, u32),
         writer: &mut Writer<Cursor<Vec<u8>>>,
         shared_string_table: &mut SharedStrings,
         stylesheet: &mut Stylesheet,
@@ -771,7 +613,7 @@ impl Cell {
 
         // c
         let mut attributes: crate::structs::AttrCollection = Vec::new();
-        let coordinate = self.coordinate.to_string();
+        let coordinate = crate::helper::coordinate::coordinate_from_index(col, row);
         attributes.push(("r", &coordinate).into());
         if self.type_code() == "s"
             || self.type_code() == "b"
@@ -821,8 +663,7 @@ impl Cell {
         write_start_tag(writer, "c", attributes, false);
         // f
         if let Some(v) = &self.cell_value.formula {
-            let at = (self.coordinate.col_num(), self.coordinate.row_num());
-            let shared = match formula_shared_list.get(&at) {
+            let shared = match formula_shared_list.get(&(col, row)) {
                 Some(Some(reference)) => crate::structs::cell_formula::SharedWrite::Master(reference),
                 Some(None) => crate::structs::cell_formula::SharedWrite::Member,
                 None => crate::structs::cell_formula::SharedWrite::No,
@@ -871,9 +712,9 @@ impl Cell {
     }
 }
 impl Cell {
-    /// Moves the cell with the rows or columns inserted or removed.
+    /// What the cell holds moved with the rows or columns inserted or
+    /// removed (the cell itself is moved by [`super::Cells`]).
     pub(crate) fn shift_lines(&mut self, edit: &crate::helper::rewrite::LineEdit) {
-        self.coordinate.shift_lines(edit);
         // The range an array formula fills moves with its cell.
         if let Some(formula) = self.cell_value.formula.as_deref_mut() {
             formula.shift_lines(edit);
@@ -902,6 +743,7 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
+            &mut (1, 1),
         );
 
         assert_eq!(cell.value(), "0050");
@@ -925,6 +767,7 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
+            &mut (1, 1),
         );
         cell
     }
@@ -969,6 +812,7 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
+            &mut (1, 1),
         );
 
         assert_eq!(cell.formula(), "IF(TRUE,\"\",\"x\")");

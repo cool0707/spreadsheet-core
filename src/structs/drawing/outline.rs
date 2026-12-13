@@ -84,13 +84,6 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use width()")]
-    pub fn get_width(&self) -> u32 {
-        self.width()
-    }
-
-    #[inline]
     pub fn set_width(&mut self, value: u32) -> &mut Self {
         self.width.set_value(value);
         self
@@ -113,13 +106,6 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cap_type()")]
-    pub fn get_cap_type(&self) -> Option<&str> {
-        self.cap_type()
-    }
-
-    #[inline]
     pub fn set_cap_type<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.cap_type.set_value(value);
         self
@@ -129,13 +115,6 @@ impl Outline {
     #[must_use]
     pub fn compound_line_type(&self) -> Option<&str> {
         self.compound_line_type.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use compound_line_type()")]
-    pub fn get_compound_line_type(&self) -> Option<&str> {
-        self.compound_line_type()
     }
 
     #[inline]
@@ -151,21 +130,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use solid_fill()")]
-    pub fn get_solid_fill(&self) -> Option<&SolidFill> {
-        self.solid_fill()
-    }
-
-    #[inline]
     pub fn solid_fill_mut(&mut self) -> Option<&mut SolidFill> {
         self.solid_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use solid_fill_mut()")]
-    pub fn get_solid_fill_mut(&mut self) -> Option<&mut SolidFill> {
-        self.solid_fill_mut()
     }
 
     #[inline]
@@ -181,21 +147,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill()")]
-    pub fn get_gradient_fill(&self) -> Option<&GradientFill> {
-        self.gradient_fill()
-    }
-
-    #[inline]
     pub fn gradient_fill_mut(&mut self) -> Option<&mut GradientFill> {
         self.gradient_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill_mut()")]
-    pub fn get_gradient_fill_mut(&mut self) -> Option<&mut GradientFill> {
-        self.gradient_fill_mut()
     }
 
     #[inline]
@@ -211,21 +164,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tail_end()")]
-    pub fn get_tail_end(&self) -> Option<&TailEnd> {
-        self.tail_end()
-    }
-
-    #[inline]
     pub fn tail_end_mut(&mut self) -> Option<&mut TailEnd> {
         self.tail_end.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use tail_end_mut()")]
-    pub fn get_tail_end_mut(&mut self) -> Option<&mut TailEnd> {
-        self.tail_end_mut()
     }
 
     #[inline]
@@ -254,21 +194,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use no_fill()")]
-    pub fn get_no_fill(&self) -> Option<&NoFill> {
-        self.no_fill()
-    }
-
-    #[inline]
     pub fn no_fill_mut(&mut self) -> Option<&mut NoFill> {
         self.no_fill.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use no_fill_mut()")]
-    pub fn get_no_fill_mut(&mut self) -> Option<&mut NoFill> {
-        self.no_fill_mut()
     }
 
     #[inline]
@@ -284,21 +211,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bevel()")]
-    pub fn get_bevel(&self) -> Option<&Bevel> {
-        self.bevel()
-    }
-
-    #[inline]
     pub fn bevel_mut(&mut self) -> Option<&mut Bevel> {
         self.bevel.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use bevel_mut()")]
-    pub fn get_bevel_mut(&mut self) -> Option<&mut Bevel> {
-        self.bevel_mut()
     }
 
     #[inline]
@@ -314,21 +228,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use preset_dash()")]
-    pub fn get_preset_dash(&self) -> Option<&PresetDash> {
-        self.preset_dash()
-    }
-
-    #[inline]
     pub fn preset_dash_mut(&mut self) -> Option<&mut PresetDash> {
         self.preset_dash.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use preset_dash_mut()")]
-    pub fn get_preset_dash_mut(&mut self) -> Option<&mut PresetDash> {
-        self.preset_dash_mut()
     }
 
     #[inline]
@@ -344,21 +245,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use miter()")]
-    pub fn get_miter(&self) -> Option<&Miter> {
-        self.miter()
-    }
-
-    #[inline]
     pub fn miter_mut(&mut self) -> Option<&mut Miter> {
         self.miter.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use miter_mut()")]
-    pub fn get_miter_mut(&mut self) -> Option<&mut Miter> {
-        self.miter_mut()
     }
 
     #[inline]
@@ -374,21 +262,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use round()")]
-    pub fn get_round(&self) -> Option<&Round> {
-        self.round()
-    }
-
-    #[inline]
     pub fn round_mut(&mut self) -> Option<&mut Round> {
         self.round.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use round_mut()")]
-    pub fn get_round_mut(&mut self) -> Option<&mut Round> {
-        self.round_mut()
     }
 
     #[inline]
@@ -404,13 +279,6 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alignment()")]
-    pub fn get_alignment(&self) -> &PenAlignmentValues {
-        self.alignment()
-    }
-
-    #[inline]
     pub fn set_alignment(&mut self, value: PenAlignmentValues) {
         self.alignment.set_value(value);
     }
@@ -422,21 +290,8 @@ impl Outline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use system_color()")]
-    pub fn get_system_color(&self) -> Option<&SystemColor> {
-        self.system_color()
-    }
-
-    #[inline]
     pub fn system_color_mut(&mut self) -> Option<&mut SystemColor> {
         self.system_color.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use system_color_mut()")]
-    pub fn get_system_color_mut(&mut self) -> Option<&mut SystemColor> {
-        self.system_color_mut()
     }
 
     #[inline]

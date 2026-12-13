@@ -17,13 +17,20 @@ fn ooxml_escape_at(s: &str) -> Option<u32> {
 }
 
 /// A string of a cell as Excel writes it in the file: the characters XML
-/// cannot hold (U+0001...) as `_xHHHH_`, and text that already looks like
-/// such an escape with its `_` as `_x005F_`.
+/// cannot hold (U+0001...), and a CR (which a reader would read as a line
+/// end), as `_xHHHH_`, and text that already looks like such an escape with
+/// its `_` as `_x005F_`.
 pub(crate) fn escape_ooxml_string(s: &str) -> std::borrow::Cow<'_, str> {
     let bad = |c: char| {
         matches!(
             c,
-            '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'
+            '\u{0}'..='\u{8}'
+                | '\u{b}'
+                | '\u{c}'
+                | '\r'
+                | '\u{e}'..='\u{1f}'
+                | '\u{fffe}'
+                | '\u{ffff}'
         )
     };
     if !s.contains(bad) && !s.contains("_x") {

@@ -2,7 +2,8 @@
 pub struct MediaObject {
     title: Box<str>,
     name:  Box<str>,
-    data:  Vec<u8>,
+    /// (Shared by its copies: a command that puts a drawing back keeps one.)
+    data:  std::sync::Arc<[u8]>,
 }
 impl std::fmt::Debug for MediaObject {
     /// The data as its length and a hash of it (the data of a picture is
@@ -29,12 +30,6 @@ impl MediaObject {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_title()")]
-    pub fn get_image_title(&self) -> &str {
-        self.image_title()
-    }
-
-    #[inline]
     pub fn set_image_title<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.title = value.into().into_boxed_str();
         self
@@ -43,12 +38,6 @@ impl MediaObject {
     #[inline]
     pub fn image_name(&self) -> &str {
         &self.name
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_name()")]
-    pub fn get_image_name(&self) -> &str {
-        self.image_name()
     }
 
     #[inline]
@@ -63,14 +52,8 @@ impl MediaObject {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_data()")]
-    pub fn get_image_data(&self) -> &[u8] {
-        self.image_data()
-    }
-
-    #[inline]
     pub fn set_image_data(&mut self, value: impl Into<Vec<u8>>) -> &mut Self {
-        self.data = value.into();
+        self.data = value.into().into();
         self
     }
 

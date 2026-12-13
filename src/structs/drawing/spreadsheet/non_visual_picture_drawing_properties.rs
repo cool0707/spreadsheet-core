@@ -38,13 +38,6 @@ impl NonVisualPictureDrawingProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use prefer_relative_resize()")]
-    pub fn get_prefer_relative_resize(&self) -> bool {
-        self.prefer_relative_resize()
-    }
-
-    #[inline]
     pub fn set_prefer_relative_resize(&mut self, value: bool) {
         self.prefer_relative_resize.set_value(value);
     }
@@ -56,21 +49,8 @@ impl NonVisualPictureDrawingProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use picture_locks()")]
-    pub fn get_picture_locks(&self) -> Option<&PictureLocks> {
-        self.picture_locks()
-    }
-
-    #[inline]
     pub fn picture_locks_mut(&mut self) -> Option<&mut PictureLocks> {
         self.picture_locks.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use picture_locks_mut()")]
-    pub fn get_picture_locks_mut(&mut self) -> Option<&mut PictureLocks> {
-        self.picture_locks_mut()
     }
 
     #[inline]

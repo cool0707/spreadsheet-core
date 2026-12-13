@@ -10,6 +10,7 @@ use std::io::{
 };
 
 use umya_spreadsheet::{
+    ObjectId,
     drawingml::sizes::Sizes,
     reader,
     structs::{
@@ -134,7 +135,7 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
         )
         .unwrap();
     // (The smallest id from 2 that no object has.)
-    assert_eq!(id, 3);
+    assert_eq!(id, ObjectId(3));
     let line = d
         .add_object(
             &sizes(),
@@ -151,12 +152,12 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
                     to_row:   0,
                 }),
                 name:   ObjectName::Given("矢印".into()),
-                id:     Some(4),
+                id:     Some(ObjectId(4)),
             },
         )
         .unwrap();
     // (An id taken is not given.)
-    assert_eq!(line, 7);
+    assert_eq!(line, ObjectId(7));
     let file = written(&book);
     let all = anchors(&file);
     assert_eq!(all.len(), 4, "{all:#?}");
@@ -195,7 +196,7 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
         .sheet_mut(0)
         .unwrap()
         .worksheet_drawing_mut()
-        .edit_object(&sizes(), Which::Id(3), &e)
+        .edit_object(&sizes(), Which::Id(ObjectId(3)), &e)
         .unwrap();
     assert!(anchors(&written(&again))[2].contains("<a:t>C</a:t>"));
 }
@@ -216,11 +217,11 @@ fn a_picture_is_put_with_its_own_size_and_file() {
                 },
                 place:  Some(at(2, 3)),
                 name:   ObjectName::Numbered("図".into()),
-                id:     Some(10),
+                id:     Some(ObjectId(10)),
             },
         )
         .unwrap();
-    assert_eq!(id, 10);
+    assert_eq!(id, ObjectId(10));
     let bad = d.add_object(
         &sizes(),
         &AddObject {
@@ -287,19 +288,23 @@ fn a_chart_is_put_and_its_part_replaced() {
         .unwrap();
     assert_eq!(
         d.chart_frames(),
-        vec![(2, "グラフ 1".to_string()), (id, "売上".to_string())]
+        vec![
+            (ObjectId(2), "グラフ 1".to_string()),
+            (id, "売上".to_string())
+        ]
     );
     assert_eq!(d.chart_xml(id).unwrap().as_bytes(), xml.as_slice());
     // The chart of the file changed: its part replaced.
-    let old = d.chart_xml(2).unwrap();
+    let old = d.chart_xml(ObjectId(2)).unwrap();
     assert!(old.contains("chartSpace"));
     let new = old.replace("</c:chartSpace>", "<!-- changed --></c:chartSpace>");
-    d.set_chart_xml(2, new.clone().into_bytes()).unwrap();
+    d.set_chart_xml(ObjectId(2), new.clone().into_bytes())
+        .unwrap();
     let e = ObjectEdit {
         place: Some(at(1, 1)),
         ..Default::default()
     };
-    d.edit_object(&sizes(), Which::Id(2), &e).unwrap();
+    d.edit_object(&sizes(), Which::Id(ObjectId(2)), &e).unwrap();
     let file = written(&book);
     let all = anchors(&file);
     assert_eq!(all.len(), 3, "{all:#?}");
@@ -348,13 +353,13 @@ fn an_object_is_duplicated_with_new_ids_and_names() {
     let id = d
         .duplicate_object(&sizes(), Which::Name("グループ化 5"), None, None, &base)
         .unwrap();
-    assert_eq!(id, 3);
+    assert_eq!(id, ObjectId(3));
     assert_eq!(
-        d.duplicate_object(&sizes(), Which::Id(2), None, None, &base),
+        d.duplicate_object(&sizes(), Which::Id(ObjectId(2)), None, None, &base),
         Err(AddError::NotCopied)
     );
     assert_eq!(
-        d.duplicate_object(&sizes(), Which::Id(99), None, None, &base),
+        d.duplicate_object(&sizes(), Which::Id(ObjectId(99)), None, None, &base),
         Err(AddError::NotFound)
     );
     let file = written(&book);
@@ -418,11 +423,11 @@ fn the_objects_are_listed_with_their_texts_and_cells() {
         .add_object(&sizes(), &add)
         .unwrap();
     let listed = |id: u32, name: &str, text: &str, from: (u32, u32)| ListedObject {
-        id,
-        name: name.into(),
-        text: text.into(),
-        from: Some(from),
-        control: false,
+        id:      ObjectId(id),
+        name:    name.into(),
+        text:    text.into(),
+        from:    Some(from),
+        control: None,
     };
     assert_eq!(
         ws.listed_objects(),
@@ -430,7 +435,7 @@ fn the_objects_are_listed_with_their_texts_and_cells() {
             listed(2, "グラフ 1", "", (4, 17)),
             listed(6, "グループ化 5", "", (5, 1)),
             listed(8, "四角形 7", "上\n下\n2026/1/1 まで", (1, 8)),
-            listed(id, &format!("楕円 {}", id - 1), "新しい", (6, 4)),
+            listed(id.0, &format!("楕円 {}", id.0 - 1), "新しい", (6, 4)),
         ]
     );
 }

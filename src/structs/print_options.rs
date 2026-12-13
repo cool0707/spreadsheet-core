@@ -32,15 +32,13 @@ impl PrintOptions {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horizontal_centered()")]
-    pub fn get_horizontal_centered(&self) -> bool {
-        self.horizontal_centered()
-    }
-
-    #[inline]
     pub fn set_horizontal_centered(&mut self, value: bool) -> &mut Self {
-        self.horizontal_centered.set_value(value);
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value {
+            self.horizontal_centered.set_value(value);
+        } else {
+            self.horizontal_centered.remove_value();
+        }
         self
     }
 
@@ -51,15 +49,13 @@ impl PrintOptions {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vertical_centered()")]
-    pub fn get_vertical_centered(&self) -> bool {
-        self.vertical_centered()
-    }
-
-    #[inline]
     pub fn set_vertical_centered(&mut self, value: bool) -> &mut Self {
-        self.vertical_centered.set_value(value);
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value {
+            self.vertical_centered.set_value(value);
+        } else {
+            self.vertical_centered.remove_value();
+        }
         self
     }
 
@@ -72,7 +68,12 @@ impl PrintOptions {
 
     #[inline]
     pub fn set_headings(&mut self, value: bool) -> &mut Self {
-        self.headings.set_value(value);
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value {
+            self.headings.set_value(value);
+        } else {
+            self.headings.remove_value();
+        }
         self
     }
 
@@ -85,17 +86,30 @@ impl PrintOptions {
 
     #[inline]
     pub fn set_grid_lines(&mut self, value: bool) -> &mut Self {
-        self.grid_lines.set_value(value);
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value {
+            self.grid_lines.set_value(value);
+        } else {
+            self.grid_lines.remove_value();
+        }
         self
     }
 
-    #[inline]
-    pub(crate) fn has_param(&self) -> bool {
-        self.horizontal_centered.has_value()
-            || self.vertical_centered.has_value()
-            || self.headings.has_value()
-            || self.grid_lines.has_value()
-            || self.grid_lines_set.has_value()
+    /// The attributes it has (those set to their defaults are not kept: see the setters).
+    fn attributes(&self) -> crate::structs::AttrCollection<'_> {
+        let mut out: crate::structs::AttrCollection = Vec::new();
+        for (name, value) in [
+            ("horizontalCentered", &self.horizontal_centered),
+            ("verticalCentered", &self.vertical_centered),
+            ("headings", &self.headings),
+            ("gridLines", &self.grid_lines),
+            ("gridLinesSet", &self.grid_lines_set),
+        ] {
+            if value.has_value() {
+                out.push((name, value.value_string()).into());
+            }
+        }
+        out
     }
 
     #[inline]
@@ -112,36 +126,9 @@ impl PrintOptions {
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
-        if self.has_param() {
+        let attributes = self.attributes();
+        if !attributes.is_empty() {
             // printOptions
-            let mut attributes: crate::structs::AttrCollection = Vec::new();
-            if self.horizontal_centered.has_value() {
-                attributes.push(
-                    (
-                        "horizontalCentered",
-                        self.horizontal_centered.value_string(),
-                    )
-                        .into(),
-                );
-            }
-            if self.vertical_centered.has_value() {
-                attributes.push(
-                    (
-                        "verticalCentered",
-                        self.vertical_centered.value_string(),
-                    )
-                        .into(),
-                );
-            }
-            for (name, value) in [
-                ("headings", &self.headings),
-                ("gridLines", &self.grid_lines),
-                ("gridLinesSet", &self.grid_lines_set),
-            ] {
-                if value.has_value() {
-                    attributes.push((name, value.value_string()).into());
-                }
-            }
             write_start_tag(writer, "printOptions", attributes, true);
         }
     }

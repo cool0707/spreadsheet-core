@@ -11,6 +11,7 @@ use std::{
 };
 
 use umya_spreadsheet::{
+    ShapeId,
     Workbook,
     drawingml::sizes::Sizes,
     reader,
@@ -97,7 +98,7 @@ fn edited(id: u32, edit: &ControlEdit) -> (Workbook, Option<(String, String)>) {
     let cell = book
         .sheet_mut(2)
         .unwrap()
-        .edit_control(&sizes(), id, edit)
+        .edit_control(&sizes(), ShapeId(id), edit)
         .unwrap();
     (book, cell)
 }
@@ -209,7 +210,7 @@ fn what_a_control_does_not_have_or_out_of_range_is_refused() {
                 selected: Some(4),
                 ..Default::default()
             },
-            ControlError::OutOfRange("the item selected"),
+            ControlError::ItemOutOfRange(3),
         ),
         (
             2052,
@@ -217,7 +218,7 @@ fn what_a_control_does_not_have_or_out_of_range_is_refused() {
                 value: Some(11),
                 ..Default::default()
             },
-            ControlError::OutOfRange("the value"),
+            ControlError::ValueOutside(11, 1, 10),
         ),
         (
             2049,
@@ -238,7 +239,7 @@ fn what_a_control_does_not_have_or_out_of_range_is_refused() {
         (2054, ControlEdit::default(), ControlError::NotFound),
     ] {
         let before = format!("{:?}", sheet.sheet_controls());
-        assert_eq!(sheet.edit_control(&sizes(), id, &edit), Err(error));
+        assert_eq!(sheet.edit_control(&sizes(), ShapeId(id), &edit), Err(error));
         assert_eq!(format!("{:?}", sheet.sheet_controls()), before);
     }
 }
@@ -347,9 +348,11 @@ fn a_control_is_hidden_and_given_a_macro() {
         "{shape}"
     );
     let at_fill = shape.find("<x:AutoFill>").unwrap();
-    let at_macro = shape.find("<x:FmlaMacro>Module1.go</x:FmlaMacro>").unwrap();
+    let at_macro = shape
+        .find("<x:FmlaMacro>[0]!Module1.go</x:FmlaMacro>")
+        .unwrap();
     assert!(at_fill < at_macro && at_macro < shape.find("<x:TextHAlign>").unwrap());
-    assert!(entry(&sheet, 2049).contains("macro=\"Module1.go\""));
+    assert!(entry(&sheet, 2049).contains("macro=\"[0]!Module1.go\""));
 }
 
 #[test]
@@ -402,7 +405,7 @@ fn a_control_is_put_in_front_of_the_others() {
 fn an_activex_control_is_given_a_caption_and_sized() {
     let mut book = read(&file("activex_controls.xlsm"));
     let sheet = book.sheet_mut(0).unwrap();
-    let before = match sheet.sheet_controls().get(1026).unwrap().part() {
+    let before = match sheet.sheet_controls().get(ShapeId(1026)).unwrap().part() {
         Some(umya_spreadsheet::structs::ControlPart::ActiveX(p)) => p.data().unwrap().to_vec(),
         _ => panic!("an ActiveX control"),
     };
@@ -417,7 +420,7 @@ fn an_activex_control_is_given_a_caption_and_sized() {
     sheet
         .edit_control(
             &sizes(),
-            1026,
+            ShapeId(1026),
             &ControlEdit {
                 text: Some("Go".into()),
                 place: Some(place),
@@ -426,7 +429,7 @@ fn an_activex_control_is_given_a_caption_and_sized() {
             },
         )
         .unwrap();
-    let after = match sheet.sheet_controls().get(1026).unwrap().part() {
+    let after = match sheet.sheet_controls().get(ShapeId(1026)).unwrap().part() {
         Some(umya_spreadsheet::structs::ControlPart::ActiveX(p)) => p.data().unwrap().to_vec(),
         _ => panic!("an ActiveX control"),
     };
@@ -439,7 +442,7 @@ fn an_activex_control_is_given_a_caption_and_sized() {
     assert_eq!(
         sheet.edit_control(
             &sizes(),
-            1026,
+            ShapeId(1026),
             &ControlEdit {
                 rename: Some("2nd".into()),
                 ..Default::default()
@@ -465,7 +468,7 @@ fn an_activex_control_is_given_a_caption_and_sized() {
         .sheet(0)
         .unwrap()
         .sheet_controls()
-        .get(1026)
+        .get(ShapeId(1026))
         .unwrap()
         .part()
     {
@@ -482,7 +485,7 @@ fn a_check_box_is_checked_and_given_a_text() {
     let cell = sheet
         .edit_control(
             &sizes(),
-            1027,
+            ShapeId(1027),
             &ControlEdit {
                 checked: Some(true),
                 text: Some("済".into()),
@@ -522,7 +525,7 @@ fn a_form_control_is_put_in_all_its_places_and_read_back() {
     let (id, name) = book.add_form_control(2, &sizes(), &new, &ui).unwrap();
     // A number none of the sheet's shapes has, a name of its own.
     assert!(
-        before.iter().all(|o| o.id != id && o.name != name),
+        before.iter().all(|o| o.id.0 != id.0 && o.name != name),
         "{id} {name}"
     );
     // (As Excel names it in the language of the workbook: `チェック 6`.)
@@ -540,12 +543,12 @@ fn a_form_control_is_put_in_all_its_places_and_read_back() {
     assert_eq!(book.sheet(2).unwrap().listed_objects(), kept);
     let files = parts(&book);
     let (sheet, vml, drawing) = sheet3(&files);
-    let shape = vml_shape(&vml, id);
+    let shape = vml_shape(&vml, id.0);
     assert!(shape.contains("ObjectType=\"Checkbox\""), "{shape}");
     assert!(shape.contains("<x:Checked>1</x:Checked>"), "{shape}");
     assert!(shape.contains("済み"), "{shape}");
-    assert!(entry(&sheet, id).contains(&format!("name=\"{name}\"")));
-    assert!(mirror(&drawing, id).contains(&format!("name=\"{name}\"")));
+    assert!(entry(&sheet, id.0).contains(&format!("name=\"{name}\"")));
+    assert!(mirror(&drawing, id.0).contains(&format!("name=\"{name}\"")));
     assert!(texts(&files, "xl/ctrlProps/").contains("fmlaLink=\"$I$18\""));
     // Read back: listed in front of the others, with its text.
     let mut out = Vec::new();
@@ -555,11 +558,12 @@ fn a_form_control_is_put_in_all_its_places_and_read_back() {
     let last = ws
         .listed_objects()
         .into_iter()
-        .rfind(|o| o.control)
+        .rfind(|o| o.control.is_some())
         .unwrap();
+    // (The mirror's id is its shape's number, as Excel writes it.)
     assert_eq!(
-        (last.id, last.name.as_str(), last.from),
-        (id, name.as_str(), Some((7, 17)))
+        (last.id.0, last.control, last.name.as_str(), last.from),
+        (id.0, Some(id), name.as_str(), Some((7, 17)))
     );
     assert_eq!(ws.control_text(id).as_deref(), Some("済み"));
 }
@@ -618,7 +622,7 @@ fn mirrors_written_without_their_alternate_content_are_wrapped() {
     };
     book.sheet_mut(2)
         .unwrap()
-        .edit_control(&sizes(), 2049, &edit)
+        .edit_control(&sizes(), ShapeId(2049), &edit)
         .unwrap();
     let drawing = sheet3(&parts(&book)).2;
     let m = mirror(&drawing, 2049);

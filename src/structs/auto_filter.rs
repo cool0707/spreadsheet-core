@@ -35,21 +35,8 @@ impl AutoFilter {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use range()")]
-    pub fn get_range(&self) -> &Range {
-        self.range()
-    }
-
-    #[inline]
     pub fn range_mut(&mut self) -> &mut Range {
         &mut self.range
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use range_mut()")]
-    pub fn get_range_mut(&mut self) -> &mut Range {
-        self.range_mut()
     }
 
     #[inline]

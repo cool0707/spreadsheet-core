@@ -11,7 +11,7 @@ use crate::helper::coordinate::{
 /// controls (`ctrlProps`).
 const FORMULA_ATTRIBUTES: [&[u8]; 4] = [b"fmlaLink", b"fmlaRange", b"fmlaGroup", b"fmlaTxbx"];
 
-/// What [`rewrite_tree`] changes.
+/// What [`rewrite_xml`] changes.
 pub(crate) trait XmlRewrite {
     /// The text of an `f` element or a formula attribute of a form control.
     fn formula(&mut self, formula: &str) -> Option<String>;
@@ -41,7 +41,7 @@ pub(crate) trait XmlRewrite {
 
 /// A tree (the XML of an element kept as read) rewritten by `rw`; whether
 /// something changed.
-pub(crate) fn rewrite_tree(tree: &mut crate::tree::Tree, rw: &mut dyn XmlRewrite) -> bool {
+pub(crate) fn rewrite_xml(tree: &mut crate::tree::Tree, rw: &mut dyn XmlRewrite) -> bool {
     let mut changed = false;
     let nodes: Vec<_> = tree
         .descendants(tree.root())
@@ -677,7 +677,7 @@ mod tests {
         };
         let rewrite = |xml: &str, rw: &mut AreaXml| {
             let mut tree = crate::tree::Tree::parse(xml.as_bytes()).unwrap();
-            rewrite_tree(&mut tree, rw).then(|| tree.to_xml())
+            rewrite_xml(&mut tree, rw).then(|| tree.to_xml())
         };
         let xml = r#"<x14:sparkline xmlns:x14="x14" xmlns:xm="xm"><xm:f>元!A1:A5</xm:f><xm:sqref>B1:B5</xm:sqref></x14:sparkline>"#;
         assert_eq!(

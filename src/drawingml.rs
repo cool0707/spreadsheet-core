@@ -1,7 +1,8 @@
 //! Reading the drawings of a workbook from its parts, for programs that draw
 //! them (as HTML/SVG, in print layouts and previews) rather than keep them:
 //! what is shared by xljs (its printing of sheets) and RAS (its view of a
-//! workbook). The parts are read as [`crate::xml_tree`] nodes from the file
+//! workbook). The parts are read as trees ([`crate::tree::Tree::read`],
+//! looked at by local name: [`crate::tree::Element`]) from the file
 //! itself, as the structs of this crate leave out much of what drawings
 //! hold.
 //!

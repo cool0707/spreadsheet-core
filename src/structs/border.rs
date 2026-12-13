@@ -57,13 +57,6 @@ impl Border {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color()")]
-    pub fn get_color(&self) -> Option<Color> {
-        self.color()
-    }
-
-    #[inline]
     pub fn set_color(&mut self, value: Color) -> &mut Self {
         self.color = Some(Box::new(value));
         self
@@ -76,13 +69,6 @@ impl Border {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> &BorderStyleValues {
-        self.style()
-    }
-
-    #[inline]
     pub fn set_style(&mut self, value: BorderStyleValues) -> &mut Self {
         self.style.set_value(value);
         self
@@ -92,13 +78,6 @@ impl Border {
     #[must_use]
     pub fn border_style(&self) -> &str {
         self.style.value_string()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use border_style()")]
-    pub fn get_border_style(&self) -> &str {
-        self.border_style()
     }
 
     #[inline]

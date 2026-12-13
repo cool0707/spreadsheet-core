@@ -210,14 +210,15 @@
     clippy::collapsible_match
 )]
 
+pub mod command;
 pub mod drawingml;
 pub mod helper;
+pub mod metrics;
 pub mod reader;
 pub mod structs;
 pub mod tree;
 pub mod vba;
 pub mod writer;
-pub mod xml_tree;
 
 pub use self::structs::*;
 

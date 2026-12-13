@@ -197,13 +197,6 @@ impl CellFormula {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bx()")]
-    pub fn get_bx(&self) -> bool {
-        self.bx()
-    }
-
-    #[inline]
     pub fn set_bx(&mut self, value: bool) -> &mut Self {
         self.bx.set_value(value);
         self
@@ -241,13 +234,6 @@ impl CellFormula {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bx()")]
-    pub fn get_data_table_2d(&self) -> bool {
-        self.data_table_2d()
-    }
-
-    #[inline]
     pub fn set_data_table_2d(&mut self, value: bool) -> &mut Self {
         self.data_table_2d.set_value(value);
         self
@@ -257,13 +243,6 @@ impl CellFormula {
     #[must_use]
     pub fn data_table_row(&self) -> bool {
         self.data_table_row.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_table_row()")]
-    pub fn get_data_table_row(&self) -> bool {
-        self.data_table_row()
     }
 
     #[inline]
@@ -279,13 +258,6 @@ impl CellFormula {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula_type()")]
-    pub fn get_formula_type(&self) -> &CellFormulaValues {
-        self.formula_type()
-    }
-
-    #[inline]
     pub fn set_formula_type(&mut self, value: CellFormulaValues) {
         self.formula_type.set_value(value);
     }
@@ -294,13 +266,6 @@ impl CellFormula {
     #[must_use]
     pub fn input_1deleted(&self) -> bool {
         self.input_1deleted.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use input_1deleted()")]
-    pub fn get_input_1deleted(&self) -> bool {
-        self.input_1deleted()
     }
 
     #[inline]
@@ -316,13 +281,6 @@ impl CellFormula {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use input_2deleted()")]
-    pub fn get_input_2deleted(&self) -> bool {
-        self.input_2deleted()
-    }
-
-    #[inline]
     pub fn set_input_2deleted(&mut self, value: bool) -> &mut Self {
         self.input_2deleted.set_value(value);
         self
@@ -332,13 +290,6 @@ impl CellFormula {
     #[must_use]
     pub fn r1(&self) -> &str {
         self.r1.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use r1()")]
-    pub fn get_r1(&self) -> &str {
-        self.r1()
     }
 
     #[inline]
@@ -354,13 +305,6 @@ impl CellFormula {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use r2()")]
-    pub fn get_r2(&self) -> &str {
-        self.r2()
-    }
-    
-    #[inline]
     pub fn set_r2<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.r2.set_value(value);
         self
@@ -373,13 +317,6 @@ impl CellFormula {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use reference()")]
-    pub fn get_reference(&self) -> &str {
-        self.reference()
-    }
-
-    #[inline]
     pub fn set_reference<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.reference.set_value(value);
         self
@@ -389,13 +326,6 @@ impl CellFormula {
     #[must_use]
     pub fn shared_index(&self) -> u32 {
         self.shared_index.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shared_index()")]
-    pub fn get_shared_index(&self) -> u32 {
-        self.shared_index()
     }
 
     #[inline]
@@ -417,13 +347,6 @@ impl CellFormula {
     #[must_use]
     pub fn text(&self) -> &str {
         self.text.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &str {
-        self.text()
     }
 
     #[inline]

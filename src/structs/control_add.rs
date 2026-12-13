@@ -25,6 +25,7 @@ use crate::{
     },
     structs::{
         KeptPart,
+        ShapeId,
         Workbook,
         Worksheet,
         control_edit::{
@@ -186,7 +187,7 @@ pub struct NewFormControl {
     /// Its name and the number of its shape (`None`: as Excel names and
     /// numbers a new one; the number where the sheet has it already too).
     pub name:       Option<String>,
-    pub shape:      Option<u32>,
+    pub shape:      Option<ShapeId>,
 }
 
 /// The data of a new `ActiveX` control: given its name and its size
@@ -287,7 +288,10 @@ fn vml_shape(
     let link = opt("FmlaLink", c.link.as_ref());
     let macro_ = opt(
         "FmlaMacro",
-        c.macro_name.as_ref().map(|m| format!("[0]!{m}")).as_ref(),
+        c.macro_name
+            .as_deref()
+            .map(super::control_edit::macro_value)
+            .as_ref(),
     );
     let range = opt("FmlaRange", c.range.as_ref());
     let plain = "filled=\"f\" fillcolor=\"window [65]\" stroked=\"f\" strokecolor=\"windowText \
@@ -660,13 +664,8 @@ impl Worksheet {
             .iter()
             .filter_map(|&n| u32::try_from(n).ok())
             .collect();
-        used.extend(
-            self.sheet_controls()
-                .list()
-                .iter()
-                .map(SheetControl::shape_id),
-        );
-        used.extend(self.worksheet_drawing().object_ids());
+        used.extend(self.sheet_controls().list().iter().map(|c| c.shape_id().0));
+        used.extend(self.worksheet_drawing().ids());
         let id = used
             .iter()
             .filter(|n| (low..=high).contains(*n))
@@ -713,15 +712,16 @@ impl Worksheet {
         let low = 1024;
         let mut made = Vec::new();
         for s in self.vml_controls() {
-            let (Some(k), id) = (
+            let (Some(k), shape) = (
                 KINDS.iter().find(|k| k.vml == s.object_type()),
                 s.shape_id(),
             ) else {
                 continue;
             };
-            if self.sheet_controls().get(id).is_some() {
+            if self.sheet_controls().get(shape).is_some() {
                 continue;
             }
+            let id = shape.0;
             let Some(v) = s.anchor() else {
                 continue;
             };
@@ -796,7 +796,7 @@ impl Worksheet {
         c: &NewFormControl,
         ui_font: &(String, f64),
         new_block: u32,
-    ) -> Result<(u32, String), ControlError> {
+    ) -> Result<(ShapeId, String), ControlError> {
         let k = KINDS
             .iter()
             .find(|k| k.key == c.kind)
@@ -830,12 +830,13 @@ impl Worksheet {
         k: &Kind,
         b: Bx,
         new_block: u32,
-    ) -> Result<(u32, String), ControlError> {
+    ) -> Result<(ShapeId, String), ControlError> {
         let n = self.new_shape(new_block)?;
         // (The number and the name the edit gives, where the sheet has
         // neither.)
         let id = c
             .shape
+            .map(|s| s.0)
             .filter(|i| (n.low + 1..n.low + 1024).contains(i) && !n.used.contains(i))
             .unwrap_or(n.shape_id);
         let name = match &c.name {
@@ -871,7 +872,7 @@ impl Worksheet {
         let macro_ = c
             .macro_name
             .as_ref()
-            .map(|m| format!(" macro=\"[0]!{}\"", escape(m.as_str())))
+            .map(|m| format!(" macro=\"{}\"", escape(super::control_edit::macro_value(m))))
             .unwrap_or_default();
         let entry = entry(
             sizes,
@@ -886,7 +887,7 @@ impl Worksheet {
         self.vml_controls_mut().push(shape);
         self.worksheet_drawing_mut().add_alternate_content(mirror);
         self.sheet_controls_mut().list_mut().push(entry);
-        Ok((id, name))
+        Ok((ShapeId(id), name))
     }
 
     fn add_activex_in(
@@ -896,7 +897,7 @@ impl Worksheet {
         data: &ActiveXData<'_>,
         ui_font: &(String, f64),
         new_block: u32,
-    ) -> Result<(u32, String), ControlError> {
+    ) -> Result<(ShapeId, String), ControlError> {
         let before = (
             self.sheet_controls().clone(),
             self.vml_controls().to_vec(),
@@ -916,7 +917,7 @@ impl Worksheet {
         c: &NewActiveX,
         data: &ActiveXData<'_>,
         new_block: u32,
-    ) -> Result<(u32, String), ControlError> {
+    ) -> Result<(ShapeId, String), ControlError> {
         let b = new_box(sizes, c.place.as_ref(), c.size);
         let n = self.new_shape(new_block)?;
         let taken = self.object_names_lower();
@@ -971,14 +972,15 @@ impl Worksheet {
         self.keep_control_shapetype();
         self.vml_controls_mut().push(shape);
         self.sheet_controls_mut().list_mut().push(entry);
-        Ok((id, name))
+        Ok((ShapeId(id), name))
     }
 }
 
 impl Workbook {
     /// The block of shape numbers a VML drawing made for a sheet has: the one
     /// after those of the drawings of the workbook.
-    fn new_vml_block(&self) -> u32 {
+    #[must_use]
+    pub fn new_vml_block(&self) -> u32 {
         self.sheet_collection()
             .iter()
             .filter(|ws| ws.has_legacy_drawing())
@@ -1006,7 +1008,7 @@ impl Workbook {
         sizes: &Sizes,
         c: &NewFormControl,
         ui_font: &(String, f64),
-    ) -> Result<(u32, String), ControlError> {
+    ) -> Result<(ShapeId, String), ControlError> {
         let block = self.new_vml_block();
         self.sheet_mut(index)
             .map_err(|_| ControlError::NotFound)?
@@ -1033,7 +1035,7 @@ impl Workbook {
         c: &NewActiveX,
         data: &ActiveXData<'_>,
         ui_font: &(String, f64),
-    ) -> Result<(u32, String), ControlError> {
+    ) -> Result<(ShapeId, String), ControlError> {
         let block = self.new_vml_block();
         self.sheet_mut(index)
             .map_err(|_| ControlError::NotFound)?

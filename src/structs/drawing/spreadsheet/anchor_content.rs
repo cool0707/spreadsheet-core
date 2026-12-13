@@ -47,11 +47,16 @@ impl AnchorContent {
     /// Whether its object is the mirror of a control (or of an embedded
     /// object): a shape with an `a14:compatExt`.
     pub(crate) fn mirrors_control(&self) -> bool {
-        self.shape.as_ref().is_some_and(|s| {
+        self.control_shape_id().is_some()
+    }
+
+    /// The number of the VML shape of the control (or embedded object) its
+    /// object is the mirror of.
+    pub(crate) fn control_shape_id(&self) -> Option<crate::structs::ShapeId> {
+        self.shape.as_ref().and_then(|s| {
             s.non_visual_shape_properties()
                 .non_visual_drawing_properties()
                 .control_shape_id()
-                != 0
         })
     }
 

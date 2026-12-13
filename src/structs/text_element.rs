@@ -36,13 +36,6 @@ impl TextElement {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &str {
-        self.text()
-    }
-
-    #[inline]
     pub fn set_text<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.text.set_value(value);
         self
@@ -55,13 +48,6 @@ impl TextElement {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use run_properties()")]
-    pub fn get_run_properties(&self) -> Option<&Font> {
-        self.run_properties()
-    }
-
-    #[inline]
     #[allow(clippy::unnecessary_unwrap)]
     pub fn run_properties_mut(&mut self) -> &mut Font {
         if self.run_properties.is_some() {
@@ -69,12 +55,6 @@ impl TextElement {
         }
         self.set_run_properties(Font::default_value());
         self.run_properties.as_mut().unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use run_properties_mut()")]
-    pub fn get_run_properties_mut(&mut self) -> &mut Font {
-        self.run_properties_mut()
     }
 
     #[inline]
@@ -96,21 +76,8 @@ impl TextElement {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use font()")]
-    pub fn get_font(&self) -> Option<&Font> {
-        self.font()
-    }
-
-    #[inline]
     pub fn font_mut(&mut self) -> &mut Font {
         self.run_properties_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use font_mut()")]
-    pub fn get_font_mut(&mut self) -> &mut Font {
-        self.font_mut()
     }
 
     #[inline]

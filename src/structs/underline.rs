@@ -36,13 +36,6 @@ impl Underline {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> &UnderlineValues {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val(&mut self, value: UnderlineValues) -> &mut Self {
         self.val.set_value(value);
         self

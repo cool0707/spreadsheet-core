@@ -42,13 +42,6 @@ impl PatternFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pattern_type()")]
-    pub fn get_pattern_type(&self) -> &PatternValues {
-        self.pattern_type()
-    }
-
-    #[inline]
     pub fn set_pattern_type(&mut self, value: PatternValues) -> &mut Self {
         self.pattern_type.set_value(value);
         self
@@ -72,22 +65,9 @@ impl PatternFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use foreground_color()")]
-    pub fn get_foreground_color(&self) -> Option<&Color> {
-        self.foreground_color()
-    }
-
-    #[inline]
     pub fn foreground_color_mut(&mut self) -> &mut Color {
         self.foreground_color
             .get_or_insert(Box::new(Color::default()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use foreground_color_mut()")]
-    pub fn get_foreground_color_mut(&mut self) -> &mut Color {
-        self.foreground_color_mut()
     }
 
     #[inline]
@@ -110,22 +90,9 @@ impl PatternFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use background_color()")]
-    pub fn get_background_color(&self) -> Option<&Color> {
-        self.background_color()
-    }
-
-    #[inline]
     pub fn background_color_mut(&mut self) -> &mut Color {
         self.background_color
             .get_or_insert(Box::new(Color::default()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use background_color_mut()")]
-    pub fn get_background_color_mut(&mut self) -> &mut Color {
-        self.background_color_mut()
     }
 
     #[inline]

@@ -1,5 +1,10 @@
-#[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// A hyperlink of a sheet: the cells of `range` go to `url` (Excel's
+/// "リンクの挿入" on a range gives the range one link, and a merged cell's
+/// link has the merged area). The sheet keeps its hyperlinks
+/// ([`Worksheet::hyperlinks`](crate::structs::Worksheet::hyperlinks)).
+#[derive(Clone, Default, Debug, Eq, PartialEq)]
 pub struct Hyperlink {
+    range:    gridcraft_core::RangeRef,
     url:      Box<str>,
     tooltip:  Box<str>,
     location: bool,
@@ -12,17 +17,23 @@ pub struct Hyperlink {
     display: Box<str>,
 }
 impl Hyperlink {
+    /// The cells of the link (`ref`).
     #[inline]
     #[must_use]
-    pub fn url(&self) -> &str {
-        &self.url
+    pub fn range(&self) -> gridcraft_core::RangeRef {
+        self.range
+    }
+
+    #[inline]
+    pub fn set_range(&mut self, value: gridcraft_core::RangeRef) -> &mut Hyperlink {
+        self.range = value;
+        self
     }
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use url()")]
-    pub fn get_url(&self) -> &str {
-        self.url()
+    pub fn url(&self) -> &str {
+        &self.url
     }
 
     #[inline]
@@ -38,13 +49,6 @@ impl Hyperlink {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tooltip()")]
-    pub fn get_tooltip(&self) -> &str {
-        self.tooltip()
-    }
-
-    #[inline]
     pub fn set_tooltip<S: Into<String>>(&mut self, value: S) -> &mut Hyperlink {
         self.tooltip = value.into().into_boxed_str();
         self
@@ -54,13 +58,6 @@ impl Hyperlink {
     #[must_use]
     pub fn location(&self) -> bool {
         self.location
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use location()")]
-    pub fn get_location(&self) -> bool {
-        self.location()
     }
 
     #[inline]

@@ -78,13 +78,6 @@ impl Row {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_num()")]
-    pub fn get_row_num(&self) -> u32 {
-        self.row_num()
-    }
-
-    #[inline]
     pub(crate) fn set_row_num(&mut self, value: u32) -> &mut Self {
         self.row_num.set_value(value);
         self
@@ -94,13 +87,6 @@ impl Row {
     #[must_use]
     pub fn height(&self) -> f64 {
         self.height.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use height()")]
-    pub fn get_height(&self) -> f64 {
-        self.height()
     }
 
     #[inline]
@@ -117,13 +103,6 @@ impl Row {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use descent()")]
-    pub fn get_descent(&self) -> f64 {
-        self.descent()
-    }
-
-    #[inline]
     pub fn set_descent(&mut self, value: f64) -> &mut Self {
         self.descent.set_value(value);
         self
@@ -133,13 +112,6 @@ impl Row {
     #[must_use]
     pub fn thick_top(&self) -> bool {
         self.thick_top.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use thick_top()")]
-    pub fn get_thick_top(&self) -> bool {
-        self.thick_top()
     }
 
     #[inline]
@@ -155,13 +127,6 @@ impl Row {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use thick_bot()")]
-    pub fn get_thick_bot(&self) -> bool {
-        self.thick_bot()
-    }
-
-    #[inline]
     pub fn set_thick_bot(&mut self, value: bool) -> &mut Self {
         self.thick_bot.set_value(value);
         self
@@ -174,13 +139,6 @@ impl Row {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use custom_height()")]
-    pub fn get_custom_height(&self) -> bool {
-        self.custom_height()
-    }
-
-    #[inline]
     pub fn set_custom_height(&mut self, value: bool) -> &mut Self {
         self.custom_height.set_value(value);
         self
@@ -190,13 +148,6 @@ impl Row {
     #[must_use]
     pub fn hidden(&self) -> bool {
         self.hidden.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hidden()")]
-    pub fn get_hidden(&self) -> bool {
-        self.hidden()
     }
 
     #[inline]
@@ -252,21 +203,8 @@ impl Row {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> &Style {
-        self.style()
-    }
-
-    #[inline]
     pub fn style_mut(&mut self) -> &mut Style {
         &mut self.style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style_mut()")]
-    pub fn get_style_mut(&mut self) -> &mut Style {
-        self.style_mut()
     }
 
     #[inline]
@@ -328,35 +266,37 @@ impl Row {
             Event::Empty(ref e) => {
                 if e.name().into_inner() == b"c" {
                     let mut obj = Cell::default();
-                    obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
+                    let mut at = (previous_col + 1, row);
                     obj.set_attributes(
                         reader,
                         e,
                         shared_string_table,
                         stylesheet,
                         true,
-                        formula_shared_list
+                        formula_shared_list,
+                        &mut at
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
-                    previous_col = obj.coordinate().col_num();
-                    cells.add(obj);
+                    previous_col = at.0;
+                    cells.add(at.0, at.1, obj);
                 }
             },
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"c" {
                     let mut obj = Cell::default();
-                    obj.coordinate_mut().set_col_num(previous_col + 1).set_row_num(row);
+                    let mut at = (previous_col + 1, row);
                     obj.set_attributes(
                         reader,
                         e,
                         shared_string_table,
                         stylesheet,
                         false,
-                        formula_shared_list
+                        formula_shared_list,
+                        &mut at
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
-                    previous_col = obj.coordinate().col_num();
-                    cells.add(obj);
+                    previous_col = at.0;
+                    cells.add(at.0, at.1, obj);
                 }
             },
             Event::End(ref e) => {

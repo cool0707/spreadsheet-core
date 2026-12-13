@@ -29,7 +29,7 @@ pub struct WorkbookView {
     /// What the window shows, as read (`showSheetTabs`, `showHorizontalScroll`,
     /// `showVerticalScroll`, `visibility`, `minimized`,
     /// `autoFilterDateGrouping`).
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown: crate::tree::Unknown,
 }
 impl Default for WorkbookView {
     #[inline]
@@ -50,7 +50,7 @@ impl Default for WorkbookView {
             window_width,
             window_height,
             tab_ratio: Int32Value::default(),
-            other_attributes: Vec::new(),
+            unknown: crate::tree::Unknown::default(),
         }
     }
 }
@@ -75,14 +75,12 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_tab()")]
-    pub fn get_active_tab(&self) -> u32 {
-        self.active_tab()
-    }
-
-    #[inline]
     pub fn set_active_tab(&mut self, value: u32) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if value == 0 {
+            self.active_tab.remove_value();
+            return self;
+        }
         self.active_tab.set_value(value);
         self
     }
@@ -91,13 +89,6 @@ impl WorkbookView {
     #[must_use]
     pub fn x_window(&self) -> i32 {
         self.x_window.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use x_window()")]
-    pub fn get_x_window(&self) -> i32 {
-        self.x_window()
     }
 
     #[inline]
@@ -113,13 +104,6 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use y_window()")]
-    pub fn get_y_window(&self) -> i32 {
-        self.y_window()
-    }
-
-    #[inline]
     pub fn set_y_window(&mut self, value: i32) -> &mut Self {
         self.y_window.set_value(value);
         self
@@ -129,13 +113,6 @@ impl WorkbookView {
     #[must_use]
     pub fn window_width(&self) -> i32 {
         self.window_width.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use window_width()")]
-    pub fn get_window_width(&self) -> i32 {
-        self.window_width()
     }
 
     #[inline]
@@ -151,13 +128,6 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use window_height()")]
-    pub fn get_window_height(&self) -> i32 {
-        self.window_height()
-    }
-
-    #[inline]
     pub fn set_window_height(&mut self, value: i32) -> &mut Self {
         self.window_height.set_value(value);
         self
@@ -167,13 +137,6 @@ impl WorkbookView {
     #[must_use]
     pub fn tab_ratio(&self) -> i32 {
         self.tab_ratio.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tab_ratio()")]
-    pub fn get_tab_ratio(&self) -> i32 {
-        self.tab_ratio()
     }
 
     #[inline]
@@ -204,7 +167,7 @@ impl WorkbookView {
             "autoFilterDateGrouping",
         ] {
             if let Some(v) = get_attribute(e, name.as_bytes()) {
-                self.other_attributes.push((name.into(), v.into()));
+                self.unknown.keep_attribute(name, &v);
             }
         }
     }
@@ -213,18 +176,13 @@ impl WorkbookView {
     #[inline]
     #[must_use]
     pub fn show_sheet_tabs(&self) -> bool {
-        !self
-            .other_attributes
-            .iter()
-            .any(|(k, v)| &**k == "showSheetTabs" && matches!(&**v, "0" | "false"))
+        !matches!(self.unknown.attribute("showSheetTabs"), Some("0" | "false"))
     }
 
     #[inline]
     pub fn set_show_sheet_tabs(&mut self, value: bool) -> &mut Self {
-        self.other_attributes.retain(|(k, _)| &**k != "showSheetTabs");
-        if !value {
-            self.other_attributes.push(("showSheetTabs".into(), "0".into()));
-        }
+        self.unknown
+            .set_attribute("showSheetTabs", (!value).then_some("0"));
         self
     }
 
@@ -269,9 +227,7 @@ impl WorkbookView {
             attributes.push(("tabRatio", &tab_ratio).into());
         }
 
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
 
         // workbookView
         write_start_tag(writer, "workbookView", attributes, true);

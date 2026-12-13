@@ -28,9 +28,10 @@ pub enum Kind {
     Array(RangeRef),
 }
 
-/// The formula of a cell of a file as the engine takes it, and how it was saved. `None`: the
-/// cell has no formula, or one the engine cannot read (a data table, a text it does not parse).
-pub fn read_formula(c: &Cell) -> Option<(Formula, Kind)> {
+/// The formula of the cell `c` of a file, at `at`, as the engine takes it, and how it was
+/// saved. `None`: the cell has no formula, or one the engine cannot read (a data table, a text
+/// it does not parse).
+pub fn read_formula(c: &Cell, at: CellRef) -> Option<(Formula, Kind)> {
     let f = c.formula_obj()?;
     let text = f.text().trim();
     if *f.formula_type() == CellFormulaValues::DataTable || text.is_empty() {
@@ -41,7 +42,6 @@ pub fn read_formula(c: &Cell) -> Option<(Formula, Kind)> {
         return None;
     }
     let mut formula = Formula::new(&fmla::from_file(body));
-    let at = at_of(c);
     let dynamic = f.dynamic_array();
     let kind = if *f.formula_type() == CellFormulaValues::Array {
         let area = RangeRef::parse(f.reference()).filter(|r| r.start == at).unwrap_or(RangeRef::cell(at));
@@ -140,7 +140,7 @@ pub fn take(ws: &mut Worksheet, at: CellRef) -> Option<(Value, Option<Arc<Formul
     let c = ws.existing_cell_mut(coord(at))?;
     let (value, formula) = (value_of(c), parsed_arc(c));
     c.cell_value_mut().set_blank();
-    if *c.style() == Style::default() && c.hyperlink().is_none() {
+    if *c.style() == Style::default() {
         ws.remove_cell(coord(at));
     }
     (formula.is_some() || !value.is_empty()).then_some((value, formula))
@@ -167,18 +167,18 @@ pub fn load(book: &mut Workbook, shapes: &mut Shapes, supports: &Supports<'_>, f
     for (si, ws) in book.sheet_collection_mut().iter_mut().enumerate() {
         // cell -> first cell of the array formula that fills it
         let mut cover: HashMap<CellRef, CellRef> = HashMap::new();
-        for c in ws.cell_collection().iter_collection() {
+        for (col, row, c) in ws.cell_collection().iter() {
             let Some(f) = c.formula_obj().filter(|f| *f.formula_type() == CellFormulaValues::Array) else {
                 continue;
             };
-            let at = at_of(c);
+            let at = at_of(col, row);
             let Some(r) = RangeRef::parse(f.reference()).filter(|r| r.start == at && !r.is_single()) else {
                 continue;
             };
             cover.extend(r.iter().filter(|p| *p != at).map(|p| (p, at)));
         }
-        for c in ws.cells_mut() {
-            let at = at_of(c);
+        for (col, row, c) in ws.cells_mut() {
+            let at = at_of(col, row);
             if !c.is_formula() {
                 if let Some(first) = cover.get(&at)
                     && !c.raw_value().is_empty()
@@ -187,7 +187,7 @@ pub fn load(book: &mut Workbook, shapes: &mut Shapes, supports: &Supports<'_>, f
                 }
                 continue;
             }
-            if let Some((mut formula, kind)) = read_formula(c)
+            if let Some((mut formula, kind)) = read_formula(c, at)
                 && let Some(f) = c.cell_value_mut().formula_obj_mut()
             {
                 // A column filled down is one tree, not one for each row.
@@ -250,9 +250,9 @@ pub fn save_formulas(book: &mut Workbook, functions: FunctionInfo, names: &mut N
         {
             let view = GridRef(book);
             let Some(ws) = book.sheet_collection().get(si) else { continue };
-            for c in ws.cell_collection().iter_collection() {
+            for (col, row, c) in ws.cell_collection().iter() {
                 let Some(f) = parsed_arc(c) else { continue };
-                let at = at_of(c);
+                let at = at_of(col, row);
                 let spill = || ws.spills().area(at).unwrap_or(RangeRef::cell(at));
                 // The file has it as a dynamic array formula: one read so, or saved so.
                 let read_dynamic = f.dynamic && c.formula_obj().is_some_and(CellFormula::dynamic_array);

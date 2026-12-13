@@ -24,7 +24,7 @@ pub struct Table {
     /// The attributes of `table` not modelled above, as read: the formats of
     /// its parts (`headerRowDxfId`, `dataDxfId`, `totalsRowDxfId`, the
     /// border ones, the cell styles), `insertRow`, `tableType`...
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown: crate::tree::Unknown,
     /// The parts the table refers to that the model has nothing for, kept as
     /// read: the query table of a table of external data (Power Query, a
     /// text file, a database), which says how it is refreshed.
@@ -59,7 +59,7 @@ impl Table {
             totals_row_count: UInt32Value::default(),
             header_row_count: UInt32Value::default(),
             auto_filter,
-            other_attributes: Vec::new(),
+            unknown: crate::tree::Unknown::default(),
             kept_content: crate::structs::KeptContent::default(),
         }
     }
@@ -84,13 +84,6 @@ impl Table {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name(&mut self, name: &str) {
         self.name = name.into();
         if self.display_name.is_empty() {
@@ -105,13 +98,6 @@ impl Table {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use display_name()")]
-    pub fn get_display_name(&self) -> &str {
-        self.display_name()
-    }
-
-    #[inline]
     pub fn set_display_name(&mut self, display_name: &str) {
         self.display_name = display_name.into();
     }
@@ -120,13 +106,6 @@ impl Table {
     #[must_use]
     pub fn area(&self) -> &(Coordinate, Coordinate) {
         &self.area
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use area()")]
-    pub fn get_area(&self) -> &(Coordinate, Coordinate) {
-        self.area()
     }
 
     #[inline]
@@ -209,6 +188,12 @@ impl Table {
         self.columns.push(col);
     }
 
+    /// Removes the columns from the `len`-th on (a table made narrower).
+    #[inline]
+    pub fn truncate_columns(&mut self, len: usize) {
+        self.columns.truncate(len);
+    }
+
     #[inline]
     #[must_use]
     pub fn columns(&self) -> &[TableColumn] {
@@ -222,13 +207,6 @@ impl Table {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use columns()")]
-    pub fn get_columns(&self) -> &[TableColumn] {
-        self.columns()
-    }
-
-    #[inline]
     pub(crate) fn has_style_info(&self) -> bool {
         self.style_info.is_some()
     }
@@ -237,13 +215,6 @@ impl Table {
     #[must_use]
     pub fn style_info(&self) -> Option<&TableStyleInfo> {
         self.style_info.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style_info()")]
-    pub fn get_style_info(&self) -> Option<&TableStyleInfo> {
-        self.style_info()
     }
 
     #[inline]
@@ -260,13 +231,6 @@ impl Table {
     #[must_use]
     pub fn totals_row_shown(&self) -> bool {
         self.totals_row_shown.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_shown()")]
-    pub fn get_totals_row_shown(&self) -> bool {
-        self.totals_row_shown()
     }
 
     #[inline]
@@ -293,13 +257,6 @@ impl Table {
     #[must_use]
     pub fn totals_row_count(&self) -> u32 {
         self.totals_row_count.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_count()")]
-    pub fn get_totals_row_count(&self) -> u32 {
-        self.totals_row_count()
     }
 
     #[inline]
@@ -346,13 +303,13 @@ impl Table {
     /// The attributes of the table that are kept as read (see the field).
     #[inline]
     #[must_use]
-    pub fn other_attributes(&self) -> &[(Box<str>, Box<str>)] {
-        &self.other_attributes
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
     }
 
     #[inline]
-    pub(crate) fn add_other_attribute(&mut self, key: &str, value: &str) {
-        self.other_attributes.push((key.into(), value.into()));
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
     }
 
     #[inline]
@@ -396,7 +353,7 @@ pub struct TableColumn {
     totals_row_formula:        Option<(String, bool)>,
     /// The attributes of `tableColumn` not modelled above, as read
     /// (`dataDxfId`, `totalsRowDxfId`, the cell styles, `queryTableFieldId`...).
-    other_attributes:          Vec<(Box<str>, Box<str>)>,
+    unknown:          crate::tree::Unknown,
 }
 impl TableColumn {
 
@@ -420,7 +377,7 @@ impl TableColumn {
             totals_row_function:       EnumValue::default(),
             calculated_column_formula: None,
             totals_row_formula:        None,
-            other_attributes:          Vec::new(),
+            unknown:          crate::tree::Unknown::default(),
         }
     }
 
@@ -428,13 +385,6 @@ impl TableColumn {
     #[must_use]
     pub fn name(&self) -> &str {
         self.name.as_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
     }
 
     #[inline]
@@ -452,13 +402,6 @@ impl TableColumn {
     #[must_use]
     pub fn totals_row_label(&self) -> Option<&str> {
         self.totals_row_label.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_label()")]
-    pub fn get_totals_row_label(&self) -> Option<&str> {
-        self.totals_row_label()
     }
 
     #[inline]
@@ -489,13 +432,6 @@ impl TableColumn {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use totals_row_function()")]
-    pub fn get_totals_row_function(&self) -> &TotalsRowFunctionValues {
-        self.totals_row_function()
-    }
-
-    #[inline]
     pub(crate) fn totals_row_function_str(&self) -> &str {
         self.totals_row_function.value_string()
     }
@@ -514,13 +450,6 @@ impl TableColumn {
     #[must_use]
     pub fn calculated_column_formula(&self) -> Option<&String> {
         self.calculated_column_formula.as_ref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use calculated_column_formula()")]
-    pub fn get_calculated_column_formula(&self) -> Option<&String> {
-        self.calculated_column_formula()
     }
 
     #[inline]
@@ -544,13 +473,13 @@ impl TableColumn {
     /// The attributes of the column that are kept as read (see the field).
     #[inline]
     #[must_use]
-    pub fn other_attributes(&self) -> &[(Box<str>, Box<str>)] {
-        &self.other_attributes
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
     }
 
     #[inline]
-    pub(crate) fn add_other_attribute(&mut self, key: &str, value: &str) {
-        self.other_attributes.push((key.into(), value.into()));
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
     }
 }
 
@@ -610,13 +539,6 @@ impl TableStyleInfo {
     #[must_use]
     pub fn name(&self) -> &str {
         self.name.as_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
     }
 
     #[inline]

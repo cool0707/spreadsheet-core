@@ -16,7 +16,7 @@ use crate::{
 pub struct PictureLocks {
     no_change_aspect: bool,
     /// The other locks (`noGrp`, `noCrop`...), as read.
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown:          crate::tree::Unknown,
 }
 
 impl PictureLocks {
@@ -24,13 +24,6 @@ impl PictureLocks {
     #[must_use]
     pub fn no_change_aspect(&self) -> bool {
         self.no_change_aspect
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use no_change_aspect()")]
-    pub fn get_no_change_aspect(&self) -> bool {
-        self.no_change_aspect()
     }
 
     #[inline]
@@ -50,8 +43,8 @@ impl PictureLocks {
             match attr.key.into_inner() {
                 b"noChangeAspect" => self.no_change_aspect = value == "1" || value == "true",
                 key => self
-                    .other_attributes
-                    .push((String::from_utf8_lossy(key).into(), value.into())),
+                    .unknown
+                    .keep_attribute(&String::from_utf8_lossy(key), &value),
             }
         }
     }
@@ -63,9 +56,7 @@ impl PictureLocks {
         if self.no_change_aspect {
             attributes.push(("noChangeAspect", "1").into());
         }
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "a:picLocks", attributes, true);
     }
 }

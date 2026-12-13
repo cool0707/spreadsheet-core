@@ -77,13 +77,6 @@ impl NumberingFormat {
         self.number_format_id
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use number_format_id()")]
-    pub fn get_number_format_id(&self) -> u32 {
-        self.number_format_id()
-    }
-
     pub fn set_number_format_id(&mut self, value: u32) -> &mut Self {
         let format_code_result = FILL_BUILT_IN_FORMAT_CODES.entries().find_map(|(key, val)| {
             if key == &value {
@@ -147,14 +140,19 @@ impl NumberingFormat {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_code()")]
-    pub fn get_format_code(&self) -> &str {
-        self.format_code()
+    pub(crate) fn is_build_in(&self) -> bool {
+        self.is_build_in
     }
 
+    /// Whether this is one of Excel's built-in formats, which the file
+    /// names by its id alone (and Excel shows in its own language: id 14
+    /// is `yyyy/m/d` in Japanese Excel). False for a format the file
+    /// defines in its `numFmts`, even under a built-in id (`8` of a
+    /// workbook made in the United States: `"$"#,##0.00_);[Red]\("$"#,##0.00\)`),
+    /// and for a format code set that is not a built-in one.
     #[inline]
-    pub(crate) fn is_build_in(&self) -> bool {
+    #[must_use]
+    pub fn is_built_in(&self) -> bool {
         self.is_build_in
     }
 

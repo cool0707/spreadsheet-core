@@ -31,21 +31,8 @@ impl EffectStyleList {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use effect_style_collection()")]
-    pub fn get_effect_style_collection(&self) -> &[EffectStyle] {
-        self.effect_style_collection()
-    }
-
-    #[inline]
     pub fn effect_style_collection_mut(&mut self) -> &mut Vec<EffectStyle> {
         &mut self.effect_style_collection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use effect_style_collection_mut()")]
-    pub fn get_effect_style_collection_mut(&mut self) -> &mut Vec<EffectStyle> {
-        self.effect_style_collection_mut()
     }
 
     #[inline]

@@ -102,13 +102,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use operator()")]
-    pub fn get_operator(&self) -> &ConditionalFormattingOperatorValues {
-        self.operator()
-    }
-
-    #[inline]
     pub fn set_operator(&mut self, value: ConditionalFormattingOperatorValues) -> &mut Self {
         self.operator.set_value(value);
         self
@@ -118,13 +111,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn text(&self) -> &str {
         self.text.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &str {
-        self.text()
     }
 
     #[inline]
@@ -140,13 +126,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use priority()")]
-    pub fn get_priority(&self) -> i32 {
-        self.priority()
-    }
-
-    #[inline]
     pub fn set_priority(&mut self, value: i32) -> &mut Self {
         self.priority.set_value(value);
         self
@@ -156,13 +135,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn percent(&self) -> bool {
         self.percent.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use percent()")]
-    pub fn get_percent(&self) -> bool {
-        self.percent()
     }
 
     #[inline]
@@ -178,13 +150,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bottom()")]
-    pub fn get_bottom(&self) -> bool {
-        self.bottom()
-    }
-
-    #[inline]
     pub fn set_bottom(&mut self, value: bool) -> &mut Self {
         self.bottom.set_value(value);
         self
@@ -194,13 +159,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn rank(&self) -> u32 {
         self.rank.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rank()")]
-    pub fn get_rank(&self) -> u32 {
-        self.rank()
     }
 
     #[inline]
@@ -216,13 +174,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use stop_if_true()")]
-    pub fn get_stop_if_true(&self) -> bool {
-        self.stop_if_true()
-    }
-
-    #[inline]
     pub fn set_stop_if_true(&mut self, value: bool) -> &mut Self {
         self.stop_if_true.set_value(value);
         self
@@ -232,13 +183,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn std_dev(&self) -> i32 {
         self.std_dev.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use std_dev()")]
-    pub fn get_std_dev(&self) -> i32 {
-        self.std_dev()
     }
 
     #[inline]
@@ -255,13 +199,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use above_average()")]
-    pub fn get_above_average(&self) -> bool {
-        self.above_average()
-    }
-
-    #[inline]
     pub fn set_above_average(&mut self, value: bool) -> &mut Self {
         self.above_average.set_value(value);
         self
@@ -271,13 +208,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn equal_average(&self) -> bool {
         self.equal_average.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use equal_average()")]
-    pub fn get_equal_average(&self) -> bool {
-        self.equal_average()
     }
 
     #[inline]
@@ -293,13 +223,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use time_period()")]
-    pub fn get_time_period(&self) -> &TimePeriodValues {
-        self.time_period()
-    }
-
-    #[inline]
     pub fn set_time_period(&mut self, value: TimePeriodValues) -> &mut Self {
         self.time_period.set_value(value);
         self
@@ -309,13 +232,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn style(&self) -> Option<&Style> {
         self.style.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> Option<&Style> {
-        self.style()
     }
 
     #[inline]
@@ -337,13 +253,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color_scale()")]
-    pub fn get_color_scale(&self) -> Option<&ColorScale> {
-        self.color_scale()
-    }
-
-    #[inline]
     pub fn set_color_scale(&mut self, value: ColorScale) -> &mut Self {
         self.color_scale = Some(value);
         self
@@ -359,13 +268,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn data_bar(&self) -> Option<&DataBar> {
         self.data_bar.as_ref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_bar()")]
-    pub fn get_data_bar(&self) -> Option<&DataBar> {
-        self.data_bar()
     }
 
     #[inline]
@@ -387,13 +289,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use icon_set()")]
-    pub fn get_icon_set(&self) -> Option<&IconSet> {
-        self.icon_set()
-    }
-
-    #[inline]
     pub fn set_icon_set(&mut self, value: IconSet) -> &mut Self {
         self.icon_set = Some(value);
         self
@@ -410,13 +305,6 @@ impl ConditionalFormattingRule {
     #[must_use]
     pub fn formula(&self) -> Option<&Formula> {
         self.formulas.first()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula()")]
-    pub fn get_formula(&self) -> Option<&Formula> {
-        self.formula()
     }
 
     /// Sets the only formula.

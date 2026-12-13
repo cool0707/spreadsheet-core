@@ -54,9 +54,6 @@ pub struct RunProperties {
     gradient_fill:        Option<Box<GradientFill>>,
     no_fill:              Option<NoFill>,
     effect_list:          Option<Box<EffectList>>,
-    /// The attributes not modelled above, as read (`u` underline,
-    /// `baseline` superscript and subscript, `kern`, `dirty`, `err`...).
-    other_attributes:     Vec<(Box<str>, Box<str>)>,
     /// The children not read (`a:highlight`, `a:hlinkClick`, `a:uFill`,
     /// `a:sym`...) and the attributes with a prefix.
     unknown:              crate::tree::Unknown,
@@ -106,24 +103,8 @@ impl RunProperties {
 
     #[inline]
     #[must_use]
-    pub fn other_attribute(&self, name: &str) -> Option<&str> {
-        self.other_attributes
-            .iter()
-            .find(|(k, _)| &**k == name)
-            .map(|(_, v)| &**v)
-    }
-
-    #[inline]
-    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &str {
-        self.text()
     }
 
     #[inline]
@@ -139,13 +120,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use kumimoji()")]
-    pub fn get_kumimoji(&self) -> &str {
-        self.kumimoji()
-    }
-
-    #[inline]
     pub fn set_kumimoji<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.kumimoji.set_value_string(value.into());
         self
@@ -155,13 +129,6 @@ impl RunProperties {
     #[must_use]
     pub fn language(&self) -> &str {
         self.language.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use language()")]
-    pub fn get_language(&self) -> &str {
-        self.language()
     }
 
     #[inline]
@@ -177,13 +144,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alternative_language()")]
-    pub fn get_alternative_language(&self) -> &str {
-        self.alternative_language()
-    }
-
-    #[inline]
     pub fn set_alternative_language<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.alternative_language.set_value_string(value.into());
         self
@@ -193,13 +153,6 @@ impl RunProperties {
     #[must_use]
     pub fn bold(&self) -> &str {
         self.bold.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bold()")]
-    pub fn get_bold(&self) -> &str {
-        self.bold()
     }
 
     #[inline]
@@ -215,13 +168,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sz()")]
-    pub fn get_sz(&self) -> &str {
-        self.sz()
-    }
-
-    #[inline]
     pub fn set_sz<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.sz.set_value_string(value.into());
         self
@@ -231,13 +177,6 @@ impl RunProperties {
     #[must_use]
     pub fn italic(&self) -> &str {
         self.italic.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use italic()")]
-    pub fn get_italic(&self) -> &str {
-        self.italic()
     }
 
     #[inline]
@@ -253,13 +192,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use capital()")]
-    pub fn get_capital(&self) -> &TextCapsValues {
-        self.capital()
-    }
-
-    #[inline]
     pub fn set_capital(&mut self, value: TextCapsValues) -> &mut Self {
         self.capital.set_value(value);
         self
@@ -269,13 +201,6 @@ impl RunProperties {
     #[must_use]
     pub fn spacing(&self) -> i32 {
         self.spacing.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use spacing()")]
-    pub fn get_spacing(&self) -> i32 {
-        self.spacing()
     }
 
     #[inline]
@@ -291,13 +216,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use strike()")]
-    pub fn get_strike(&self) -> &str {
-        self.strike()
-    }
-
-    #[inline]
     pub fn set_strike<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.strike.set_value_string(value.into());
         self
@@ -310,21 +228,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use solid_fill()")]
-    pub fn get_solid_fill(&self) -> Option<&SolidFill> {
-        self.solid_fill()
-    }
-
-    #[inline]
     pub fn solid_fill_mut(&mut self) -> Option<&mut SolidFill> {
         self.solid_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use solid_fill_mut()")]
-    pub fn get_solid_fill_mut(&mut self) -> Option<&mut SolidFill> {
-        self.solid_fill_mut()
     }
 
     #[inline]
@@ -340,21 +245,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use outline()")]
-    pub fn get_outline(&self) -> Option<&Outline> {
-        self.outline()
-    }
-
-    #[inline]
     pub fn outline_mut(&mut self) -> Option<&mut Outline> {
         self.outline.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use outline_mut()")]
-    pub fn get_outline_mut(&mut self) -> Option<&mut Outline> {
-        self.outline_mut()
     }
 
     #[inline]
@@ -370,21 +262,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use latin_font()")]
-    pub fn get_latin_font(&self) -> Option<&TextFontType> {
-        self.latin_font()
-    }
-
-    #[inline]
     pub fn latin_font_mut(&mut self) -> Option<&mut TextFontType> {
         self.latin_font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use latin_font_mut()")]
-    pub fn get_latin_font_mut(&mut self) -> Option<&mut TextFontType> {
-        self.latin_font_mut()
     }
 
     #[inline]
@@ -400,21 +279,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use east_asian_font()")]
-    pub fn get_east_asian_font(&self) -> Option<&TextFontType> {
-        self.east_asian_font()
-    }
-
-    #[inline]
     pub fn east_asian_font_mut(&mut self) -> Option<&mut TextFontType> {
         self.east_asian_font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use east_asian_font_mut()")]
-    pub fn get_east_asian_font_mut(&mut self) -> Option<&mut TextFontType> {
-        self.east_asian_font_mut()
     }
 
     #[inline]
@@ -430,21 +296,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use complex_script_font()")]
-    pub fn get_complex_script_font(&self) -> Option<&TextFontType> {
-        self.complex_script_font()
-    }
-
-    #[inline]
     pub fn complex_script_font_mut(&mut self) -> Option<&mut TextFontType> {
         self.complex_script_font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use complex_script_font_mut()")]
-    pub fn get_complex_script_font_mut(&mut self) -> Option<&mut TextFontType> {
-        self.complex_script_font_mut()
     }
 
     #[inline]
@@ -460,21 +313,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill()")]
-    pub fn get_gradient_fill(&self) -> Option<&GradientFill> {
-        self.gradient_fill()
-    }
-
-    #[inline]
     pub fn gradient_fill_mut(&mut self) -> Option<&mut GradientFill> {
         self.gradient_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill_mut()")]
-    pub fn get_gradient_fill_mut(&mut self) -> Option<&mut GradientFill> {
-        self.gradient_fill_mut()
     }
 
     #[inline]
@@ -490,21 +330,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use no_fill()")]
-    pub fn get_no_fill(&self) -> Option<&NoFill> {
-        self.no_fill()
-    }
-
-    #[inline]
     pub fn no_fill_mut(&mut self) -> Option<&mut NoFill> {
         self.no_fill.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use no_fill_mut()")]
-    pub fn get_no_fill_mut(&mut self) -> Option<&mut NoFill> {
-        self.no_fill_mut()
     }
 
     #[inline]
@@ -520,36 +347,14 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use effect_list()")]
-    pub fn get_effect_list(&self) -> Option<&EffectList> {
-        self.effect_list()
-    }
-
-    #[inline]
     pub fn effect_list_mut(&mut self) -> Option<&mut EffectList> {
         self.effect_list.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use effect_list_mut()")]
-    pub fn get_effect_list_mut(&mut self) -> Option<&mut EffectList> {
-        self.effect_list_mut()
     }
 
     #[inline]
     pub fn set_effect_list(&mut self, value: EffectList) -> &mut Self {
         self.effect_list = Some(Box::new(value));
         self
-    }
-
-    /// An attribute not modelled otherwise set: where it is, or after the
-    /// others.
-    pub(crate) fn set_other_attribute(&mut self, name: &str, value: &str) {
-        match self.other_attributes.iter_mut().find(|(k, _)| &**k == name) {
-            Some(a) => a.1 = value.into(),
-            None => self.other_attributes.push((name.into(), value.into())),
-        }
     }
 
     /// Takes away its fill, of any kind.
@@ -604,39 +409,21 @@ impl RunProperties {
         if let Some(v) = get_attribute(e, b"spc") {
             self.spacing.set_value_string(v);
         }
-        for attr in e.attributes().with_checks(false).flatten() {
-            let key = attr.key.into_inner();
-            if matches!(
-                key,
-                b"kumimoji"
-                    | b"lang"
-                    | b"altLang"
-                    | b"b"
-                    | b"sz"
-                    | b"strike"
-                    | b"i"
-                    | b"cap"
-                    | b"spc"
-            ) || key.contains(&b':')
-                || key.starts_with(b"xmlns")
-            {
-                continue;
-            }
-            if let Ok(value) = crate::reader::driver::get_attribute_value(&attr) {
-                self.other_attributes
-                    .push((String::from_utf8_lossy(key).into(), value.into()));
-            }
-        }
-        // (Those with a prefix.)
-        let unprefixed: Vec<Vec<u8>> = e
-            .attributes()
-            .with_checks(false)
-            .flatten()
-            .map(|a| a.key.into_inner().to_vec())
-            .filter(|k| !k.contains(&b':'))
-            .collect();
-        let unprefixed: Vec<&[u8]> = unprefixed.iter().map(Vec::as_slice).collect();
-        self.unknown.read_attributes(e, &unprefixed);
+        // (The others, as read: `u`, `baseline`, `dirty`...)
+        self.unknown.read_attributes(
+            e,
+            &[
+                b"kumimoji",
+                b"lang",
+                b"altLang",
+                b"b",
+                b"sz",
+                b"strike",
+                b"i",
+                b"cap",
+                b"spc",
+            ],
+        );
 
         if empty_flag {
             return;
@@ -749,9 +536,6 @@ impl RunProperties {
         }
         if self.strike.has_value() {
             attributes.push(("strike", self.strike.value_str()).into());
-        }
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
         }
         self.unknown.write_attributes(&mut attributes);
         if self.solid_fill.is_none()

@@ -19,11 +19,11 @@ use umya_spreadsheet::{
         package::Package,
     },
     reader,
-    writer,
-    xml_tree::{
-        Node,
-        parse_lenient,
+    tree::{
+        Element,
+        Tree,
     },
+    writer,
 };
 
 struct Files(HashMap<String, Vec<u8>>);
@@ -50,7 +50,7 @@ impl Files {
             return Vec::new();
         };
         let mut out = Vec::new();
-        for r in rels.all("Relationship") {
+        for r in rels.top().unwrap().children("Relationship") {
             let (id, kind) = (r.attr("Id").unwrap(), r.attr("Type").unwrap());
             let target = r.attr("Target").unwrap();
             if r.attr("TargetMode") == Some("External") {
@@ -104,9 +104,28 @@ fn told(rels: &Relationships<'_>) -> Vec<String> {
 }
 
 impl Package for Files {
-    fn xml(&self, part: &str) -> Option<Node> {
-        parse_lenient(self.0.get(part)?)
+    fn xml(&self, part: &str) -> Option<Tree> {
+        Tree::read_lenient(self.0.get(part)?)
     }
+}
+
+/// An element and all below it, its attributes sorted (with the ids of the
+/// relationships: they are those written).
+fn element(n: Element<'_>) -> String {
+    let mut attrs: Vec<String> = n.attrs().map(|(k, v)| format!("{k}={v}")).collect();
+    attrs.sort();
+    let children: Vec<String> = n.elements().map(element).collect();
+    format!(
+        "<{} {attrs:?} {:?}>{}",
+        n.name(),
+        n.text(),
+        children.join("")
+    )
+}
+
+/// A tree as [`element`] gives its top element.
+fn plain(t: &Tree) -> String {
+    t.top().map(element).unwrap_or_default()
 }
 
 fn read(bytes: &[u8]) -> Workbook {
@@ -150,14 +169,6 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
                     .map(|(_, target)| target)
             };
             let written = |kind: &str| part_of(kind).and_then(|target| whole.xml(&target));
-            // (With the ids of the relationships: they are those written.)
-            fn plain(n: &Node) -> String {
-                let mut attrs: Vec<String> =
-                    n.attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
-                attrs.sort();
-                let children: Vec<String> = n.children.iter().map(plain).collect();
-                format!("<{} {attrs:?} {:?}>{}", n.name, n.text, children.join(""))
-            }
             let same = |a: Option<String>, b: Option<String>, what: &str| {
                 let (a, b) = (a.unwrap_or_default(), b.unwrap_or_default());
                 let at = a
@@ -256,4 +267,55 @@ fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
     assert!(seen > 10, "{seen}");
     assert!(related > 10, "{related}");
     assert!(pictures > 0, "{pictures}");
+}
+
+/// `SheetDrawing` holds the drawing of a sheet as the model has it, with
+/// the content of every part an id of the drawing refers to: that of the
+/// part the workbook written has under the same id.
+#[test]
+fn a_sheet_drawing_holds_the_parts_of_the_workbook_written() {
+    use umya_spreadsheet::drawingml::model::SheetDrawing;
+    let mut parts = 0;
+    for name in [
+        "excel_features.xlsx",
+        "drawing_picture.xlsx",
+        "charts_one_cell_anchor.xlsx",
+        "smartart_object.xlsx",
+    ] {
+        let book = read(&std::fs::read(format!("./tests/test_files/{name}")).unwrap());
+        let mut whole = Vec::new();
+        writer::xlsx::write_writer(&book, &mut whole).unwrap();
+        let whole = Files::of(&whole);
+        let theme = book.theme_colors();
+        for ws in book.sheet_collection() {
+            let sd = SheetDrawing::of(ws, &theme);
+            assert_eq!(sd.theme_colors(), theme);
+            let Some(drawing) = ws.drawing_tree() else {
+                assert!(sd.drawing().is_none());
+                continue;
+            };
+            assert_eq!(sd.drawing().map(element), Some(plain(&drawing)), "{name}");
+            let part = whole.sheet_part(ws.name()).unwrap();
+            let written = whole
+                .rels(&part)
+                .into_values()
+                .find(|(k, _)| k.ends_with("/drawing"))
+                .map(|(_, target)| whole.rels(&target))
+                .unwrap();
+            for (id, (kind, part)) in sd.drawing_rels() {
+                if let Some((k, target)) = written.get(&id) {
+                    assert_eq!(&kind, k, "{name} {id}");
+                    if let Some(data) = whole.0.get(target) {
+                        assert_eq!(sd.bytes(&part), Some(data.as_slice()), "{name} {id}");
+                        parts += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(parts > 3, "{parts}");
+    let mut sd = SheetDrawing::default();
+    sd.add_part("a.png", vec![1]);
+    sd.add_part("a.png", vec![2]);
+    assert_eq!(sd.bytes("a.png"), Some(&[1u8][..]));
 }

@@ -33,7 +33,7 @@ fn rule<'a>(ws: &'a Worksheet, sqref: &str) -> &'a ConditionalFormattingRule {
     let cf: &ConditionalFormatting = ws
         .conditional_formatting_collection()
         .iter()
-        .find(|c| c.sequence_of_references().get_sqref() == sqref)
+        .find(|c| c.sequence_of_references().sqref() == sqref)
         .unwrap();
     &cf.conditional_collection()[0]
 }
@@ -42,7 +42,7 @@ fn rule_2010<'a>(ws: &'a Worksheet, sqref: &str) -> &'a ConditionalFormattingRul
     let cf = ws
         .conditional_formatting_2010_collection()
         .iter()
-        .find(|c| c.sequence_of_references().get_sqref() == sqref)
+        .find(|c| c.sequence_of_references().sqref() == sqref)
         .unwrap();
     &cf.conditional_collection()[0]
 }
@@ -86,7 +86,7 @@ fn check(ws: &Worksheet) {
     let cf = ws
         .conditional_formatting_collection()
         .iter()
-        .find(|c| c.sequence_of_references().get_sqref() == "G1:G4")
+        .find(|c| c.sequence_of_references().sqref() == "G1:G4")
         .unwrap();
     assert_eq!(cf.conditional_collection()[1].text(), "ぶど");
 }

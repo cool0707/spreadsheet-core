@@ -29,7 +29,7 @@ umya-spreadsheet is a crate of its own beside this directory, `calc/` (`spreadsh
 | `core/` | Cell addresses, values, errors, date serials, kanji numerals |
 | `formula/` | The formula language: lexer, parser, printer, reference adjustment, formulas of one shape |
 | `functions/` | The worksheet functions (about 490) |
-| `numfmt/` | Number formats, for `TEXT()` |
+| `numfmt/` | Number formats: `TEXT()`, and what a cell shows (xljs's `cell.text` and printing) |
 | `model/` | The engine's own workbook, and the types the traits speak in (`Formula`, `CalcSettings`) |
 | `calc/` | Evaluator, dependency graph, recalculation, spills; the `BookInfo`, `BookRead` and `BookWrite` traits; the story the traits' implementations are checked with (`story.rs`, feature `story`) |
 | `xlsx-formulas/` | How legacy formulas are read (implicit intersection) and saved. How formulas are spelled in files (`_xlfn.`) is `formula/src/file.rs` (`gridcraft_formula::file`), which umya-spreadsheet rewrites the formulas of a workbook with; `fmla` and `tables` here re-export it |
@@ -92,9 +92,15 @@ What differs from the GridCraft commit above, besides the cuts.
   Numbers in kanji: a section with `[DBNum1]`, `[DBNum2]` or `[DBNum3]` writes its numbers, also
   those of dates, as Japanese Excel does (GridCraft ignored the tag), and `G/標準` is read as the
   General keyword, which is how Japanese Excel shows it.
+- **`numfmt/src/lib.rs`, `decimal.rs`, `render.rs`**: what xljs checked with Excel 2021
+  (xljs's `tools/excel-verify`), now that its cells are shown here: General shows 11 characters
+  besides the minus sign (`-0.333333333`); below 1E-4 it keeps the decimals when they have as
+  many significant digits as the exponent form (`0.000015`, `3.33333E-05`); a fraction takes the
+  semiconvergent only past half of the next partial quotient (π: `3 14/99`, 0.5625 with `?/?`:
+  `4/7`, not `5/9`).
 - **`core/src/kanji.rs`** (new, with `pub mod kanji` in `lib.rs`): the kanji numerals themselves
   (一万二千三百四十五, 壱萬弐阡参百四拾伍, １万２千３百４十５, 一二三四五), for the number formats above,
-  NUMBERSTRING and what xljs's own cells show (`src/api/numfmt.rs`).
+  NUMBERSTRING and what a cell shows.
 - **`functions/src/text/japanese.rs`** (new): the byte functions (`LENB`, `LEFTB`, `RIGHTB`,
   `MIDB`, `REPLACEB`, `FINDB`, `SEARCHB`) count a full-width character as two bytes when the host
   asks (`Calc::dbcs`, which the functions read as `Ctx::dbcs`); `ASC`, `JIS` and `DBCS` convert

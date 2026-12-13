@@ -34,22 +34,8 @@ impl CellValue {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_type()")]
-    pub fn get_data_type(&self) -> &str {
-        self.data_type()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn raw_value(&self) -> &CellRawValue {
         &self.raw_value
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use raw_value()")]
-    pub fn get_raw_value(&self) -> &CellRawValue {
-        self.raw_value()
     }
 
     #[inline]
@@ -75,22 +61,8 @@ impl CellValue {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> Cow<'static, str> {
-        self.value()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn value_number(&self) -> Option<f64> {
         self.raw_value.number()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value_number()")]
-    pub fn get_value_number(&self) -> Option<f64> {
-        self.value_number()
     }
 
     #[inline]
@@ -199,22 +171,8 @@ impl CellValue {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula()")]
-    pub fn get_formula(&self) -> &str {
-        self.formula()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn formula_obj(&self) -> Option<&CellFormula> {
         self.formula.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula_obj()")]
-    pub fn get_formula_obj(&self) -> Option<&CellFormula> {
-        self.formula_obj()
     }
 
     /// The formula of the cell, to change it where it is.

@@ -57,7 +57,10 @@ pub(crate) fn read(
                 // frame of a note, the shape of an embedded object, a
                 // control) is in its `x:ClientData`, last in it.
                 reader.config_mut().trim_text(false);
-                let options = crate::tree::ReadOptions { lenient_br: true };
+                let options = crate::tree::ReadOptions {
+                    lenient_br: true,
+                    ..Default::default()
+                };
                 let tree =
                     crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options);
                 reader.config_mut().trim_text(true);
@@ -102,7 +105,10 @@ pub(crate) fn read(
             // The types of the shapes, for the frames of comments of other
             // shapes than Excel's text box.
             b"v:shapetype" => {
-                let options = crate::tree::ReadOptions { lenient_br: true };
+                let options = crate::tree::ReadOptions {
+                    lenient_br: true,
+                    ..Default::default()
+                };
                 if let Ok(tree) =
                     crate::tree::Tree::read_element_with(&mut reader, &e, false, &context, options)
                 {

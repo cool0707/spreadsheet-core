@@ -17,12 +17,11 @@ use crate::{
         coordinate::{
             CellCoordinates,
             column_index_from_string,
-            coordinate_from_index,
             string_from_column_index,
         },
         range::{
-            get_coordinate_list,
-            get_start_and_end_point,
+            coordinate_list,
+            start_and_end_point,
         },
     },
     structs::{
@@ -97,6 +96,7 @@ pub struct Worksheet {
     conditional_formatting_collection: Vec<ConditionalFormatting>,
     conditional_formatting_2010_collection: Vec<ConditionalFormatting>,
     merge_cells:                       MergeCells,
+    hyperlinks:                        Vec<Hyperlink>,
     auto_filter:                       Option<AutoFilter>,
     comments:                          Vec<Comment>,
     threaded_comments:                 Vec<ThreadedComment>,
@@ -116,6 +116,131 @@ pub struct Worksheet {
     data_validations_2010:             Option<DataValidations2010>,
     sheet_format_properties:           SheetFormatProperties,
     sheet_protection:                  Option<SheetProtection>,
+}
+
+impl Worksheet {
+    /// The parts `parts` as they are now ([`crate::command`]).
+    pub(crate) fn parts_now(&self, parts: &[crate::command::SheetPart]) -> crate::command::SheetParts {
+        use crate::command::{DrawingParts, LookParts, PageParts, SheetPart};
+        let mut out = crate::command::SheetParts::default();
+        for part in parts {
+            match part {
+                SheetPart::Drawing => {
+                    out.drawing = Some(Box::new(DrawingParts {
+                        drawing:  self.worksheet_drawing.clone(),
+                        ole:      self.ole_objects.clone(),
+                        vml:      self.vml_controls.clone(),
+                        controls: self.sheet_controls.clone(),
+                    }));
+                }
+                SheetPart::Comments => out.comments = Some((self.comments.clone(), self.threaded_comments.clone())),
+                SheetPart::Conditional => {
+                    out.conditional = Some((
+                        self.conditional_formatting_collection.clone(),
+                        self.conditional_formatting_2010_collection.clone(),
+                    ));
+                }
+                SheetPart::Validations => {
+                    out.validations = Some((self.data_validations.clone(), self.data_validations_2010.clone()));
+                }
+                SheetPart::Hyperlinks => out.hyperlinks = Some(self.hyperlinks.clone()),
+                SheetPart::Tables => out.tables = Some(self.tables.clone()),
+                SheetPart::Filter => out.filter = Some(self.auto_filter.clone()),
+                SheetPart::Merges => out.merges = Some(self.merge_cells.clone()),
+                SheetPart::Page => {
+                    out.page = Some(Box::new(PageParts {
+                        setup:         self.page_setup.clone(),
+                        margins:       self.page_margins.clone(),
+                        header_footer: self.header_footer.clone(),
+                        options:       self.print_options.clone(),
+                        column_breaks: self.column_breaks.clone(),
+                        row_breaks:    self.row_breaks.clone(),
+                    }));
+                }
+                SheetPart::Views => out.views = Some(self.sheet_views.clone()),
+                SheetPart::Protection => out.protection = Some(self.sheet_protection.clone()),
+                SheetPart::Look => {
+                    out.look = Some(Box::new(LookParts {
+                        tab_color:      self.tab_color.clone(),
+                        state:          self.state.clone(),
+                        code_name:      self.code_name.clone(),
+                        outline:        self.outline_properties.clone(),
+                        format:         self.sheet_format_properties.clone(),
+                        pr_attributes:  self.sheet_pr_attributes.clone(),
+                        phonetic:       self.phonetic_properties,
+                        ignored_errors: self.ignored_errors.clone(),
+                        full_calc:      self.full_calc_on_load,
+                    }));
+                }
+                SheetPart::Kept => out.kept = Some(self.kept_content.clone()),
+            }
+        }
+        out
+    }
+
+    /// Puts the parts `parts` holds in place, and leaves in it those they
+    /// replaced ([`crate::command`]).
+    pub(crate) fn swap_parts(&mut self, parts: &mut crate::command::SheetParts) {
+        use std::mem::swap;
+        if let Some(d) = parts.drawing.as_deref_mut() {
+            swap(&mut self.worksheet_drawing, &mut d.drawing);
+            swap(&mut self.ole_objects, &mut d.ole);
+            swap(&mut self.vml_controls, &mut d.vml);
+            swap(&mut self.sheet_controls, &mut d.controls);
+        }
+        if let Some((c, t)) = parts.comments.as_mut() {
+            swap(&mut self.comments, c);
+            swap(&mut self.threaded_comments, t);
+        }
+        if let Some((m, x)) = parts.conditional.as_mut() {
+            swap(&mut self.conditional_formatting_collection, m);
+            swap(&mut self.conditional_formatting_2010_collection, x);
+        }
+        if let Some((v, x)) = parts.validations.as_mut() {
+            swap(&mut self.data_validations, v);
+            swap(&mut self.data_validations_2010, x);
+        }
+        if let Some(h) = parts.hyperlinks.as_mut() {
+            swap(&mut self.hyperlinks, h);
+        }
+        if let Some(t) = parts.tables.as_mut() {
+            swap(&mut self.tables, t);
+        }
+        if let Some(f) = parts.filter.as_mut() {
+            swap(&mut self.auto_filter, f);
+        }
+        if let Some(m) = parts.merges.as_mut() {
+            swap(&mut self.merge_cells, m);
+        }
+        if let Some(p) = parts.page.as_deref_mut() {
+            swap(&mut self.page_setup, &mut p.setup);
+            swap(&mut self.page_margins, &mut p.margins);
+            swap(&mut self.header_footer, &mut p.header_footer);
+            swap(&mut self.print_options, &mut p.options);
+            swap(&mut self.column_breaks, &mut p.column_breaks);
+            swap(&mut self.row_breaks, &mut p.row_breaks);
+        }
+        if let Some(v) = parts.views.as_mut() {
+            swap(&mut self.sheet_views, v);
+        }
+        if let Some(p) = parts.protection.as_mut() {
+            swap(&mut self.sheet_protection, p);
+        }
+        if let Some(l) = parts.look.as_deref_mut() {
+            swap(&mut self.tab_color, &mut l.tab_color);
+            swap(&mut self.state, &mut l.state);
+            swap(&mut self.code_name, &mut l.code_name);
+            swap(&mut self.outline_properties, &mut l.outline);
+            swap(&mut self.sheet_format_properties, &mut l.format);
+            swap(&mut self.sheet_pr_attributes, &mut l.pr_attributes);
+            swap(&mut self.phonetic_properties, &mut l.phonetic);
+            swap(&mut self.ignored_errors, &mut l.ignored_errors);
+            swap(&mut self.full_calc_on_load, &mut l.full_calc);
+        }
+        if let Some(k) = parts.kept.as_mut() {
+            swap(&mut self.kept_content, k);
+        }
+    }
 }
 
 impl Worksheet {
@@ -148,15 +273,6 @@ impl Worksheet {
             .unwrap_or_default()
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value<T>(&self, coordinate: T) -> String
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.value(coordinate)
-    }
-
     /// Get value number.
     /// # Arguments
     /// * `coordinate` - Specify the coordinates. ex) `"A1"` or `(1, 1)`
@@ -177,15 +293,6 @@ impl Worksheet {
     {
         let CellCoordinates { col, row } = coordinate.into();
         self.cell((col, row)).and_then(Cell::value_number)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_number()")]
-    pub fn get_value_number<T>(&self, coordinate: T) -> Option<f64>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.value_number(coordinate)
     }
 
     /// Get formatted value.
@@ -211,28 +318,19 @@ impl Worksheet {
         self.cells.formatted_value_by_column_and_row(col, row)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use formatted_value()")]
-    pub fn get_formatted_value<T>(&self, coordinate: T) -> String
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.formatted_value(coordinate)
-    }
-
     // ************************
     // Cell
     // ************************
-    /// Get Cell List.
+    /// Every cell with its place, by row and then by column: (column, row,
+    /// cell). A cell does not hold its place: the sheet does.
     #[inline]
-    #[must_use]
-    pub fn cells(&self) -> Vec<&Cell> {
-        self.cells.iter_collection().collect()
+    pub fn cells(&self) -> impl Iterator<Item = (u32, u32, &Cell)> {
+        self.cells.iter()
     }
 
-    /// Get Cell List in mutable.
+    /// Every cell with its place, to change what it holds.
     #[inline]
-    pub fn cells_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
+    pub fn cells_mut(&mut self) -> impl Iterator<Item = (u32, u32, &mut Cell)> {
         self.cells.iter_mut()
     }
 
@@ -274,15 +372,6 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         self.cells.get(coordinate)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell()")]
-    pub fn get_cell<T>(&self, coordinate: T) -> Option<&Cell>
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.cell(coordinate)
     }
 
     /// Get cell with mutable.
@@ -359,12 +448,12 @@ impl Worksheet {
     }
 
     /// The cells written for the spilled values ([`Self::spills`]), row by
-    /// row: the cell of the sheet with the value, when it holds nothing of
-    /// its own, or a new one with the style of its row or column. A spilled
-    /// value where a cell holds a value or a formula is not written (the
-    /// cell is), and neither is an empty one.
+    /// row, as (column, row, cell): the cell of the sheet with the value,
+    /// when it holds nothing of its own, or a new one with the style of its
+    /// row or column. A spilled value where a cell holds a value or a
+    /// formula is not written (the cell is), and neither is an empty one.
     #[must_use]
-    pub fn spilled_cells(&self) -> Vec<Cell> {
+    pub fn spilled_cells(&self) -> Vec<(u32, u32, Cell)> {
         let mut out = Vec::new();
         for (at, value) in self.spills.values() {
             let raw = match value {
@@ -380,7 +469,6 @@ impl Worksheet {
                 Some(cell) => cell.clone(),
                 None => {
                     let mut cell = Cell::default();
-                    cell.coordinate_mut().set_col_num(col).set_row_num(row);
                     if let Some(style) = Self::style_of_lines(&self.rows, &self.columns, col, row) {
                         cell.set_style(style.clone());
                     }
@@ -388,25 +476,21 @@ impl Worksheet {
                 }
             };
             cell.cell_value_mut().set_raw_value(raw);
-            out.push(cell);
+            out.push((col, row, cell));
         }
         out
     }
 
-    #[deprecated(since = "3.0.0", note = "Use cell_mut()")]
-    pub fn get_cell_mut<T>(&mut self, coordinate: T) -> &mut Cell
+    /// Puts `cell` at `coordinate`, in place of the cell there. The cell
+    /// brings its own style (its row and column give it none) and its
+    /// formula as it is: a cell copied from another place has its formula
+    /// moved with [`Cell::move_formula`].
+    pub fn set_cell<T>(&mut self, coordinate: T, cell: Cell) -> &mut Self
     where
         T: Into<CellCoordinates>,
     {
-        self.cell_mut(coordinate)
-    }
-
-    /// Set Cell
-    /// # Arguments
-    /// * `cell` - Cell
-    pub fn set_cell(&mut self, cell: Cell) -> &mut Self {
-        // (The cell brings its own style: its row and column give it none.)
-        self.cells.add(cell);
+        let CellCoordinates { col, row } = coordinate.into();
+        self.cells.add(col, row, cell);
         self
     }
 
@@ -453,15 +537,6 @@ impl Worksheet {
         self.cells.cell_value(coordinate)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value()")]
-    pub fn get_cell_value<T>(&self, coordinate: T) -> &CellValue
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.cell_value(coordinate)
-    }
-
     /// Get cell value with mutable.
     /// # Arguments
     /// * `coordinate` - Specify the coordinates. ex) `"A1"` or `(1, 1)` or `(1,
@@ -484,15 +559,6 @@ impl Worksheet {
         self.cell_mut(coordinate).cell_value_mut()
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_mut()")]
-    pub fn get_cell_value_mut<T>(&mut self, coordinate: T) -> &mut CellValue
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.cell_value_mut(coordinate)
-    }
-
     /// Gets the cell value by specifying an range.
     /// # Arguments
     /// * `range` - range. ex) "A1:C5"
@@ -510,13 +576,6 @@ impl Worksheet {
         self.cells
             .iter_all_cell_values_by_range_sorted_by_row(range)
             .collect()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_by_range()")]
-    pub fn get_cell_value_by_range(&self, range: &str) -> Vec<&CellValue> {
-        self.cell_value_by_range(range)
     }
 
     /// Get the upper-left corner cell of a cell inside a merged cell range (if
@@ -569,15 +628,6 @@ impl Worksheet {
         self.cells.style(coordinate)
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style<T>(&self, coordinate: T) -> &Style
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.style(coordinate)
-    }
-
     /// Get style with mutable.
     /// # Arguments
     /// * `coordinate` - Specify the coordinates. ex) `"A1"` or `(1, 1)` or `(1,
@@ -598,15 +648,6 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         self.cell_mut(coordinate).style_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style_mut()")]
-    pub fn get_style_mut<T>(&mut self, coordinate: T) -> &mut Style
-    where
-        T: Into<CellCoordinates>,
-    {
-        self.style_mut(coordinate)
     }
 
     #[inline]
@@ -636,7 +677,7 @@ impl Worksheet {
     /// worksheet.set_style_by_range("A1:A3", &style);
     /// ```
     pub fn set_style_by_range(&mut self, range: &str, style: &Style) -> &mut Self {
-        let coordinate_list = get_coordinate_list(range);
+        let coordinate_list = coordinate_list(range);
 
         let (col_num_start, row_num_start) = coordinate_list[0];
         if col_num_start == 0 {
@@ -671,23 +712,10 @@ impl Worksheet {
         &self.comments
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use comments()")]
-    pub fn get_comments(&self) -> &[Comment] {
-        self.comments()
-    }
-
     /// Get Comments in mutable.
     #[inline]
     pub fn comments_mut(&mut self) -> &mut Vec<Comment> {
         &mut self.comments
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use comments_mut()")]
-    pub fn get_comments_mut(&mut self) -> &mut Vec<Comment> {
-        self.comments_mut()
     }
 
     /// Get Comments convert to hashmap.
@@ -699,13 +727,6 @@ impl Worksheet {
             result.insert(comment.coordinate().to_string(), comment);
         }
         result
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use comments_to_hashmap()")]
-    pub fn get_comments_to_hashmap(&self) -> HashMap<String, &Comment> {
-        self.comments_to_hashmap()
     }
 
     /// Set Comments.
@@ -741,23 +762,10 @@ impl Worksheet {
         &self.threaded_comments
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use threaded_comments()")]
-    pub fn get_threaded_comments(&self) -> &[ThreadedComment] {
-        self.threaded_comments()
-    }
-
     /// Get `ThreadedComments` in mutable.
     #[inline]
     pub fn threaded_comments_mut(&mut self) -> &mut Vec<ThreadedComment> {
         &mut self.threaded_comments
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use threaded_comments_mut()")]
-    pub fn get_threaded_comments_mut(&mut self) -> &mut Vec<ThreadedComment> {
-        self.threaded_comments_mut()
     }
 
     /// Get `ThreadedComments` convert to hashmap.
@@ -769,13 +777,6 @@ impl Worksheet {
             result.insert(threaded_comment.coordinate().to_string(), threaded_comment);
         }
         result
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use threaded_comments_to_hashmap()")]
-    pub fn get_threaded_comments_to_hashmap(&self) -> HashMap<String, &ThreadedComment> {
-        self.threaded_comments_to_hashmap()
     }
 
     /// Set `ThreadedComment`.
@@ -809,13 +810,6 @@ impl Worksheet {
     #[must_use]
     pub fn conditional_formatting_collection(&self) -> &[ConditionalFormatting] {
         &self.conditional_formatting_collection
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use conditional_formatting_collection()")]
-    pub fn get_conditional_formatting_collection(&self) -> &[ConditionalFormatting] {
-        self.conditional_formatting_collection()
     }
 
     /// Set `ConditionalFormatting`.
@@ -864,25 +858,50 @@ impl Worksheet {
     // ************************
     // Hyperlink
     // ************************
-    /// (This method is crate only.)
-    /// Get Hyperlink convert to vec.
-    pub(crate) fn hyperlink_collection(&self) -> Vec<(String, &Hyperlink)> {
-        let mut result: Vec<(String, &Hyperlink)> = Vec::new();
-        for cell in self.cells.iter_collection() {
-            if let Some(hyperlink) = cell.hyperlink() {
-                let coordition =
-                    coordinate_from_index(cell.coordinate().col_num(), cell.coordinate().row_num());
-                result.push((coordition, hyperlink));
-            }
-        }
-        result
+    /// The hyperlinks of the sheet, each with its cells
+    /// ([`Hyperlink::range`]), in the order of the file.
+    #[inline]
+    #[must_use]
+    pub fn hyperlinks(&self) -> &[Hyperlink] {
+        &self.hyperlinks
     }
 
-    /// (This method is crate only.)
-    /// Has Hyperlink
+    #[inline]
+    pub fn hyperlinks_mut(&mut self) -> &mut Vec<Hyperlink> {
+        &mut self.hyperlinks
+    }
+
+    /// The hyperlink of the cell `coordinate`: the one whose range holds it.
+    #[must_use]
+    pub fn hyperlink<T>(&self, coordinate: T) -> Option<&Hyperlink>
+    where
+        T: Into<CellCoordinates>,
+    {
+        let CellCoordinates { col, row } = coordinate.into();
+        let at = gridcraft_core::CellRef::new(row.checked_sub(1)?, col.checked_sub(1)?);
+        self.hyperlinks.iter().find(|h| h.range().contains(at))
+    }
+
+    /// Gives the cells of `link`'s range the link, as Excel's "リンクの挿入"
+    /// does: the links that meet the range are taken away first (all of
+    /// each, as Excel keeps a link to its whole range).
+    pub fn set_hyperlink(&mut self, link: Hyperlink) -> &mut Self {
+        self.remove_hyperlinks(link.range());
+        self.hyperlinks.push(link);
+        self
+    }
+
+    /// Takes away the hyperlinks that meet `range` (all of each), as Excel's
+    /// "ハイパーリンクの削除" does; returns how many there were.
+    pub fn remove_hyperlinks(&mut self, range: gridcraft_core::RangeRef) -> usize {
+        let before = self.hyperlinks.len();
+        self.hyperlinks.retain(|h| !h.range().intersects(&range));
+        before - self.hyperlinks.len()
+    }
+
     #[inline]
     pub(crate) fn has_hyperlink(&self) -> bool {
-        self.cells.has_hyperlink()
+        !self.hyperlinks.is_empty()
     }
 
     // ************************
@@ -895,23 +914,10 @@ impl Worksheet {
         self.merge_cells.range_collection()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use merge_cells()")]
-    pub fn get_merge_cells(&self) -> &[Range] {
-        self.merge_cells()
-    }
-
     // Get Merge Cells in mutable.
     #[inline]
     pub fn merge_cells_mut(&mut self) -> &mut Vec<Range> {
         self.merge_cells.range_collection_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use merge_cells_mut()")]
-    pub fn get_merge_cells_mut(&mut self) -> &mut Vec<Range> {
-        self.merge_cells_mut()
     }
 
     // Add Merge Cells.
@@ -953,23 +959,10 @@ impl Worksheet {
         self.auto_filter.as_ref()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use auto_filter()")]
-    pub fn get_auto_filter(&self) -> Option<&AutoFilter> {
-        self.auto_filter()
-    }
-
     // Get Auto Filter (Option) in mutable.
     #[inline]
     pub fn auto_filter_mut(&mut self) -> Option<&mut AutoFilter> {
         self.auto_filter.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use auto_filter_mut()")]
-    pub fn get_auto_filter_mut(&mut self) -> Option<&mut AutoFilter> {
-        self.auto_filter_mut()
     }
 
     // Set Auto Filter.
@@ -1009,23 +1002,10 @@ impl Worksheet {
         self.columns.iter().collect()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use column_dimensions()")]
-    pub fn get_column_dimensions(&self) -> Vec<&Column> {
-        self.column_dimensions()
-    }
-
     /// Get Column Dimension List in mutable.
     #[inline]
     pub fn column_dimensions_mut(&mut self) -> impl Iterator<Item = &mut Column> {
         self.columns.iter_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_dimensions_mut()")]
-    pub fn get_column_dimensions_mut(&mut self) -> impl Iterator<Item = &mut Column> {
-        self.column_dimensions_mut()
     }
 
     /// Calculation Auto Width.
@@ -1047,25 +1027,12 @@ impl Worksheet {
         self.column_dimension_by_number(column_index_from_string(column))
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use column_dimension()")]
-    pub fn get_column_dimension(&self, column: &str) -> Option<&Column> {
-        self.column_dimension(column)
-    }
-
     /// Get Column Dimension in mutable.
     /// # Arguments
     /// * `column` - Column Char. ex) "A"
     #[inline]
     pub fn column_dimension_mut(&mut self, column: &str) -> &mut Column {
         self.column_dimension_by_number_mut(column_index_from_string(column))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_dimension_mut()")]
-    pub fn get_column_dimension_mut(&mut self, column: &str) -> &mut Column {
-        self.column_dimension_mut(column)
     }
 
     /// Get Column Dimension.
@@ -1077,25 +1044,12 @@ impl Worksheet {
         self.columns.column(col)
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use column_dimension_by_number()")]
-    pub fn get_column_dimension_by_number(&self, col: &u32) -> Option<&Column> {
-        self.column_dimension_by_number(*col)
-    }
-
     /// Get Column Dimension in mutable.
     /// # Arguments
     /// * `col` - Column Number.
     #[inline]
     pub fn column_dimension_by_number_mut(&mut self, col: u32) -> &mut Column {
         self.columns.column_mut(col)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_dimension_by_number_mut()")]
-    pub fn get_column_dimension_by_number_mut(&mut self, col: &u32) -> &mut Column {
-        self.column_dimension_by_number_mut(*col)
     }
 
     /// (This method is crate only.)
@@ -1150,23 +1104,10 @@ impl Worksheet {
         self.rows.row_dimensions()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions()")]
-    pub fn get_row_dimensions(&self) -> Vec<&Row> {
-        self.row_dimensions()
-    }
-
     /// Get Row Dimension List in mutable.
     #[inline]
     pub fn row_dimensions_mut(&mut self) -> Vec<&mut Row> {
         self.rows.row_dimensions_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_mut()")]
-    pub fn get_row_dimensions_mut(&mut self) -> Vec<&mut Row> {
-        self.row_dimensions_mut()
     }
 
     /// Get Row Dimension convert Hashmap.
@@ -1177,21 +1118,8 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_to_hashmap()")]
-    pub fn get_row_dimensions_to_hashmap(&self) -> &HashMap<u32, Box<Row>> {
-        self.row_dimensions_to_hashmap()
-    }
-
-    #[inline]
     pub fn row_dimensions_to_hashmap_mut(&mut self) -> &mut HashMap<u32, Box<Row>> {
         self.rows.row_dimensions_to_hashmap_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimensions_to_hashmap_mut()")]
-    pub fn get_row_dimensions_to_hashmap_mut(&mut self) -> &mut HashMap<u32, Box<Row>> {
-        self.row_dimensions_to_hashmap_mut()
     }
 
     /// Get Row Dimension.
@@ -1201,24 +1129,10 @@ impl Worksheet {
         self.rows.row_dimension(row)
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_dimension()")]
-    pub fn get_row_dimension(&self, row: &u32) -> Option<&Row> {
-        self.row_dimension(*row)
-    }
-
     /// Get Row Dimension in mutable.
     #[inline]
     pub fn row_dimension_mut(&mut self, row: u32) -> &mut Row {
         self.rows.row_dimension_mut(row)
-    }
-
-    /// Get Row Dimension in mutable.
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_dimension_mut()")]
-    pub fn get_row_dimension_mut(&mut self, row: &u32) -> &mut Row {
-        self.row_dimension_mut(*row)
     }
 
     /// (This method is crate only.)
@@ -1239,23 +1153,10 @@ impl Worksheet {
         &self.worksheet_drawing
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use worksheet_drawing()")]
-    pub fn get_worksheet_drawing(&self) -> &WorksheetDrawing {
-        self.worksheet_drawing()
-    }
-
     /// Get `WorksheetDrawing` in mutable.
     #[inline]
     pub fn worksheet_drawing_mut(&mut self) -> &mut WorksheetDrawing {
         &mut self.worksheet_drawing
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use worksheet_drawing_mut()")]
-    pub fn get_worksheet_drawing_mut(&mut self) -> &mut WorksheetDrawing {
-        self.worksheet_drawing_mut()
     }
 
     /// Set `WorksheetDrawing`.
@@ -1284,13 +1185,6 @@ impl Worksheet {
         self.code_name.value()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use code_name()")]
-    pub fn get_code_name(&self) -> Option<&str> {
-        self.code_name()
-    }
-
     /// Set Code Name.
     /// # Arguments
     /// * `value` - Code Name
@@ -1306,23 +1200,10 @@ impl Worksheet {
         &self.header_footer
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use header_footer()")]
-    pub fn get_header_footer(&self) -> &HeaderFooter {
-        self.header_footer()
-    }
-
     /// Get Header Footer in mutable.
     #[inline]
     pub fn header_footer_mut(&mut self) -> &mut HeaderFooter {
         &mut self.header_footer
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use header_footer_mut()")]
-    pub fn get_header_footer_mut(&mut self) -> &mut HeaderFooter {
-        self.header_footer_mut()
     }
 
     /// Set Header Footer.
@@ -1352,13 +1233,6 @@ impl Worksheet {
     #[must_use]
     pub fn sheet_id(&self) -> &str {
         &self.sheet_id
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_id()")]
-    pub fn get_sheet_id(&self) -> &str {
-        self.sheet_id()
     }
 
     /// (This method is crate only.)
@@ -1451,6 +1325,23 @@ impl Worksheet {
         self.sheet_pr_attributes.push((name.into(), value.into()));
     }
 
+    /// Whether the sheet is shown filtered (`sheetPr/@filterMode`): rows an
+    /// auto filter or an advanced filter hid.
+    #[must_use]
+    pub fn filter_mode(&self) -> bool {
+        self.sheet_pr_attributes
+            .iter()
+            .any(|(k, v)| &**k == "filterMode" && matches!(&**v, "1" | "true"))
+    }
+
+    /// Puts the sheet in filter mode (`sheetPr/@filterMode`) or takes it out.
+    pub fn set_filter_mode(&mut self, on: bool) {
+        self.sheet_pr_attributes.retain(|(k, _)| &**k != "filterMode");
+        if on {
+            self.sheet_pr_attributes.push(("filterMode".into(), "1".into()));
+        }
+    }
+
     /// Has Code Name.
     #[inline]
     #[must_use]
@@ -1465,13 +1356,6 @@ impl Worksheet {
         self.tab_color.as_ref()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tab_color()")]
-    pub fn get_tab_color(&self) -> Option<&Color> {
-        self.tab_color()
-    }
-
     /// Get Tab Color in mutable.
     #[inline]
     #[allow(clippy::unnecessary_unwrap)]
@@ -1481,12 +1365,6 @@ impl Worksheet {
         }
         self.set_tab_color(Color::default());
         self.tab_color.as_mut().unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use tab_color_mut()")]
-    pub fn get_tab_color_mut(&mut self) -> &mut Color {
-        self.tab_color_mut()
     }
 
     /// Set Tab Color.
@@ -1530,26 +1408,12 @@ impl Worksheet {
         self.cells.highest_column_and_row()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use highest_column_and_row()")]
-    pub fn get_highest_column_and_row(&self) -> (u32, u32) {
-        self.highest_column_and_row()
-    }
-
     // Get Highest Column Index
     #[inline]
     #[must_use]
     pub fn highest_column(&self) -> u32 {
         let (column, _row) = self.cells.highest_column_and_row();
         column
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use highest_column()")]
-    pub fn get_highest_column(&self) -> u32 {
-        self.highest_column()
     }
 
     // Get Highest Row Index
@@ -1560,25 +1424,11 @@ impl Worksheet {
         row
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use highest_row()")]
-    pub fn get_highest_row(&self) -> u32 {
-        self.highest_row()
-    }
-
     /// Get `SheetName`.
     #[inline]
     #[must_use]
     pub fn name(&self) -> &str {
         &self.title
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
     }
 
     /// Sets the name of the sheet alone. To rename a sheet of a workbook
@@ -1600,18 +1450,16 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use state()")]
-    pub fn get_state(&self) -> &SheetStateValues {
-        self.state()
-    }
-
-    #[inline]
     pub(crate) fn state_str(&self) -> &str {
         self.state.value_string()
     }
 
     pub fn set_state(&mut self, value: SheetStateValues) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if matches!(value, SheetStateValues::Visible) {
+            self.state.remove_value();
+            return self;
+        }
         self.state.set_value(value);
         self
     }
@@ -1625,23 +1473,10 @@ impl Worksheet {
         &self.page_setup
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use page_setup()")]
-    pub fn get_page_setup(&self) -> &PageSetup {
-        self.page_setup()
-    }
-
     // Get Page Setup in mutable.
     #[inline]
     pub fn page_setup_mut(&mut self) -> &mut PageSetup {
         &mut self.page_setup
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use page_setup_mut()")]
-    pub fn get_page_setup_mut(&mut self) -> &mut PageSetup {
-        self.page_setup_mut()
     }
 
     /// Set Page Setup.
@@ -1660,23 +1495,10 @@ impl Worksheet {
         &self.page_margins
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use page_margins()")]
-    pub fn get_page_margins(&self) -> &PageMargins {
-        self.page_margins()
-    }
-
     // Get Page Margins in mutable.
     #[inline]
     pub fn page_margins_mut(&mut self) -> &mut PageMargins {
         &mut self.page_margins
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use page_margins_mut()")]
-    pub fn get_page_margins_mut(&mut self) -> &mut PageMargins {
-        self.page_margins_mut()
     }
 
     /// Set Page Margins.
@@ -1695,13 +1517,6 @@ impl Worksheet {
         &self.sheet_views
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheets_views()")]
-    pub fn get_sheets_views(&self) -> &SheetViews {
-        self.sheets_views()
-    }
-
     // Get SheetViews in mutable.
     #[inline]
     pub fn sheet_views_mut(&mut self) -> &mut SheetViews {
@@ -1709,12 +1524,6 @@ impl Worksheet {
     }
 
     // Get SheetViews in mutable.
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_views_mut()")]
-    pub fn get_sheet_views_mut(&mut self) -> &mut SheetViews {
-        self.sheet_views_mut()
-    }
-
     /// Set `SheetViews`.
     /// # Arguments
     /// * `value` - `SheetViews`.
@@ -1731,23 +1540,10 @@ impl Worksheet {
         &self.ole_objects
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use get_ole_objects()")]
-    pub fn get_ole_objects(&self) -> &OleObjects {
-        self.ole_objects()
-    }
-
     // Get Ole Objects in mutable.
     #[inline]
     pub fn ole_objects_mut(&mut self) -> &mut OleObjects {
         &mut self.ole_objects
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use ole_objects_mut()")]
-    pub fn get_ole_objects_mut(&mut self) -> &mut OleObjects {
-        self.ole_objects_mut()
     }
 
     /// Set Ole Objects.
@@ -1766,23 +1562,10 @@ impl Worksheet {
         &self.print_options
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use print_options()")]
-    pub fn get_print_options(&self) -> &PrintOptions {
-        self.print_options()
-    }
-
     /// Get Print Options in mutable.
     #[inline]
     pub fn print_options_mut(&mut self) -> &mut PrintOptions {
         &mut self.print_options
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use print_options_mut()")]
-    pub fn get_print_options_mut(&mut self) -> &mut PrintOptions {
-        self.print_options_mut()
     }
 
     /// Set Print Options.
@@ -1801,23 +1584,10 @@ impl Worksheet {
         &self.column_breaks
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use column_breaks()")]
-    pub fn get_column_breaks(&self) -> &ColumnBreaks {
-        self.column_breaks()
-    }
-
     /// Get Column Breaks in mutable.
     #[inline]
     pub fn column_breaks_mut(&mut self) -> &mut ColumnBreaks {
         &mut self.column_breaks
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use column_breaks_mut()")]
-    pub fn get_column_breaks_mut(&mut self) -> &mut ColumnBreaks {
-        self.column_breaks_mut()
     }
 
     /// Set Column Breaks.
@@ -1836,23 +1606,10 @@ impl Worksheet {
         &self.row_breaks
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_breaks()")]
-    pub fn get_row_breaks(&self) -> &RowBreaks {
-        self.row_breaks()
-    }
-
     /// Get Row Breaks in mutable.
     #[inline]
     pub fn row_breaks_mut(&mut self) -> &mut RowBreaks {
         &mut self.row_breaks
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use row_breaks_mut()")]
-    pub fn get_row_breaks_mut(&mut self) -> &mut RowBreaks {
-        self.row_breaks_mut()
     }
 
     /// Set Row Breaks.
@@ -1882,21 +1639,8 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tables()")]
-    pub fn get_tables(&self) -> &[Table] {
-        self.tables()
-    }
-
-    #[inline]
     pub fn tables_mut(&mut self) -> &mut Vec<Table> {
         &mut self.tables
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use tables_mut()")]
-    pub fn get_tables_mut(&mut self) -> &mut Vec<Table> {
-        self.tables_mut()
     }
 
     #[inline]
@@ -1906,21 +1650,8 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_validations()")]
-    pub fn get_data_validations(&self) -> Option<&DataValidations> {
-        self.data_validations()
-    }
-
-    #[inline]
     pub fn data_validations_mut(&mut self) -> Option<&mut DataValidations> {
         self.data_validations.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use data_validations_mut()")]
-    pub fn get_data_validations_mut(&mut self) -> Option<&mut DataValidations> {
-        self.data_validations_mut()
     }
 
     #[inline]
@@ -1942,21 +1673,8 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_validations_mut()")]
-    pub fn get_data_validations_2010(&self) -> Option<&DataValidations2010> {
-        self.data_validations_2010()
-    }
-
-    #[inline]
     pub fn data_validations_2010_mut(&mut self) -> Option<&mut DataValidations2010> {
         self.data_validations_2010.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use data_validations_2010_mut()")]
-    pub fn get_data_validations_2010_mut(&mut self) -> Option<&mut DataValidations2010> {
-        self.data_validations_2010_mut()
     }
 
     #[inline]
@@ -1971,6 +1689,64 @@ impl Worksheet {
         self
     }
 
+    /// The pixels at 100% of a column of the sheet that has no width of its
+    /// own, with `font` the metrics of the workbook's default font: the
+    /// sheet's `defaultColWidth`, or the width ECMA-376 works out of its
+    /// `baseColWidth` (72 with 游ゴシック 11, 64 with Calibri 11).
+    #[must_use]
+    pub fn default_column_px(&self, font: crate::metrics::FontMetrics) -> f64 {
+        let fmt = self.sheet_format_properties();
+        if fmt.default_column_width() > 0.0 {
+            font.width_px(fmt.default_column_width())
+        } else {
+            font.default_width_px(fmt.base_column_width())
+        }
+    }
+
+    /// The width of the column `col` (1-based) as Excel's 列の幅 shows it
+    /// (VBA's `ColumnWidth`: digits without the padding of the cell), with
+    /// `font` the metrics of the workbook's default font
+    /// ([`Workbook::font_metrics`](crate::structs::Workbook::font_metrics)):
+    /// the sheet's default for one without a width. A hidden column keeps
+    /// its width here (Excel's `ColumnWidth` reads 0 for it: callers check
+    /// [`Column::hidden`](crate::structs::Column::hidden)).
+    #[must_use]
+    pub fn column_width(&self, col: u32, font: crate::metrics::FontMetrics) -> f64 {
+        match self.column_dimension_by_number(col) {
+            Some(c) if c.width() > 0.0 => font.column_width(c.width()),
+            _ => font.column_width_of_px(self.default_column_px(font)),
+        }
+    }
+
+    /// Makes the column `col` (1-based) `chars` wide as Excel's 列の幅 has it
+    /// (VBA's `ColumnWidth`), with `font` the metrics of the workbook's
+    /// default font: the file gives it the digits with the padding.
+    pub fn set_column_width(
+        &mut self,
+        col: u32,
+        chars: f64,
+        font: crate::metrics::FontMetrics,
+    ) -> &mut Self {
+        self.column_dimension_by_number_mut(col)
+            .set_width(font.file_width(chars));
+        self
+    }
+
+    /// The height of a row of the sheet without a height of its own, in
+    /// points, with `font` the metrics of the workbook's default font: the
+    /// sheet's `defaultRowHeight` when it is given by hand
+    /// (`customHeight`), else the font's (Excel shows the rows as high as
+    /// the font, whatever height the file says).
+    #[must_use]
+    pub fn default_row_height(&self, font: crate::metrics::FontMetrics) -> f64 {
+        let fmt = self.sheet_format_properties();
+        if fmt.custom_height() && fmt.default_row_height() > 0.0 {
+            fmt.default_row_height()
+        } else {
+            font.row_height
+        }
+    }
+
     #[inline]
     #[must_use]
     pub fn sheet_format_properties(&self) -> &SheetFormatProperties {
@@ -1978,21 +1754,8 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_format_properties()")]
-    pub fn get_sheet_format_properties(&self) -> &SheetFormatProperties {
-        self.sheet_format_properties()
-    }
-
-    #[inline]
     pub fn sheet_format_properties_mut(&mut self) -> &mut SheetFormatProperties {
         &mut self.sheet_format_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_format_properties_mut()")]
-    pub fn get_sheet_format_properties_mut(&mut self) -> &mut SheetFormatProperties {
-        self.sheet_format_properties_mut()
     }
 
     #[inline]
@@ -2135,7 +1898,7 @@ impl Worksheet {
     pub(crate) fn rewrite_formulas_with(&mut self, f: &mut crate::helper::formula::Rewriter<'_>) {
         let title = self.title.to_string();
         let host = Some(title.as_str());
-        for cell in self.cells.iter_mut() {
+        for (_, _, cell) in self.cells.iter_mut() {
             if let Some(formula) = cell.cell_value_mut().formula.as_deref_mut() {
                 f.cell(host, formula);
             }
@@ -2195,14 +1958,10 @@ impl Worksheet {
         if edit.insert {
             // Cells pushed off the sheet are dropped.
             let max = edit.max();
-            let over = |c: &Cell| match edit.axis {
-                LineAxis::Rows => c.coordinate().row_num() + edit.count > max,
-                LineAxis::Columns => c.coordinate().col_num() + edit.count > max,
-            };
-            let gone: Vec<(u32, u32)> = self.cells.iter_collection().filter(|c| over(c)).map(|c| (c.coordinate().col_num(), c.coordinate().row_num())).collect();
-            for at in gone {
-                self.remove_cell(at);
-            }
+            self.cells.retain(|col, row, _| match edit.axis {
+                LineAxis::Rows => row + edit.count <= max,
+                LineAxis::Columns => col + edit.count <= max,
+            });
         }
         self.cells.shift_lines(edit);
         self.shift_spills(edit);
@@ -2281,7 +2040,8 @@ impl Worksheet {
     }
 
     /// The ranges of the sheet moved, narrowed or removed: the merged
-    /// cells, the filter, the conditional formats and the data validations.
+    /// cells, the hyperlinks, the filter, the conditional formats and the
+    /// data validations.
     fn shift_ranges(&mut self, edit: &crate::helper::rewrite::LineEdit) {
         fn ranges(list: &mut Vec<Range>, edit: &crate::helper::rewrite::LineEdit) {
             list.retain_mut(|r| match edit.area(&r.range()) {
@@ -2293,6 +2053,15 @@ impl Worksheet {
             });
         }
         ranges(self.merge_cells.range_collection_mut(), edit);
+        self.hyperlinks.retain_mut(|h| {
+            match edit.area(&h.range().a1()).and_then(|a| gridcraft_core::RangeRef::parse(&a)) {
+                Some(new) => {
+                    h.set_range(new);
+                    true
+                }
+                None => false,
+            }
+        });
         if let Some(filter) = &self.auto_filter {
             match edit.area(&filter.range().range()) {
                 Some(new) => self.auto_filter.as_mut().unwrap().set_range(new),
@@ -2481,22 +2250,9 @@ impl Worksheet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_protection()")]
-    pub fn get_sheet_protection(&self) -> Option<&SheetProtection> {
-        self.sheet_protection()
-    }
-
-    #[inline]
     pub fn sheet_protection_mut(&mut self) -> &mut SheetProtection {
         self.sheet_protection
             .get_or_insert(SheetProtection::default())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_protection_mut()")]
-    pub fn get_sheet_protection_mut(&mut self) -> &mut SheetProtection {
-        self.sheet_protection_mut()
     }
 
     #[inline]
@@ -2592,7 +2348,7 @@ impl Worksheet {
     ) -> &mut Self {
         // Check to ensure coordinates to move are within range (eg: moving A1 cells to
         // the left is impossible)
-        let (row_start, row_end, col_start, col_end) = get_start_and_end_point(range);
+        let (row_start, row_end, col_start, col_end) = start_and_end_point(range);
         if (i32::try_from(col_start).unwrap() + column) < 1
             || (i32::try_from(row_start).unwrap() + row) < 1
             || (i32::try_from(col_end).unwrap() + column) > 16384
@@ -2602,16 +2358,15 @@ impl Worksheet {
         }
 
         // Iterate row by row, collecting cell information (do I copy)
-        let mut copy_cells: Vec<Cell> = self
+        let copy_cells: Vec<(u32, u32, Cell)> = self
             .cells
-            .iter_all_cells_by_range_sorted_by_row(range)
-            .flatten()
-            .cloned()
+            .iter_block(row_start, row_end, col_start, col_end)
+            .map(|(col, row, cell)| (col, row, cell.clone()))
             .collect();
 
         // Delete cell information as iterating through in move mode
         if is_move {
-            for (col_num, row_num) in &get_coordinate_list(range) {
+            for (col_num, row_num) in &coordinate_list(range) {
                 self.cells.remove(*col_num, *row_num);
                 self.cells.remove(
                     *col_num + u32::try_from(column).unwrap(),
@@ -2621,10 +2376,41 @@ impl Worksheet {
         }
 
         // repaste by setting cell values
-        for cell in &mut copy_cells {
-            cell.coordinate_mut().offset_col_num(column);
-            cell.coordinate_mut().offset_row_num(row);
-            self.set_cell(cell.clone());
+        for (col_num, row_num, cell) in copy_cells {
+            let to = (col_num.saturating_add_signed(column), row_num.saturating_add_signed(row));
+            self.cells.add(to.0, to.1, cell);
+        }
+
+        // The hyperlinks of the cells go with them (those all within the
+        // range), in place of those where they land.
+        let from = gridcraft_core::RangeRef::new(
+            gridcraft_core::CellRef::new(row_start - 1, col_start - 1),
+            gridcraft_core::CellRef::new(row_end - 1, col_end - 1),
+        );
+        let shifted = |r: gridcraft_core::RangeRef| {
+            Some(gridcraft_core::RangeRef::new(
+                r.start.offset(i64::from(row), i64::from(column))?,
+                r.end.offset(i64::from(row), i64::from(column))?,
+            ))
+        };
+        let to = shifted(from);
+        let carried: Vec<Hyperlink> = self
+            .hyperlinks
+            .iter()
+            .filter(|h| from.contains_range(&h.range()))
+            .cloned()
+            .collect();
+        if is_move {
+            self.hyperlinks.retain(|h| !from.contains_range(&h.range()));
+        }
+        if let Some(to) = to {
+            self.remove_hyperlinks(to);
+            for mut h in carried {
+                if let Some(r) = shifted(h.range()) {
+                    h.set_range(r);
+                    self.hyperlinks.push(h);
+                }
+            }
         }
 
         self
@@ -2641,11 +2427,11 @@ impl Worksheet {
                 let mut indexes: Vec<(u32, u32)> = Vec::new();
                 {
                     let cells = self.cells.iter_cells_by_row(row);
-                    for cell in cells {
+                    for (col, row, cell) in cells {
                         if !cell.is_visually_empty() {
                             return;
                         }
-                        indexes.push((cell.coordinate().row_num(), cell.coordinate().col_num()));
+                        indexes.push((row, col));
                     }
                 }
 

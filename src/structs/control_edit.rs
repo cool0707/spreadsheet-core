@@ -16,6 +16,7 @@ use std::fmt;
 use crate::{
     drawingml::sizes::Sizes,
     structs::{
+        ShapeId,
         Worksheet,
         activex_stream::{
             AUTO_SIZE,
@@ -54,6 +55,17 @@ use crate::{
         vml::VmlControlShape,
     },
 };
+
+/// A macro as Excel writes it where an object or a control runs it: one of
+/// the workbook (`Module1.run`) as `[0]!Module1.run`; one named with its
+/// workbook (`'Book2.xlsm'!run`) as it is.
+pub(crate) fn macro_value(name: &str) -> String {
+    if name.contains('!') {
+        name.to_string()
+    } else {
+        format!("[0]!{name}")
+    }
+}
 
 /// What is changed of a control (`None`: as it is).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -95,7 +107,8 @@ pub struct ControlEdit {
     /// control's is the name VBA knows it by, so an identifier).
     pub rename:      Option<String>,
     pub hidden:      Option<bool>,
-    /// The macro it runs when clicked (a form control's; `Some(None)`: none).
+    /// The macro it runs when clicked (a form control's, `Module1.run`;
+    /// `Some(None)`: none). Written as Excel writes it (`[0]!Module1.run`).
     pub macro_name:  Option<Option<String>>,
     /// Its place among the objects drawn over one another (its mirror's).
     pub order:       Option<Order>,
@@ -282,6 +295,14 @@ pub enum ControlError {
     /// greatest, the value between them, a step and a page of 1 or more, an
     /// item of the items).
     OutOfRange(&'static str),
+    /// The least (`.0`) is greater than the greatest (`.1`).
+    MinAboveMax(i64, i64),
+    /// The value (`.0`) is not between the least (`.1`) and the greatest
+    /// (`.2`).
+    ValueOutside(i64, i64, i64),
+    /// The item selected is past its items (`items`: how many it has; 0
+    /// is none selected).
+    ItemOutOfRange(usize),
     /// Its position cannot be read.
     NoPosition,
     /// It has no settings in `<controls>` (`controlPr`).
@@ -317,6 +338,15 @@ impl fmt::Display for ControlError {
             Self::NotForms => f.write_str("not a control of Microsoft Forms 2.0"),
             Self::Lacks(what) => write!(f, "its kind has no {what}"),
             Self::OutOfRange(what) => write!(f, "{what} out of its range"),
+            Self::MinAboveMax(min, max) => {
+                write!(f, "the minimum ({min}) greater than the maximum ({max})")
+            }
+            Self::ValueOutside(value, min, max) => {
+                write!(f, "the value ({value}) not between {min} and {max}")
+            }
+            Self::ItemOutOfRange(items) => {
+                write!(f, "the item selected out of its range (0 to {items})")
+            }
             Self::NoPosition => f.write_str("cannot read its position"),
             Self::NoSettings => f.write_str("it has no settings (controlPr)"),
             Self::BadName => f.write_str("an ActiveX control's name must be an identifier"),
@@ -486,11 +516,11 @@ struct Controls {
 pub type LinkedValue = (String, String);
 
 impl Controls {
-    fn shape(&self, id: u32) -> Option<usize> {
+    fn shape(&self, id: ShapeId) -> Option<usize> {
         self.vml.iter().position(|s| s.shape_id() == id)
     }
 
-    fn mirror(&self, id: u32) -> Option<usize> {
+    fn mirror(&self, id: ShapeId) -> Option<usize> {
         self.drawing.control_mirror(id)
     }
 
@@ -502,7 +532,12 @@ impl Controls {
     }
 
     /// Moved and sized, or deleted.
-    fn change(&mut self, sizes: &Sizes, id: u32, edit: &ControlEdit) -> Result<(), ControlError> {
+    fn change(
+        &mut self,
+        sizes: &Sizes,
+        id: ShapeId,
+        edit: &ControlEdit,
+    ) -> Result<(), ControlError> {
         let entry = self.list.get(id);
         let activex = entry.is_some_and(SheetControl::is_activex);
         let shape = self.shape(id);
@@ -596,7 +631,7 @@ impl Controls {
     /// the cell then).
     fn configure(
         &mut self,
-        id: u32,
+        id: ShapeId,
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         if self.list.get(id).is_some_and(SheetControl::is_activex) {
@@ -647,7 +682,7 @@ impl Controls {
             }
         }
         if edit.lock_text.is_some() && !has(&object, "text") {
-            return Err(ControlError::Lacks("text"));
+            return Err(ControlError::Lacks("text locking"));
         }
         // Its format: a button's font, 配置 and 余白 (Excel's コントロールの
         // 書式設定 has them for a button only). What an `ActiveX` control
@@ -685,11 +720,11 @@ impl Controls {
             let min = edit.min.unwrap_or_else(|| now("min", "Min", 0));
             let max = edit.max.unwrap_or_else(|| now("max", "Max", 100));
             if min > max {
-                return Err(ControlError::OutOfRange("the minimum"));
+                return Err(ControlError::MinAboveMax(min, max));
             }
             let value = edit.value.unwrap_or_else(|| now("val", "Val", min));
             if edit.value.is_some() && !(min..=max).contains(&value) {
-                return Err(ControlError::OutOfRange("the value"));
+                return Err(ControlError::ValueOutside(value, min, max));
             }
             let step = edit.step.unwrap_or_else(|| now("inc", "Inc", 1));
             if step < 1 {
@@ -727,7 +762,9 @@ impl Controls {
                 .filter(|r| !r.is_empty());
             let count = items.as_deref().map_or(0, cells_of);
             if sel > count {
-                return Err(ControlError::OutOfRange("the item selected"));
+                return Err(ControlError::ItemOutOfRange(
+                    usize::try_from(count).unwrap_or(0),
+                ));
             }
             set.push(("sel", "Sel", Some(sel.to_string())));
         }
@@ -861,7 +898,7 @@ impl Controls {
     /// linked cell and items in its `controlPr`.
     fn configure_activex(
         &mut self,
-        id: u32,
+        id: ShapeId,
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         let Some(ControlPart::ActiveX(part)) = self.list.get(id).and_then(SheetControl::part)
@@ -949,11 +986,11 @@ impl Controls {
                 .max
                 .unwrap_or_else(|| now("Max", if forms == "ScrollBar" { 32767 } else { 100 }));
             if min > max {
-                return Err(ControlError::OutOfRange("the minimum"));
+                return Err(ControlError::MinAboveMax(min, max));
             }
             let value = edit.value.unwrap_or_else(|| now("Position", min));
             if edit.value.is_some() && !(min..=max).contains(&value) {
-                return Err(ControlError::OutOfRange("the value"));
+                return Err(ControlError::ValueOutside(value, min, max));
             }
             let step = edit.step.unwrap_or_else(|| now("SmallChange", 1));
             if step < 1 || edit.page.is_some_and(|p| p < 1) {
@@ -1092,7 +1129,7 @@ impl Controls {
     /// Its settings in `<controls>` (`controlPr`): オブジェクトを印刷する,
     /// ロック ("0" when off), 代替テキスト, オブジェクトの位置関係 (its
     /// anchor's `moveWithCells`, `sizeWithCells`).
-    fn sheet_settings(&mut self, id: u32, edit: &ControlEdit) -> Result<(), ControlError> {
+    fn sheet_settings(&mut self, id: ShapeId, edit: &ControlEdit) -> Result<(), ControlError> {
         let pr = self.list.get_mut(id).and_then(SheetControl::properties_mut);
         let Some(pr) = pr else {
             // (Its VML shape has the others too.)
@@ -1123,7 +1160,7 @@ impl Controls {
     /// `x:MoveWithCells` and `x:SizeWithCells` there when it does not move or
     /// size with the cells, `x:PrintObject`, `x:Locked` and `x:LockText` False
     /// when off) and its mirror in the drawing.
-    fn placed(&mut self, id: u32, edit: &ControlEdit) -> Result<(), ControlError> {
+    fn placed(&mut self, id: ShapeId, edit: &ControlEdit) -> Result<(), ControlError> {
         if let Some(i) = self.shape(id) {
             let s = &mut self.vml[i];
             let mut drop: Vec<&str> = Vec::new();
@@ -1184,11 +1221,12 @@ impl Controls {
     /// clicked (its `controlPr`'s `macro` and its VML `x:FmlaMacro`).
     fn shown_and_macro(
         &mut self,
-        id: u32,
+        id: ShapeId,
         hidden: Option<bool>,
         macro_name: Option<&Option<String>>,
     ) {
-        if let Some(m) = macro_name {
+        let macro_name = macro_name.map(|m| m.as_deref().map(macro_value));
+        if let Some(m) = &macro_name {
             if let Some(pr) = self.list.get_mut(id).and_then(SheetControl::properties_mut) {
                 pr.macro_name.clone_from(m);
             }
@@ -1198,7 +1236,7 @@ impl Controls {
                 let style = styled_visibility(s.style(), h);
                 s.set_style(&style);
             }
-            if let Some(m) = macro_name {
+            if let Some(m) = &macro_name {
                 s.set_macro(m.as_deref());
             }
         }
@@ -1206,7 +1244,7 @@ impl Controls {
 
     /// Named `new`: in `<controls>`, in its mirror, and (an `ActiveX`
     /// control) in its VML shape (named after it).
-    fn rename(&mut self, id: u32, new: &str) -> Result<(), ControlError> {
+    fn rename(&mut self, id: ShapeId, new: &str) -> Result<(), ControlError> {
         let entry = self.list.get(id);
         if entry.is_some_and(SheetControl::is_activex) {
             let mut chars = new.chars();
@@ -1274,7 +1312,7 @@ impl Worksheet {
     /// named `name`: of the sheet's controls, else of the mirrors in its
     /// drawing.
     #[must_use]
-    pub fn control_named(&self, name: &str) -> Option<u32> {
+    pub fn control_named(&self, name: &str) -> Option<ShapeId> {
         self.sheet_controls()
             .list()
             .iter()
@@ -1294,7 +1332,7 @@ impl Worksheet {
     /// as it shows: a form control's of its text box, an `ActiveX`
     /// control's caption. None when it has none.
     #[must_use]
-    pub fn control_text(&self, id: u32) -> Option<String> {
+    pub fn control_text(&self, id: ShapeId) -> Option<String> {
         if let Some(ControlPart::ActiveX(part)) =
             self.sheet_controls().get(id).and_then(SheetControl::part)
         {
@@ -1328,7 +1366,7 @@ impl Worksheet {
     pub fn edit_control(
         &mut self,
         sizes: &Sizes,
-        id: u32,
+        id: ShapeId,
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         let mut c = Controls {

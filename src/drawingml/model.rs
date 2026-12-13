@@ -20,14 +20,13 @@ use crate::{
             spreadsheet::HeldParts,
         },
     },
+    tree::{
+        Element,
+        Tree,
+    },
     writer::{
         relationships::PartRelationships,
         xlsx::vml_drawing,
-    },
-    xml_tree::{
-        Node,
-        parse,
-        parse_lenient,
     },
 };
 
@@ -97,7 +96,8 @@ impl RelatedPart<'_> {
 /// [`Worksheet::vml_parts`]).
 #[derive(Clone, Debug)]
 pub struct TreeParts<'a> {
-    pub tree:          Node,
+    /// Read as [`Tree::read`] reads a part.
+    pub tree:          Tree,
     /// By the ids the tree names them (`r:embed`, `r:id`, `o:relid`...): each
     /// id is one relationship.
     pub relationships: Relationships<'a>,
@@ -171,7 +171,7 @@ impl Worksheet {
         let renamed = drawing.add_part_relationships(&mut rels, &mut held).ok()?;
         drawing.write_to(&mut writer, &mut rels, &renamed);
         Some(TreeParts {
-            tree:          parse(&writer.into_inner().into_inner())?,
+            tree:          Tree::read(&writer.into_inner().into_inner())?,
             relationships: self.related(&rels, &held),
         })
     }
@@ -182,7 +182,7 @@ impl Worksheet {
     ///
     /// [`WorksheetDrawing::chart_xml`]: crate::structs::drawing::spreadsheet::WorksheetDrawing::chart_xml
     #[must_use]
-    pub fn drawing_tree(&self) -> Option<Node> {
+    pub fn drawing_tree(&self) -> Option<Tree> {
         self.drawing_parts().map(|d| d.tree)
     }
 
@@ -194,15 +194,15 @@ impl Worksheet {
     pub fn vml_parts(&self) -> Option<TreeParts<'_>> {
         let (xml, rels) = vml_drawing::xml_with_relationships(self)?;
         Some(TreeParts {
-            tree:          parse_lenient(&xml)?,
+            tree:          Tree::read_lenient(&xml)?,
             relationships: self.related(&rels, &HeldParts::default()),
         })
     }
 
     /// The VML drawing of the sheet as [`Self::vml_parts`] gives it, alone.
     #[must_use]
-    pub fn vml_tree(&self) -> Option<Node> {
-        parse_lenient(&vml_drawing::xml(self)?)
+    pub fn vml_tree(&self) -> Option<Tree> {
+        Tree::read_lenient(&vml_drawing::xml(self)?)
     }
 
     /// The picture named `name` (as [`Control::image`] names the picture
@@ -220,6 +220,122 @@ impl Worksheet {
                 *rel_type == IMAGE_NS && part.path().rsplit('/').next() == Some(name)
             })
             .map(|(_, _, part)| part.data())
+    }
+}
+
+/// The drawing of a sheet as the model has it now, with every part it
+/// refers to (pictures, charts and their styles and colors, the data and the
+/// drawings of diagrams) under a name, as a [`Package`]: what draws a sheet
+/// (RAS's grid, xljs's print layout) reads a part by its name, as from a
+/// file, and nothing of the model is borrowed. Made from
+/// [`Worksheet::drawing_parts`]; no part is written.
+///
+/// [`Package`]: super::package::Package
+#[derive(Clone, Debug, Default)]
+pub struct SheetDrawing {
+    /// `xdr:wsDr`.
+    drawing: Option<Tree>,
+    /// The parts referred to, by the names they have in the model (a
+    /// picture's: `xl/media/image1.png`; a second part of the same name
+    /// gets a number in front: `1/xl/media/image1.png`).
+    files:   HashMap<String, Vec<u8>>,
+    /// The relationships of the drawing (under [`SheetDrawing::DRAWING`])
+    /// and of the parts: id -> (type, part).
+    rels:    HashMap<String, HashMap<String, (String, String)>>,
+    theme:   HashMap<String, String>,
+}
+
+impl SheetDrawing {
+    /// The name of the drawing among the parts (its relationships are
+    /// under it).
+    pub const DRAWING: &'static str = "drawing";
+
+    /// The drawing of `ws`; `theme`: the colors of the workbook's theme
+    /// ([`Workbook::theme_colors`]).
+    #[must_use]
+    pub fn of(ws: &Worksheet, theme: &HashMap<String, String>) -> SheetDrawing {
+        let mut out = SheetDrawing {
+            theme: theme.clone(),
+            ..Default::default()
+        };
+        if let Some(d) = ws.drawing_parts() {
+            let rels = out.take(d.relationships);
+            out.rels.insert(Self::DRAWING.into(), rels);
+            out.drawing = Some(d.tree);
+        }
+        out
+    }
+
+    /// The drawing (`xdr:wsDr`: its anchors in the order they are drawn);
+    /// None when the sheet has none.
+    #[must_use]
+    pub fn drawing(&self) -> Option<Element<'_>> {
+        self.drawing.as_ref()?.top()
+    }
+
+    /// The relationships of the drawing: id -> (type, part).
+    #[must_use]
+    pub fn drawing_rels(&self) -> HashMap<String, (String, String)> {
+        self.rels.get(Self::DRAWING).cloned().unwrap_or_default()
+    }
+
+    /// The content of a part.
+    #[must_use]
+    pub fn bytes(&self, part: &str) -> Option<&[u8]> {
+        self.files.get(part).map(Vec::as_slice)
+    }
+
+    /// Adds a part that is not one of the drawing's (the picture shown in
+    /// place of a control), unless there is one of that name.
+    pub fn add_part(&mut self, name: &str, data: Vec<u8>) {
+        self.files.entry(name.to_string()).or_insert(data);
+    }
+
+    /// Takes the parts the relationships `rels` go to: id -> (type, the
+    /// name of the part). An address outside the workbook is left out.
+    fn take(&mut self, rels: Relationships) -> HashMap<String, (String, String)> {
+        let mut out = HashMap::new();
+        for (id, r) in rels {
+            let Target::Part(part) = r.target else {
+                continue;
+            };
+            out.insert(id, (r.rel_type, self.put(part)));
+        }
+        out
+    }
+
+    /// Takes `part` with the parts it refers to: the name it is under (its
+    /// own, or its own after a number when another part has that name).
+    fn put(&mut self, part: RelatedPart) -> String {
+        let (mut name, mut n) = (part.name.clone(), 0);
+        while self.files.get(&name).is_some_and(|d| *d != *part.data) {
+            n += 1;
+            name = format!("{n}/{}", part.name);
+        }
+        if !self.files.contains_key(&name) {
+            self.files.insert(name.clone(), part.data.into_owned());
+            let rels = self.take(part.relationships);
+            if !rels.is_empty() {
+                self.rels.insert(name.clone(), rels);
+            }
+        }
+        name
+    }
+}
+
+/// The parts as XML and their relationships, for what reads a part by its
+/// name (the colors of a chart: `AutoColors::of_chart`).
+impl super::package::Package for SheetDrawing {
+    fn xml(&self, part: &str) -> Option<Tree> {
+        Tree::read(self.files.get(part)?)
+    }
+
+    fn rels(&self, part: &str) -> HashMap<String, (String, String)> {
+        self.rels.get(part).cloned().unwrap_or_default()
+    }
+
+    fn theme_colors(&self) -> HashMap<String, String> {
+        self.theme.clone()
     }
 }
 

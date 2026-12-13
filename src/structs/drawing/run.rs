@@ -33,13 +33,6 @@ impl Run {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &str {
-        self.text()
-    }
-
-    #[inline]
     pub fn set_text<S: Into<String>>(&mut self, value: S) {
         self.text = value.into().into_boxed_str();
     }
@@ -51,21 +44,8 @@ impl Run {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use run_properties()")]
-    pub fn get_run_properties(&self) -> &RunProperties {
-        self.run_properties()
-    }
-
-    #[inline]
     pub fn run_properties_mut(&mut self) -> &mut RunProperties {
         &mut self.run_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use run_properties_mut()")]
-    pub fn get_run_properties_mut(&mut self) -> &mut RunProperties {
-        self.run_properties_mut()
     }
 
     #[inline]

@@ -33,13 +33,6 @@ impl SourceRectangle {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use t()")]
-    pub fn get_t(&self) -> Option<&str> {
-        self.t()
-    }
-
-    #[inline]
     pub fn set_l<S: Into<String>>(&mut self, value: S) {
         self.l.set_value(value);
     }
@@ -48,13 +41,6 @@ impl SourceRectangle {
     #[must_use]
     pub fn l(&self) -> Option<&str> {
         self.l.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use l()")]
-    pub fn get_l(&self) -> Option<&str> {
-        self.l()
     }
 
     #[inline]
@@ -69,13 +55,6 @@ impl SourceRectangle {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use r()")]
-    pub fn get_r(&self) -> Option<&str> {
-        self.r()
-    }
-
-    #[inline]
     pub fn set_b<S: Into<String>>(&mut self, value: S) {
         self.b.set_value(value);
     }
@@ -84,13 +63,6 @@ impl SourceRectangle {
     #[must_use]
     pub fn b(&self) -> Option<&str> {
         self.b.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use b()")]
-    pub fn get_b(&self) -> Option<&str> {
-        self.b()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

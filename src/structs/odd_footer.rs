@@ -29,21 +29,15 @@ impl OddFooter {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> &str {
-        self.value()
-    }
-
-    #[inline]
     pub fn set_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.value.set_value(value);
         self
     }
 
     #[inline]
+    /// (An empty one is not written, as Excel writes it.)
     pub(crate) fn has_param(&self) -> bool {
-        self.value.has_value()
+        self.value.has_value() && !self.value.value_str().is_empty()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

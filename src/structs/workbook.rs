@@ -51,6 +51,8 @@ pub struct Workbook {
     /// The calculation chain of the file read.
     calc_chain:            super::CalcChain,
     rich_data:             RichData,
+    /// Read without the cells of its sheets (not to be written).
+    cells_left_out:        bool,
     kept_content:    crate::structs::KeptContent,
     persons:               Vec<crate::structs::office2019::person::Person>,
     /// The attributes of `workbookPr` read that the model has nothing for
@@ -65,6 +67,78 @@ pub struct Workbook {
     file_version:          Option<crate::structs::FileVersion>,
     /// The password to modify and read-only recommended (`fileSharing`).
     file_sharing:          Option<crate::structs::FileSharing>,
+}
+
+impl Workbook {
+    /// Puts the parts `parts` holds in place, and leaves in it those they
+    /// replaced ([`crate::command`]).
+    pub(crate) fn swap_book_parts(&mut self, parts: &mut crate::command::BookParts) {
+        use std::mem::swap;
+        if let Some(n) = parts.names.as_mut() {
+            swap(&mut self.defined_names, n);
+        }
+        if let Some(p) = parts.protection.as_mut() {
+            swap(&mut self.workbook_protection, p);
+        }
+        if let Some(v) = parts.views.as_mut() {
+            swap(&mut self.workbook_view, v);
+        }
+        if let Some(k) = parts.kept.as_mut() {
+            swap(&mut self.kept_content, k);
+        }
+        if let Some(m) = parts.macros.as_deref_mut() {
+            swap(&mut self.macros_code, &mut m.code);
+            swap(&mut self.vba_signatures, &mut m.signatures);
+            swap(&mut self.code_name, &mut m.code_name);
+        }
+        if let Some(p) = parts.persons.as_mut() {
+            swap(&mut self.persons, p);
+        }
+    }
+
+    /// The protection of the workbook as it holds it ([`crate::command`]).
+    pub(crate) fn workbook_protection_boxed(&self) -> Option<&WorkbookProtection> {
+        self.workbook_protection.as_deref()
+    }
+
+    /// The VBA project as it holds it ([`crate::command`]).
+    pub(crate) fn macro_parts(&self) -> crate::command::MacroParts {
+        crate::command::MacroParts {
+            code:       self.macros_code.clone(),
+            signatures: self.vba_signatures.clone(),
+            code_name:  self.code_name.clone(),
+        }
+    }
+
+    /// Puts the sheet `sheet` at `at` as it is ([`crate::command::Command::InsertSheet`]): the
+    /// names local to the sheets from `at` on keep their sheets.
+    pub(crate) fn insert_sheet_as_is(&mut self, at: usize, sheet: Worksheet) {
+        for d in &mut self.defined_names {
+            if d.has_local_sheet_id() && d.local_sheet_id() as usize >= at {
+                d.set_local_sheet_id(d.local_sheet_id() + 1);
+            }
+        }
+        self.work_sheet_collection.insert(at, sheet);
+    }
+
+    /// Takes the sheet at `at` out as it is ([`crate::command::Command::TakeSheet`]): its
+    /// names go with it, those local to the sheets after it keep their sheets.
+    pub(crate) fn take_sheet_as_is(&mut self, at: usize) -> Result<Worksheet, XlsxError> {
+        if at >= self.work_sheet_collection.len() {
+            return Err(XlsxError::NotFound());
+        }
+        self.defined_names.retain_mut(|d| {
+            if !d.has_local_sheet_id() {
+                return true;
+            }
+            let i = d.local_sheet_id() as usize;
+            if i > at {
+                d.set_local_sheet_id(d.local_sheet_id() - 1);
+            }
+            i != at
+        });
+        Ok(self.work_sheet_collection.remove(at))
+    }
 }
 
 impl Workbook {
@@ -91,13 +165,6 @@ impl Workbook {
             .cell_value_by_range(range)
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_by_address()")]
-    pub fn get_cell_value_by_address(&self, address: &str) -> Vec<&CellValue> {
-        self.cell_value_by_address(address)
-    }
-
     /// Get Theme.
     #[inline]
     #[must_use]
@@ -105,23 +172,10 @@ impl Workbook {
         &self.theme
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use theme()")]
-    pub fn get_theme(&self) -> &Theme {
-        self.theme()
-    }
-
     /// Get Theme in mutable.
     #[inline]
     pub fn theme_mut(&mut self) -> &mut Theme {
         &mut self.theme
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use theme_mut()")]
-    pub fn get_theme_mut(&mut self) -> &mut Theme {
-        self.theme_mut()
     }
 
     /// Set Theme.
@@ -140,23 +194,10 @@ impl Workbook {
         &self.properties
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use properties()")]
-    pub fn get_properties(&self) -> &Properties {
-        self.properties()
-    }
-
     /// Get Properties in mutable.
     #[inline]
     pub fn properties_mut(&mut self) -> &mut Properties {
         &mut self.properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use properties_mut()")]
-    pub fn get_properties_mut(&mut self) -> &mut Properties {
-        self.properties_mut()
     }
 
     /// Set Properties.
@@ -175,13 +216,6 @@ impl Workbook {
     #[must_use]
     pub fn macros_code(&self) -> Option<&[u8]> {
         self.macros_code.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use macros_code()")]
-    pub fn get_macros_code(&self) -> Option<&[u8]> {
-        self.macros_code()
     }
 
     /// Set Macros Code.
@@ -230,13 +264,6 @@ impl Workbook {
         self.macros_code.is_some()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use has_macros()")]
-    pub fn get_has_macros(&self) -> bool {
-        self.has_macros()
-    }
-
     /// Get Macros Code.
     /// # Return value
     /// * `Option<&Vec<u8>>` - Macros Code Raw Data.
@@ -244,16 +271,6 @@ impl Workbook {
     #[must_use]
     pub fn jsa_macros_code(&self) -> Option<&[u8]> {
         self.jsa_macros_code.as_deref()
-    }
-
-    /// Get Macros Code.
-    /// # Return value
-    /// * `Option<&Vec<u8>>` - Macros Code Raw Data.
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use jsa_macros_code()")]
-    pub fn get_jsa_macros_code(&self) -> Option<&[u8]> {
-        self.jsa_macros_code()
     }
 
     /// Set Macros Code.
@@ -277,14 +294,6 @@ impl Workbook {
     #[must_use]
     pub fn has_jsa_macros(&self) -> bool {
         self.jsa_macros_code.is_some()
-    }
-
-    /// Has Macros Code
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use has_jsa_macros()")]
-    pub fn get_has_jsa_macros(&self) -> bool {
-        self.has_jsa_macros()
     }
 
     /// Set codeName property of workbook
@@ -312,11 +321,15 @@ impl Workbook {
         self.code_name.value()
     }
 
-    #[inline]
+    /// The sizes the default font ([`Workbook::default_font`]) gives the
+    /// columns and rows: the width of its digits and the height of a row of
+    /// it ([`FontMetrics::of`](crate::metrics::FontMetrics::of); Calibri 11
+    /// without a font).
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use code_name()")]
-    pub fn get_code_name(&self) -> Option<&str> {
-        self.code_name()
+    pub fn font_metrics(&self) -> crate::metrics::FontMetrics {
+        self.default_font().map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
+            crate::metrics::FontMetrics::of(&name, size)
+        })
     }
 
     /// The font of the Normal style (the first font of the stylesheet): its
@@ -385,6 +398,15 @@ impl Workbook {
         self.stylesheet.differential_formats_mut().set_style(style)
     }
 
+    /// The cell style ハイパーリンク (Excel's built-in Hyperlink style, number 8),
+    /// added as Excel adds it when the workbook has none: the standard font
+    /// underlined in the theme's color of links, the standard style's
+    /// alignment. Returns its number among the styles' formats (`xfId`, what
+    /// `Style::set_format_id` takes).
+    pub fn hyperlink_style(&mut self) -> u32 {
+        self.stylesheet.hyperlink_style()
+    }
+
     /// (This method is crate only.)
     /// Get Stylesheet.
     #[inline]
@@ -440,22 +462,10 @@ impl Workbook {
         &self.work_sheet_collection
     }
 
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_collection()")]
-    pub fn get_sheet_collection(&self) -> &[Worksheet] {
-        self.sheet_collection()
-    }
-
     /// Get Work Sheet List in mutable.
     #[inline]
     pub fn sheet_collection_mut(&mut self) -> &mut [Worksheet] {
         &mut self.work_sheet_collection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_collection_mut()")]
-    pub fn get_sheet_collection_mut(&mut self) -> &mut [Worksheet] {
-        self.sheet_collection_mut()
     }
 
     /// Get Work Sheet Count.
@@ -465,13 +475,6 @@ impl Workbook {
     #[must_use]
     pub fn sheet_count(&self) -> usize {
         self.work_sheet_collection.len()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_count()")]
-    pub fn get_sheet_count(&self) -> usize {
-        self.sheet_count()
     }
 
     #[inline]
@@ -495,12 +498,6 @@ impl Workbook {
         }
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet()")]
-    pub fn get_sheet(&self, index: &usize) -> Result<&Worksheet, XlsxError> {
-        self.sheet(*index)
-    }
-
     /// Get Work Sheet.
     /// # Arguments
     /// * `sheet_name` - sheet name
@@ -510,12 +507,6 @@ impl Workbook {
     pub fn sheet_by_name(&self, sheet_name: &str) -> Result<&Worksheet, XlsxError> {
         self.find_sheet_index_by_name(sheet_name)
             .and_then(|index| self.sheet(index))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_by_name()")]
-    pub fn get_sheet_by_name(&self, sheet_name: &str) -> Result<&Worksheet, XlsxError> {
-        self.sheet_by_name(sheet_name)
     }
 
     /// Get Work Sheet in mutable.
@@ -529,11 +520,6 @@ impl Workbook {
             .ok_or(XlsxError::NotFound())
     }
 
-    #[deprecated(since = "3.0.0", note = "Use sheet_mut()")]
-    pub fn get_sheet_mut(&mut self, index: &usize) -> Result<&mut Worksheet, XlsxError> {
-        self.sheet_mut(*index)
-    }
-
     /// Get Work Sheet in mutable.
     /// # Arguments
     /// * `sheet_name` - sheet name
@@ -543,12 +529,6 @@ impl Workbook {
     pub fn sheet_by_name_mut(&mut self, sheet_name: &str) -> Result<&mut Worksheet, XlsxError> {
         self.find_sheet_index_by_name(sheet_name)
             .and_then(move |index| self.sheet_mut(index))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_by_name_mut()")]
-    pub fn get_sheet_by_name_mut(&mut self, sheet_name: &str) -> Result<&mut Worksheet, XlsxError> {
-        self.sheet_by_name_mut(sheet_name)
     }
 
     #[inline]
@@ -567,13 +547,6 @@ impl Workbook {
         self.sheet(index as usize).unwrap()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_sheet()")]
-    pub fn get_active_sheet(&self) -> &Worksheet {
-        self.active_sheet()
-    }
-
     /// Get Active Work Sheet in mutable.
     /// # Return value
     /// * `&mut Worksheet` - Work sheet.
@@ -581,12 +554,6 @@ impl Workbook {
     pub fn active_sheet_mut(&mut self) -> &mut Worksheet {
         let index = self.workbook_view().active_tab();
         self.sheet_mut(index as usize).unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use active_sheet_mut()")]
-    pub fn get_active_sheet_mut(&mut self) -> &mut Worksheet {
-        self.active_sheet_mut()
     }
 
     /// Add Work Sheet.
@@ -848,23 +815,10 @@ impl Workbook {
         &self.workbook_view
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_view()")]
-    pub fn get_workbook_view(&self) -> &WorkbookView {
-        self.workbook_view()
-    }
-
     /// Get Workbook View in mutable.
     #[inline]
     pub fn workbook_view_mut(&mut self) -> &mut WorkbookView {
         &mut self.workbook_view
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use workbook_view_mut()")]
-    pub fn get_workbook_view_mut(&mut self) -> &mut WorkbookView {
-        self.workbook_view_mut()
     }
 
     /// Set Workbook View.
@@ -920,22 +874,9 @@ impl Workbook {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_protection()")]
-    pub fn get_workbook_protection(&self) -> Option<&WorkbookProtection> {
-        self.workbook_protection()
-    }
-
-    #[inline]
     pub fn workbook_protection_mut(&mut self) -> &mut WorkbookProtection {
         self.workbook_protection
             .get_or_insert(Box::new(WorkbookProtection::default()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use workbook_protection_mut()")]
-    pub fn get_workbook_protection_mut(&mut self) -> &mut WorkbookProtection {
-        self.workbook_protection_mut()
     }
 
     #[inline]
@@ -1080,6 +1021,36 @@ impl Workbook {
     /// The rich values of the file the workbook was read from (what the
     /// value metadata of its cells, `vm`, refers to).
     #[inline]
+    /// The pictures placed in cells, by the index of their rich value
+    /// ([`Workbook::rich_value_of`]); None for a rich value that is no
+    /// picture.
+    #[must_use]
+    pub fn cell_pictures(&self) -> Vec<Option<crate::structs::CellPicture>> {
+        self.rich_data.pictures()
+    }
+
+    /// The rich value (its index) the value metadata of `cell` (`vm`)
+    /// refers to: a picture placed in the cell ([`Workbook::cell_pictures`]).
+    #[must_use]
+    pub fn rich_value_of(&self, cell: &crate::structs::Cell) -> Option<usize> {
+        self.cell_metadata
+            .rich_value(cell.value_meta_index())
+            .map(|i| i as usize)
+    }
+
+    /// Whether the workbook was read without the cells of its sheets
+    /// ([`crate::reader::xlsx::read_reader_without_cells`]): it cannot be
+    /// written.
+    #[inline]
+    #[must_use]
+    pub fn cells_left_out(&self) -> bool {
+        self.cells_left_out
+    }
+
+    pub(crate) fn set_cells_left_out(&mut self) {
+        self.cells_left_out = true;
+    }
+
     pub(crate) fn rich_data(&self) -> &RichData {
         &self.rich_data
     }

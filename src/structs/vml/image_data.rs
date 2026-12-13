@@ -35,21 +35,8 @@ impl ImageData {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use image()")]
-    pub fn get_image(&self) -> Option<&MediaObject> {
-        self.image()
-    }
-
-    #[inline]
     pub fn image_mut(&mut self) -> Option<&mut MediaObject> {
         self.image.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_mut()")]
-    pub fn get_image_mut(&mut self) -> Option<&mut MediaObject> {
-        self.image_mut()
     }
 
     #[inline]
@@ -61,12 +48,6 @@ impl ImageData {
     #[must_use]
     pub fn title(&self) -> &str {
         self.title.value_str()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use title()")]
-    pub fn get_title(&self) -> &str {
-        self.title()
     }
 
     pub fn set_title<S: Into<String>>(&mut self, value: S) -> &mut Self {

@@ -97,13 +97,6 @@ impl CellRawValue {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_type()")]
-    pub fn get_data_type(&self) -> &str {
-        self.data_type()
-    }
-
-    #[inline]
     pub(crate) fn text(&self) -> Option<Text> {
         match self {
             Self::String(_) | // _
@@ -133,13 +126,6 @@ impl CellRawValue {
             Self::RichText(v) => Some(v.clone()),
             _ => None,
         }
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rich_text()")]
-    pub fn get_rich_text(&self) -> Option<RichText> {
-        self.rich_text()
     }
 
     #[inline]

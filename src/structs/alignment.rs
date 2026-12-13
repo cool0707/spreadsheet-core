@@ -45,13 +45,6 @@ impl Alignment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horizontal()")]
-    pub fn get_horizontal(&self) -> &HorizontalAlignmentValues {
-        self.horizontal()
-    }
-
-    #[inline]
     pub fn set_horizontal(&mut self, value: HorizontalAlignmentValues) {
         self.horizontal.set_value(value);
     }
@@ -63,13 +56,6 @@ impl Alignment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vertical()")]
-    pub fn get_vertical(&self) -> &VerticalAlignmentValues {
-        self.vertical()
-    }
-
-    #[inline]
     pub fn set_vertical(&mut self, value: VerticalAlignmentValues) {
         self.vertical.set_value(value);
     }
@@ -78,13 +64,6 @@ impl Alignment {
     #[must_use]
     pub fn wrap_text(&self) -> bool {
         self.wrap_text.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use wrap_text()")]
-    pub fn get_wrap_text(&self) -> bool {
-        self.wrap_text()
     }
 
     #[inline]
@@ -110,13 +89,6 @@ impl Alignment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text_rotation()")]
-    pub fn get_text_rotation(&self) -> u32 {
-        self.text_rotation()
-    }
-
-    #[inline]
     pub fn set_text_rotation(&mut self, value: u32) {
         self.text_rotation.set_value(value);
     }
@@ -125,13 +97,6 @@ impl Alignment {
     #[must_use]
     pub fn indent(&self) -> u32 {
         self.indent.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use indent()")]
-    pub fn get_indent(&self) -> u32 {
-        self.indent()
     }
 
     #[inline]

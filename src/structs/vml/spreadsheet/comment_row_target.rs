@@ -28,13 +28,6 @@ impl CommentRowTarget {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> u32 {
-        self.value()
-    }
-
-    #[inline]
     pub fn set_value(&mut self, value: u32) -> &mut Self {
         self.value.set_value(value);
         self

@@ -32,21 +32,8 @@ impl ColumnBreaks {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use break_list()")]
-    pub fn get_break_list(&self) -> &[Break] {
-        self.break_list()
-    }
-
-    #[inline]
     pub fn break_list_mut(&mut self) -> &mut Vec<Break> {
         &mut self.break_list
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use break_list_mut()")]
-    pub fn get_break_list_mut(&mut self) -> &mut Vec<Break> {
-        self.break_list_mut()
     }
 
     #[inline]

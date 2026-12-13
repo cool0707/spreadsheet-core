@@ -80,7 +80,8 @@ fn what_is_on_the_sheet_moves() {
         .unwrap();
     let sheet = book.sheet_by_name("参照").unwrap();
     assert_eq!(sheet.cell("A1").unwrap().formula(), "SUM(元!$B$2:$B$5)");
-    assert!(sheet.cell("A5").unwrap().hyperlink().is_some());
+    assert!(sheet.hyperlink("A5").is_some());
+    assert!(sheet.hyperlink("A6").is_none());
     assert_eq!(sheet.pivot_table_areas(), vec!["F9:G14".to_string()]);
     let all = all_parts(&write(&book));
     assert!(

@@ -53,9 +53,6 @@ pub struct BodyProperties {
     preset_text_warp:      Option<(Box<str>, AdjustValueList)>,
     /// `a:noAutofit` / `a:normAutofit` (with its attributes), as read.
     other_auto_fit:        Option<(Box<str>, Attributes)>,
-    /// The attributes not modelled above (`vert`, `upright`, `numCol`...), as
-    /// read.
-    other_attributes:      Vec<(Box<str>, Box<str>)>,
     /// The children not modelled above (`a:scene3d`, `a:sp3d`, `a:flatTx`,
     /// `a:extLst`), as read.
     unknown:               crate::tree::Unknown,
@@ -66,13 +63,6 @@ impl BodyProperties {
     #[must_use]
     pub fn vert_overflow(&self) -> Option<&str> {
         self.vert_overflow.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vert_overflow()")]
-    pub fn get_vert_overflow(&self) -> Option<&str> {
-        self.vert_overflow()
     }
 
     #[inline]
@@ -88,13 +78,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horz_overflow()")]
-    pub fn get_horz_overflow(&self) -> Option<&str> {
-        self.horz_overflow()
-    }
-
-    #[inline]
     pub fn set_horz_overflow<S: Into<String>>(&mut self, value: S) -> &mut BodyProperties {
         self.horz_overflow.set_value(value);
         self
@@ -104,13 +87,6 @@ impl BodyProperties {
     #[must_use]
     pub fn rtl_col(&self) -> Option<&str> {
         self.rtl_col.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rtl_col()")]
-    pub fn get_rtl_col(&self) -> Option<&str> {
-        self.rtl_col()
     }
 
     #[inline]
@@ -126,13 +102,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use anchor()")]
-    pub fn get_anchor(&self) -> Option<&str> {
-        self.anchor()
-    }
-
-    #[inline]
     pub fn set_anchor<S: Into<String>>(&mut self, value: S) -> &mut BodyProperties {
         self.anchor.set_value(value);
         self
@@ -142,13 +111,6 @@ impl BodyProperties {
     #[must_use]
     pub fn wrap(&self) -> &TextWrappingValues {
         self.wrap.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use wrap()")]
-    pub fn get_wrap(&self) -> &TextWrappingValues {
-        self.wrap()
     }
 
     #[inline]
@@ -164,13 +126,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rotation()")]
-    pub fn get_rotation(&self) -> i32 {
-        self.rotation()
-    }
-
-    #[inline]
     pub fn set_rotation(&mut self, value: i32) {
         self.rotation.set_value(value);
     }
@@ -179,13 +134,6 @@ impl BodyProperties {
     #[must_use]
     pub fn left_inset(&self) -> i32 {
         self.left_inset.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use left_inset()")]
-    pub fn get_left_inset(&self) -> i32 {
-        self.left_inset()
     }
 
     #[inline]
@@ -200,13 +148,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use top_inset()")]
-    pub fn get_top_inset(&self) -> i32 {
-        self.top_inset()
-    }
-
-    #[inline]
     pub fn set_top_inset(&mut self, value: i32) {
         self.top_inset.set_value(value);
     }
@@ -218,13 +159,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use right_inset()")]
-    pub fn get_right_inset(&self) -> i32 {
-        self.right_inset()
-    }
-
-    #[inline]
     pub fn set_right_inset(&mut self, value: i32) {
         self.right_inset.set_value(value);
     }
@@ -233,13 +167,6 @@ impl BodyProperties {
     #[must_use]
     pub fn bottom_inset(&self) -> i32 {
         self.bottom_inset.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bottom_inset()")]
-    pub fn get_bottom_inset(&self) -> i32 {
-        self.bottom_inset()
     }
 
     #[inline]
@@ -260,22 +187,8 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use use_paragraph_spacing()")]
-    pub fn get_use_paragraph_spacing(&self) -> bool {
-        self.use_paragraph_spacing()
-    }
-
-    #[inline]
     pub fn set_use_paragraph_spacing(&mut self, value: bool) {
         self.use_paragraph_spacing.set_value(value);
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape_auto_fit()")]
-    pub fn get_shape_auto_fit(&self) -> Option<&ShapeAutoFit> {
-        self.shape_auto_fit()
     }
 
     #[inline]
@@ -337,8 +250,8 @@ impl BodyProperties {
                     self.use_paragraph_spacing.set_value_string(value);
                 }
                 _ => {
-                    let key = String::from_utf8_lossy(key).into();
-                    self.other_attributes.push((key, value.into()));
+                    self.unknown
+                        .keep_attribute(&String::from_utf8_lossy(key), &value);
                 }
             }
         }
@@ -411,7 +324,7 @@ impl BodyProperties {
                 match e.name().into_inner() {
                     b"a:prstTxWarp" => in_warp = false,
                     b"a:bodyPr" => {
-                        self.unknown = unknown.finish();
+                        unknown.finish_into(&mut self.unknown);
                         return;
                     }
                     _ => {}
@@ -446,7 +359,7 @@ impl BodyProperties {
         let empty_flag = &(self.shape_auto_fit.is_none()
             && self.other_auto_fit.is_none()
             && self.preset_text_warp.is_none()
-            && self.unknown.is_empty());
+            && self.unknown.children().next().is_none());
 
         // a:bodyPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -495,9 +408,7 @@ impl BodyProperties {
             );
         }
 
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
 
         write_start_tag(writer, "a:bodyPr", attributes, *empty_flag);
 

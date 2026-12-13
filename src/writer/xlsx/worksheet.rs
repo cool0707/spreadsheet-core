@@ -115,7 +115,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_worksheet_header(&mut writer);
     write_worksheet_properties(&mut writer, worksheet, has_macros);
-    write_dimension_and_views(&mut writer, worksheet);
+    let row_height = stylesheet
+        .default_font()
+        .map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
+            crate::metrics::FontMetrics::of(&name, size)
+        })
+        .row_height;
+    write_dimension_and_views(&mut writer, worksheet, row_height);
     write_columns_and_rows(
         &mut writer,
         worksheet,
@@ -239,7 +245,9 @@ fn write_worksheet_properties(
 ///
 /// * `writer` - The XML writer to write to
 /// * `worksheet` - The worksheet containing dimension and view settings
-fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet) {
+///
+/// (`row_height`: of a row of the workbook's default font.)
+fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet, row_height: f64) {
     write_start_tag(
         writer,
         "dimension",
@@ -248,7 +256,9 @@ fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet)
     );
 
     worksheet.sheets_views().write_to(writer);
-    worksheet.sheet_format_properties().write_to(writer);
+    worksheet
+        .sheet_format_properties()
+        .write_to(writer, row_height);
 }
 
 /// Writes column definitions and row data including cell contents.
@@ -269,7 +279,14 @@ fn write_columns_and_rows(
     let mut column_dimensions = worksheet.columns().clone();
     column_dimensions
         .calculation_auto_width(worksheet.cell_collection(), worksheet.merged_ranges());
-    column_dimensions.write_to(writer, stylesheet);
+    let font = stylesheet
+        .default_font()
+        .map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
+            crate::metrics::FontMetrics::of(&name, size)
+        });
+    let default_width =
+        (worksheet.default_column_px(font) / font.digit_width * 256.0).trunc() / 256.0;
+    column_dimensions.write_to(writer, stylesheet, default_width);
 
     write_sheet_data(
         writer,
@@ -312,7 +329,7 @@ fn write_sheet_data(
     // (A row without a dimension is written as a row with nothing set.)
     let mut plain = Row::default();
     let mut write_row = |row_num: u32,
-                         cells_in_row: &mut dyn Iterator<Item = &Cell>,
+                         cells_in_row: &mut dyn Iterator<Item = (u32, &Cell)>,
                          first_last: Option<(u32, u32)>| {
         let row = if let Some(row) = rows.get(&row_num) {
             row.as_ref()
@@ -339,29 +356,22 @@ fn write_sheet_data(
             while let Some(before) = bare.next_if(|bare| *bare < row_num) {
                 write_row(before, &mut std::iter::empty(), None);
             }
-            let first = cells_in_row
-                .clone()
-                .next()
-                .map(|cell| cell.coordinate().col_num());
-            let last = cells_in_row
-                .clone()
-                .last()
-                .map(|cell| cell.coordinate().col_num());
+            let first = cells_in_row.clone().next().map(|(col, _)| col);
+            let last = cells_in_row.clone().last().map(|(col, _)| col);
             let mut cells_in_row = cells_in_row;
             write_row(row_num, &mut cells_in_row, first.zip(last));
         }
     } else {
-        let mut merged: std::collections::BTreeMap<u32, Vec<&Cell>> =
+        let mut merged: std::collections::BTreeMap<u32, Vec<(u32, &Cell)>> =
             std::collections::BTreeMap::new();
         for (row_num, cells_in_row) in cells.iter_rows() {
             merged.insert(row_num, cells_in_row.collect());
         }
-        for cell in &spilled {
-            let (col, row_num) = (cell.coordinate().col_num(), cell.coordinate().row_num());
-            let row = merged.entry(row_num).or_default();
-            match row.binary_search_by_key(&col, |c| c.coordinate().col_num()) {
-                Ok(i) => row[i] = cell,
-                Err(i) => row.insert(i, cell),
+        for (col, row_num, cell) in &spilled {
+            let row = merged.entry(*row_num).or_default();
+            match row.binary_search_by_key(col, |(c, _)| *c) {
+                Ok(i) => row[i] = (*col, cell),
+                Err(i) => row.insert(i, (*col, cell)),
             }
         }
         for (row_num, row) in merged {
@@ -370,8 +380,8 @@ fn write_sheet_data(
                     write_row(before, &mut std::iter::empty(), None);
                 }
             }
-            let first = row.first().map(|cell| cell.coordinate().col_num());
-            let last = row.last().map(|cell| cell.coordinate().col_num());
+            let first = row.first().map(|(col, _)| *col);
+            let last = row.last().map(|(col, _)| *col);
             write_row(row_num, &mut row.into_iter(), first.zip(last));
         }
     }
@@ -387,14 +397,11 @@ fn write_sheet_data(
 /// How the cells that say they share a formula are written
 /// ([`crate::helper::formula::shared_groups`]).
 fn build_formula_shared_list(cells: &Cells) -> HashMap<(u32, u32), Option<String>> {
-    crate::helper::formula::shared_groups(cells.iter_collection().filter_map(|cell| {
-        let formula = cell.cell_value().formula_obj()?;
-        Some((
-            cell.coordinate().col_num(),
-            cell.coordinate().row_num(),
-            formula,
-        ))
-    }))
+    crate::helper::formula::shared_groups(
+        cells
+            .iter()
+            .filter_map(|(col, row, cell)| Some((col, row, cell.cell_value().formula_obj()?))),
+    )
 }
 
 /// Writes worksheet features including protection, filters, merged cells, and
@@ -508,7 +515,7 @@ fn write_kept(writer: &mut InternalWriter, worksheet: &Worksheet, name: &str) {
 fn write_row_with_cells(
     writer: &mut InternalWriter,
     row: &Row,
-    cells_in_row: &mut dyn Iterator<Item = &Cell>,
+    cells_in_row: &mut dyn Iterator<Item = (u32, &Cell)>,
     first_last: Option<(u32, u32)>,
     shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
@@ -526,8 +533,10 @@ fn write_row_with_cells(
     // (In a row with a style, a cell without one has the default style,
     // not the row's: it is written even when it has nothing else.)
     let keep_empty = !row.style().is_empty();
-    for cell in cells_in_row {
+    let row_num = row.row_num();
+    for (col, cell) in cells_in_row {
         cell.write_to(
+            (col, row_num),
             writer,
             shared_string_table,
             stylesheet,
@@ -550,7 +559,8 @@ fn write_hyperlinks(
         return;
     }
     write_start_tag(writer, "hyperlinks", vec![], false);
-    for (coordinate, hyperlink) in worksheet.hyperlink_collection() {
+    for hyperlink in worksheet.hyperlinks() {
+        let coordinate = hyperlink.range().a1();
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         attributes.push(("ref", &coordinate).into());
         let r_id;
@@ -711,7 +721,7 @@ mod tests {
         let mut writer = setup_test_writer();
         let worksheet = setup_test_worksheet();
 
-        write_dimension_and_views(&mut writer, &worksheet);
+        write_dimension_and_views(&mut writer, &worksheet, 14.25);
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         assert!(result.contains("dimension"));
     }
@@ -746,8 +756,7 @@ mod tests {
         let mut writer = setup_test_writer();
         let mut row = Row::default();
         row.set_row_num(1);
-        let mut cell = Cell::default();
-        cell.set_coordinate("A1");
+        let cell = Cell::default();
         let mut shared_string_table = setup_shared_string_table();
         let mut stylesheet = setup_stylesheet();
         let formula_shared_list = HashMap::new();
@@ -755,7 +764,7 @@ mod tests {
         write_row_with_cells(
             &mut writer,
             &row,
-            &mut std::iter::once(&cell),
+            &mut std::iter::once((1, &cell)),
             Some((1, 1)),
             &mut shared_string_table,
             &mut stylesheet,
@@ -771,17 +780,17 @@ mod tests {
     fn test_write_hyperlinks() {
         let mut writer = setup_test_writer();
         let mut worksheet = setup_test_worksheet();
-        worksheet
-            .cell_mut("A1")
-            .hyperlink_mut()
+        let mut link = crate::Hyperlink::default();
+        link.set_range(gridcraft_core::RangeRef::parse("A1:B3").unwrap())
             .set_url("http://example.com");
+        worksheet.set_hyperlink(link);
         let mut rels = PartRelationships::new();
 
         write_hyperlinks(&mut writer, &worksheet, &mut rels);
 
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         assert!(
-            result.contains(r#"<hyperlink ref="A1" r:id="rId1"/>"#),
+            result.contains(r#"<hyperlink ref="A1:B3" r:id="rId1"/>"#),
             "{result}"
         );
         assert!(!rels.is_empty());

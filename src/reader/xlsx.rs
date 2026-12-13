@@ -55,6 +55,24 @@ mod worksheet_namespace;
 ///
 /// When the package or a part the model reads cannot be read.
 pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxError> {
+    read_package(reader, true)
+}
+
+/// Reads a workbook from a reader without the cells of its sheets (their
+/// rows, and the shared strings): what is drawn over the sheets, their
+/// controls, notes, page setup, names and the rest, read faster from a large
+/// workbook. The workbook cannot be written ([`XlsxError::CellsLeftOut`]).
+///
+/// # Errors
+///
+/// As [`read_reader`].
+pub fn read_reader_without_cells<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxError> {
+    let mut book = read_package(reader, false)?;
+    book.set_cells_left_out();
+    Ok(book)
+}
+
+fn read_package<R: io::Read + io::Seek>(reader: R, cells: bool) -> Result<Workbook, XlsxError> {
     let store = &PartStore::open(reader)?;
 
     let mut book = workbook::read(store)?;
@@ -111,7 +129,11 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
         }
     }
 
-    let shared_strings = &shared_strings::read(store)?;
+    let shared_strings = &if cells {
+        shared_strings::read(store)?
+    } else {
+        SharedStringTable::default()
+    };
     styles::read(store, &mut book)?;
 
     let stylesheet = book.stylesheet().clone();
@@ -130,6 +152,7 @@ pub fn read_reader<R: io::Read + io::Seek>(reader: R) -> Result<Workbook, XlsxEr
             shared_strings,
             &stylesheet,
             &cell_metadata,
+            cells,
         )?;
     }
 
@@ -161,6 +184,7 @@ fn read_sheet(
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
     cell_metadata: &CellMetadata,
+    cells: bool,
 ) -> Result<(), XlsxError> {
     let relationships = store.relationships(path);
     {
@@ -171,10 +195,11 @@ fn read_sheet(
             &relationships,
             shared_string_table,
             stylesheet,
+            cells,
         );
     }
     if !cell_metadata.is_empty() {
-        for cell in worksheet.cell_collection_mut().iter_mut() {
+        for (_, _, cell) in worksheet.cell_collection_mut().iter_mut() {
             cell.resolve_cell_metadata(cell_metadata);
         }
     }

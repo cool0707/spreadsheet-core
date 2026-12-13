@@ -29,29 +29,33 @@ use super::{
 };
 use crate::{
     drawingml::sizes::Sizes,
-    structs::drawing::{
-        BodyProperties,
-        EffectList,
-        Glow,
-        NoFill,
-        OuterShadow,
-        Outline,
-        Paragraph,
-        ParagraphProperties,
-        PercentageType,
-        PresetColor,
-        Reflection,
-        RgbColorModelHex,
-        Run,
-        RunProperties,
-        SchemeColor,
-        SchemeColorValues,
-        ShapeGuide,
-        SolidFill,
-        TextAlignmentTypeValues,
-        TextFontType,
-        TextWrappingValues,
-        Transform2D,
+    structs::{
+        ObjectId,
+        ShapeId,
+        drawing::{
+            BodyProperties,
+            EffectList,
+            Glow,
+            NoFill,
+            OuterShadow,
+            Outline,
+            Paragraph,
+            ParagraphProperties,
+            PercentageType,
+            PresetColor,
+            Reflection,
+            RgbColorModelHex,
+            Run,
+            RunProperties,
+            SchemeColor,
+            SchemeColorValues,
+            ShapeGuide,
+            SolidFill,
+            TextAlignmentTypeValues,
+            TextFontType,
+            TextWrappingValues,
+            Transform2D,
+        },
     },
     tree::{
         Node,
@@ -183,7 +187,8 @@ pub struct ObjectEdit {
     /// Its new name.
     pub rename:        Option<String>,
     pub hidden:        Option<bool>,
-    /// The macro it runs when clicked (`Some(None)`: none).
+    /// The macro it runs when clicked (`Module1.run`; `Some(None)`: none).
+    /// Written as Excel writes it (`[0]!Module1.run`).
     pub macro_name:    Option<Option<String>>,
 }
 
@@ -219,7 +224,7 @@ impl ObjectEdit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which<'a> {
     Name(&'a str),
-    Id(u32),
+    Id(ObjectId),
 }
 
 /// Why an object was not changed (nothing of it is then).
@@ -261,6 +266,8 @@ pub enum EditError {
     /// In a group: its placement, printing, locking and order are the
     /// group's.
     InGroup,
+    /// Another object of the drawing has the new name (whatever its case).
+    NameTaken,
 }
 
 impl fmt::Display for EditError {
@@ -287,6 +294,7 @@ impl fmt::Display for EditError {
             Self::InGroup => {
                 "in a group: its placement, printing, locking and order are the group's"
             }
+            Self::NameTaken => "another object has the name",
         })
     }
 }
@@ -721,6 +729,15 @@ impl DrawingAnchor {
     fn set_macro(&mut self, name: &str) {
         if let Some(mut o) = self.obj() {
             o.set_macro(name);
+        } else if let Some(tree) = self.content_mut().other.as_deref_mut() {
+            // (A frame kept as read: a chart's, a diagram's.)
+            let root = tree.root();
+            let object = std::iter::once(root)
+                .chain(tree.children(root))
+                .find(|&n| tree.local_name(n).is_some_and(|l| OBJECTS.contains(&l)));
+            if let Some(n) = object {
+                tree.set_attribute(n, "macro", name);
+            }
         }
     }
 
@@ -780,7 +797,11 @@ fn properties(a: &mut DrawingAnchor, edit: &ObjectEdit) -> Result<(), EditError>
         a.set_locks_text(on);
     }
     if let Some(m) = &edit.macro_name {
-        a.set_macro(m.as_deref().unwrap_or(""));
+        a.set_macro(
+            &m.as_deref()
+                .map(crate::structs::control_edit::macro_value)
+                .unwrap_or_default(),
+        );
     }
     if let Some(h) = edit.hidden {
         a.set_hidden(h);
@@ -1370,6 +1391,30 @@ fn member_path(g: &GroupShape, id: u32, path: &mut Vec<usize>) -> bool {
     false
 }
 
+/// The name of the object `id` of a group (in it or in a group in it).
+fn member_name(g: &GroupShape, id: u32) -> Option<String> {
+    for item in g.items() {
+        if item_id(item) == Some(id) {
+            let mut names = Vec::new();
+            match item {
+                GroupItem::Group(inner) => group_names(inner, &mut names),
+                GroupItem::Other(tree) => tree_names(tree, tree.root(), &mut names),
+                _ => names.extend(
+                    item.non_visual_drawing_properties()
+                        .map(|nv| nv.name().to_string()),
+                ),
+            }
+            return names.into_iter().next();
+        }
+        if let GroupItem::Group(inner) = item {
+            if let Some(name) = member_name(inner, id) {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
 /// The group at the end of `path` (items of groups) from `top`.
 fn group_at<'a>(top: &'a mut GroupShape, path: &[usize]) -> &'a mut GroupShape {
     let mut g = top;
@@ -1551,7 +1596,11 @@ fn edit_member(
         if obj.kind() == Kind::Group {
             return Err(EditError::NoMacro);
         }
-        obj.set_macro(m.as_deref().unwrap_or(""));
+        obj.set_macro(
+            &m.as_deref()
+                .map(crate::structs::control_edit::macro_value)
+                .unwrap_or_default(),
+        );
     }
     if let Some(name) = &edit.rename {
         obj.nv().set_name(name.as_str());
@@ -1577,6 +1626,17 @@ impl DrawingItem {
                 alternate.anchors().any(|a| a.content().mirrors_control())
             }
             Self::Anchor(_) => false,
+        }
+    }
+
+    /// The control (or embedded object) it is the mirror of: the number of
+    /// its VML shape.
+    fn control(&self) -> Option<ShapeId> {
+        match self {
+            Self::Alternate(alternate) => alternate
+                .anchors()
+                .find_map(|a| a.content().control_shape_id()),
+            Self::Anchor(_) => None,
         }
     }
 
@@ -1636,13 +1696,27 @@ impl WorksheetDrawing {
     ) -> Result<(), EditError> {
         let is_it = |item: &DrawingItem| {
             item.id_name().is_some_and(|(id, name)| match which {
-                Which::Id(n) => id == n,
+                Which::Id(n) => id == n.0,
                 Which::Name(n) => name == n,
             })
         };
+        // A name no other object has (Excel and VBA tell them apart by it,
+        // whatever its case).
+        if let Some(new) = &edit.rename {
+            let own = match which {
+                Which::Name(n) => Some(n.to_string()),
+                Which::Id(id) => self.name_of(id.0),
+            };
+            let new = new.to_lowercase();
+            let same = |n: &String| n.to_lowercase() == new;
+            let taken = self.object_names().iter().filter(|n| same(n)).count();
+            if taken > usize::from(own.as_ref().is_some_and(same)) {
+                return Err(EditError::NameTaken);
+            }
+        }
         let Some(at) = self.items().iter().position(is_it) else {
             return match which {
-                Which::Id(id) => self.edit_group_member(sizes, id, edit),
+                Which::Id(id) => self.edit_group_member(sizes, id.0, edit),
                 Which::Name(_) => Err(EditError::NotFound),
             };
         };
@@ -1832,12 +1906,12 @@ pub(crate) struct MirrorSettings<'a> {
 }
 
 /// Whether the object of an anchor is the mirror of the control `id`.
-fn mirrors_id(c: &super::AnchorContent, id: u32) -> bool {
+fn mirrors_id(c: &super::AnchorContent, id: ShapeId) -> bool {
     c.shape.as_ref().is_some_and(|s| {
         s.non_visual_shape_properties()
             .non_visual_drawing_properties()
             .control_shape_id()
-            == id
+            == Some(id)
     })
 }
 
@@ -1846,7 +1920,7 @@ impl WorksheetDrawing {
     /// `_x0000_s1025`) is: the `mc:AlternateContent` (of
     /// `alternate_content_collection`) Excel 2010 and later write it in
     /// (those written without one are read into one).
-    pub(crate) fn control_mirror(&self, id: u32) -> Option<usize> {
+    pub(crate) fn control_mirror(&self, id: ShapeId) -> Option<usize> {
         self.alternate_content_collection()
             .iter()
             .position(|k| k.anchors().any(|a| mirrors_id(a.content(), id)))
@@ -1854,7 +1928,7 @@ impl WorksheetDrawing {
 
     /// The name of the mirror of the control (or embedded object) whose
     /// shape is `id`.
-    pub(crate) fn mirror_name(&self, id: u32) -> Option<String> {
+    pub(crate) fn mirror_name(&self, id: ShapeId) -> Option<String> {
         self.alternate_content_collection()
             .iter()
             .flat_map(|k| k.anchors())
@@ -1872,7 +1946,7 @@ impl WorksheetDrawing {
 
     /// The number of the shape of the control whose mirror in the drawing
     /// is named `name` (1025 of `_x0000_s1025`).
-    pub(crate) fn mirror_named(&self, name: &str) -> Option<u32> {
+    pub(crate) fn mirror_named(&self, name: &str) -> Option<ShapeId> {
         self.alternate_content_collection()
             .iter()
             .flat_map(|k| k.anchors())
@@ -1883,8 +1957,25 @@ impl WorksheetDrawing {
                     .as_ref()?
                     .non_visual_shape_properties()
                     .non_visual_drawing_properties();
-                (nv.control_shape_id() != 0 && nv.name() == name).then(|| nv.control_shape_id())
+                nv.control_shape_id().filter(|_| nv.name() == name)
             })
+    }
+
+    /// The name of the object `id` (one of a group too).
+    fn name_of(&self, id: u32) -> Option<String> {
+        for item in self.items() {
+            if let Some((i, name)) = item.id_name() {
+                if i == id {
+                    return Some(name);
+                }
+            }
+            if let Some(g) = item.group() {
+                if let Some(name) = member_name(g, id) {
+                    return Some(name);
+                }
+            }
+        }
+        None
     }
 
     /// The names of the objects of the drawing (and of those in groups).
@@ -1903,7 +1994,7 @@ impl WorksheetDrawing {
     fn each_mirror_anchor(
         &mut self,
         m: Option<usize>,
-        id: u32,
+        id: ShapeId,
         f: &mut dyn FnMut(&mut DrawingAnchor),
     ) {
         match m {
@@ -1924,7 +2015,7 @@ impl WorksheetDrawing {
 
     /// The mirror `m` of the control `id` moved and sized to the box `b`
     /// (px): every anchor of it, and the transforms of their objects.
-    pub(crate) fn place_mirror(&mut self, m: Option<usize>, id: u32, sizes: &Sizes, b: Bx) {
+    pub(crate) fn place_mirror(&mut self, m: Option<usize>, id: ShapeId, sizes: &Sizes, b: Bx) {
         self.each_mirror_anchor(m, id, &mut |a| {
             a.set_bx(sizes, b);
             a.set_xfrm(b);
@@ -1932,7 +2023,7 @@ impl WorksheetDrawing {
     }
 
     /// The names the mirror `m` of the control `id` has.
-    pub(crate) fn mirror_names(&mut self, m: Option<usize>, id: u32) -> Vec<String> {
+    pub(crate) fn mirror_names(&mut self, m: Option<usize>, id: ShapeId) -> Vec<String> {
         let mut out = Vec::new();
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(mut o) = a.obj() {
@@ -1943,13 +2034,13 @@ impl WorksheetDrawing {
     }
 
     /// The mirror `m` of the control `id` named `name`.
-    pub(crate) fn rename_mirror(&mut self, m: Option<usize>, id: u32, name: &str) {
+    pub(crate) fn rename_mirror(&mut self, m: Option<usize>, id: ShapeId, name: &str) {
         self.each_mirror_anchor(m, id, &mut |a| a.set_name(name));
     }
 
     /// The text of the mirror `m` of the control `id` replaced (its
     /// shapes').
-    pub(crate) fn mirror_text(&mut self, m: Option<usize>, id: u32, text: &str) {
+    pub(crate) fn mirror_text(&mut self, m: Option<usize>, id: ShapeId, text: &str) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(Obj::Shape(sp)) = a.obj() {
                 set_text(sp, text);
@@ -1961,7 +2052,7 @@ impl WorksheetDrawing {
     /// anchor's `editAs` (of two cells), its `clientData`'s
     /// `fPrintsWithSheet` and `fLocksWithSheet`, its shape's `fLocksText`
     /// ("0" when off).
-    pub(crate) fn mirror_settings(&mut self, m: Option<usize>, id: u32, s: MirrorSettings<'_>) {
+    pub(crate) fn mirror_settings(&mut self, m: Option<usize>, id: ShapeId, s: MirrorSettings<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(p) = s.placement {
                 a.set_edit_as(p);
@@ -1980,7 +2071,7 @@ impl WorksheetDrawing {
     /// The text of the mirror `m` of the form button `id` formatted as its
     /// VML text box: its runs' font, its paragraphs' alignment, its body's
     /// vertical anchor and insets.
-    pub(crate) fn mirror_format(&mut self, m: Option<usize>, id: u32, f: &MirrorFormat<'_>) {
+    pub(crate) fn mirror_format(&mut self, m: Option<usize>, id: ShapeId, f: &MirrorFormat<'_>) {
         self.each_mirror_anchor(m, id, &mut |a| {
             if let Some(Obj::Shape(sp)) = a.obj() {
                 if let Some(body) = sp.text_body_mut() {
@@ -2093,7 +2184,8 @@ fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
             rpr.set_italic(flag(i));
         }
         if let Some(u) = st.underline {
-            rpr.set_other_attribute("u", if u { "sng" } else { "none" });
+            rpr.unknown_mut()
+                .set_attribute("u", Some(if u { "sng" } else { "none" }));
         }
         if let Some(k) = st.strike {
             rpr.set_strike(if k { "sngStrike" } else { "noStrike" });
@@ -2131,8 +2223,8 @@ fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
 /// [`WorksheetDrawing::listed_objects`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedObject {
-    /// Its id (`cNvPr/@id`; a control's mirror's, its shape's number).
-    pub id:      u32,
+    /// Its id (`cNvPr/@id`).
+    pub id:      ObjectId,
     /// Its name (`cNvPr/@name`).
     pub name:    String,
     /// The text of a shape (its paragraphs a line each); empty for the
@@ -2141,8 +2233,9 @@ pub struct ListedObject {
     /// The cell its top left corner is in (column, row; from 0), of an
     /// anchor of cells.
     pub from:    Option<(u32, u32)>,
-    /// The mirror of a form or `ActiveX` control.
-    pub control: bool,
+    /// The control (form or `ActiveX`) it is the mirror of: the number of
+    /// its VML shape (the same as `id`, as Excel writes the mirrors).
+    pub control: Option<ShapeId>,
 }
 
 impl WorksheetDrawing {
@@ -2156,7 +2249,7 @@ impl WorksheetDrawing {
             let Some((id, name)) = item.id_name() else {
                 continue;
             };
-            let control = item.is_control();
+            let control = item.control();
             let first = item.first();
             let from = first
                 .and_then(DrawingAnchor::from_marker)
@@ -2173,13 +2266,50 @@ impl WorksheetDrawing {
                 })
                 .unwrap_or_default();
             out.push(ListedObject {
-                id,
+                id: ObjectId(id),
                 name,
-                text: if control { String::new() } else { text },
+                text: if control.is_some() {
+                    String::new()
+                } else {
+                    text
+                },
                 from,
                 control,
             });
         }
         out
+    }
+}
+
+impl WorksheetDrawing {
+    /// Its objects placed again after rows or columns changed their sizes
+    /// (from `was` to `now`) as Excel places them: one that neither moves
+    /// nor sizes with the cells (`editAs="absolute"`) stays where it was on
+    /// the sheet; one that moves but does not size (`editAs="oneCell"`)
+    /// keeps its size from where its cell now is; the others stretch with
+    /// their cells (their markers stay). Returns whether it has one that
+    /// does not size with the cells.
+    pub fn keep_placed(&mut self, was: &Sizes, now: &Sizes) -> bool {
+        let mut moved = false;
+        for a in self.anchors_mut() {
+            let DrawingAnchor::Two(two) = a else { continue };
+            let b = match two.edit_as() {
+                EditAsValues::Absolute => a.bx(was),
+                EditAsValues::OneCell => {
+                    let (x0, y0, x1, y1) = a.bx(was);
+                    let DrawingAnchor::Two(two) = &*a else {
+                        continue;
+                    };
+                    let (x, y) = marker_xy(now, two.from_marker());
+                    (x, y, x + (x1 - x0), y + (y1 - y0))
+                }
+                EditAsValues::TwoCell => continue,
+            };
+            // (Written again even where its box reads the same: an offset past
+            // the end of a column made narrower goes into the next.)
+            a.set_bx(now, b);
+            moved = true;
+        }
+        moved
     }
 }

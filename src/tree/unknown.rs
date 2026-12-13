@@ -447,6 +447,40 @@ impl Unknown {
             .flat_map(|d| d.attributes.iter().map(|(k, v)| (&**k, &**v)))
     }
 
+    /// The value of the attribute kept named `name` (as written).
+    #[must_use]
+    pub fn attribute(&self, name: &str) -> Option<&str> {
+        self.attributes().find(|(k, _)| *k == name).map(|(_, v)| v)
+    }
+
+    /// Sets (`Some`) or takes away (`None`) the attribute kept named `name`:
+    /// a new one is written after those read.
+    pub fn set_attribute(&mut self, name: &str, value: Option<&str>) {
+        match value {
+            Some(v) => {
+                let data = self.0.get_or_insert_default();
+                match data.attributes.iter_mut().find(|(k, _)| &**k == name) {
+                    Some(entry) => entry.1 = v.into(),
+                    None => data.attributes.push((name.into(), v.into())),
+                }
+            }
+            None => {
+                if let Some(data) = &mut self.0 {
+                    data.attributes.retain(|(k, _)| &**k != name);
+                }
+            }
+        }
+    }
+
+    /// Keeps an attribute as read (one without a prefix, or one whose
+    /// prefix the part declares where it is written).
+    pub(crate) fn keep_attribute(&mut self, name: &str, value: &str) {
+        self.0
+            .get_or_insert_default()
+            .attributes
+            .push((name.into(), value.into()));
+    }
+
     /// Keeps the attributes of `start` that are not in `known` (nor
     /// declarations of namespaces).
     pub(crate) fn read_attributes(&mut self, start: &BytesStart<'_>, known: &[&[u8]]) {

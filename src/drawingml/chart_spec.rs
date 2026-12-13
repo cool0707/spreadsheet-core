@@ -26,6 +26,7 @@ use crate::{
     Worksheet,
     structs::{
         CellRawValue,
+        ObjectId,
         drawing::spreadsheet::{
             AddError,
             AddObject,
@@ -35,9 +36,9 @@ use crate::{
             ObjectPlace,
         },
     },
-    xml_tree::{
-        self,
-        Node,
+    tree::{
+        Element,
+        Tree,
     },
 };
 
@@ -626,27 +627,13 @@ pub enum SourceCell {
 
 // ------------------------------------------------------------------ reading
 
-fn collect<'a>(el: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
-    for c in &el.children {
-        if c.name == name {
-            out.push(c);
-        } else {
-            collect(c, name, out);
-        }
-    }
-}
-
 /// The text of a title written in the chart (`c:tx/c:rich`), its paragraphs
 /// on lines of their own; None for a title without one.
-fn rich_text(title: &Node) -> Option<String> {
+fn rich_text(title: Element<'_>) -> Option<String> {
     let rich = title.child("tx")?.child("rich")?;
     let lines: Vec<String> = rich
         .children("p")
-        .map(|p| {
-            let mut runs = Vec::new();
-            collect(p, "t", &mut runs);
-            runs.into_iter().map(|t| t.text.as_str()).collect()
-        })
+        .map(|p| p.find_all("t").into_iter().map(Element::text).collect())
         .collect();
     Some(lines.join("\n"))
 }
@@ -657,24 +644,23 @@ impl ChartSpec {
     /// values written in the chart).
     #[must_use]
     pub fn read(doc: &str) -> Option<ChartSpec> {
-        let root = xml_tree::parse(doc.as_bytes())?;
-        let chart = root.child("chart")?;
+        let tree = Tree::read(doc.as_bytes())?;
+        let chart = tree.top()?.child("chart")?;
         let plot = chart.child("plotArea")?;
-        let groups: Vec<&Node> = plot
-            .children
-            .iter()
-            .filter(|c| c.name.ends_with("Chart"))
+        let groups: Vec<Element<'_>> = plot
+            .elements()
+            .filter(|c| c.name().ends_with("Chart"))
             .collect();
         let [g] = groups.as_slice() else {
             return None;
         };
-        let on = |n: Option<&Node>| n.is_some_and(|n| n.flag("val", true));
-        let sers: Vec<&Node> = g.children("ser").collect();
+        let on = |n: Option<Element<'_>>| n.is_some_and(|n| n.flag("val", true));
+        let sers: Vec<Element<'_>> = g.children("ser").collect();
         let grouping = match g.val("grouping").unwrap_or_default() {
             "stacked" => Grouping::Stacked,
             "percentStacked" => Grouping::Percent,
             // (A 3-D column chart whose series stand behind one another.)
-            "standard" if g.name == "bar3DChart" => return None,
+            "standard" if g.name() == "bar3DChart" => return None,
             _ => Grouping::Plain,
         };
         // (Lines without markers: the first series says none.)
@@ -684,10 +670,10 @@ impl ChartSpec {
                 .is_none_or(|m| m.val("symbol") != Some("none")),
             None => on(g.child("marker")),
         };
-        let group = match g.name.as_str() {
+        let group = match g.name() {
             "barChart" | "bar3DChart" => Group::Bar {
                 across:  g.val("barDir") == Some("bar"),
-                three_d: g.name == "bar3DChart",
+                three_d: g.name() == "bar3DChart",
             },
             "lineChart" => Group::Line {
                 markers,
@@ -741,9 +727,9 @@ impl ChartSpec {
             _ => return None,
         };
         let kind = ChartKind::of(group, grouping)?;
-        let formula = |el: Option<&Node>| -> Option<String> {
+        let formula = |el: Option<Element<'_>>| -> Option<String> {
             el?.find("f")
-                .map(|f| f.text.clone())
+                .map(|f| f.text().into_owned())
                 .filter(|f| !f.trim().is_empty())
         };
         let mut series = Vec::new();
@@ -752,7 +738,7 @@ impl ChartSpec {
                 None => None,
                 Some(tx) => match (formula(Some(tx)), tx.child("v")) {
                     (Some(f), _) => Some(SeriesName::Cells(f)),
-                    (None, Some(v)) => Some(SeriesName::Text(v.text.clone())),
+                    (None, Some(v)) => Some(SeriesName::Text(v.text().into_owned())),
                     (None, None) => None,
                 },
             };
@@ -775,7 +761,10 @@ impl ChartSpec {
                                 }
                                 texts.resize(i + 1, String::new());
                             }
-                            texts[i] = pt.child("v").map(|v| v.text.clone()).unwrap_or_default();
+                            texts[i] = pt
+                                .child("v")
+                                .map(|v| v.text().into_owned())
+                                .unwrap_or_default();
                         }
                         Some(Categories::Texts(texts))
                     }
@@ -801,9 +790,9 @@ impl ChartSpec {
         // The titles of the axes: of the categories (in a chart of x and y
         // values, the axis at the bottom) and of the values.
         let (mut category_title, mut value_title) = (None, None);
-        for axis in &plot.children {
+        for axis in plot.elements() {
             let text = axis.child("title").and_then(rich_text);
-            match axis.name.as_str() {
+            match axis.name() {
                 "catAx" | "dateAx" => category_title = category_title.or(text),
                 "valAx" if kind.xy() && matches!(axis.val("axPos"), Some("b" | "t")) => {
                     category_title = category_title.or(text);
@@ -1607,7 +1596,7 @@ impl Workbook {
         place: Option<ObjectPlace>,
         name: ObjectName,
         lang: &str,
-    ) -> Result<u32, AddError> {
+    ) -> Result<ObjectId, AddError> {
         let xml = self.chart_xml(sheet, spec, lang).into_bytes();
         let add = AddObject {
             object: NewObject::Chart { xml },
@@ -1629,7 +1618,7 @@ impl Workbook {
     pub fn set_chart(
         &mut self,
         sheet: usize,
-        id: u32,
+        id: ObjectId,
         spec: &ChartSpec,
         lang: &str,
     ) -> Result<(), EditError> {
@@ -1645,7 +1634,7 @@ impl Worksheet {
     /// The chart `id` of the sheet; None when there is none, or it is one
     /// that is not made here ([`ChartSpec::read`]).
     #[must_use]
-    pub fn chart_spec(&self, id: u32) -> Option<ChartSpec> {
+    pub fn chart_spec(&self, id: ObjectId) -> Option<ChartSpec> {
         ChartSpec::read(&self.worksheet_drawing().chart_xml(id)?)
     }
 }

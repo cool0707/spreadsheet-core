@@ -49,13 +49,6 @@ impl GradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use flip()")]
-    pub fn get_flip(&self) -> &TileFlipValues {
-        self.flip()
-    }
-
-    #[inline]
     pub fn set_flip(&mut self, value: TileFlipValues) -> &mut GradientFill {
         self.flip.set_value(value);
         self
@@ -65,13 +58,6 @@ impl GradientFill {
     #[must_use]
     pub fn rotate_with_shape(&self) -> bool {
         self.rotate_with_shape.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rotate_with_shape()")]
-    pub fn get_rotate_with_shape(&self) -> bool {
-        self.rotate_with_shape()
     }
 
     #[inline]
@@ -87,21 +73,8 @@ impl GradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use gradient_stop_list()")]
-    pub fn get_gradient_stop_list(&self) -> &GradientStopList {
-        self.gradient_stop_list()
-    }
-
-    #[inline]
     pub fn gradient_stop_list_mut(&mut self) -> &mut GradientStopList {
         &mut self.gradient_stop_list
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use gradient_stop_list_mut()")]
-    pub fn get_gradient_stop_list_mut(&mut self) -> &mut GradientStopList {
-        self.gradient_stop_list_mut()
     }
 
     #[inline]
@@ -117,21 +90,8 @@ impl GradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use linear_gradient_fill()")]
-    pub fn get_linear_gradient_fill(&self) -> Option<&LinearGradientFill> {
-        self.linear_gradient_fill()
-    }
-
-    #[inline]
     pub fn linear_gradient_fill_mut(&mut self) -> Option<&mut LinearGradientFill> {
         self.linear_gradient_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use linear_gradient_fill_mut()")]
-    pub fn get_linear_gradient_fill_mut(&mut self) -> Option<&mut LinearGradientFill> {
-        self.linear_gradient_fill_mut()
     }
 
     #[inline]
@@ -147,21 +107,8 @@ impl GradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tile_rectangle()")]
-    pub fn get_tile_rectangle(&self) -> Option<&TileRectangle> {
-        self.tile_rectangle()
-    }
-
-    #[inline]
     pub fn tile_rectangle_mut(&mut self) -> Option<&mut TileRectangle> {
         self.tile_rectangle.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use tile_rectangle_mut()")]
-    pub fn get_tile_rectangle_mut(&mut self) -> Option<&mut TileRectangle> {
-        self.tile_rectangle_mut()
     }
 
     #[inline]

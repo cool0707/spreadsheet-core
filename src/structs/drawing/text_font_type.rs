@@ -34,13 +34,6 @@ impl TextFontType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use typeface()")]
-    pub fn get_typeface(&self) -> &str {
-        self.typeface()
-    }
-
-    #[inline]
     pub fn set_typeface<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.typeface.set_value(value.into());
         self
@@ -50,13 +43,6 @@ impl TextFontType {
     #[must_use]
     pub fn pitch_family(&self) -> &str {
         self.pitch_family.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pitch_family()")]
-    pub fn get_pitch_family(&self) -> &str {
-        self.pitch_family()
     }
 
     #[inline]
@@ -72,13 +58,6 @@ impl TextFontType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use charset()")]
-    pub fn get_charset(&self) -> &str {
-        self.charset()
-    }
-
-    #[inline]
     pub fn set_charset<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.charset.set_value(value.into());
         self
@@ -88,13 +67,6 @@ impl TextFontType {
     #[must_use]
     pub fn panose(&self) -> &str {
         self.panose.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use panose()")]
-    pub fn get_panose(&self) -> &str {
-        self.panose()
     }
 
     #[inline]

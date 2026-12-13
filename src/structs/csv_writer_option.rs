@@ -15,13 +15,6 @@ impl CsvWriterOption {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use csv_encode_value()")]
-    pub fn get_csv_encode_value(&self) -> &CsvEncodeValues {
-        self.csv_encode_value()
-    }
-
-    #[inline]
     pub fn set_csv_encode_value(&mut self, value: CsvEncodeValues) -> &mut Self {
         self.csv_encode_values.set_value(value);
         self
@@ -34,13 +27,6 @@ impl CsvWriterOption {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use wrap_with_char()")]
-    pub fn get_wrap_with_char(&self) -> &str {
-        self.wrap_with_char()
-    }
-
-    #[inline]
     pub fn set_wrap_with_char<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.wrap_with_char = value.into().into_boxed_str();
         self
@@ -50,13 +36,6 @@ impl CsvWriterOption {
     #[must_use]
     pub fn do_trim(&self) -> bool {
         self.do_trim
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use do_trim()")]
-    pub fn get_do_trim(&self) -> bool {
-        self.do_trim()
     }
 
     #[inline]

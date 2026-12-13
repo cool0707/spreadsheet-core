@@ -37,8 +37,10 @@
 //! No DTD or entities beyond those of XML (a workbook has none), no parser
 //! but `quick_xml`'s, no HTML and no Unicode normalization.
 //!
-//! [`xml_tree`](crate::xml_tree) stays as it is: a read-only tree of local
-//! names, for drawing what a part holds.
+//! A part read to be looked at rather than kept (a drawing to draw, a chart,
+//! VML, a theme) is read with [`Tree::read`] and its kin, which leave out
+//! elements nested too deep, and its elements are read by local name
+//! ([`Element`]).
 //!
 //! A tree read from inside a part ([`Tree::read_element`]) remembers the
 //! namespaces declared around it ([`Context`]), and declares those its
@@ -223,6 +225,30 @@ pub struct ReadOptions {
     /// VML (and its HTML in text boxes) has `<br>` without an end: read it
     /// as an empty element, and close it where the element around it ends.
     pub lenient_br: bool,
+    /// What can be read of input that is not well-formed: up to the first
+    /// error (or the end, elements left open), as if it ended there.
+    pub partial:    bool,
+    /// Elements nested deeper than this (the top element is at 1) are left
+    /// out, with what is in them: for a tree a reader walks recursively,
+    /// read from a file that comes from anywhere ([`MAX_DEPTH`]).
+    pub max_depth:  Option<usize>,
+}
+
+/// How deep the elements of a tree read to be looked at
+/// ([`Tree::read`]) are kept.
+pub const MAX_DEPTH: usize = 256;
+
+impl ReadOptions {
+    /// For a tree read to be looked at ([`Tree::read`]): elements nested
+    /// deeper than [`MAX_DEPTH`] left out.
+    #[must_use]
+    pub const fn bounded() -> Self {
+        Self {
+            lenient_br: false,
+            partial:    false,
+            max_depth:  Some(MAX_DEPTH),
+        }
+    }
 }
 
 /// An XML tree. See the module.
@@ -810,9 +836,81 @@ impl Tree {
         let mut tree = Self::with_room(xml.len() / 16, xml.len() / 2);
         let mut reader = Reader::from_reader(xml);
         reader.config_mut().check_end_names = !options.lenient_br;
-        tree.read_into(&mut Slice(reader), TOP, false, options)?;
+        tree.read_into(&mut Slice(reader), TOP, 0, false, options)?;
         tree.fit();
         Ok(tree)
+    }
+
+    /// A part read to be looked at (a drawing, a chart, VML, a theme, the
+    /// relationships of a part): its elements are read by local name
+    /// ([`Self::top`], [`Element`]). Elements nested deeper than
+    /// [`MAX_DEPTH`] are left out, so that a reader may walk it
+    /// recursively whatever the file. `None` when it is not well-formed or
+    /// has no element.
+    #[must_use]
+    pub fn read(xml: &[u8]) -> Option<Self> {
+        Self::parse_with(xml, ReadOptions::bounded())
+            .ok()
+            .filter(|t| t.document_element().is_some())
+    }
+
+    /// As [`Self::read`], as much of it as can be read: up to the first
+    /// error, or the end with elements left open. `None` when no element
+    /// was read.
+    #[must_use]
+    pub fn read_partial(xml: &[u8]) -> Option<Self> {
+        let options = ReadOptions {
+            partial: true,
+            ..ReadOptions::bounded()
+        };
+        Self::parse_with(xml, options)
+            .ok()
+            .filter(|t| t.document_element().is_some())
+    }
+
+    /// As [`Self::read_partial`], with end tags not matched against their
+    /// start (each end closes the innermost open element) and `<br>` read
+    /// as empty: VML, which old writers do not always write well-formed.
+    #[must_use]
+    pub fn read_lenient(xml: &[u8]) -> Option<Self> {
+        let options = ReadOptions {
+            lenient_br: true,
+            partial: true,
+            ..ReadOptions::bounded()
+        };
+        Self::parse_with(xml, options)
+            .ok()
+            .filter(|t| t.document_element().is_some())
+    }
+
+    /// The element of the start tag `start` (or `<x/>`) alone, without what
+    /// is in it: its name and attributes, for a reader that streams a part
+    /// ([`Self::top`]). Attributes that cannot be read are left out.
+    #[must_use]
+    pub fn of_start(start: &BytesStart<'_>) -> Self {
+        let mut tree = Self::new();
+        // (What was read before an attribute that cannot be read is kept.)
+        drop(tree.read_start(start, TOP));
+        tree.fit();
+        tree
+    }
+
+    /// The element `start` that `reader` (which streams a part) just read
+    /// (`empty`: it was `<x/>`) and what is in it, to look at as
+    /// [`Self::read_partial`] reads a part: what was read when the part
+    /// ends before it does or is not well-formed.
+    #[must_use]
+    pub fn read_subtree<R: io::BufRead>(
+        reader: &mut Reader<R>,
+        start: &BytesStart<'_>,
+        empty: bool,
+    ) -> Self {
+        let options = ReadOptions {
+            partial: true,
+            ..ReadOptions::bounded()
+        };
+        Self::read_element_with(reader, start, empty, &Context::default(), options)
+            .unwrap_or_default()
     }
 
     /// Reads the element `start` that `reader` just read (`empty`: it was
@@ -845,13 +943,17 @@ impl Tree {
     ) -> Result<Self, TreeError> {
         let mut tree = Self::new();
         tree.context = context.clone();
-        let element = tree.read_start(start, TOP)?;
+        let element = match tree.read_start(start, TOP) {
+            Ok(element) => element,
+            Err(e) if !options.partial => return Err(e),
+            Err(_) => return Ok(tree),
+        };
         if !empty {
             let mut source = Stream {
                 reader,
                 buf: Vec::new(),
             };
-            tree.read_into(&mut source, element, true, options)?;
+            tree.read_into(&mut source, element, 1, true, options)?;
         }
         tree.fit();
         Ok(tree)
@@ -866,23 +968,61 @@ impl Tree {
         self.names.shrink_to_fit();
     }
 
-    /// Reads the children of `top` until its end (`until`; or to the end of
-    /// the input).
+    /// Reads the children of `top` (`depth` deep: 0 for the root) until its
+    /// end (`until`; or to the end of the input). Read `partial`ly, an
+    /// error ends it as the end of the input would.
     fn read_into<S: Source>(
         &mut self,
         source: &mut S,
         top: u32,
+        depth: usize,
+        until: bool,
+        options: ReadOptions,
+    ) -> Result<(), TreeError> {
+        match self.read_children(source, top, depth, until, options) {
+            Err(_) if options.partial => Ok(()),
+            out => out,
+        }
+    }
+
+    fn read_children<S: Source>(
+        &mut self,
+        source: &mut S,
+        top: u32,
+        mut depth: usize,
         until: bool,
         options: ReadOptions,
     ) -> Result<(), TreeError> {
         let br = |name: &[u8]| options.lenient_br && name == b"br";
+        let max = options.max_depth.unwrap_or(usize::MAX);
         let mut current = top;
+        // Elements open below `max_depth`, left out.
+        let mut skipped = 0usize;
         loop {
-            match source.next()? {
+            let event = source.next()?;
+            if skipped > 0 {
+                match event {
+                    Event::Start(e) if !br(e.name().into_inner()) => skipped += 1,
+                    Event::End(e) if !br(e.name().into_inner()) => skipped -= 1,
+                    Event::Eof => {
+                        return if options.partial {
+                            Ok(())
+                        } else {
+                            Err(TreeError::Unbalanced)
+                        };
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            match event {
+                Event::Start(e) if depth >= max && !br(e.name().into_inner()) => skipped = 1,
+                Event::Start(e) | Event::Empty(e) if depth >= max => drop(e),
                 Event::Start(e) => {
                     let node = self.read_start(&e, current)?;
                     if !br(e.name().into_inner()) {
                         current = node;
+                        depth += 1;
                     }
                 }
                 Event::Empty(e) => {
@@ -906,6 +1046,7 @@ impl Tree {
                         };
                     }
                     current = d.parent;
+                    depth -= 1;
                 }
                 Event::Text(t) => {
                     let bytes: &[u8] = &t;
@@ -2153,8 +2294,15 @@ fn escape_attribute<S: Sink>(s: &str, out: &mut S) {
     out.put(&s[from..]);
 }
 
+mod element;
 mod unknown;
 
+pub use element::Element;
+#[cfg(test)]
+pub(crate) use element::{
+    parse,
+    parse_lenient,
+};
 pub use unknown::Unknown;
 pub(crate) use unknown::{
     NamespaceScope,

@@ -38,14 +38,12 @@ impl Selection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pane()")]
-    pub fn get_pane(&self) -> &PaneValues {
-        self.pane()
-    }
-
-    #[inline]
     pub fn set_pane(&mut self, value: PaneValues) -> &mut Self {
+        // (The default is not written, as Excel writes it: one read from a file is kept.)
+        if matches!(value, PaneValues::TopLeft) {
+            self.pane.remove_value();
+            return self;
+        }
         self.pane.set_value(value);
         self
     }
@@ -57,21 +55,8 @@ impl Selection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_cell()")]
-    pub fn get_active_cell(&self) -> Option<&Coordinate> {
-        self.active_cell()
-    }
-
-    #[inline]
     pub fn active_cell_mut(&mut self) -> Option<&mut Coordinate> {
         self.active_cell.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use active_cell_mut()")]
-    pub fn get_active_cell_mut(&mut self) -> Option<&mut Coordinate> {
-        self.active_cell_mut()
     }
 
     #[inline]
@@ -87,21 +72,8 @@ impl Selection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sequence_of_references()")]
-    pub fn get_sequence_of_references(&self) -> &SequenceOfReferences {
-        self.sequence_of_references()
-    }
-
-    #[inline]
     pub fn sequence_of_references_mut(&mut self) -> &mut SequenceOfReferences {
         &mut self.sequence_of_references
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sequence_of_references_mut()")]
-    pub fn get_sequence_of_references_mut(&mut self) -> &mut SequenceOfReferences {
-        self.sequence_of_references_mut()
     }
 
     #[inline]
@@ -157,7 +129,7 @@ impl Selection {
             attributes.push(("activeCellId", &active_cell_id_str).into());
         }
 
-        let sqref = self.sequence_of_references.get_sqref();
+        let sqref = self.sequence_of_references.sqref();
         if !sqref.is_empty() {
             attributes.push(("sqref", &sqref).into());
         }

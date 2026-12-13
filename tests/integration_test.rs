@@ -413,10 +413,7 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
                 ChartTitle,
                 SeriesName,
             },
-            sizes::{
-                DefaultFont,
-                Sizes,
-            },
+            sizes::Sizes,
         },
         structs::drawing::spreadsheet::{
             ObjectName,
@@ -428,7 +425,10 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
         .iter()
         .position(|s| s.name() == "Sheet7")
         .unwrap();
-    let sizes = Sizes::of(book.sheet(at).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let sizes = Sizes::of(
+        book.sheet(at).unwrap(),
+        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+    );
     let kinds = [
         ChartKind::Line,
         ChartKind::Pie,
@@ -1155,7 +1155,7 @@ fn issue_147() {
     let mut tarcell = source_cell.clone();
 
     let mut to_sheet = book.sheet_mut(1).unwrap();
-    to_sheet.set_cell(tarcell);
+    to_sheet.set_cell((2, 3), tarcell);
 
     let path = std::path::Path::new("./tests/result_files/issue_147.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1281,17 +1281,12 @@ fn issue_187() {
     let mut book = reader::xlsx::read(path).unwrap();
     let mut sheet = book.sheet_mut(0).unwrap();
 
-    let mut cell = sheet.cell("C4").unwrap().clone();
-    cell.set_coordinate("B5");
-    sheet.set_cell(cell);
-
-    let mut cell = sheet.cell("C4").unwrap().clone();
-    cell.set_coordinate("D6");
-    sheet.set_cell(cell);
-
-    let mut cell = sheet.cell("C4").unwrap().clone();
-    cell.set_coordinate("C7");
-    sheet.set_cell(cell);
+    // A cell copied to another place, its formula moved with it.
+    for (to, columns, rows) in [("B5", -1, 1), ("D6", 1, 2), ("C7", 0, 3)] {
+        let mut cell = sheet.cell("C4").unwrap().clone();
+        cell.move_formula(columns, rows);
+        sheet.set_cell(to, cell);
+    }
 
     let path = std::path::Path::new("./tests/result_files/issue_187.xlsx");
     let _unused = writer::xlsx::write(&book, path);
@@ -1518,7 +1513,7 @@ fn issue_210() {
     let path = std::path::Path::new("./tests/test_files/issue_210.xlsx");
     let mut book = reader::xlsx::read(path).unwrap();
     let sheet = book.sheet(0).unwrap();
-    for cell in sheet.cells() {
+    for (_, _, cell) in sheet.cells() {
         if let Some(varA) = cell.style().alignment() {
             let horizontal = varA.horizontal().value_string();
             let vertical = varA.vertical().value_string();
@@ -1908,42 +1903,50 @@ fn issue_284() {
     let mut hyperlink1 = Hyperlink::default();
     hyperlink1.set_location(false);
     hyperlink1.set_url("http:test.com/1");
-    sheet.cell_mut("A1").set_hyperlink(hyperlink1);
+    hyperlink1.set_range(gridcraft_core::RangeRef::parse("A1").unwrap());
+    sheet.set_hyperlink(hyperlink1);
 
     let mut hyperlink2 = Hyperlink::default();
     hyperlink2.set_location(false);
     hyperlink2.set_url("http:test.com/2");
-    sheet.cell_mut("A2").set_hyperlink(hyperlink2);
+    hyperlink2.set_range(gridcraft_core::RangeRef::parse("A2").unwrap());
+    sheet.set_hyperlink(hyperlink2);
 
     let mut hyperlink3 = Hyperlink::default();
     hyperlink3.set_location(false);
     hyperlink3.set_url("http:test.com/3");
-    sheet.cell_mut("A3").set_hyperlink(hyperlink3);
+    hyperlink3.set_range(gridcraft_core::RangeRef::parse("A3").unwrap());
+    sheet.set_hyperlink(hyperlink3);
 
     let mut hyperlink4 = Hyperlink::default();
     hyperlink4.set_location(false);
     hyperlink4.set_url("http:test.com/4");
-    sheet.cell_mut("A4").set_hyperlink(hyperlink4);
+    hyperlink4.set_range(gridcraft_core::RangeRef::parse("A4").unwrap());
+    sheet.set_hyperlink(hyperlink4);
 
     let mut hyperlink11 = Hyperlink::default();
     hyperlink11.set_location(false);
     hyperlink11.set_url("http:test.com/11");
-    sheet.cell_mut("B1").set_hyperlink(hyperlink11);
+    hyperlink11.set_range(gridcraft_core::RangeRef::parse("B1").unwrap());
+    sheet.set_hyperlink(hyperlink11);
 
     let mut hyperlink12 = Hyperlink::default();
     hyperlink12.set_location(false);
     hyperlink12.set_url("http:test.com/12");
-    sheet.cell_mut("B2").set_hyperlink(hyperlink12);
+    hyperlink12.set_range(gridcraft_core::RangeRef::parse("B2").unwrap());
+    sheet.set_hyperlink(hyperlink12);
 
     let mut hyperlink13 = Hyperlink::default();
     hyperlink13.set_location(false);
     hyperlink13.set_url("http:test.com/13");
-    sheet.cell_mut("B3").set_hyperlink(hyperlink13);
+    hyperlink13.set_range(gridcraft_core::RangeRef::parse("B3").unwrap());
+    sheet.set_hyperlink(hyperlink13);
 
     let mut hyperlink14 = Hyperlink::default();
     hyperlink14.set_location(false);
     hyperlink14.set_url("http:test.com/14");
-    sheet.cell_mut("B4").set_hyperlink(hyperlink14);
+    hyperlink14.set_range(gridcraft_core::RangeRef::parse("B4").unwrap());
+    sheet.set_hyperlink(hyperlink14);
 
     let path = std::path::Path::new("./tests/result_files/issue_284.xlsx");
     let _ = umya_spreadsheet::writer::xlsx::write(&book, path);
@@ -2766,30 +2769,26 @@ fn shared_formula_siblings_rebase_relative_references() {
         writer,
     };
     let mut book = umya_spreadsheet::new_file();
-    let ws = book.get_sheet_mut(&0).unwrap();
-    ws.get_cell_mut("A1").set_value_number(10);
+    let ws = book.sheet_mut(0).unwrap();
+    ws.cell_mut("A1").set_value_number(10);
     let mut master = umya_spreadsheet::CellFormula::default();
     master.set_text("A1+1");
     master.set_formula_type(umya_spreadsheet::CellFormulaValues::Shared);
     master.set_shared_index(7);
     master.set_reference("B1:F1");
-    ws.get_cell_mut("B1")
-        .get_cell_value_mut()
-        .set_formula_obj(master);
+    ws.cell_mut("B1").cell_value_mut().set_formula_obj(master);
     for col in ["C1", "D1", "E1", "F1"] {
         let mut sib = umya_spreadsheet::CellFormula::default();
         sib.set_formula_type(umya_spreadsheet::CellFormulaValues::Shared);
         sib.set_shared_index(7);
-        ws.get_cell_mut(col)
-            .get_cell_value_mut()
-            .set_formula_obj(sib);
+        ws.cell_mut(col).cell_value_mut().set_formula_obj(sib);
     }
     let out_dir = std::path::PathBuf::from("./tests/result_files");
     std::fs::create_dir_all(&out_dir).expect("mkdir");
     let path = out_dir.join("repro_shared_formula_rebase.xlsx");
     writer::xlsx::write(&book, &path).expect("write");
     let book2 = reader::xlsx::read(&path).expect("read");
-    let ws = book2.get_sheet(&0).unwrap();
+    let ws = book2.sheet(0).unwrap();
     for (addr, want) in [
         ("B1", "A1+1"),
         ("C1", "B1+1"),
@@ -2797,10 +2796,8 @@ fn shared_formula_siblings_rebase_relative_references() {
         ("E1", "D1+1"),
         ("F1", "E1+1"),
     ] {
-        let cell = ws
-            .get_cell(addr)
-            .unwrap_or_else(|| panic!("missing {addr}"));
-        let got = cell.get_cell_value().get_formula();
+        let cell = ws.cell(addr).unwrap_or_else(|| panic!("missing {addr}"));
+        let got = cell.cell_value().formula();
         assert_eq!(got, want, "sibling {addr}: expected `{want}`, got `{got}`");
     }
 }

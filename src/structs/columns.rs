@@ -118,12 +118,16 @@ impl Columns {
         );
     }
 
+    /// Writes `cols`, `default_width` the width a column without one of its
+    /// own is written with (the sheet's default, as the file has it). The
+    /// columns that give nothing are left out.
     pub(crate) fn write_to(
         &self,
         writer: &mut Writer<Cursor<Vec<u8>>>,
         stylesheet: &mut Stylesheet,
+        default_width: f64,
     ) {
-        if self.column.is_empty() {
+        if self.column.values().all(Column::is_plain) {
             return;
         }
 
@@ -132,7 +136,7 @@ impl Columns {
 
         // col
 
-        let mut column_iter = self.column.values();
+        let mut column_iter = self.column.values().filter(|c| !c.is_plain());
         let mut column_raw = column_iter.next();
         let mut obj = column_raw.unwrap();
         let mut min = obj.col_num();
@@ -147,13 +151,13 @@ impl Columns {
                 {
                     max += 1;
                 } else {
-                    Self::write_to_column(writer, min, max, obj, stylesheet);
+                    Self::write_to_column(writer, min, max, obj, stylesheet, default_width);
                     obj = column;
                     min = obj.col_num();
                     max = min;
                 }
             } else {
-                Self::write_to_column(writer, min, max, obj, stylesheet);
+                Self::write_to_column(writer, min, max, obj, stylesheet, default_width);
                 break;
             }
         }
@@ -167,6 +171,7 @@ impl Columns {
         max: u32,
         column: &Column,
         stylesheet: &mut Stylesheet,
+        default_width: f64,
     ) {
         // col
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -174,7 +179,11 @@ impl Columns {
         let max_str = max.to_string();
         attributes.push(("min", min_str).into());
         attributes.push(("max", max_str).into());
-        let width = column.width.value_string();
+        let width = if column.width.has_value() {
+            column.width.value_string()
+        } else {
+            default_width.to_string()
+        };
         attributes.push(("width", &width).into());
         if column.hidden.value() {
             attributes.push(("hidden", column.hidden.value_string()).into());
@@ -192,7 +201,7 @@ impl Columns {
         if column.phonetic.value() {
             attributes.push(("phonetic", "1").into());
         }
-        if column.custom_width {
+        if column.custom_width && column.width.has_value() {
             attributes.push(("customWidth", "1").into());
         }
         let xf_index_str: String;

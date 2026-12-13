@@ -38,21 +38,8 @@ impl ThemeElements {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color_scheme()")]
-    pub fn get_color_scheme(&self) -> &ColorScheme {
-        self.color_scheme()
-    }
-
-    #[inline]
     pub fn color_scheme_mut(&mut self) -> &mut ColorScheme {
         &mut self.color_scheme
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use color_scheme_mut()")]
-    pub fn get_color_scheme_mut(&mut self) -> &mut ColorScheme {
-        self.color_scheme_mut()
     }
 
     #[inline]
@@ -68,21 +55,8 @@ impl ThemeElements {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use font_scheme()")]
-    pub fn get_font_scheme(&self) -> &FontScheme {
-        self.font_scheme()
-    }
-
-    #[inline]
     pub fn font_scheme_mut(&mut self) -> &mut FontScheme {
         &mut self.font_scheme
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use font_scheme_mut()")]
-    pub fn get_font_scheme_mut(&mut self) -> &mut FontScheme {
-        self.font_scheme_mut()
     }
 
     #[inline]
@@ -98,21 +72,8 @@ impl ThemeElements {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_scheme()")]
-    pub fn get_format_scheme(&self) -> &FormatScheme {
-        self.format_scheme()
-    }
-
-    #[inline]
     pub fn format_scheme_mut(&mut self) -> &mut FormatScheme {
         &mut self.format_scheme
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use format_scheme_mut()")]
-    pub fn get_format_scheme_mut(&mut self) -> &mut FormatScheme {
-        self.format_scheme_mut()
     }
 
     #[inline]

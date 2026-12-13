@@ -29,13 +29,6 @@ impl FontCharSet {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> i32 {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val(&mut self, value: i32) -> &mut Self {
         self.val.set_value(value);
         self

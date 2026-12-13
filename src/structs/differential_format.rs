@@ -35,7 +35,7 @@ pub(crate) struct DifferentialFormat {
     fill:      Option<Fill>,
     borders:   Option<Box<Borders>>,
     alignment: Option<Alignment>,
-    numbering_format: Option<NumberingFormat>,
+    pub(super) numbering_format: Option<NumberingFormat>,
 }
 
 impl DifferentialFormat {

@@ -21,6 +21,8 @@ pub mod vml;
 pub(crate) mod activex_stream;
 mod control_add;
 mod control_edit;
+mod note_edit;
+mod object_ids;
 pub use control_add::{
     ActiveXData,
     NewActiveX,
@@ -32,6 +34,11 @@ pub use control_edit::{
     ControlError,
     ControlFormat,
     LinkedValue,
+};
+pub use note_edit::note_rich_text;
+pub use object_ids::{
+    ObjectId,
+    ShapeId,
 };
 
 pub_mod_use![
@@ -130,6 +137,8 @@ pub_mod_use![
     pub gradient_fill,
     pub gradient_stop,
     pub header_footer,
+    pub header_footer_picture,
+    pub external_link,
     pub horizontal_alignment_values,
     pub hyperlink,
     pub icon_set,
@@ -197,3 +206,4 @@ pub_mod_use![
     pub worksheet,
     pub writer_manager
 ];
+pub use self::rich_data::CellPicture;

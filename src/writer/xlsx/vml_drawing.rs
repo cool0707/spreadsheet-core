@@ -322,7 +322,7 @@ pub(crate) fn ole_shape_ids(worksheet: &Worksheet) -> Vec<usize> {
     let mut taken: Vec<usize> = worksheet
         .vml_controls()
         .iter()
-        .map(|c| c.shape_id() as usize)
+        .map(|c| c.shape_id().0 as usize)
         .collect();
     let read: Vec<Option<usize>> = objects
         .iter()
@@ -395,7 +395,7 @@ pub(crate) fn shape_ids(worksheet: &Worksheet) -> ShapeIds {
     let controls = worksheet.vml_controls();
     let mut taken: Vec<usize> = ole_shape_ids(worksheet)
         .into_iter()
-        .chain(controls.iter().map(|c| c.shape_id() as usize))
+        .chain(controls.iter().map(|c| c.shape_id().0 as usize))
         .collect();
     let comments = if worksheet.has_comments() {
         worksheet.comments()
@@ -412,7 +412,12 @@ pub(crate) fn shape_ids(worksheet: &Worksheet) -> ShapeIds {
             })
         })
         .collect();
-    let mut next = 1025;
+    // (New frames after the others, in the drawing's first block.)
+    let mut next = taken
+        .iter()
+        .filter(|&&n| n > 1024)
+        .min()
+        .map_or(1025, |&n| n / 1024 * 1024 + 1);
     let comments = read
         .into_iter()
         .map(|id| {

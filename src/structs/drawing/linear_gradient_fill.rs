@@ -37,13 +37,6 @@ impl LinearGradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use angle()")]
-    pub fn get_angle(&self) -> i32 {
-        self.angle()
-    }
-
-    #[inline]
     pub fn set_angle(&mut self, value: i32) -> &mut LinearGradientFill {
         self.angle.set_value(value);
         self
@@ -53,13 +46,6 @@ impl LinearGradientFill {
     #[must_use]
     pub fn scaled(&self) -> bool {
         self.scaled.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use scaled()")]
-    pub fn get_scaled(&self) -> bool {
-        self.scaled()
     }
 
     #[inline]

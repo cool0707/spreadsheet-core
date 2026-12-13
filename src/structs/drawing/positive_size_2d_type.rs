@@ -35,13 +35,6 @@ impl PositiveSize2DType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cx()")]
-    pub fn get_cx(&self) -> i64 {
-        self.cx()
-    }
-
-    #[inline]
     pub fn set_cx(&mut self, value: i64) {
         self.cx.set_value(value);
     }
@@ -50,13 +43,6 @@ impl PositiveSize2DType {
     #[must_use]
     pub fn cy(&self) -> i64 {
         self.cy.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cy()")]
-    pub fn get_cy(&self) -> i64 {
-        self.cy()
     }
 
     #[inline]

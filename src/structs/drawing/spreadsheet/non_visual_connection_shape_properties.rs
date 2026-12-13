@@ -36,21 +36,8 @@ impl NonVisualConnectionShapeProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_drawing_properties()")]
-    pub fn get_non_visual_drawing_properties(&self) -> &NonVisualDrawingProperties {
-        self.non_visual_drawing_properties()
-    }
-
-    #[inline]
     pub fn non_visual_drawing_properties_mut(&mut self) -> &mut NonVisualDrawingProperties {
         &mut self.non_visual_drawing_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_drawing_properties_mut()")]
-    pub fn get_non_visual_drawing_properties_mut(&mut self) -> &mut NonVisualDrawingProperties {
-        self.non_visual_drawing_properties_mut()
     }
 
     #[inline]
@@ -71,33 +58,10 @@ impl NonVisualConnectionShapeProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(
-        since = "3.0.0",
-        note = "Use non_visual_connector_shape_drawing_properties()"
-    )]
-    pub fn get_non_visual_connector_shape_drawing_properties(
-        &self,
-    ) -> &NonVisualConnectorShapeDrawingProperties {
-        self.non_visual_connector_shape_drawing_properties()
-    }
-
-    #[inline]
     pub fn non_visual_connector_shape_drawing_properties_mut(
         &mut self,
     ) -> &mut NonVisualConnectorShapeDrawingProperties {
         &mut self.non_visual_connector_shape_drawing_properties
-    }
-
-    #[inline]
-    #[deprecated(
-        since = "3.0.0",
-        note = "Use non_visual_connector_shape_drawing_properties_mut()"
-    )]
-    pub fn get_non_visual_connector_shape_drawing_properties_mut(
-        &mut self,
-    ) -> &mut NonVisualConnectorShapeDrawingProperties {
-        self.non_visual_connector_shape_drawing_properties_mut()
     }
 
     #[inline]

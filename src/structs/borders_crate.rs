@@ -40,13 +40,6 @@ impl BordersCrate {
     }
 
     #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use borders_mut()")]
-    pub(crate) fn get_borders_mut(&mut self) -> &mut Vec<Borders> {
-        self.borders_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_borders(&mut self, value: Borders) -> &mut Self {
         self.borders.push(value);
         self

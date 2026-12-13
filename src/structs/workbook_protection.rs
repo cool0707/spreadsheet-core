@@ -48,13 +48,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_algorithm_name()")]
-    pub fn get_workbook_algorithm_name(&self) -> &str {
-        self.workbook_algorithm_name()
-    }
-
-    #[inline]
     pub fn set_workbook_algorithm_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.workbook_algorithm_name.set_value(value);
         self
@@ -64,13 +57,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn workbook_hash_value(&self) -> &str {
         self.workbook_hash_value.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_hash_value()")]
-    pub fn get_workbook_hash_value(&self) -> &str {
-        self.workbook_hash_value()
     }
 
     #[inline]
@@ -86,13 +72,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_salt_value()")]
-    pub fn get_workbook_salt_value(&self) -> &str {
-        self.workbook_salt_value()
-    }
-
-    #[inline]
     pub fn set_workbook_salt_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.workbook_salt_value.set_value(value);
         self
@@ -105,13 +84,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_spin_count()")]
-    pub fn get_workbook_spin_count(&self) -> u32 {
-        self.workbook_spin_count()
-    }
-
-    #[inline]
     pub fn set_workbook_spin_count(&mut self, value: u32) -> &mut Self {
         self.workbook_spin_count.set_value(value);
         self
@@ -121,13 +93,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn workbook_password_raw(&self) -> &str {
         self.workbook_password.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_password_raw()")]
-    pub fn get_workbook_password_raw(&self) -> &str {
-        self.workbook_password_raw()
     }
 
     #[inline]
@@ -149,13 +114,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_algorithm_name()")]
-    pub fn get_revisions_algorithm_name(&self) -> &str {
-        self.revisions_algorithm_name()
-    }
-
-    #[inline]
     pub fn set_revisions_algorithm_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.revisions_algorithm_name.set_value(value);
         self
@@ -165,13 +123,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn revisions_hash_value(&self) -> &str {
         self.revisions_hash_value.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_hash_value()")]
-    pub fn get_revisions_hash_value(&self) -> &str {
-        self.revisions_hash_value()
     }
 
     #[inline]
@@ -187,13 +138,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_salt_value()")]
-    pub fn get_revisions_salt_value(&self) -> &str {
-        self.revisions_salt_value()
-    }
-
-    #[inline]
     pub fn set_revisions_salt_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.revisions_salt_value.set_value(value);
         self
@@ -206,13 +150,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_spin_count()")]
-    pub fn get_revisions_spin_count(&self) -> u32 {
-        self.revisions_spin_count()
-    }
-
-    #[inline]
     pub fn set_revisions_spin_count(&mut self, value: u32) -> &mut Self {
         self.revisions_spin_count.set_value(value);
         self
@@ -222,13 +159,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn revisions_password_raw(&self) -> &str {
         self.revisions_password.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_password_raw()")]
-    pub fn get_revisions_password_raw(&self) -> &str {
-        self.revisions_password_raw()
     }
 
     #[inline]
@@ -250,13 +180,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lock_revision()")]
-    pub fn get_lock_revision(&self) -> bool {
-        self.lock_revision()
-    }
-
-    #[inline]
     pub fn set_lock_revision(&mut self, value: bool) -> &mut Self {
         self.lock_revision.set_value(value);
         self
@@ -269,13 +192,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lock_structure()")]
-    pub fn get_lock_structure(&self) -> bool {
-        self.lock_structure()
-    }
-
-    #[inline]
     pub fn set_lock_structure(&mut self, value: bool) -> &mut Self {
         self.lock_structure.set_value(value);
         self
@@ -285,13 +201,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn lock_windows(&self) -> bool {
         self.lock_windows.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lock_windows()")]
-    pub fn get_lock_windows(&self) -> bool {
-        self.lock_windows()
     }
 
     #[inline]
@@ -332,10 +241,11 @@ impl WorkbookProtection {
         set_string_from_xml!(self, e, lock_windows, "lockWindows");
     }
 
+    /// (Empty texts and no spin count are not written: a protection without a password.)
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // workbookProtection
         let mut attributes: crate::structs::AttrCollection = Vec::new();
-        if self.workbook_algorithm_name.has_value() {
+        if !self.workbook_algorithm_name.value_str().is_empty() {
             attributes.push(
                 (
                     "workbookAlgorithmName",
@@ -344,7 +254,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.workbook_hash_value.has_value() {
+        if !self.workbook_hash_value.value_str().is_empty() {
             attributes.push(
                 (
                     "workbookHashValue",
@@ -353,7 +263,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.workbook_salt_value.has_value() {
+        if !self.workbook_salt_value.value_str().is_empty() {
             attributes.push(
                 (
                     "workbookSaltValue",
@@ -363,13 +273,13 @@ impl WorkbookProtection {
             );
         }
         let workbook_spin_count = self.workbook_spin_count.value_string();
-        if self.workbook_spin_count.has_value() {
+        if self.workbook_spin_count.value() > 0 {
             attributes.push(("workbookSpinCount", &workbook_spin_count).into());
         }
-        if self.workbook_password.has_value() {
+        if !self.workbook_password.value_str().is_empty() {
             attributes.push(("workbookPassword", self.workbook_password.value_str()).into());
         }
-        if self.revisions_algorithm_name.has_value() {
+        if !self.revisions_algorithm_name.value_str().is_empty() {
             attributes.push(
                 (
                     "revisionsAlgorithmName",
@@ -378,7 +288,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.revisions_hash_value.has_value() {
+        if !self.revisions_hash_value.value_str().is_empty() {
             attributes.push(
                 (
                     "revisionsHashValue",
@@ -387,7 +297,7 @@ impl WorkbookProtection {
                     .into(),
             );
         }
-        if self.revisions_salt_value.has_value() {
+        if !self.revisions_salt_value.value_str().is_empty() {
             attributes.push(
                 (
                     "revisionsSaltValue",
@@ -397,10 +307,10 @@ impl WorkbookProtection {
             );
         }
         let revisions_spin_count = self.revisions_spin_count.value_string();
-        if self.revisions_spin_count.has_value() {
+        if self.revisions_spin_count.value() > 0 {
             attributes.push(("revisionsSpinCount", &revisions_spin_count).into());
         }
-        if self.revisions_password.has_value() {
+        if !self.revisions_password.value_str().is_empty() {
             attributes.push(("revisionsPassword", self.revisions_password.value_str()).into());
         }
         if self.lock_revision.has_value() {

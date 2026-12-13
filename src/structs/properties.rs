@@ -143,13 +143,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use creator()")]
-    pub fn get_creator(&self) -> &str {
-        self.creator()
-    }
-
-    #[inline]
     pub fn set_creator<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.creator.set_value(value);
         self
@@ -159,13 +152,6 @@ impl Properties {
     #[must_use]
     pub fn last_modified_by(&self) -> &str {
         self.last_modified_by.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use last_modified_by()")]
-    pub fn get_last_modified_by(&self) -> &str {
-        self.last_modified_by()
     }
 
     #[inline]
@@ -181,13 +167,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use created()")]
-    pub fn get_created(&self) -> &str {
-        self.created()
-    }
-
-    #[inline]
     pub fn set_created<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.created.set_value(value);
         self
@@ -197,13 +176,6 @@ impl Properties {
     #[must_use]
     pub fn modified(&self) -> &str {
         self.modified.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use modified()")]
-    pub fn get_modified(&self) -> &str {
-        self.modified()
     }
 
     #[inline]
@@ -219,13 +191,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use title()")]
-    pub fn get_title(&self) -> &str {
-        self.title()
-    }
-
-    #[inline]
     pub fn set_title<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.title.set_value(value);
         self
@@ -235,13 +200,6 @@ impl Properties {
     #[must_use]
     pub fn description(&self) -> &str {
         self.description.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use description()")]
-    pub fn get_description(&self) -> &str {
-        self.description()
     }
 
     #[inline]
@@ -257,13 +215,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use subject()")]
-    pub fn get_subject(&self) -> &str {
-        self.subject()
-    }
-
-    #[inline]
     pub fn set_subject<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.subject.set_value(value);
         self
@@ -273,13 +224,6 @@ impl Properties {
     #[must_use]
     pub fn keywords(&self) -> &str {
         self.keywords.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use keywords()")]
-    pub fn get_keywords(&self) -> &str {
-        self.keywords()
     }
 
     #[inline]
@@ -295,13 +239,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revision()")]
-    pub fn get_revision(&self) -> &str {
-        self.revision()
-    }
-
-    #[inline]
     pub fn set_revision<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.revision.set_value(value);
         self
@@ -311,13 +248,6 @@ impl Properties {
     #[must_use]
     pub fn category(&self) -> &str {
         self.category.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use category()")]
-    pub fn get_category(&self) -> &str {
-        self.category()
     }
 
     #[inline]
@@ -333,13 +263,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use version()")]
-    pub fn get_version(&self) -> &str {
-        self.version()
-    }
-
-    #[inline]
     pub fn set_version<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.version.set_value(value);
         self
@@ -349,13 +272,6 @@ impl Properties {
     #[must_use]
     pub fn manager(&self) -> &str {
         self.manager.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use manager()")]
-    pub fn get_manager(&self) -> &str {
-        self.manager()
     }
 
     #[inline]
@@ -371,13 +287,6 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use company()")]
-    pub fn get_company(&self) -> &str {
-        self.company()
-    }
-
-    #[inline]
     pub fn set_company<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.company.set_value(value);
         self
@@ -390,21 +299,8 @@ impl Properties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use custom_properties()")]
-    pub fn get_custom_properties(&self) -> &CustomProperties {
-        self.custom_properties()
-    }
-
-    #[inline]
     pub fn custom_properties_mut(&mut self) -> &mut CustomProperties {
         &mut self.custom_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use custom_properties_mut()")]
-    pub fn get_custom_properties_mut(&mut self) -> &mut CustomProperties {
-        self.custom_properties_mut()
     }
 
     #[inline]

@@ -30,6 +30,7 @@ use super::{
 use crate::{
     structs::{
         ControlPart,
+        ShapeId,
         Worksheet,
         activex_stream::{
             BACK_STYLE,
@@ -41,16 +42,16 @@ use crate::{
             split_clsid,
         },
     },
+    tree::Element,
     writer::xlsx::vml_drawing,
-    xml_tree::Node,
 };
 
 /// 1025 of a shape id "_x0000_s1025" (VML, the mirror's `compatExt`), or of
 /// "1025".
 #[must_use]
-pub fn spid_number(s: &str) -> Option<u32> {
+pub fn spid_number(s: &str) -> Option<ShapeId> {
     let digits = s.rsplit(|c: char| !c.is_ascii_digit()).next()?;
-    digits.parse().ok()
+    digits.parse().ok().map(ShapeId)
 }
 
 /// A text as a control shows it.
@@ -143,7 +144,7 @@ pub enum CheckState {
 pub struct Control {
     /// The id of its shape (1025 of `_x0000_s1025`), which the sheet's
     /// `controls`, its VML and the mirror in its drawing share.
-    pub shape_id: u32,
+    pub shape_id: ShapeId,
     pub name:     String,
     /// The form control's object type ("Button", "CheckBox", "Radio",
     /// "Drop", "List", "Spin", "Scroll", "Label", "GBox", "EditBox"...),
@@ -250,7 +251,7 @@ impl Control {
     /// (an `xdr:sp`) says: its name when the control has none, its text (read
     /// better from DrawingML than from VML), its macro. `theme`: the theme's
     /// colours ([`Workbook::theme_colors`](crate::structs::Workbook::theme_colors)).
-    pub fn apply_mirror(&mut self, sp: &Node, theme: &HashMap<String, String>) {
+    pub fn apply_mirror(&mut self, sp: Element<'_>, theme: &HashMap<String, String>) {
         if self.name.is_empty() {
             self.name = sp
                 .find("cNvPr")
@@ -277,7 +278,7 @@ impl Control {
 }
 
 /// The control of the shape `id` in `list`, added when there is none yet.
-fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
+fn at(list: &mut Vec<Control>, id: ShapeId, kind: &str) -> usize {
     if let Some(i) = list.iter().position(|x| x.shape_id == id) {
         return i;
     }
@@ -292,7 +293,11 @@ fn at(list: &mut Vec<Control>, id: u32, kind: &str) -> usize {
 /// The control of a shape of a VML drawing (`sh`: a `v:shape`) read into
 /// `list`; the frame of a note and a shape without `x:ClientData` are no
 /// controls.
-fn read_vml_shape(list: &mut Vec<Control>, sh: &Node, image: &dyn Fn(&str) -> Option<String>) {
+fn read_vml_shape(
+    list: &mut Vec<Control>,
+    sh: Element<'_>,
+    image: &dyn Fn(&str) -> Option<String>,
+) {
     let Some(data) = sh.child("ClientData") else {
         return;
     };
@@ -313,9 +318,8 @@ fn read_vml_shape(list: &mut Vec<Control>, sh: &Node, image: &dyn Fn(&str) -> Op
         ctl.kind = form_kind(object).to_string();
     }
     ctl.client = data
-        .children
-        .iter()
-        .map(|c| (c.name.clone(), c.all_text().trim().to_string()))
+        .elements()
+        .map(|c| (c.name().to_string(), c.all_text().trim().to_string()))
         .collect();
     ctl.hidden = sh
         .attr("style")
@@ -385,14 +389,14 @@ fn align_of(s: &str) -> Option<&'static str> {
 /// The text of a VML text box as Excel reads it (see
 /// [`crate::structs::vml::text`]): its lines (`div`), and the font of its
 /// first run.
-fn vml_text(tb: &Node, client: &HashMap<String, String>) -> ControlText {
+fn vml_text(tb: Element<'_>, client: &HashMap<String, String>) -> ControlText {
     use crate::structs::vml::text::{
         Piece,
         Reader,
         is_spacerun,
     };
     // (`run`: in a span of spaces.)
-    fn walk(n: &Node, run: bool, r: &mut Reader) {
+    fn walk(n: Element<'_>, run: bool, r: &mut Reader) {
         fn text(t: &str, run: bool) -> Piece<'_> {
             if run {
                 Piece::Spacerun(t)
@@ -400,19 +404,18 @@ fn vml_text(tb: &Node, client: &HashMap<String, String>) -> ControlText {
                 Piece::Text(t)
             }
         }
-        r.push(text(n.text_before(), run));
-        for c in &n.children {
-            if c.name.eq_ignore_ascii_case("br") {
+        r.push(text(&n.text_before(), run));
+        for c in n.elements() {
+            if c.name().eq_ignore_ascii_case("br") {
                 r.push(Piece::Break);
             } else {
-                let spaces = c.name == "span" && c.attr("style").is_some_and(is_spacerun);
+                let spaces = c.name() == "span" && c.attr("style").is_some_and(is_spacerun);
                 walk(c, run || spaces, r);
             }
-            r.push(text(&c.tail, run));
+            r.push(text(&c.tail(), run));
         }
     }
-    let mut divs = Vec::new();
-    tb.find_all("div", &mut divs);
+    let divs = tb.find_all("div");
     let mut reader = Reader::new();
     if divs.is_empty() {
         walk(tb, false, &mut reader);
@@ -421,7 +424,7 @@ fn vml_text(tb: &Node, client: &HashMap<String, String>) -> ControlText {
         if i > 0 {
             reader.push(Piece::Paragraph);
         }
-        walk(d, false, &mut reader);
+        walk(*d, false, &mut reader);
     }
     let mut t = ControlText {
         text: reader.text(),
@@ -458,15 +461,19 @@ fn vml_text(tb: &Node, client: &HashMap<String, String>) -> ControlText {
 
 /// The text of a control's mirror (`txBody`): its paragraphs and the font of
 /// its first run.
-fn mirror_text(tx: &Node, theme: &HashMap<String, String>) -> Option<ControlText> {
+fn mirror_text(tx: Element<'_>, theme: &HashMap<String, String>) -> Option<ControlText> {
     let mut lines = Vec::new();
-    let mut first: Option<&Node> = None;
-    for p in tx.all("p") {
+    let mut first: Option<Element<'_>> = None;
+    for p in tx.children("p") {
         let mut line = String::new();
-        for r in &p.children {
-            match r.name.as_str() {
+        for r in p.elements() {
+            match r.name() {
                 "r" | "fld" => {
-                    line.push_str(&r.child("t").map(|t| t.text.clone()).unwrap_or_default());
+                    line.push_str(
+                        &r.child("t")
+                            .map(|t| t.text().into_owned())
+                            .unwrap_or_default(),
+                    );
                     first = first.or(r.child("rPr"));
                 }
                 "br" => line.push('\n'),
@@ -484,7 +491,7 @@ fn mirror_text(tx: &Node, theme: &HashMap<String, String>) -> Option<ControlText
         ..Default::default()
     };
     t.align = tx
-        .all("p")
+        .children("p")
         .next()
         .and_then(|p| p.child("pPr"))
         .and_then(|p| p.attr("algn"))
@@ -564,7 +571,7 @@ pub(crate) fn class_of(clsid: &str) -> (&'static str, u8) {
 
 /// What an ActiveX control says of itself: its part (`ocx`, the root of
 /// `xl/activeX/activeXN.xml`) and its persisted data (`bin`).
-fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
+fn activex_of(ocx: Element<'_>, bin: Option<&[u8]>) -> ActiveX {
     let (class, display) = class_of(ocx.attr("classid").unwrap_or(""));
     let mut ax = ActiveX {
         class,
@@ -573,7 +580,7 @@ fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
         ..Default::default()
     };
     // persistPropertyBag: the properties as they are.
-    for p in ocx.all("ocxPr") {
+    for p in ocx.children("ocxPr") {
         let v = p.attr("value").unwrap_or("").to_string();
         match p.attr("name").unwrap_or("") {
             "Caption" => ax.caption = Some(v),
@@ -594,10 +601,11 @@ fn activex_of(ocx: &Node, bin: Option<&[u8]>) -> ActiveX {
 /// (`ws.ole_objects().ole_object()`): what an embedded object is (its
 /// program, its data) is read there.
 #[must_use]
-pub fn embedded_shape_ids(ws: &Worksheet) -> Vec<u32> {
+pub fn embedded_shape_ids(ws: &Worksheet) -> Vec<ShapeId> {
     vml_drawing::ole_shape_ids(ws)
         .into_iter()
         .filter_map(|n| u32::try_from(n).ok())
+        .map(ShapeId)
         .collect()
 }
 
@@ -648,8 +656,8 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
                 ctl.kind = "ActiveX".into();
                 ctl.activex = Some(
                     part.tree()
-                        .and_then(|tree| Node::of_tree(tree, tree.document_element()?, false))
-                        .map(|ocx| activex_of(&ocx, part.data()))
+                        .and_then(crate::tree::Tree::top)
+                        .map(|ocx| activex_of(ocx, part.data()))
                         .unwrap_or_default(),
                 );
             }
@@ -708,18 +716,16 @@ pub fn controls_of(ws: &Worksheet) -> Vec<Control> {
     // then the controls'. An embedded object's shape is a struct, which has
     // no tree: it is read of what the struct writes.
     for xml in vml_drawing::ole_shapes_xml(ws) {
-        if let Some(sh) = crate::xml_tree::parse_lenient(&xml) {
-            read_vml_shape(&mut list, &sh, &|_| None);
+        if let Some(sh) = crate::tree::Tree::read_lenient(&xml) {
+            if let Some(top) = sh.top() {
+                read_vml_shape(&mut list, top, &|_| None);
+            }
         }
     }
     for shape in ws.vml_controls() {
-        let tree = shape.tree();
-        if let Some(sh) = tree
-            .document_element()
-            .and_then(|top| Node::of_tree(tree, top, true))
-        {
+        if let Some(sh) = shape.tree().top() {
             let picture = shape.picture().map(|m| m.image_name().to_string());
-            read_vml_shape(&mut list, &sh, &|_| picture.clone());
+            read_vml_shape(&mut list, sh, &|_| picture.clone());
         }
     }
     list
@@ -784,13 +790,13 @@ fn read_stream(ax: &mut ActiveX, data: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::xml_tree::parse_lenient;
+    use crate::tree::parse_lenient;
 
     #[test]
     fn shape_ids() {
-        assert_eq!(spid_number("_x0000_s1025"), Some(1025));
-        assert_eq!(spid_number("2049"), Some(2049));
-        assert_eq!(spid_number("CommandButton1"), Some(1));
+        assert_eq!(spid_number("_x0000_s1025"), Some(ShapeId(1025)));
+        assert_eq!(spid_number("2049"), Some(ShapeId(2049)));
+        assert_eq!(spid_number("CommandButton1"), Some(ShapeId(1)));
         assert_eq!(spid_number("x"), None);
     }
 
@@ -965,7 +971,7 @@ mod tests {
         let check = &list[0];
         assert_eq!(
             (check.shape_id, check.name.as_str(), check.kind.as_str()),
-            (1025, "Check Box 1", "CheckBox")
+            (ShapeId(1025), "Check Box 1", "CheckBox")
         );
         assert_eq!(check.linked_cell(), Some("$D$3"));
         assert_eq!(check.checked(), CheckState::Checked);
@@ -1004,7 +1010,7 @@ mod tests {
         // without one.
         let mut check = check.clone();
         let sp = parse_lenient(r#"<xdr:sp xmlns:xdr="x" xmlns:a="a" macro=""><xdr:nvSpPr><xdr:cNvPr id="1025" name="Check Box 1"/></xdr:nvSpPr><xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="l"/><a:r><a:rPr sz="1000" b="1"/><a:t>確認済み</a:t></a:r></a:p></xdr:txBody></xdr:sp>"#.as_bytes()).unwrap();
-        check.apply_mirror(&sp, &HashMap::new());
+        check.apply_mirror(sp, &HashMap::new());
         let text = check.text.unwrap();
         assert_eq!(
             (text.size, text.bold, text.align),
@@ -1025,7 +1031,7 @@ mod tests {
                 "<v:textbox style='mso-direction-alt:auto'>\r\n   {inner}\r\n  </v:textbox>"
             );
             let tb = parse_lenient(xml.as_bytes()).unwrap();
-            vml_text(&tb, &HashMap::new()).text
+            vml_text(tb, &HashMap::new()).text
         };
         let div = |s: &str| {
             format!(

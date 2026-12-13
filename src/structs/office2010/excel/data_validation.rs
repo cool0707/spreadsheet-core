@@ -76,13 +76,6 @@ impl DataValidation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use operator()")]
-    pub fn get_operator(&self) -> &DataValidationOperatorValues {
-        self.operator()
-    }
-
-    #[inline]
     pub fn set_operator(&mut self, value: DataValidationOperatorValues) -> &mut Self {
         self.operator.set_value(value);
         self
@@ -92,13 +85,6 @@ impl DataValidation {
     #[must_use]
     pub fn allow_blank(&self) -> bool {
         self.allow_blank.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use allow_blank()")]
-    pub fn get_allow_blank(&self) -> bool {
-        self.allow_blank()
     }
 
     #[inline]
@@ -114,13 +100,6 @@ impl DataValidation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use show_input_message()")]
-    pub fn get_show_input_message(&self) -> bool {
-        self.show_input_message()
-    }
-
-    #[inline]
     pub fn set_show_input_message(&mut self, value: bool) -> &mut Self {
         self.show_input_message.set_value(value);
         self
@@ -130,13 +109,6 @@ impl DataValidation {
     #[must_use]
     pub fn show_error_message(&self) -> bool {
         self.show_error_message.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use show_error_message()")]
-    pub fn get_show_error_message(&self) -> bool {
-        self.show_error_message()
     }
 
     #[inline]
@@ -152,13 +124,6 @@ impl DataValidation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use prompt_title()")]
-    pub fn get_prompt_title(&self) -> &str {
-        self.prompt_title()
-    }
-
-    #[inline]
     pub fn set_prompt_title<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.prompt_title.set_value(value);
         self
@@ -168,13 +133,6 @@ impl DataValidation {
     #[must_use]
     pub fn prompt(&self) -> &str {
         self.prompt.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use prompt()")]
-    pub fn get_prompt(&self) -> &str {
-        self.prompt()
     }
 
     #[inline]
@@ -190,21 +148,8 @@ impl DataValidation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use reference_sequence()")]
-    pub fn get_reference_sequence(&self) -> &ReferenceSequence {
-        self.reference_sequence()
-    }
-
-    #[inline]
     pub fn reference_sequence_mut(&mut self) -> &mut ReferenceSequence {
         &mut self.reference_sequence
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use reference_sequence_mut()")]
-    pub fn get_reference_sequence_mut(&mut self) -> &mut ReferenceSequence {
-        self.reference_sequence_mut()
     }
 
     #[inline]
@@ -220,21 +165,8 @@ impl DataValidation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula1()")]
-    pub fn get_formula1(&self) -> Option<&DataValidationForumla1> {
-        self.formula1()
-    }
-
-    #[inline]
     pub fn formula1_mut(&mut self) -> Option<&mut DataValidationForumla1> {
         self.formula1.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use formula1_mut()")]
-    pub fn get_formula1_mut(&mut self) -> Option<&mut DataValidationForumla1> {
-        self.formula1_mut()
     }
 
     #[inline]
@@ -256,21 +188,8 @@ impl DataValidation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula2()")]
-    pub fn get_formula2(&self) -> Option<&DataValidationForumla2> {
-        self.formula2()
-    }
-
-    #[inline]
     pub fn formula2_mut(&mut self) -> Option<&mut DataValidationForumla2> {
         self.formula2.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use formula2_mut()")]
-    pub fn get_formula2_mut(&mut self) -> Option<&mut DataValidationForumla2> {
-        self.formula2_mut()
     }
 
     #[inline]

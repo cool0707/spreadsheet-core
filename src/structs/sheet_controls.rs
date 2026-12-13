@@ -23,6 +23,7 @@ use crate::{
         SHEET_MS_MAIN_NS,
     },
     structs::{
+        ShapeId,
         WriterManager,
         XlsxError,
         kept_parts::KeptPart,
@@ -647,7 +648,7 @@ impl ActiveXPart {
 /// A control of `<controls>`.
 #[derive(Clone, Debug, Default)]
 pub struct SheetControl {
-    shape_id:   u32,
+    shape_id:   ShapeId,
     rel_id:     String,
     name:       Option<String>,
     properties: Option<ControlProperties>,
@@ -661,7 +662,7 @@ pub struct SheetControl {
 impl SheetControl {
     /// Its number (that of its VML shape: 1025 of `_x0000_s1025`).
     #[must_use]
-    pub fn shape_id(&self) -> u32 {
+    pub fn shape_id(&self) -> ShapeId {
         self.shape_id
     }
 
@@ -727,10 +728,11 @@ impl SheetControl {
 
     fn read(tree: &Tree, node: Node, alternate: Option<(String, bool)>) -> Self {
         let mut c = Self {
-            shape_id: tree
-                .attribute(node, "shapeId")
-                .and_then(|v| v.trim().parse().ok())
-                .unwrap_or(0),
+            shape_id: ShapeId(
+                tree.attribute(node, "shapeId")
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0),
+            ),
             rel_id: tree.attribute(node, "r:id").unwrap_or_default().to_string(),
             name: tree.attribute(node, "name").map(str::to_string),
             alternate,
@@ -791,16 +793,16 @@ impl SheetControls {
 
     /// The control whose number is `shape_id`.
     #[must_use]
-    pub fn get(&self, shape_id: u32) -> Option<&SheetControl> {
+    pub fn get(&self, shape_id: ShapeId) -> Option<&SheetControl> {
         self.list.iter().find(|c| c.shape_id == shape_id)
     }
 
-    pub fn get_mut(&mut self, shape_id: u32) -> Option<&mut SheetControl> {
+    pub fn get_mut(&mut self, shape_id: ShapeId) -> Option<&mut SheetControl> {
         self.list.iter_mut().find(|c| c.shape_id == shape_id)
     }
 
     /// Takes the control whose number is `shape_id` away (with its part).
-    pub fn remove(&mut self, shape_id: u32) -> Option<SheetControl> {
+    pub fn remove(&mut self, shape_id: ShapeId) -> Option<SheetControl> {
         let at = self.list.iter().position(|c| c.shape_id == shape_id)?;
         Some(self.list.remove(at))
     }

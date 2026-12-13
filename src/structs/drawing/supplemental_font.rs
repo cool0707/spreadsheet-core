@@ -34,13 +34,6 @@ impl SupplementalFont {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use script()")]
-    pub fn get_script(&self) -> &str {
-        self.script()
-    }
-
-    #[inline]
     pub fn set_script<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.script.set_value(value);
         self
@@ -50,13 +43,6 @@ impl SupplementalFont {
     #[must_use]
     pub fn typeface(&self) -> &str {
         self.typeface.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use typeface()")]
-    pub fn get_typeface(&self) -> &str {
-        self.typeface()
     }
 
     #[inline]
