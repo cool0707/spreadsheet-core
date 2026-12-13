@@ -238,16 +238,15 @@ impl<'a> Info<'a> {
         calc
     }
 
+    /// The width of the column `col` (0-based) as Excel's 列の幅 shows it
+    /// (`ColumnWidth`, what `CELL("width")` rounds): without the padding of
+    /// the cell, in digits of the workbook's default font.
     pub fn column_width(&self, sheet: usize, col: u32) -> f64 {
-        let Some(ws) = self.ws(sheet) else { return 8.43 };
-        let standard = || {
-            let w = ws.sheet_format_properties().default_column_width();
-            if w > 0.0 { w } else { 8.43 }
-        };
-        match ws.column_dimension_by_number(col + 1) {
-            Some(c) if c.hidden() => 0.0,
-            Some(c) if c.width() > 0.0 => c.width(),
-            _ => standard(),
+        let font = self.0.font_metrics();
+        match self.ws(sheet) {
+            Some(ws) if ws.column_dimension_by_number(col + 1).is_some_and(|c| c.hidden()) => 0.0,
+            Some(ws) => ws.column_width(col + 1, font),
+            None => font.column_width_of_px(font.default_width_px(0)),
         }
     }
 

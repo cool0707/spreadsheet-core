@@ -321,6 +321,17 @@ impl Workbook {
         self.code_name()
     }
 
+    /// The sizes the default font ([`Workbook::default_font`]) gives the
+    /// columns and rows: the width of its digits and the height of a row of
+    /// it ([`FontMetrics::of`](crate::metrics::FontMetrics::of); Calibri 11
+    /// without a font).
+    #[must_use]
+    pub fn font_metrics(&self) -> crate::metrics::FontMetrics {
+        self.default_font().map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
+            crate::metrics::FontMetrics::of(&name, size)
+        })
+    }
+
     /// The font of the Normal style (the first font of the stylesheet): its
     /// name and size. Cells without a font of their own show it.
     #[inline]

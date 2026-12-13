@@ -295,6 +295,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | セルに配置した画像（リッチ値）: セルの値のメタデータ（`vm`）が指すリッチ値と、その画像・代替テキスト。`IMAGE("https://…")` は画像なし | `Workbook::rich_value_of` / `cell_pictures`（`CellPicture`） |
 | セルを読まずにブックを読む（シートの行と共有文字列を飛ばす。描画・コントロール・メモ・保護・入力規則・名前などは読む）。書こうとすると `XlsxError::CellsLeftOut` | `reader::xlsx::read_reader_without_cells`、`Workbook::cells_left_out` |
 | シートがフィルターで絞り込まれて表示されているか（`sheetPr/@filterMode`） | `Worksheet::filter_mode` |
+| 列の幅・行の高さを既定のフォントから: 数字の幅・セルの余白・行の高さ（游ゴシック 11 と Calibri 11 は Excel の値、ほかは仮の表）、ファイルの幅と Excel の「列の幅」（`ColumnWidth`）とピクセルの換算、シートの標準の幅と既定の行の高さ。幅のない列（`Column::has_width` が偽）はシートの標準の幅で書き、何も持たない列は書かない。シートに既定の行の高さがなければフォントのものを書く | `metrics::FontMetrics`、`Workbook::font_metrics`、`Worksheet::column_width` / `set_column_width` / `default_column_px` / `default_row_height`、`Column::has_width` / `remove_width` |
 | シートの描画を、指す部品（画像・グラフ・SmartArt）ごと名前で引ける形で（ブックを書き出さずに） | `drawingml::model::SheetDrawing`（`of(ws, &theme)`・`drawing`・`drawing_rels`・`bytes`。`Package` を実装） |
 
 ### 2.2 xljs と RAS が共有するモジュール

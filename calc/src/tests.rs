@@ -148,6 +148,7 @@ impl Edit for Book {
         let mut book = two_sheets("Data");
         book.set_defined_names(vec![name("Rate", None, "0.5"), name("First", None, "$A$1"), name("Top", Some(1), "$A$2")]);
         book.calculation_properties_mut().set_full_precision(false);
+        let font = book.font_metrics();
         let ws = book.sheet_mut(0).expect("Sheet1");
         let mut sales = table("Sales", ("O1", "R5"), SALES);
         sales.auto_filter_mut().add_filter_column(filtering(0));
@@ -156,7 +157,7 @@ impl Edit for Book {
         ws.row_dimension_mut(3).set_hidden(true);
         ws.row_dimension_mut(8).set_hidden(true);
         ws.column_dimension_by_number_mut(2).set_hidden(true);
-        ws.column_dimension_by_number_mut(3).set_width(13.57);
+        ws.set_column_width(3, 13.57, font);
         for (cell, code) in [("A1", "0.00"), ("B1", "yyyy/mm/dd"), ("N1", "0.0")] {
             ws.style_mut(cell).numbering_format_mut().set_format_code(code);
         }

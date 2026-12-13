@@ -115,7 +115,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_worksheet_header(&mut writer);
     write_worksheet_properties(&mut writer, worksheet, has_macros);
-    write_dimension_and_views(&mut writer, worksheet);
+    let row_height = stylesheet
+        .default_font()
+        .map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
+            crate::metrics::FontMetrics::of(&name, size)
+        })
+        .row_height;
+    write_dimension_and_views(&mut writer, worksheet, row_height);
     write_columns_and_rows(
         &mut writer,
         worksheet,
@@ -239,7 +245,8 @@ fn write_worksheet_properties(
 ///
 /// * `writer` - The XML writer to write to
 /// * `worksheet` - The worksheet containing dimension and view settings
-fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet) {
+/// (`row_height`: of a row of the workbook's default font.)
+fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet, row_height: f64) {
     write_start_tag(
         writer,
         "dimension",
@@ -248,7 +255,9 @@ fn write_dimension_and_views(writer: &mut InternalWriter, worksheet: &Worksheet)
     );
 
     worksheet.sheets_views().write_to(writer);
-    worksheet.sheet_format_properties().write_to(writer);
+    worksheet
+        .sheet_format_properties()
+        .write_to(writer, row_height);
 }
 
 /// Writes column definitions and row data including cell contents.
@@ -269,7 +278,14 @@ fn write_columns_and_rows(
     let mut column_dimensions = worksheet.columns().clone();
     column_dimensions
         .calculation_auto_width(worksheet.cell_collection(), worksheet.merged_ranges());
-    column_dimensions.write_to(writer, stylesheet);
+    let font = stylesheet
+        .default_font()
+        .map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
+            crate::metrics::FontMetrics::of(&name, size)
+        });
+    let default_width =
+        (worksheet.default_column_px(font) / font.digit_width * 256.0).trunc() / 256.0;
+    column_dimensions.write_to(writer, stylesheet, default_width);
 
     write_sheet_data(
         writer,
@@ -711,7 +727,7 @@ mod tests {
         let mut writer = setup_test_writer();
         let worksheet = setup_test_worksheet();
 
-        write_dimension_and_views(&mut writer, &worksheet);
+        write_dimension_and_views(&mut writer, &worksheet, 14.25);
         let result = String::from_utf8(writer.into_inner().into_inner()).unwrap();
         assert!(result.contains("dimension"));
     }

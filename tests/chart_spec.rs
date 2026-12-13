@@ -20,10 +20,7 @@ use umya_spreadsheet::{
             ChartTitle,
             SeriesName,
         },
-        sizes::{
-            DefaultFont,
-            Sizes,
-        },
+        sizes::Sizes,
     },
     new_file,
     reader,
@@ -594,7 +591,7 @@ fn round(book: &Workbook) -> (Workbook, Vec<u8>) {
 #[test]
 fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
     let mut book = book();
-    let sizes = Sizes::of(book.sheet(0).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let sizes = Sizes::of(book.sheet(0).unwrap(), umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11);
     let spec = settled(&ChartSpec::from_source(
         &book,
         0,

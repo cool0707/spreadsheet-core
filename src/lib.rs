@@ -212,6 +212,7 @@
 
 pub mod drawingml;
 pub mod helper;
+pub mod metrics;
 pub mod reader;
 pub mod structs;
 pub mod tree;

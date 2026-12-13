@@ -1980,6 +1980,64 @@ impl Worksheet {
         self
     }
 
+    /// The pixels at 100% of a column of the sheet that has no width of its
+    /// own, with `font` the metrics of the workbook's default font: the
+    /// sheet's `defaultColWidth`, or the width ECMA-376 works out of its
+    /// `baseColWidth` (72 with 游ゴシック 11, 64 with Calibri 11).
+    #[must_use]
+    pub fn default_column_px(&self, font: crate::metrics::FontMetrics) -> f64 {
+        let fmt = self.sheet_format_properties();
+        if fmt.default_column_width() > 0.0 {
+            font.width_px(fmt.default_column_width())
+        } else {
+            font.default_width_px(fmt.base_column_width())
+        }
+    }
+
+    /// The width of the column `col` (1-based) as Excel's 列の幅 shows it
+    /// (VBA's `ColumnWidth`: digits without the padding of the cell), with
+    /// `font` the metrics of the workbook's default font
+    /// ([`Workbook::font_metrics`](crate::structs::Workbook::font_metrics)):
+    /// the sheet's default for one without a width. A hidden column keeps
+    /// its width here (Excel's `ColumnWidth` reads 0 for it: callers check
+    /// [`Column::hidden`](crate::structs::Column::hidden)).
+    #[must_use]
+    pub fn column_width(&self, col: u32, font: crate::metrics::FontMetrics) -> f64 {
+        match self.column_dimension_by_number(col) {
+            Some(c) if c.width() > 0.0 => font.column_width(c.width()),
+            _ => font.column_width_of_px(self.default_column_px(font)),
+        }
+    }
+
+    /// Makes the column `col` (1-based) `chars` wide as Excel's 列の幅 has it
+    /// (VBA's `ColumnWidth`), with `font` the metrics of the workbook's
+    /// default font: the file gives it the digits with the padding.
+    pub fn set_column_width(
+        &mut self,
+        col: u32,
+        chars: f64,
+        font: crate::metrics::FontMetrics,
+    ) -> &mut Self {
+        self.column_dimension_by_number_mut(col)
+            .set_width(font.file_width(chars));
+        self
+    }
+
+    /// The height of a row of the sheet without a height of its own, in
+    /// points, with `font` the metrics of the workbook's default font: the
+    /// sheet's `defaultRowHeight` when it is given by hand
+    /// (`customHeight`), else the font's (Excel shows the rows as high as
+    /// the font, whatever height the file says).
+    #[must_use]
+    pub fn default_row_height(&self, font: crate::metrics::FontMetrics) -> f64 {
+        let fmt = self.sheet_format_properties();
+        if fmt.custom_height() && fmt.default_row_height() > 0.0 {
+            fmt.default_row_height()
+        } else {
+            font.row_height
+        }
+    }
+
     #[inline]
     #[must_use]
     pub fn sheet_format_properties(&self) -> &SheetFormatProperties {

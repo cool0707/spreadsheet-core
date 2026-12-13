@@ -413,10 +413,7 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
                 ChartTitle,
                 SeriesName,
             },
-            sizes::{
-                DefaultFont,
-                Sizes,
-            },
+            sizes::Sizes,
         },
         structs::drawing::spreadsheet::{
             ObjectName,
@@ -428,7 +425,7 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
         .iter()
         .position(|s| s.name() == "Sheet7")
         .unwrap();
-    let sizes = Sizes::of(book.sheet(at).unwrap(), DefaultFont::YU_GOTHIC_11);
+    let sizes = Sizes::of(book.sheet(at).unwrap(), umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11);
     let kinds = [
         ChartKind::Line,
         ChartKind::Pie,

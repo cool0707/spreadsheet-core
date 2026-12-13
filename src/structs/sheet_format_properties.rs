@@ -207,8 +207,9 @@ impl SheetFormatProperties {
     }
 
     #[inline]
+    /// (No default row height: the sheet's rows are as high as the default
+    /// font's, which is written when the sheet has none.)
     pub(crate) fn set_defalut_value(&mut self) -> &mut Self {
-        self.default_row_height.set_value(13.5);
         self.dy_descent.set_value(0.15);
         self
     }
@@ -229,7 +230,9 @@ impl SheetFormatProperties {
         set_string_from_xml!(self, e, thick_top, "thickTop");
     }
 
-    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
+    /// Writes `sheetFormatPr`, with the height of a row of the workbook's
+    /// default font (`row_height`) when the sheet has no default height.
+    pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>, row_height: f64) {
         // sheetFormatPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let str_base_column_width = self.base_column_width.value_string();
@@ -247,12 +250,12 @@ impl SheetFormatProperties {
             attributes.push(("defaultColWidth", &str_default_column_width).into());
         }
 
-        // Always emit defaultRowHeight — Excel requires it.
-        // Use 14.25 (Excel default) if the template didn't supply one.
+        // Always emit defaultRowHeight — Excel requires it: the height of a
+        // row of the default font when the sheet has none.
         let str_default_row_height = if self.default_row_height.has_value() {
             self.default_row_height.value_string()
         } else {
-            "14.25".to_string()
+            row_height.to_string()
         };
         attributes.push(("defaultRowHeight", &str_default_row_height).into());
 
