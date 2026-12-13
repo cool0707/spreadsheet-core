@@ -294,6 +294,14 @@ pub enum ControlError {
     /// greatest, the value between them, a step and a page of 1 or more, an
     /// item of the items).
     OutOfRange(&'static str),
+    /// The least (`.0`) is greater than the greatest (`.1`).
+    MinAboveMax(i64, i64),
+    /// The value (`.0`) is not between the least (`.1`) and the greatest
+    /// (`.2`).
+    ValueOutside(i64, i64, i64),
+    /// The item selected is past its items (`items`: how many it has; 0
+    /// is none selected).
+    ItemOutOfRange(usize),
     /// Its position cannot be read.
     NoPosition,
     /// It has no settings in `<controls>` (`controlPr`).
@@ -329,6 +337,15 @@ impl fmt::Display for ControlError {
             Self::NotForms => f.write_str("not a control of Microsoft Forms 2.0"),
             Self::Lacks(what) => write!(f, "its kind has no {what}"),
             Self::OutOfRange(what) => write!(f, "{what} out of its range"),
+            Self::MinAboveMax(min, max) => {
+                write!(f, "the minimum ({min}) greater than the maximum ({max})")
+            }
+            Self::ValueOutside(value, min, max) => {
+                write!(f, "the value ({value}) not between {min} and {max}")
+            }
+            Self::ItemOutOfRange(items) => {
+                write!(f, "the item selected out of its range (0 to {items})")
+            }
             Self::NoPosition => f.write_str("cannot read its position"),
             Self::NoSettings => f.write_str("it has no settings (controlPr)"),
             Self::BadName => f.write_str("an ActiveX control's name must be an identifier"),
@@ -659,7 +676,7 @@ impl Controls {
             }
         }
         if edit.lock_text.is_some() && !has(&object, "text") {
-            return Err(ControlError::Lacks("text"));
+            return Err(ControlError::Lacks("text locking"));
         }
         // Its format: a button's font, 配置 and 余白 (Excel's コントロールの
         // 書式設定 has them for a button only). What an `ActiveX` control
@@ -697,11 +714,11 @@ impl Controls {
             let min = edit.min.unwrap_or_else(|| now("min", "Min", 0));
             let max = edit.max.unwrap_or_else(|| now("max", "Max", 100));
             if min > max {
-                return Err(ControlError::OutOfRange("the minimum"));
+                return Err(ControlError::MinAboveMax(min, max));
             }
             let value = edit.value.unwrap_or_else(|| now("val", "Val", min));
             if edit.value.is_some() && !(min..=max).contains(&value) {
-                return Err(ControlError::OutOfRange("the value"));
+                return Err(ControlError::ValueOutside(value, min, max));
             }
             let step = edit.step.unwrap_or_else(|| now("inc", "Inc", 1));
             if step < 1 {
@@ -739,7 +756,7 @@ impl Controls {
                 .filter(|r| !r.is_empty());
             let count = items.as_deref().map_or(0, cells_of);
             if sel > count {
-                return Err(ControlError::OutOfRange("the item selected"));
+                return Err(ControlError::ItemOutOfRange(usize::try_from(count).unwrap_or(0)));
             }
             set.push(("sel", "Sel", Some(sel.to_string())));
         }
@@ -961,11 +978,11 @@ impl Controls {
                 .max
                 .unwrap_or_else(|| now("Max", if forms == "ScrollBar" { 32767 } else { 100 }));
             if min > max {
-                return Err(ControlError::OutOfRange("the minimum"));
+                return Err(ControlError::MinAboveMax(min, max));
             }
             let value = edit.value.unwrap_or_else(|| now("Position", min));
             if edit.value.is_some() && !(min..=max).contains(&value) {
-                return Err(ControlError::OutOfRange("the value"));
+                return Err(ControlError::ValueOutside(value, min, max));
             }
             let step = edit.step.unwrap_or_else(|| now("SmallChange", 1));
             if step < 1 || edit.page.is_some_and(|p| p < 1) {

@@ -262,6 +262,8 @@ pub enum EditError {
     /// In a group: its placement, printing, locking and order are the
     /// group's.
     InGroup,
+    /// Another object of the drawing has the new name (whatever its case).
+    NameTaken,
 }
 
 impl fmt::Display for EditError {
@@ -288,6 +290,7 @@ impl fmt::Display for EditError {
             Self::InGroup => {
                 "in a group: its placement, printing, locking and order are the group's"
             }
+            Self::NameTaken => "another object has the name",
         })
     }
 }
@@ -1380,6 +1383,30 @@ fn member_path(g: &GroupShape, id: u32, path: &mut Vec<usize>) -> bool {
     false
 }
 
+/// The name of the object `id` of a group (in it or in a group in it).
+fn member_name(g: &GroupShape, id: u32) -> Option<String> {
+    for item in g.items() {
+        if item_id(item) == Some(id) {
+            let mut names = Vec::new();
+            match item {
+                GroupItem::Group(inner) => group_names(inner, &mut names),
+                GroupItem::Other(tree) => tree_names(tree, tree.root(), &mut names),
+                _ => names.extend(
+                    item.non_visual_drawing_properties()
+                        .map(|nv| nv.name().to_string()),
+                ),
+            }
+            return names.into_iter().next();
+        }
+        if let GroupItem::Group(inner) = item {
+            if let Some(name) = member_name(inner, id) {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
 /// The group at the end of `path` (items of groups) from `top`.
 fn group_at<'a>(top: &'a mut GroupShape, path: &[usize]) -> &'a mut GroupShape {
     let mut g = top;
@@ -1650,6 +1677,20 @@ impl WorksheetDrawing {
                 Which::Name(n) => name == n,
             })
         };
+        // A name no other object has (Excel and VBA tell them apart by it,
+        // whatever its case).
+        if let Some(new) = &edit.rename {
+            let own = match which {
+                Which::Name(n) => Some(n.to_string()),
+                Which::Id(id) => self.name_of(id),
+            };
+            let new = new.to_lowercase();
+            let same = |n: &String| n.to_lowercase() == new;
+            let taken = self.object_names().iter().filter(|n| same(n)).count();
+            if taken > usize::from(own.as_ref().is_some_and(same)) {
+                return Err(EditError::NameTaken);
+            }
+        }
         let Some(at) = self.items().iter().position(is_it) else {
             return match which {
                 Which::Id(id) => self.edit_group_member(sizes, id, edit),
@@ -1895,6 +1936,23 @@ impl WorksheetDrawing {
                     .non_visual_drawing_properties();
                 (nv.control_shape_id() != 0 && nv.name() == name).then(|| nv.control_shape_id())
             })
+    }
+
+    /// The name of the object `id` (one of a group too).
+    fn name_of(&self, id: u32) -> Option<String> {
+        for item in self.items() {
+            if let Some((i, name)) = item.id_name() {
+                if i == id {
+                    return Some(name);
+                }
+            }
+            if let Some(g) = item.group() {
+                if let Some(name) = member_name(g, id) {
+                    return Some(name);
+                }
+            }
+        }
+        None
     }
 
     /// The names of the objects of the drawing (and of those in groups).

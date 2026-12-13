@@ -209,7 +209,7 @@ fn what_a_control_does_not_have_or_out_of_range_is_refused() {
                 selected: Some(4),
                 ..Default::default()
             },
-            ControlError::OutOfRange("the item selected"),
+            ControlError::ItemOutOfRange(3),
         ),
         (
             2052,
@@ -217,7 +217,7 @@ fn what_a_control_does_not_have_or_out_of_range_is_refused() {
                 value: Some(11),
                 ..Default::default()
             },
-            ControlError::OutOfRange("the value"),
+            ControlError::ValueOutside(11, 1, 10),
         ),
         (
             2049,
