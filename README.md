@@ -289,6 +289,11 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | エラーチェックを無視するセル（`ignoredErrors`） | `Worksheet::ignored_errors` / `ignored_errors_mut` / `add_ignored_error`（`IgnoredError`・`IgnoredErrorKind`）。行・列の挿入と削除で範囲が動き、すべて消えたものは消す |
 | シートを開いたときに全部を計算し直すか（`sheetCalcPr`） | `Worksheet::full_calc_on_load` / `set_full_calc_on_load` |
 | 名前の定義: スコープ（ブックかシート）を指定した追加・検索・削除、すべての名前とスコープ、コメント・マクロを名前として登録したもの（`function`・`vbProcedure`・`xlm`・関数の分類・ショートカットキー・説明など） | `Workbook::add_defined_name` / `defined_name` / `defined_name_mut` / `remove_defined_name` / `all_defined_names`、`DefinedName::comment` / `set_comment` / `function` / `set_function` などと `attribute` / `set_attribute`、名前に使えるかは `is_valid_defined_name`。名前はブックの 1 つのリスト（`Workbook::defined_names`）に持ち、スコープは `localSheetId` で決まる（シートは名前を持たない）。参照先は文字列（`DefinedName::text` / `set_text`） |
+| 表示形式が Excel の組み込みのもの（ID だけで書く）か、ファイルが `numFmts` で定義したものか（組み込みの ID でも定義したものは、そのファイルの書き方で表示する） | `NumberingFormat::is_built_in` |
+| ヘッダー・フッターの絵（`legacyDrawingHF` の VML の図形と画像）: 区画（`LH`・`CFFIRST` など）・名前・大きさ・画像 | `Worksheet::header_footer_pictures` / `set_header_footer_pictures`（`HeaderFooterPicture`）。`&G` は文字の側（`HeaderFooter`） |
+| ほかのブックへのリンク（`externalLinks`）: リンク先（書いてあるとおり、`file:///` の絶対パス）、保存したことのないブック、シートの名前、保持する値、読み直せなかったこと | `Workbook::external_links` / `set_external_links`（`ExternalLink`・`ExternalCell`・`ExternalValue`）。並べ替え・追加・削除・リンク先と値の変更。数式の `[1]` は変えない |
+| セルに配置した画像（リッチ値）: セルの値のメタデータ（`vm`）が指すリッチ値と、その画像・代替テキスト。`IMAGE("https://…")` は画像なし | `Workbook::rich_value_of` / `cell_pictures`（`CellPicture`） |
+| シートの描画を、指す部品（画像・グラフ・SmartArt）ごと名前で引ける形で（ブックを書き出さずに） | `drawingml::model::SheetDrawing`（`of(ws, &theme)`・`drawing`・`drawing_rels`・`bytes`。`Package` を実装） |
 
 ### 2.2 xljs と RAS が共有するモジュール
 

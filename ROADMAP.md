@@ -27,7 +27,7 @@
 - 命名の整理は、その領域を触る段階で一緒に行う（末尾の表）。
 - 段階を終えたら README の該当する節と、この文書の状態を直す。
 
-## 状態（2026-12-12）
+## 状態（2026-12-13）
 
 ブランチ `claude/amazing-sagan-2t2fqw`。M0〜M5 と、M6 の 1〜6（5 の `xml_tree::Node` を消すことを除く）を実施し、M0・M2 から M6 に持ち越したものも片付けた（`helper/prefixes.rs` は調べた結果、残す。下の「M2 の 6（`helper/prefixes.rs`）を残す理由」）。M7 は 7（xljs）を除いて実施した（下の「M7 で決めたこと」の 3 つ）。RAS は同じ名前のブランチで M0〜M7 に合わせた（表示はモデルから描く。下の「M6 で決めたこと」の 6）。xljs はまだ合わせていない（D7）。
 
@@ -40,6 +40,7 @@
 | M4 | 済み | 5 の `Cell.coordinate` は調べた結果、M8 へ（下の「M4 で決めたこと」）。`Cell`・`CellValue` の `set_value_crate` など（公開の関数と動きが違うので別名ではない。名前の整理で）。 |
 | M5 | 済み（Excel での確認を除く） | 完了の条件の「作った各種類のグラフを Excel が修復なしで開く」は確かめていない（Excel のない環境で実施した。`cargo run --example charts_all_kinds` が作るブックを Excel で開いて確かめ、結果のファイルを `tests/test_files` に置く）。 |
 | M6 | 済み（5 の `xml_tree::Node` を除く） | 5 の `xml_tree::Node` を `tree::Tree` に寄せて消すこと（xljs が使っているので、xljs を合わせるときに）。6 の `Sizes::of`・`DefaultFont` は残した（下の「M6 で決めたこと」）。RAS がページの編集をファイルの部品に対して行うこと（描画のファイルをブックとは別に読む理由）は RAS の側の課題。VML の図形の番号と `cNvPr` の id を型で分けることは、公開の関数の形が変わるので xljs を合わせるときに（下の「命名の整理の状態」）。 |
+| M8 | 一部 | 1 の 4 つ（外部リンク・ヘッダー・フッターの絵・ファイルが定義する表示形式・セルの画像）と 3（xljs）、2 の一部（RAS の `own_formats`・ヘッダー・フッターの絵の読み直しと保存の後の書き込み・`write_links` の zip の編集）は済み。残りは下の「M8 の進み具合」。 |
 | M7 | 済み（7 の xljs を除く） | 7（xljs を合わせる。D7。下の「M7 でホストから見える名前と動きが変わったところ」）。`spreadsheet-calc` がまだ答えないもの（ブックのファイル名、ピボットテーブル）は README の 2.11。RAS に残った (値, 数式) の組（`Held`）と保存しない評価用の `Calc`（`SIDE`）は下の「M7 で決めたこと」（2・3・6）。RAS の `Cargo.lock` は、このブランチを `main` に取り込んでから進める（`main` に `spreadsheet-calc` がまだないので、今のロックには入っていない）。 |
 
 **M2 の 3（この段階で済ませた分）**:
@@ -404,6 +405,15 @@ M2・M4 は M1・M3 と並行できる。M5 は M3 の後（範囲の型に `gri
 3. **xljs（後で）**: `fresh_parts`（変更のたびにブック全体を書いて読み直す）を `drawing_tree`・`chart_xml`・`theme_colors` に替える。`vba/sheets.rs` は `Worksheet::code_name` に替える。`src/book/`（zip を自分で読む別の読み手、約 4 千行）は、残している理由を確かめてから決める。`api/numfmt.rs` は `gridcraft-numfmt` に替える。
 
 **完了の条件**: RAS が `umya_spreadsheet::reader`・`writer` の前後でファイルのバイトを触らない（`ras-ovba` を除く）。
+
+**M8 の進み具合（2026-12-13）**: ブランチ `claude/magical-gates-ob0i17`（3 つのリポジトリで同じ名前）。
+- xljs を `main`（M0〜M7）に合わせた（D7・M7 の 7）。セルでないもの（名前・テーブル・結合セル・フィルター・ふりがな・シートの保護など）は `spreadsheet-calc` の `Info` が答える。xljs はセルの結果を保存するまで持つ（`book.calculate()` まで `cell.value` を変えない）ので、セルを読み書きする `BookRead`・`BookWrite` は自分で持つ。
+- 1 で足したもの（README の 2.1）: `NumberingFormat::is_built_in`、`Worksheet::header_footer_pictures` / `set_header_footer_pictures`、`Workbook::external_links` / `set_external_links`、`Workbook::cell_pictures` / `rich_value_of`、`drawingml::model::SheetDrawing`（RAS の `view/drawing.rs` の `Parts` を移したもの。xljs の印刷と共用）。
+- 列の幅（1 の 5 つ目）は調べた: RAS はモデルの列の幅を Excel の `ColumnWidth`（セルの余白を含まない文字数）で持ち、読み込みで全列をファイルの幅から変え、保存の前に戻して後でまた変える（`Book::widths_for_file` / `widths_back`。触っただけの列を落とし、既定の行の高さも足す）。モデルで吸収するには、既定のフォントの数字の幅（游ゴシック 11pt は 8 ピクセル、Calibri 11pt は 7）をモデルが知り、`ColumnWidth` で読み書きする API（`Column::column_width` / `set_column_width` のような）を持つ必要がある。フォントの寸法をこのクレートに持つかを決めてから行う（`drawingml::sizes` の `DefaultFont` が近い）。
+- 2 で外したもの: `own_formats`（zip の `styles.xml` を読み直していた）、`read_header_pictures`・`page_extras`（zip）とヘッダー・フッターの絵の保存の後の書き込み（`set_saved_op` の `pageSetup`）、`write_links` の zip の編集（保存の前に `set_external_links`。`ras book edit` の `links` は編集した結果をモデルで読み直して書く）。
+- 2 で残っているもの: `write_saved_ops`（グラフ・コントロールなど `ras book edit` の操作を保存の後にファイルへ当てる）、`deferred`、`view.rs`・`extras.rs`（`workbook_links`）の zip の読み直し、`patch*` のバイト編集（`patch/headers.rs` の `set_pictures` も、`ras book edit` の経路で残る）。
+- 3（xljs）: `fresh_parts` は `SheetDrawing` に、`vba/sheets.rs` は `Worksheet::code_name` に（読めない `.xlsb` は zip から `vbaProject.bin` だけ）、`api/numfmt.rs` は `gridcraft-numfmt` に替えた（xljs が Excel で確かめた表示＝標準の 11 文字に符号を数えない・1E-4 未満の小数・分数の近似を `gridcraft/numfmt` に `// xljs:` で入れた）。`src/book/` は残す: 開いていないブック（`xljs vba --include`、ドロップ、開発モードのウィザード）の数式・入力規則・名前・条件付き書式・グラフ・表の列を AI への説明文にするもので、(1) セルを読まずに必要な部品だけを読む（大きなブックでもモデルを作らない）、(2) ファイルに書かれた形（共有数式の範囲・x14 の拡張）をそのまま同じ形の数式・規則のまとめに使う、(3) 壊れた XML も読めたところまで説明する（`parse_partial`）、のため。モデルで同じことをするとブック全体を読むことになる。
+- M4・M6 から M8 へ持ち越したもの（`Cell.coordinate`、`xml_tree::Node` → `tree::Tree`、VML の図形番号と `cNvPr` の id の型）はまだ。
 
 ---
 
