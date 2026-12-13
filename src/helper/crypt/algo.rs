@@ -47,7 +47,6 @@
 //! - `cbc`: CBC mode encryption
 //! - `base64`: Encoding of binary data
 //! - `quick-xml`: XML generation
-//! - `byteorder`: Byte order handling
 //!
 //! # Security Considerations
 //!
@@ -70,10 +69,6 @@ use aes::{
 use base64::{
     Engine as _,
     engine::general_purpose::STANDARD,
-};
-use byteorder::{
-    ByteOrder,
-    LittleEndian,
 };
 use cbc::{
     Decryptor,
@@ -170,7 +165,7 @@ pub(crate) fn crypt_package(
         output = [length_buffer, output].concat();
     } else {
         // Truncate the output to the size specified in the prefix
-        let length = LittleEndian::read_u32(&input[0..4]) as usize;
+        let length = u32::from_le_bytes([input[0], input[1], input[2], input[3]]) as usize;
         output.truncate(length);
     }
 

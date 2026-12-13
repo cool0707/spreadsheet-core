@@ -15,7 +15,6 @@ rust-version = "1.89.0"
 [dependencies]
 aes = "0.9"
 base64 = "0.22.1"
-byteorder = "1.5"
 cbc = "0.2"
 cfb = "0.16"
 encoding_rs = "0.8.35"
