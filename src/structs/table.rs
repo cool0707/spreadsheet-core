@@ -209,6 +209,12 @@ impl Table {
         self.columns.push(col);
     }
 
+    /// Removes the columns from the `len`-th on (a table made narrower).
+    #[inline]
+    pub fn truncate_columns(&mut self, len: usize) {
+        self.columns.truncate(len);
+    }
+
     #[inline]
     #[must_use]
     pub fn columns(&self) -> &[TableColumn] {
