@@ -21,6 +21,8 @@ pub mod vml;
 pub(crate) mod activex_stream;
 mod control_add;
 mod control_edit;
+mod note_edit;
+pub use note_edit::note_rich_text;
 pub use control_add::{
     ActiveXData,
     NewActiveX,
