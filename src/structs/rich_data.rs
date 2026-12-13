@@ -82,6 +82,88 @@ impl RichData {
     }
 }
 
+/// A picture placed in a cell (Excel's "Place in Cell"), or the picture of
+/// `IMAGE("https://...")`, which the file does not have.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CellPicture {
+    /// The part it is in (`xl/media/image1.png`); empty for a picture of a
+    /// web address.
+    pub name: String,
+    /// Empty for a picture of a web address.
+    pub data: Vec<u8>,
+    /// The alternative text.
+    pub alt:  String,
+}
+
+impl RichData {
+    fn part(&self, rel_type: &str) -> Option<&KeptPart> {
+        self.parts
+            .iter()
+            .find(|(t, _)| t.rsplit('/').next() == Some(rel_type))
+            .map(|(_, p)| p)
+    }
+
+    /// The rich values that are pictures, by their index (None for those
+    /// that are not).
+    pub(crate) fn pictures(&self) -> Vec<Option<CellPicture>> {
+        let tree = |name: &str| self.part(name).and_then(KeptPart::tree);
+        let (Some(values), Some(structures)) = (tree("rdRichValue"), tree("rdRichValueStructure")) else {
+            return Vec::new();
+        };
+        let local = |t: &crate::tree::Tree, n| t.local_name(n).unwrap_or_default().to_string();
+        let elements = |t: &'_ crate::tree::Tree, name: &str| -> Vec<crate::tree::Node> {
+            t.descendants(t.root()).filter(|&n| t.local_name(n) == Some(name)).collect()
+        };
+        // The structures: their type and the names of their keys.
+        let structs: Vec<(String, Vec<String>)> = elements(structures, "s")
+            .into_iter()
+            .map(|s| {
+                let keys = structures
+                    .child_elements(s)
+                    .filter(|&k| local(structures, k) == "k")
+                    .map(|k| structures.attribute(k, "n").unwrap_or_default().to_string())
+                    .collect();
+                (structures.attribute(s, "t").unwrap_or_default().to_string(), keys)
+            })
+            .collect();
+        // richValueRel.xml: the pictures by their place.
+        let rel_part = self.part("richValueRel");
+        let pictures: Vec<Option<&KeptPart>> = rel_part
+            .and_then(KeptPart::tree)
+            .map(|t| {
+                elements(t, "rel")
+                    .into_iter()
+                    .map(|r| {
+                        let id = t.attributes(r).find(|(a, _)| t.local(*a) == "id").map(|(_, v)| v)?;
+                        rel_part?.related_by_id(id)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        elements(values, "rv")
+            .into_iter()
+            .map(|v| {
+                let (kind, keys) = values.attribute(v, "s").and_then(|s| s.parse::<usize>().ok()).and_then(|s| structs.get(s))?;
+                let vals: Vec<String> = values
+                    .child_elements(v)
+                    .filter(|&x| local(values, x) == "v")
+                    .map(|x| values.text(x).into_owned())
+                    .collect();
+                let get = |key: &str| keys.iter().position(|k| k == key).and_then(|i| vals.get(i));
+                let alt = get("Text").cloned().unwrap_or_default();
+                match get("_rvRel:LocalImageIdentifier").and_then(|i| i.trim().parse::<usize>().ok()) {
+                    Some(i) => {
+                        let part = pictures.get(i).copied().flatten()?;
+                        Some(CellPicture { name: part.path().to_string(), data: part.data().into_owned(), alt })
+                    }
+                    None if kind == "_webImage" => Some(CellPicture { alt, ..CellPicture::default() }),
+                    None => None,
+                }
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

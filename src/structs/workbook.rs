@@ -1080,6 +1080,23 @@ impl Workbook {
     /// The rich values of the file the workbook was read from (what the
     /// value metadata of its cells, `vm`, refers to).
     #[inline]
+    /// The pictures placed in cells, by the index of their rich value
+    /// ([`Workbook::rich_value_of`]); None for a rich value that is no
+    /// picture.
+    #[must_use]
+    pub fn cell_pictures(&self) -> Vec<Option<crate::structs::CellPicture>> {
+        self.rich_data.pictures()
+    }
+
+    /// The rich value (its index) the value metadata of `cell` (`vm`)
+    /// refers to: a picture placed in the cell ([`Workbook::cell_pictures`]).
+    #[must_use]
+    pub fn rich_value_of(&self, cell: &crate::structs::Cell) -> Option<usize> {
+        self.cell_metadata
+            .rich_value(cell.value_meta_index())
+            .map(|i| i as usize)
+    }
+
     pub(crate) fn rich_data(&self) -> &RichData {
         &self.rich_data
     }

@@ -409,3 +409,27 @@ fn a_picture_of_a_sheet_with_the_same_name_does_not_replace_one_in_a_cell() {
     );
     assert_eq!(part(&again, SHEET).unwrap().matches("vm=").count(), 5);
 }
+
+/// What the cells show: the picture of the rich value their value metadata
+/// refers to (`Workbook::rich_value_of`, `Workbook::cell_pictures`), also
+/// after a save.
+#[test]
+fn the_pictures_the_cells_show() {
+    for book in [read(&file()), read(&write(&read(&file())))] {
+        let pictures = book.cell_pictures();
+        assert_eq!(pictures.len(), 3);
+        let shown = |sheet: usize, at: &str| {
+            let cell = book.sheet(sheet).unwrap().cell(at)?;
+            pictures[book.rich_value_of(cell)?].clone()
+        };
+        let b2 = shown(0, "B2").unwrap();
+        assert_eq!(b2.data, bytes(&file(), &b2.name).unwrap());
+        assert!(b2.alt.is_empty());
+        let b4 = shown(0, "B4").unwrap();
+        assert_eq!(b4.alt, "ぶどうの写真");
+        assert_eq!(shown(0, "D3"), shown(0, "B3"));
+        assert_eq!(shown(1, "A2"), shown(0, "B3"));
+        assert_ne!(shown(0, "B2"), shown(0, "B3"));
+        assert!(shown(0, "A2").is_none());
+    }
+}

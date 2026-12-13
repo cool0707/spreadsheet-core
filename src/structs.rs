@@ -199,3 +199,4 @@ pub_mod_use![
     pub worksheet,
     pub writer_manager
 ];
+pub use self::rich_data::CellPicture;
