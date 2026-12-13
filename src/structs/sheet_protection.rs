@@ -21,6 +21,10 @@ use crate::{
     writer::driver::write_start_tag,
 };
 
+/// The protection of a sheet (`sheetProtection`). Each flag is true where
+/// the protection forbids it; one the file does not give is as ECMA-376 has
+/// it: `objects`, `scenarios`, `select_locked_cells` and
+/// `select_unlocked_cells` false, the others true.
 #[derive(Default, Debug, Clone, PartialEq, PartialOrd)]
 pub struct SheetProtection {
     algorithm_name:        StringValue,
@@ -188,7 +192,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn delete_rows(&self) -> bool {
-        self.delete_rows.value()
+        self.delete_rows.value_or(true)
     }
 
     #[inline]
@@ -207,7 +211,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn insert_columns(&self) -> bool {
-        self.insert_columns.value()
+        self.insert_columns.value_or(true)
     }
 
     #[inline]
@@ -226,7 +230,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn delete_columns(&self) -> bool {
-        self.delete_columns.value()
+        self.delete_columns.value_or(true)
     }
 
     #[inline]
@@ -245,7 +249,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn insert_hyperlinks(&self) -> bool {
-        self.insert_hyperlinks.value()
+        self.insert_hyperlinks.value_or(true)
     }
 
     #[inline]
@@ -264,7 +268,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn auto_filter(&self) -> bool {
-        self.auto_filter.value()
+        self.auto_filter.value_or(true)
     }
 
     #[inline]
@@ -302,7 +306,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn format_cells(&self) -> bool {
-        self.format_cells.value()
+        self.format_cells.value_or(true)
     }
 
     #[inline]
@@ -321,7 +325,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn format_columns(&self) -> bool {
-        self.format_columns.value()
+        self.format_columns.value_or(true)
     }
 
     #[inline]
@@ -340,7 +344,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn insert_rows(&self) -> bool {
-        self.insert_rows.value()
+        self.insert_rows.value_or(true)
     }
 
     #[inline]
@@ -359,7 +363,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn format_rows(&self) -> bool {
-        self.format_rows.value()
+        self.format_rows.value_or(true)
     }
 
     #[inline]
@@ -378,7 +382,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn pivot_tables(&self) -> bool {
-        self.pivot_tables.value()
+        self.pivot_tables.value_or(true)
     }
 
     #[inline]
@@ -435,7 +439,7 @@ impl SheetProtection {
     #[inline]
     #[must_use]
     pub fn sort(&self) -> bool {
-        self.sort.value()
+        self.sort.value_or(true)
     }
 
     #[inline]

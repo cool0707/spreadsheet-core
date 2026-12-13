@@ -47,6 +47,9 @@ fn write_package<W: io::Write + io::Seek>(
     writer: W,
     is_light: bool,
 ) -> Result<(), XlsxError> {
+    if wb.cells_left_out() {
+        return Err(XlsxError::CellsLeftOut);
+    }
     let mut writer_manager = WriterManager::new(zip::ZipWriter::new(writer));
     writer_manager.set_is_light(is_light);
 

@@ -1451,6 +1451,15 @@ impl Worksheet {
         self.sheet_pr_attributes.push((name.into(), value.into()));
     }
 
+    /// Whether the sheet is shown filtered (`sheetPr/@filterMode`): rows an
+    /// auto filter or an advanced filter hid.
+    #[must_use]
+    pub fn filter_mode(&self) -> bool {
+        self.sheet_pr_attributes
+            .iter()
+            .any(|(k, v)| &**k == "filterMode" && matches!(&**v, "1" | "true"))
+    }
+
     /// Has Code Name.
     #[inline]
     #[must_use]

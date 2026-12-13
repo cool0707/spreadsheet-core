@@ -82,6 +82,10 @@ pub enum XlsxError {
     /// A name Excel does not take (of a defined name: empty, with a space,
     /// like a cell reference...).
     InvalidName(String),
+    /// The workbook was read without the cells of its sheets
+    /// ([`crate::reader::xlsx::read_reader_without_cells`]): written, it would
+    /// lose them.
+    CellsLeftOut,
 }
 
 from_err!(std::io::Error, XlsxError, Io);
@@ -97,6 +101,7 @@ impl fmt::Display for XlsxError {
             NotFound,
             NameDuplicate,
             InvalidName,
+            CellsLeftOut,
             Io,
             Uft8,
             Xml,
@@ -111,6 +116,7 @@ impl fmt::Display for XlsxError {
             NotFound() => write!(f, "Not Found"),
             NameDuplicate() => write!(f, "Name Duplicate"),
             InvalidName(n) => write!(f, "Invalid Name: '{n}'"),
+            CellsLeftOut => write!(f, "The workbook was read without its cells"),
         }
     }
 }

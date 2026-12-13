@@ -9,6 +9,12 @@ impl BooleanValue {
         self.value.unwrap_or(false)
     }
 
+    /// The value, `default` when there is none.
+    #[inline]
+    pub(crate) fn value_or(&self, default: bool) -> bool {
+        self.value.unwrap_or(default)
+    }
+
     #[inline]
     pub(crate) fn value_string(&self) -> &str {
         if self.value() { "1" } else { "0" }

@@ -38,6 +38,7 @@ pub(crate) fn read(
     relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
+    cells: bool,
 ) {
     let plain = super::worksheet_namespace::names_are_plain(source);
     let data = io::Cursor::new(source);
@@ -48,6 +49,7 @@ pub(crate) fn read(
         relationships,
         shared_string_table,
         stylesheet,
+        cells,
     );
 }
 
@@ -89,6 +91,7 @@ fn read_from_reader<R: io::BufRead>(
     relationships: &Relationships<'_>,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
+    cells: bool,
 ) {
     let mut reader = Reader::from_reader(
         super::worksheet_namespace::WorksheetNamespaceReader::with_plain_names(data, plain),
@@ -111,6 +114,11 @@ fn read_from_reader<R: io::BufRead>(
                 worksheet
                     .sheet_format_properties_mut()
                     .set_attributes(&mut reader, e);
+            }
+            b"row" if !cells => {
+                if reader.read_to_end_into(e.name(), &mut Vec::new()).is_err() {
+                    break;
+                }
             }
             b"row" => {
                 let mut obj = Row::default();
@@ -243,6 +251,7 @@ fn read_from_reader<R: io::BufRead>(
                     .sheet_format_properties_mut()
                     .set_attributes(&mut reader, e);
             }
+            b"row" if !cells => {}
             b"row" => {
                 let mut obj = Row::default();
                 obj.set_attributes(

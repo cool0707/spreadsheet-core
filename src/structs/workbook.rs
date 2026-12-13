@@ -51,6 +51,8 @@ pub struct Workbook {
     /// The calculation chain of the file read.
     calc_chain:            super::CalcChain,
     rich_data:             RichData,
+    /// Read without the cells of its sheets (not to be written).
+    cells_left_out:        bool,
     kept_content:    crate::structs::KeptContent,
     persons:               Vec<crate::structs::office2019::person::Person>,
     /// The attributes of `workbookPr` read that the model has nothing for
@@ -1095,6 +1097,19 @@ impl Workbook {
         self.cell_metadata
             .rich_value(cell.value_meta_index())
             .map(|i| i as usize)
+    }
+
+    /// Whether the workbook was read without the cells of its sheets
+    /// ([`crate::reader::xlsx::read_reader_without_cells`]): it cannot be
+    /// written.
+    #[inline]
+    #[must_use]
+    pub fn cells_left_out(&self) -> bool {
+        self.cells_left_out
+    }
+
+    pub(crate) fn set_cells_left_out(&mut self) {
+        self.cells_left_out = true;
     }
 
     pub(crate) fn rich_data(&self) -> &RichData {
