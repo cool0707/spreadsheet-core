@@ -398,6 +398,15 @@ impl Workbook {
         self.stylesheet.differential_formats_mut().set_style(style)
     }
 
+    /// The cell style ハイパーリンク (Excel's built-in Hyperlink style, number 8),
+    /// added as Excel adds it when the workbook has none: the standard font
+    /// underlined in the theme's color of links, the standard style's
+    /// alignment. Returns its number among the styles' formats (`xfId`, what
+    /// `Style::set_format_id` takes).
+    pub fn hyperlink_style(&mut self) -> u32 {
+        self.stylesheet.hyperlink_style()
+    }
+
     /// (This method is crate only.)
     /// Get Stylesheet.
     #[inline]

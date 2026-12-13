@@ -26,6 +26,11 @@ pub struct CellStyles {
 
 impl CellStyles {
     #[inline]
+    pub(crate) fn cell_style(&self) -> &[CellStyle] {
+        &self.cell_style
+    }
+
+    #[inline]
     pub fn add_cell_style(&mut self, value: CellStyle) -> &mut Self {
         self.cell_style.push(value);
         self

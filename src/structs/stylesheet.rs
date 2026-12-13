@@ -67,6 +67,44 @@ pub(crate) struct Stylesheet {
 
 impl Stylesheet {
 
+    /// See `Workbook::hyperlink_style`.
+    pub(crate) fn hyperlink_style(&mut self) -> u32 {
+        if let Some(s) = self.cell_styles.cell_style().iter().find(|s| s.builtin_id() == 8) {
+            return s.format_id();
+        }
+        let mut font = super::Font::default();
+        if let Some(standard) = self.fonts.font().first() {
+            font.set_font_size(standard.font_size().clone());
+            font.set_font_name(standard.font_name().clone());
+            font.set_font_family_numbering(standard.font_family_numbering().clone());
+            font.set_font_char_set(standard.font_char_set().clone());
+            font.set_font_scheme(standard.font_scheme().clone());
+        }
+        font.set_underline("single");
+        font.color_mut().set_theme_index(10);
+        let font_id = self.fonts.font().len() as u32;
+        self.fonts.set_font(font);
+        let mut xf = CellFormat::default();
+        xf.set_number_format_id(0)
+            .set_font_id(font_id)
+            .set_fill_id(0)
+            .set_border_id(0)
+            .set_apply_number_format(false)
+            .set_apply_fill(false)
+            .set_apply_border(false)
+            .set_apply_alignment(false)
+            .set_apply_protection(false);
+        if let Some(a) = self.cell_style_formats.cell_format().first().and_then(CellFormat::alignment) {
+            xf.set_alignment(a.clone());
+        }
+        let xf_id = self.cell_style_formats.cell_format().len() as u32;
+        self.cell_style_formats.set_cell_format(xf);
+        let mut style = super::CellStyle::default();
+        style.set_name("ハイパーリンク").set_builtin_id(8).set_format_id(xf_id);
+        self.cell_styles.add_cell_style(style);
+        xf_id
+    }
+
     #[inline]
     /// The font of the Normal style: its name and size.
     pub(crate) fn default_font(&self) -> Option<(String, f64)> {
