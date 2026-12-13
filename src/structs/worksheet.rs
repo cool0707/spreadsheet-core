@@ -1485,6 +1485,14 @@ impl Worksheet {
             .any(|(k, v)| &**k == "filterMode" && matches!(&**v, "1" | "true"))
     }
 
+    /// Puts the sheet in filter mode (`sheetPr/@filterMode`) or takes it out.
+    pub fn set_filter_mode(&mut self, on: bool) {
+        self.sheet_pr_attributes.retain(|(k, _)| &**k != "filterMode");
+        if on {
+            self.sheet_pr_attributes.push(("filterMode".into(), "1".into()));
+        }
+    }
+
     /// Has Code Name.
     #[inline]
     #[must_use]
