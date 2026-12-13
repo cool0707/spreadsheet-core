@@ -97,8 +97,13 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             let col_id_str = col_id.to_string();
             attributes.push(("id", &col_id_str).into());
             attributes.push(("name", col.name()).into());
-            attributes.push(("totalsRowLabel", col.totals_row_label_str()).into());
-            attributes.push(("totalsRowFunction", col.totals_row_function_str()).into());
+            // (Only those the column has: Excel writes no empty label and no "none".)
+            if col.has_totals_row_label() {
+                attributes.push(("totalsRowLabel", col.totals_row_label_str()).into());
+            }
+            if col.has_totals_row_function() {
+                attributes.push(("totalsRowFunction", col.totals_row_function_str()).into());
+            }
             for (k, v) in col.other_attributes() {
                 attributes.push((&**k, &**v).into());
             }

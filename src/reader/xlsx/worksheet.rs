@@ -157,6 +157,13 @@ fn read_from_reader<R: io::BufRead>(
             b"worksheet" => {
                 worksheet.kept_content_mut().set_namespaces(e);
             }
+            // What a sheet-level `mc:AlternateContent` gives a reader of no Excel 2010
+            // (Excel 2010 writes its `<controls>` so): its `mc:Choice` is read instead.
+            name if name == b"Fallback" || name.ends_with(b":Fallback") => {
+                if reader.read_to_end_into(e.name(), &mut Vec::new()).is_err() {
+                    break;
+                }
+            }
             b"controls" => {
                 let context = worksheet.kept_content().context();
                 if let Ok(tree) = crate::tree::Tree::read_element(&mut reader, e, false, &context) {

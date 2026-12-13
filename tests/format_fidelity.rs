@@ -228,11 +228,10 @@ fn the_attributes_of_tables() {
     let file = edit(&with_table(), |name, text| {
         if name.starts_with("xl/tables/") {
             text.replacen(r#" ref="A1:B3""#, r#" ref="A1:B3" headerRowCount="0" dataDxfId="2" insertRow="1""#, 1)
-                .replacen(r#"name="Count""#, r#"name="Count" dataDxfId="1""#, 1)
                 .replacen(
-                    r#"totalsRowFunction="none"/>"#,
-                    r#"totalsRowFunction="none"><totalsRowFormula>SUM(Table1[Count])</totalsRowFormula></tableColumn>"#,
-                    2,
+                    r#"name="Count"/>"#,
+                    r#"name="Count" dataDxfId="1" totalsRowFunction="custom"><totalsRowFormula>SUM(Table1[Count])</totalsRowFormula></tableColumn>"#,
+                    1,
                 )
         } else {
             text

@@ -476,3 +476,46 @@ fn an_embedded_object_has_the_name_of_its_mirror() {
         .collect();
     assert_eq!(names, ["Object 2", "Object 3", "Object 4", "Object 1"]);
 }
+
+/// Excel 2010 keeps `<controls>` in an `mc:AlternateContent` of the sheet:
+/// the controls with their settings in its `mc:Choice`, the same without
+/// them in its `mc:Fallback`. The reader takes the `mc:Choice` (the
+/// `mc:Fallback` read after it took the settings away).
+#[test]
+fn the_controls_excel_2010_keeps_in_an_alternate_content_are_read() {
+    use std::io::Write;
+    let src = file("excel_features.xlsx");
+    let mut archive = zip::ZipArchive::new(Cursor::new(&src[..])).unwrap();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).unwrap();
+        let name = f.name().to_string();
+        let mut data = Vec::new();
+        f.read_to_end(&mut data).unwrap();
+        if name == "xl/worksheets/sheet3.xml" {
+            let xml = String::from_utf8(data).unwrap();
+            let start = xml.find("<controls>").unwrap();
+            let end = xml.find("</controls>").unwrap() + "</controls>".len();
+            let fallback = r#"<controls><control shapeId="2049" r:id="rId3" name="実行ボタン"/></controls>"#;
+            data = format!(
+                r#"{}<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x14">{}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>{}"#,
+                &xml[..start],
+                &xml[start..end],
+                &xml[end..]
+            )
+            .into_bytes();
+        }
+        out.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        out.write_all(&data).unwrap();
+    }
+    let file = out.finish().unwrap().into_inner();
+    let book = read(&file);
+    let button = book.sheet(2).unwrap().sheet_controls().get(2049).unwrap();
+    assert_eq!(button.name(), Some("実行ボタン"));
+    assert!(button.properties().and_then(|p| p.anchor.as_ref()).is_some());
+    assert_eq!(
+        sheet_controls_of(&write(&book), "sheet3.xml"),
+        sheet_controls_of(&src, "sheet3.xml")
+    );
+}
