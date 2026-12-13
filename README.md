@@ -293,6 +293,8 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | ヘッダー・フッターの絵（`legacyDrawingHF` の VML の図形と画像）: 区画（`LH`・`CFFIRST` など）・名前・大きさ・画像 | `Worksheet::header_footer_pictures` / `set_header_footer_pictures`（`HeaderFooterPicture`）。`&G` は文字の側（`HeaderFooter`） |
 | ほかのブックへのリンク（`externalLinks`）: リンク先（書いてあるとおり、`file:///` の絶対パス）、保存したことのないブック、シートの名前、保持する値、読み直せなかったこと | `Workbook::external_links` / `set_external_links`（`ExternalLink`・`ExternalCell`・`ExternalValue`）。並べ替え・追加・削除・リンク先と値の変更。数式の `[1]` は変えない |
 | セルに配置した画像（リッチ値）: セルの値のメタデータ（`vm`）が指すリッチ値と、その画像・代替テキスト。`IMAGE("https://…")` は画像なし | `Workbook::rich_value_of` / `cell_pictures`（`CellPicture`） |
+| セルを読まずにブックを読む（シートの行と共有文字列を飛ばす。描画・コントロール・メモ・保護・入力規則・名前などは読む）。書こうとすると `XlsxError::CellsLeftOut` | `reader::xlsx::read_reader_without_cells`、`Workbook::cells_left_out` |
+| シートがフィルターで絞り込まれて表示されているか（`sheetPr/@filterMode`） | `Worksheet::filter_mode` |
 | シートの描画を、指す部品（画像・グラフ・SmartArt）ごと名前で引ける形で（ブックを書き出さずに） | `drawingml::model::SheetDrawing`（`of(ws, &theme)`・`drawing`・`drawing_rels`・`bytes`。`Package` を実装） |
 
 ### 2.2 xljs と RAS が共有するモジュール
