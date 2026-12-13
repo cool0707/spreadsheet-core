@@ -268,7 +268,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
 | 1904 年方式 | `Workbook::date1904` |
 | 標準のスタイルのフォント（読む・設定する。保存で最初のフォントとして書く）、セルに書式がないときの書式 | `Workbook::default_font` / `set_default_font` / `normal_style` |
 | ブックが定義するテーブルスタイルと、その差分書式 | `Workbook::table_styles` / `default_table_style` / `differential_format`。差分書式の未指定と「オフ」を区別するのは `Font::bold_value` など |
-| テーブルの見出し行の数・集計行の数式・ほかの属性。名前付きスタイルのオプション（縞模様など）を正しく読む | `Table::header_row_count` / `TableColumn::totals_row_formula` / `other_attributes` |
+| テーブルの見出し行の数・集計行の数式・ほかの属性。名前付きスタイルのオプション（縞模様など）を正しく読む | `Table::header_row_count` / `TableColumn::totals_row_formula` / `unknown`（読まない属性） |
 | 印刷の設定（`pageSetup` の属性、印刷する枠線・行列番号） | `PageSetup::has_fit_to_width` / `black_and_white` / `page_order` / `first_page_number` / `draft` / `cell_comments` / `errors`、`PrintOptions::grid_lines` / `headings` |
 | ヘッダー・フッター: 先頭ページと偶数ページのもの、奇数と偶数で変える・先頭ページだけ変える・文書に合わせて拡大縮小・余白に合わせて配置 | `HeaderFooter::first_header` / `even_footer` など、`different_odd_even` / `different_first` / `scale_with_doc` / `align_with_margins` と、それぞれの `set_` |
 | グループの集計行・集計列の位置（`outlinePr`） | `Worksheet::outline_properties` / `set_outline_properties`（`OutlineProperties::summary_below` / `summary_right` など） |
@@ -415,12 +415,12 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 
 ### 2.7 描画の部品だけを書く（なくした）
 
-`writer::xlsx::write_drawing_parts`（指定したシートの描画の部品だけを書いた小さい xlsx）と、セルを書かない書き手の分岐（`WriterManager::set_drawings_only`）はない（ROADMAP の M6 の 6）。
+`writer::xlsx::write_drawing_parts`（指定したシートの描画の部品だけを書いた小さい xlsx）と、セルを書かない書き手の分岐（`WriterManager::set_drawings_only`）はない（ROADMAP の M6）。
 描く側は、部品を書かずにモデルから読む（2.8）。RAS の表示も、ファイルの部品（zip）ではなくモデルから描く。
 
 ### 2.8 描画をモデルから直に読む
 
-部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り、M6 の 6）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
+部品もリレーションも zip も作らずに、シートの描画をモデルから読む（ROADMAP の 74 の残り、M6）。`drawingml` の読み手（アンカー・図形・色など）にそのまま渡せる。
 
 | 読めるもの | API |
 |---|---|
@@ -522,8 +522,8 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 
 1. **モデルに足す**: 読み書きする値として持つ。
 2. **読んだまま持つ**: 中身を見ずに読んだ XML や部品のまま持ち、保存で書き戻す。
-   - 部品: `kept_parts.rs` の `KeptRelationships`（ブック・シート・テーブル・パッケージのリレーションごと）。
-   - 要素や属性: `other_attributes` と、要素を読んだまま持つもの。構造体が読まない子要素は `tree::Unknown`（5 章）。
+   - 部品: `kept_parts.rs` の `KeptContent`（ブック・シート・テーブル・パッケージのリレーションごと）。
+   - 要素や属性: 構造体が読まない子要素と属性は `tree::Unknown`（5 章。属性は `Unknown::attribute` / `set_attribute` で読み書きできる）。要素を読んだまま持つもの。
 3. **モデルから書く**: 読んだものとモデルの 2 つを持って比べるものはない（以前は描画のアンカーとメモの枠が、モデルの `Debug` のハッシュで比べていた）。
    - メモの枠と埋め込みオブジェクトの VML の図形（`vml::Shape`）は、2026-12-12 からいつもモデルから書く。モデルが読まない属性と子要素（`o:allowincell`・`v:stroke` の矢印・`o:lock`・`x:TextHAlign` など）は `Unknown` に持つ。テストのブックのメモの枠 60 個と埋め込みオブジェクトの図形 8 個で、モデルから書いたものが読んだものと同じ要素・属性・文字になるのを確かめた（5 個は `v:fill`・`v:stroke`・`v:shadow` の順だけが違う。書く順は決まっている）。
    - 描画のアンカーと `mc:AlternateContent` は、2026-12-12 からいつもモデルから書く（モデルは読んだとおりに書ける: テストのブックの 1392 個のアンカーで確かめた）。アンカーが持つのは、モデルが読まない中身が参照する部品（グラフ・SmartArt・リンクなど）のリレーションだけ（`AnchorParts`）。
@@ -619,7 +619,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
 同じ日に、その一覧にあったものを直した（列の幅の `customWidth`、配列数式の `aca`、書式のある行の空のセル、空の共有文字列、前後に空白のある `str` の値の `xml:space`、`r` の無い行とセル（前の行・列の次として読む）、文書のプロパティの `lastPrinted`・`language`・`contentStatus`・`identifier`、ブックの表示の `firstSheet`、差分の書式の空の `alignment`、`srgbClr` の知らない属性 `a14:legacySpreadsheetColorIndex`、UTF-8 以外で宣言した部品（UTF-8 に直して読む）、終了タグ付きで書いた空の要素のスタイルとリレーション）。
 新しく落ちるものが出たら失敗し、直して落ちなくなったものはその一覧から消す。
 
-読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptRelationships::shift_elements`。`Workbook::edit_lines`）:
+読んだまま持つシートの要素は、行・列の挿入と削除で範囲とセルが動く（`KeptContent::shift_elements`。`Workbook::edit_lines`）:
 範囲の編集の許可・ウォッチ・スマートタグ（範囲がすべて消えたら要素ごと消す）、並べ替え、シナリオ、
 ユーザー設定のビューのウィンドウ枠・選択範囲・改ページ（消えた行・列の改ページは消し、数を数え直す）・フィルター（範囲と、列の番号 `colId`。
 消えた列のフィルターは消す）。コントロールの位置（`controls` の `from`・`to`）は `SheetControls::move_anchors` が動かす。統合（`dataConsolidate`）の参照元はほかのシートのことが多いので動かさない。
@@ -687,14 +687,14 @@ RAS の ROADMAP の「ブックのモデルの一本化」（項目の 73）の�
   - 接頭辞（2026-12-10 から）: 描画は名前空間で読む。`xdr`・`a` などでない接頭辞（既定の名前空間も）で書かれたものは、読む前に Office の接頭辞に直す（`helper::prefixes::office_prefixes`。要素・属性の名前と `Requires`・`Ignorable` などの値。ほかの接頭辞と重なるものは `nsN` に）。以前はそうしたアンカーをモデルが読めず、アンカーごと木で持っていた。
   - グラフ: 枠（`AnchorContent::other` の木の `xdr:graphicFrame`）をアンカーが持ち、グラフの部品はアンカーの `AnchorParts` が持つ（型付きのモデル `Chart` は 2026-12-12 に消した）。アンカーはモデルから書き、枠の `c:chart` は書くときにその部品のリレーションを指す。部品の差し替えは `set_chart_xml`、追加は `add_object`。以前はアンカーごと木で持っていた。
 - 文字列から木にしたもの: フォームコントロールと ActiveX コントロールの VML の図形（`VmlControlShape`）。`add_object` が作る図形・線・テキスト ボックス・絵のアンカーは構造体を直に組み立てる（XML の文字列を作ってモデルに読ませない。グラフの枠と、テキスト ボックスのスタイルの `a:scrgbClr` だけは、モデルが木で持つものなので、決まった断片を木にする）。位置（`x:Anchor`）と数式（`x:FmlaLink` など）は木の要素を書き換え、リレーションの id は、それを持つ属性に書くときに設定する。2026-12-10 から、次のものも木で持つ:
-  - シートとブックの、読んだまま持つ要素（`KeptRelationships`: `extLst`・`controls` の外の要素・ユーザー設定のビュー・範囲の編集の許可など）。部品のルートで宣言された名前空間を `Context` に持って読み、書くときは部品のルートが宣言するもの（`WrittenScope`）を除く。リレーションの id は下の「リレーションの id」のとおり。行・列の挿入と削除（`KeptAreaXml`）とシートの名前の変更は `helper/rewrite.rs` の `rewrite_tree`・`remove_marked_tree`・`remove_emptied_tree` が木の上で行う。
+  - シートとブックの、読んだまま持つ要素（`KeptContent`: `extLst`・`controls` の外の要素・ユーザー設定のビュー・範囲の編集の許可など）。部品のルートで宣言された名前空間を `Context` に持って読み、書くときは部品のルートが宣言するもの（`WrittenScope`）を除く。リレーションの id は下の「リレーションの id」のとおり。行・列の挿入と削除（`KeptAreaXml`）とシートの名前の変更は `helper/rewrite.rs` の `rewrite_xml`・`remove_marked_tree`・`remove_emptied_tree` が木の上で行う。
   - 読んだ `v:shapetype`。VML の `v:shape` は 1 回だけ木に読み、メモの枠と埋め込みオブジェクトの図形はその木から `vml::Shape` を作る（`Shape::read_node`）。コントロールの図形は木をそのまま持つ（`VmlControlShape::from_tree`）。
   - テーマ（`Theme` の木）、スタイルの `colors`・`tableStyles`・`extLst`、フィルターの条件（`FilterColumn`。`read_raw_element` から）。
   - 読んだまま持つ部品（`KeptPart`: グラフとそのスタイル・色、ピボットテーブルとキャッシュの定義、スライサー・タイムライン、コントロールのプロパティ、ActiveX のパート、SmartArt、外部リンク、接続とクエリ）。XML の宣言とその後の空白は読んだまま持ち（木にすると改行が正規化されるため）、数式の参照の付け替え（`c:f`）・シートの名前の変更・範囲の書き換えは木の上で行う。XML の部品は大きさによらず木にする。ピボットのキャッシュのレコード（大きく、値だけで、何も書き換えない）、XML でないもの（ActiveX のデータ、埋め込み）、整形式でない XML はバイト列のまま持ち、書き換えない。以前は 4 MiB を超える XML もバイト列で持ち、参照の書き換えを流し読みでも書いていた（木の上と同じ書き換えを 2 通り。2026-12-10 まで）。テストのブックの部品は大きいもので 32 KB（グラフ）。
 - シートの `controls` 要素は、モデル（`SheetControls`）が書くときに木を組み立て（`to_tree`）、読んだまま持つ要素と同じく `write_tree` で書く（2026-12-10 まで文字列で組み立て、名前空間の宣言とリレーションの id を文字列の置き換え `finish_xml` で直していた）。
 - まだ文字列やバイト列のもの: 上の大きい部品、ふりがな（`read_raw_element`。文字列ごとに木を作るほどではなく、形を変える編集もない）、フォームコントロールのプロパティの部品（`FormControlProperties::to_xml`）。
 - リレーションの id（`writer/relationships.rs` の `PartRelationships`）: 部品（パッケージ・ブック・シート・描画・VML・テーブル・読んだまま持つ部品）ごとに 1 つの表を持ち、部品を書きながら id を決め、最後にその表を `.rels` として書く。
-  - 先に予約: 読んだまま書くもの（`KeptRelationships` の要素、アンカーの `AnchorParts`、コントロール、`KeptPart` の中身）が参照するリレーションを、部品を書き始める前に読んだ id で取る（`add_read`。空いていればその id、取られていれば新しい id）。`SmartArt` のデータ（`dsp:dataModelExt` の `relId`）のように、読んだままの部品が描画のリレーションの id を名前で持つものも、ふつうは読んだ id のまま書ける。違う id になったとき（別の描画から写したアンカーと重なったとき）だけ、データの部品の `relId` を書き換えて書く。
+  - 先に予約: 読んだまま書くもの（`KeptContent` の要素、アンカーの `AnchorParts`、コントロール、`KeptPart` の中身）が参照するリレーションを、部品を書き始める前に読んだ id で取る（`add_read`。空いていればその id、取られていれば新しい id）。`SmartArt` のデータ（`dsp:dataModelExt` の `relId`）のように、読んだままの部品が描画のリレーションの id を名前で持つものも、ふつうは読んだ id のまま書ける。違う id になったとき（別の描画から写したアンカーと重なったとき）だけ、データの部品の `relId` を書き換えて書く。
   - そのほか（モデルが書くハイパーリンク・印刷設定・描画・テーブル・OLE・画像・グラフ）は、XML に書くところで `add` が `rId1` から空いている番号を出す（同じ種類・同じ行き先なら同じ id）。
   - 読んだままの木の中の id（接頭辞の付いた属性の値）は、書くときに予約で変わったものだけ書き出す id に置き換える（`renamed` → `tree::RelationshipIds`）。シートとブックは部品全体で 1 つ、描画はアンカーごと（別の描画から写したアンカーは読んだ id が重なりうる）。コントロールの木も読んだ id で組み立てるので、同じ置き換えで済む。ここで作ったもの（コントロールの追加）は `rIdNew…`（`MADE_ID`）を読んだ id の代わりに持ち、必ず新しい id で書く。
   - 以前（2026-12-10 まで）は、元の umya がシートとブックの XML と `.rels` で別々に番号を数え（順がずれると参照がずれる）、描画と VML は `rel_list`（`"CHART"`・`"IMAGE"`・`"KEPT"` の文字列の印）で数え、読んだままのものは `rIdKept…`・`rIdCtrl…`・`rIdDgm…` の名前の id と、アンカーごとの属性の場所の一覧（`uses`）・コントロールの文字列の置き換えで書いていた。

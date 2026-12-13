@@ -127,7 +127,7 @@ impl ConditionalFormatting {
         // conditionalFormatting
         let mut attributes: crate::structs::AttrCollection = Vec::new();
 
-        let sequence_of_references = &self.sequence_of_references.get_sqref();
+        let sequence_of_references = &self.sequence_of_references.sqref();
         attributes.push(("sqref", sequence_of_references).into());
 
         write_start_tag(writer, "conditionalFormatting", attributes, !is_inner);
@@ -162,7 +162,7 @@ impl ConditionalFormatting {
             v.write_to_x14(writer);
         }
         write_start_tag(writer, "xm:sqref", vec![], false);
-        write_text_node(writer, self.sequence_of_references.get_sqref());
+        write_text_node(writer, self.sequence_of_references.sqref());
         write_end_tag(writer, "xm:sqref");
         write_end_tag(writer, "x14:conditionalFormatting");
     }

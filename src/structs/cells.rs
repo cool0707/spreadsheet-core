@@ -8,7 +8,7 @@ use super::{
 use crate::{
     helper::{
         coordinate::CellCoordinates,
-        range::get_start_and_end_point,
+        range::start_and_end_point,
     },
 };
 
@@ -481,7 +481,7 @@ impl Cells {
         &self,
         range: &str,
     ) -> impl Iterator<Item = Option<(u32, u32)>> + '_ {
-        let (row_start, row_end, col_start, col_end) = get_start_and_end_point(range);
+        let (row_start, row_end, col_start, col_end) = start_and_end_point(range);
 
         let mut iter =
             self.iter_coordinates_by_range_sorted_by_row(row_start, row_end, col_start, col_end);

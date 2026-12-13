@@ -53,7 +53,7 @@ pub struct SheetView {
     color_id:                     UInt32Value,
     /// The attributes not modelled above (`windowProtection`, `showRuler`,
     /// `showWhiteSpace`, `zoomToFit`...), as read.
-    other_attributes:             Vec<(Box<str>, Box<str>)>,
+    unknown:             crate::tree::Unknown,
 }
 
 impl SheetView {
@@ -387,7 +387,7 @@ impl SheetView {
                 b"windowProtection" | b"showRuler" | b"showWhiteSpace" | b"zoomToFit"
             ) {
                 if let Ok(value) = crate::reader::driver::get_attribute_value(&attr) {
-                    self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into()));
+                    self.unknown.keep_attribute(&String::from_utf8_lossy(key), &value);
                 }
             }
         }
@@ -472,9 +472,7 @@ impl SheetView {
         if self.color_id.has_value() {
             attributes.push(("colorId", &color_id).into());
         }
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
         let workbook_view_id = self.workbook_view_id.value_string();
         attributes.push(("workbookViewId", &workbook_view_id).into());
 

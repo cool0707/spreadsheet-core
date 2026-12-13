@@ -82,11 +82,6 @@ impl RgbColorModelHex {
     }
 
     #[inline]
-    pub fn get_luminance_modulation_mut(&mut self) -> Option<&mut PercentageType> {
-        self.luminance_modulation_mut()
-    }
-
-    #[inline]
     pub fn set_luminance_modulation(&mut self, value: PercentageType) {
         self.luminance_modulation = Some(value);
     }

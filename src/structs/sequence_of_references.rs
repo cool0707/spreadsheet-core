@@ -51,7 +51,7 @@ impl SequenceOfReferences {
 
     #[inline]
     #[must_use]
-    pub fn get_sqref(&self) -> String {
+    pub fn sqref(&self) -> String {
         self.range_collection
             .iter()
             .map(Range::range)

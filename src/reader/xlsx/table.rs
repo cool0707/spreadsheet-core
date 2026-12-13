@@ -46,10 +46,9 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &[u8]) -> Result<(), X
                             key => {
                                 if !key.contains(&b':') && !key.starts_with(b"xmlns") {
                                     let attr_val = get_attribute_value(&attr)?;
-                                    table_column.add_other_attribute(
-                                        &String::from_utf8_lossy(key),
-                                        &attr_val,
-                                    );
+                                    table_column
+                                        .unknown_mut()
+                                        .keep_attribute(&String::from_utf8_lossy(key), &attr_val);
                                 }
                             }
                         }
@@ -158,10 +157,9 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &[u8]) -> Result<(), X
                                 // Kept as read (the formats of its parts, ...);
                                 // those of other namespaces (xr:uid) are not.
                                 if !key.contains(&b':') && !key.starts_with(b"xmlns") {
-                                    table.add_other_attribute(
-                                        &String::from_utf8_lossy(key),
-                                        &attr_val,
-                                    );
+                                    table
+                                        .unknown_mut()
+                                        .keep_attribute(&String::from_utf8_lossy(key), &attr_val);
                                 }
                             }
                         }
@@ -187,10 +185,9 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &[u8]) -> Result<(), X
                             key => {
                                 if !key.contains(&b':') && !key.starts_with(b"xmlns") {
                                     let attr_val = get_attribute_value(&attr)?;
-                                    table_column.add_other_attribute(
-                                        &String::from_utf8_lossy(key),
-                                        &attr_val,
-                                    );
+                                    table_column
+                                        .unknown_mut()
+                                        .keep_attribute(&String::from_utf8_lossy(key), &attr_val);
                                 }
                             }
                         }

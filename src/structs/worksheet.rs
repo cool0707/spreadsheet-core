@@ -20,8 +20,8 @@ use crate::{
             string_from_column_index,
         },
         range::{
-            get_coordinate_list,
-            get_start_and_end_point,
+            coordinate_list,
+            start_and_end_point,
         },
     },
     structs::{
@@ -677,7 +677,7 @@ impl Worksheet {
     /// worksheet.set_style_by_range("A1:A3", &style);
     /// ```
     pub fn set_style_by_range(&mut self, range: &str, style: &Style) -> &mut Self {
-        let coordinate_list = get_coordinate_list(range);
+        let coordinate_list = coordinate_list(range);
 
         let (col_num_start, row_num_start) = coordinate_list[0];
         if col_num_start == 0 {
@@ -2348,7 +2348,7 @@ impl Worksheet {
     ) -> &mut Self {
         // Check to ensure coordinates to move are within range (eg: moving A1 cells to
         // the left is impossible)
-        let (row_start, row_end, col_start, col_end) = get_start_and_end_point(range);
+        let (row_start, row_end, col_start, col_end) = start_and_end_point(range);
         if (i32::try_from(col_start).unwrap() + column) < 1
             || (i32::try_from(row_start).unwrap() + row) < 1
             || (i32::try_from(col_end).unwrap() + column) > 16384
@@ -2366,7 +2366,7 @@ impl Worksheet {
 
         // Delete cell information as iterating through in move mode
         if is_move {
-            for (col_num, row_num) in &get_coordinate_list(range) {
+            for (col_num, row_num) in &coordinate_list(range) {
                 self.cells.remove(*col_num, *row_num);
                 self.cells.remove(
                     *col_num + u32::try_from(column).unwrap(),

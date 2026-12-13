@@ -406,7 +406,7 @@ impl DataValidation {
             attributes.push(("prompt", self.prompt.value_str()).into());
         }
 
-        let sequence_of_references = &self.sequence_of_references.get_sqref();
+        let sequence_of_references = &self.sequence_of_references.sqref();
         if !sequence_of_references.is_empty() {
             attributes.push(("sqref", sequence_of_references).into());
         }
@@ -453,7 +453,7 @@ mod tests {
             "\"0–3 years ago,4–5 years ago,6–7 years ago\"",
             "full list formula must survive entity split"
         );
-        assert_eq!(dv.sequence_of_references().get_sqref(), "D41");
+        assert_eq!(dv.sequence_of_references().sqref(), "D41");
         assert_eq!(dv.get_type(), &DataValidationValues::List);
     }
 
@@ -534,7 +534,7 @@ mod tests {
         let mut dv = DataValidation::default();
         dv.sequence_of_references_mut().set_sqref("A1:A3 C1");
         dv.sequence_of_references_mut().set_sqref("B2");
-        assert_eq!(dv.sequence_of_references().get_sqref(), "B2");
+        assert_eq!(dv.sequence_of_references().sqref(), "B2");
         dv.sequence_of_references_mut().set_sqref("");
         assert!(dv.sequence_of_references().range_collection().is_empty());
     }

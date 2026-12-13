@@ -29,7 +29,7 @@ pub struct WorkbookView {
     /// What the window shows, as read (`showSheetTabs`, `showHorizontalScroll`,
     /// `showVerticalScroll`, `visibility`, `minimized`,
     /// `autoFilterDateGrouping`).
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown: crate::tree::Unknown,
 }
 impl Default for WorkbookView {
     #[inline]
@@ -50,7 +50,7 @@ impl Default for WorkbookView {
             window_width,
             window_height,
             tab_ratio: Int32Value::default(),
-            other_attributes: Vec::new(),
+            unknown: crate::tree::Unknown::default(),
         }
     }
 }
@@ -167,7 +167,7 @@ impl WorkbookView {
             "autoFilterDateGrouping",
         ] {
             if let Some(v) = get_attribute(e, name.as_bytes()) {
-                self.other_attributes.push((name.into(), v.into()));
+                self.unknown.keep_attribute(name, &v);
             }
         }
     }
@@ -176,18 +176,13 @@ impl WorkbookView {
     #[inline]
     #[must_use]
     pub fn show_sheet_tabs(&self) -> bool {
-        !self
-            .other_attributes
-            .iter()
-            .any(|(k, v)| &**k == "showSheetTabs" && matches!(&**v, "0" | "false"))
+        !matches!(self.unknown.attribute("showSheetTabs"), Some("0" | "false"))
     }
 
     #[inline]
     pub fn set_show_sheet_tabs(&mut self, value: bool) -> &mut Self {
-        self.other_attributes.retain(|(k, _)| &**k != "showSheetTabs");
-        if !value {
-            self.other_attributes.push(("showSheetTabs".into(), "0".into()));
-        }
+        self.unknown
+            .set_attribute("showSheetTabs", (!value).then_some("0"));
         self
     }
 
@@ -232,9 +227,7 @@ impl WorkbookView {
             attributes.push(("tabRatio", &tab_ratio).into());
         }
 
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
 
         // workbookView
         write_start_tag(writer, "workbookView", attributes, true);

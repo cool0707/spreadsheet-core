@@ -32,7 +32,7 @@ pub struct DefinedName {
     hidden:         BooleanValue,
     /// The other attributes (`comment`, `function`, `vbProcedure`...), as
     /// read or set (the accessors below), written back as they are.
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown: crate::tree::Unknown,
 }
 impl DefinedName {
     #[inline]
@@ -101,23 +101,13 @@ impl DefinedName {
     /// None when it has none.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&str> {
-        self.other_attributes.iter().find(|(k, _)| &**k == name).map(|(_, v)| &**v)
+        self.unknown.attribute(name)
     }
 
     /// Sets (`Some`) or removes (`None`) an attribute of the name other than
     /// `name`, `localSheetId` and `hidden`.
     pub fn set_attribute(&mut self, name: &str, value: Option<&str>) -> &mut Self {
-        match self.other_attributes.iter_mut().find(|(k, _)| &**k == name) {
-            Some(entry) => match value {
-                Some(v) => entry.1 = v.into(),
-                None => self.other_attributes.retain(|(k, _)| &**k != name),
-            },
-            None => {
-                if let Some(v) = value {
-                    self.other_attributes.push((name.into(), v.into()));
-                }
-            }
-        }
+        self.unknown.set_attribute(name, value);
         self
     }
 
@@ -277,7 +267,7 @@ impl DefinedName {
                 continue;
             }
             let value = crate::reader::driver::unescaped_attribute_value(&a);
-            self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into()));
+            self.unknown.keep_attribute(&String::from_utf8_lossy(key), &value);
         }
 
         let mut buf = Vec::new();
@@ -298,9 +288,7 @@ impl DefinedName {
         if self.hidden.has_value() {
             attributes.push(("hidden", hidden_str).into());
         }
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
         write_start_tag(writer, "definedName", attributes, false);
         write_text_node_conversion(writer, self.text());
         write_end_tag(writer, "definedName");

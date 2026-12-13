@@ -2776,16 +2776,12 @@ fn shared_formula_siblings_rebase_relative_references() {
     master.set_formula_type(umya_spreadsheet::CellFormulaValues::Shared);
     master.set_shared_index(7);
     master.set_reference("B1:F1");
-    ws.cell_mut("B1")
-        .cell_value_mut()
-        .set_formula_obj(master);
+    ws.cell_mut("B1").cell_value_mut().set_formula_obj(master);
     for col in ["C1", "D1", "E1", "F1"] {
         let mut sib = umya_spreadsheet::CellFormula::default();
         sib.set_formula_type(umya_spreadsheet::CellFormulaValues::Shared);
         sib.set_shared_index(7);
-        ws.cell_mut(col)
-            .cell_value_mut()
-            .set_formula_obj(sib);
+        ws.cell_mut(col).cell_value_mut().set_formula_obj(sib);
     }
     let out_dir = std::path::PathBuf::from("./tests/result_files");
     std::fs::create_dir_all(&out_dir).expect("mkdir");
@@ -2800,9 +2796,7 @@ fn shared_formula_siblings_rebase_relative_references() {
         ("E1", "D1+1"),
         ("F1", "E1+1"),
     ] {
-        let cell = ws
-            .cell(addr)
-            .unwrap_or_else(|| panic!("missing {addr}"));
+        let cell = ws.cell(addr).unwrap_or_else(|| panic!("missing {addr}"));
         let got = cell.cell_value().formula();
         assert_eq!(got, want, "sibling {addr}: expected `{want}`, got `{got}`");
     }

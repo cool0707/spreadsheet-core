@@ -129,7 +129,7 @@ impl Selection {
             attributes.push(("activeCellId", &active_cell_id_str).into());
         }
 
-        let sqref = self.sequence_of_references.get_sqref();
+        let sqref = self.sequence_of_references.sqref();
         if !sqref.is_empty() {
             attributes.push(("sqref", &sqref).into());
         }

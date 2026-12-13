@@ -240,12 +240,7 @@ fn the_attributes_of_tables() {
     let book = read(&file);
     let table = &book.sheet(0).unwrap().tables()[0];
     assert_eq!(table.header_row_count(), 0);
-    assert!(
-        table
-            .other_attributes()
-            .iter()
-            .any(|(k, v)| &**k == "dataDxfId" && &**v == "2")
-    );
+    assert_eq!(table.unknown().attribute("dataDxfId"), Some("2"));
     assert_eq!(
         table.columns()[1].totals_row_formula(),
         Some(("SUM(Table1[Count])", false))

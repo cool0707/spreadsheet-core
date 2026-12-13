@@ -36,7 +36,7 @@ pub struct PageSetup {
     object_data:    Option<crate::structs::KeptPart>,
     /// The attributes not modelled above (`blackAndWhite`, `firstPageNumber`,
     /// `useFirstPageNumber`, `pageOrder`, `cellComments`, `errors`...), as read.
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown: crate::tree::Unknown,
 }
 
 impl PageSetup {
@@ -227,27 +227,16 @@ impl PageSetup {
         self.fit_to_height.has_value()
     }
 
-    fn other(&self, name: &str) -> Option<&str> {
-        self.other_attributes.iter().find(|(k, _)| &**k == name).map(|(_, v)| &**v)
-    }
-
-    fn set_other(&mut self, name: &str, value: Option<String>) {
-        self.other_attributes.retain(|(k, _)| &**k != name);
-        if let Some(value) = value {
-            self.other_attributes.push((name.into(), value.into()));
-        }
-    }
-
     /// Whether the sheet is printed in black and white (`blackAndWhite`).
     #[inline]
     #[must_use]
     pub fn black_and_white(&self) -> bool {
-        matches!(self.other("blackAndWhite"), Some("1" | "true"))
+        matches!(self.unknown.attribute("blackAndWhite"), Some("1" | "true"))
     }
 
     #[inline]
     pub fn set_black_and_white(&mut self, value: bool) -> &mut Self {
-        self.set_other("blackAndWhite", value.then(|| "1".to_string()));
+        self.unknown.set_attribute("blackAndWhite", value.then_some("1"));
         self
     }
 
@@ -256,15 +245,12 @@ impl PageSetup {
     #[inline]
     #[must_use]
     pub fn page_order(&self) -> &str {
-        self.other("pageOrder").unwrap_or("downThenOver")
+        self.unknown.attribute("pageOrder").unwrap_or("downThenOver")
     }
 
     #[inline]
     pub fn set_page_order(&mut self, value: &str) -> &mut Self {
-        self.set_other(
-            "pageOrder",
-            (value != "downThenOver").then(|| value.to_string()),
-        );
+        self.unknown.set_attribute("pageOrder", (value != "downThenOver").then_some(value));
         self
     }
 
@@ -273,16 +259,16 @@ impl PageSetup {
     #[inline]
     #[must_use]
     pub fn first_page_number(&self) -> Option<u32> {
-        if !matches!(self.other("useFirstPageNumber"), Some("1" | "true")) {
+        if !matches!(self.unknown.attribute("useFirstPageNumber"), Some("1" | "true")) {
             return None;
         }
-        Some(self.other("firstPageNumber").and_then(|v| v.parse().ok()).unwrap_or(1))
+        Some(self.unknown.attribute("firstPageNumber").and_then(|v| v.parse().ok()).unwrap_or(1))
     }
 
     #[inline]
     pub fn set_first_page_number(&mut self, value: Option<u32>) -> &mut Self {
-        self.set_other("firstPageNumber", value.map(|v| v.to_string()));
-        self.set_other("useFirstPageNumber", value.map(|_| "1".to_string()));
+        self.unknown.set_attribute("firstPageNumber", value.map(|v| v.to_string()).as_deref());
+        self.unknown.set_attribute("useFirstPageNumber", value.map(|_| "1"));
         self
     }
 
@@ -290,12 +276,12 @@ impl PageSetup {
     #[inline]
     #[must_use]
     pub fn draft(&self) -> bool {
-        matches!(self.other("draft"), Some("1" | "true"))
+        matches!(self.unknown.attribute("draft"), Some("1" | "true"))
     }
 
     #[inline]
     pub fn set_draft(&mut self, value: bool) -> &mut Self {
-        self.set_other("draft", value.then(|| "1".to_string()));
+        self.unknown.set_attribute("draft", value.then_some("1"));
         self
     }
 
@@ -304,12 +290,12 @@ impl PageSetup {
     #[inline]
     #[must_use]
     pub fn cell_comments(&self) -> &str {
-        self.other("cellComments").unwrap_or("none")
+        self.unknown.attribute("cellComments").unwrap_or("none")
     }
 
     #[inline]
     pub fn set_cell_comments(&mut self, value: &str) -> &mut Self {
-        self.set_other("cellComments", (value != "none").then(|| value.to_string()));
+        self.unknown.set_attribute("cellComments", (value != "none").then_some(value));
         self
     }
 
@@ -318,12 +304,12 @@ impl PageSetup {
     #[inline]
     #[must_use]
     pub fn errors(&self) -> &str {
-        self.other("errors").unwrap_or("displayed")
+        self.unknown.attribute("errors").unwrap_or("displayed")
     }
 
     #[inline]
     pub fn set_errors(&mut self, value: &str) -> &mut Self {
-        self.set_other("errors", (value != "displayed").then(|| value.to_string()));
+        self.unknown.set_attribute("errors", (value != "displayed").then_some(value));
         self
     }
 
@@ -337,7 +323,7 @@ impl PageSetup {
             || self.horizontal_dpi.has_value()
             || self.vertical_dpi.has_value()
             || self.object_data.is_some()
-            || !self.other_attributes.is_empty()
+            || !self.unknown.is_empty()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
@@ -360,7 +346,7 @@ impl PageSetup {
                 b"paperSize" | b"orientation" | b"scale" | b"fitToHeight" | b"fitToWidth" | b"horizontalDpi" | b"verticalDpi" | b"r:id"
             ) {
                 let value = crate::reader::driver::get_attribute_value(&attr).unwrap();
-                self.other_attributes.push((String::from_utf8_lossy(key).into(), value.into()));
+                self.unknown.keep_attribute(&String::from_utf8_lossy(key), &value);
             }
         }
 
@@ -403,9 +389,7 @@ impl PageSetup {
             if self.vertical_dpi.has_value() {
                 attributes.push(("verticalDpi", &vertical_dpi).into());
             }
-            for (k, v) in &self.other_attributes {
-                attributes.push((&**k, &**v).into());
-            }
+            self.unknown.write_attributes(&mut attributes);
             if let Some(r_id) = printer_settings.filter(|_| self.object_data.is_some()) {
                 attributes.push(("r:id", r_id).into());
             }

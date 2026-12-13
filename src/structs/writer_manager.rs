@@ -68,13 +68,13 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
 
     #[inline]
     #[must_use]
-    pub fn get_is_light(&self) -> bool {
+    pub fn is_light(&self) -> bool {
         self.is_light
     }
 
     #[inline]
     #[must_use]
-    pub fn get_num_tables(&self) -> i32 {
+    pub fn num_tables(&self) -> i32 {
         self.table_no
     }
 

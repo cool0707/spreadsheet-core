@@ -53,9 +53,6 @@ pub struct BodyProperties {
     preset_text_warp:      Option<(Box<str>, AdjustValueList)>,
     /// `a:noAutofit` / `a:normAutofit` (with its attributes), as read.
     other_auto_fit:        Option<(Box<str>, Attributes)>,
-    /// The attributes not modelled above (`vert`, `upright`, `numCol`...), as
-    /// read.
-    other_attributes:      Vec<(Box<str>, Box<str>)>,
     /// The children not modelled above (`a:scene3d`, `a:sp3d`, `a:flatTx`,
     /// `a:extLst`), as read.
     unknown:               crate::tree::Unknown,
@@ -253,8 +250,8 @@ impl BodyProperties {
                     self.use_paragraph_spacing.set_value_string(value);
                 }
                 _ => {
-                    let key = String::from_utf8_lossy(key).into();
-                    self.other_attributes.push((key, value.into()));
+                    self.unknown
+                        .keep_attribute(&String::from_utf8_lossy(key), &value);
                 }
             }
         }
@@ -327,7 +324,7 @@ impl BodyProperties {
                 match e.name().into_inner() {
                     b"a:prstTxWarp" => in_warp = false,
                     b"a:bodyPr" => {
-                        self.unknown = unknown.finish();
+                        unknown.finish_into(&mut self.unknown);
                         return;
                     }
                     _ => {}
@@ -362,7 +359,7 @@ impl BodyProperties {
         let empty_flag = &(self.shape_auto_fit.is_none()
             && self.other_auto_fit.is_none()
             && self.preset_text_warp.is_none()
-            && self.unknown.is_empty());
+            && self.unknown.children().next().is_none());
 
         // a:bodyPr
         let mut attributes: crate::structs::AttrCollection = Vec::new();
@@ -411,9 +408,7 @@ impl BodyProperties {
             );
         }
 
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
-        }
+        self.unknown.write_attributes(&mut attributes);
 
         write_start_tag(writer, "a:bodyPr", attributes, *empty_flag);
 

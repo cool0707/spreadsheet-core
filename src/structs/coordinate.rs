@@ -98,7 +98,7 @@ impl Coordinate {
 
     #[inline]
     #[must_use]
-    pub fn get_coordinate(&self) -> String {
+    pub fn coordinate(&self) -> String {
         coordinate_from_index_with_lock(
             self.column.num(),
             self.row.num(),

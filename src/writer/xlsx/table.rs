@@ -70,9 +70,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         if table.has_header_row_count() {
             attributes.push(("headerRowCount", &header_row_count).into());
         }
-        for (k, v) in table.other_attributes() {
-            attributes.push((&**k, &**v).into());
-        }
+        table.unknown().write_attributes(&mut attributes);
         write_start_tag(&mut writer, "table", attributes, false);
 
         // autoFilter
@@ -105,9 +103,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             if col.has_totals_row_function() {
                 attributes.push(("totalsRowFunction", col.totals_row_function_str()).into());
             }
-            for (k, v) in col.other_attributes() {
-                attributes.push((&**k, &**v).into());
-            }
+            col.unknown().write_attributes(&mut attributes);
             if col.calculated_column_formula().is_none() && col.totals_row_formula().is_none() {
                 write_start_tag(&mut writer, "tableColumn", attributes, true);
             } else {

@@ -54,9 +54,6 @@ pub struct RunProperties {
     gradient_fill:        Option<Box<GradientFill>>,
     no_fill:              Option<NoFill>,
     effect_list:          Option<Box<EffectList>>,
-    /// The attributes not modelled above, as read (`u` underline,
-    /// `baseline` superscript and subscript, `kern`, `dirty`, `err`...).
-    other_attributes:     Vec<(Box<str>, Box<str>)>,
     /// The children not read (`a:highlight`, `a:hlinkClick`, `a:uFill`,
     /// `a:sym`...) and the attributes with a prefix.
     unknown:              crate::tree::Unknown,
@@ -102,15 +99,6 @@ impl RunProperties {
     #[inline]
     pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
         &mut self.unknown
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn other_attribute(&self, name: &str) -> Option<&str> {
-        self.other_attributes
-            .iter()
-            .find(|(k, _)| &**k == name)
-            .map(|(_, v)| &**v)
     }
 
     #[inline]
@@ -369,15 +357,6 @@ impl RunProperties {
         self
     }
 
-    /// An attribute not modelled otherwise set: where it is, or after the
-    /// others.
-    pub(crate) fn set_other_attribute(&mut self, name: &str, value: &str) {
-        match self.other_attributes.iter_mut().find(|(k, _)| &**k == name) {
-            Some(a) => a.1 = value.into(),
-            None => self.other_attributes.push((name.into(), value.into())),
-        }
-    }
-
     /// Takes away its fill, of any kind.
     pub fn remove_fill(&mut self) -> &mut Self {
         self.no_fill = None;
@@ -430,39 +409,21 @@ impl RunProperties {
         if let Some(v) = get_attribute(e, b"spc") {
             self.spacing.set_value_string(v);
         }
-        for attr in e.attributes().with_checks(false).flatten() {
-            let key = attr.key.into_inner();
-            if matches!(
-                key,
-                b"kumimoji"
-                    | b"lang"
-                    | b"altLang"
-                    | b"b"
-                    | b"sz"
-                    | b"strike"
-                    | b"i"
-                    | b"cap"
-                    | b"spc"
-            ) || key.contains(&b':')
-                || key.starts_with(b"xmlns")
-            {
-                continue;
-            }
-            if let Ok(value) = crate::reader::driver::get_attribute_value(&attr) {
-                self.other_attributes
-                    .push((String::from_utf8_lossy(key).into(), value.into()));
-            }
-        }
-        // (Those with a prefix.)
-        let unprefixed: Vec<Vec<u8>> = e
-            .attributes()
-            .with_checks(false)
-            .flatten()
-            .map(|a| a.key.into_inner().to_vec())
-            .filter(|k| !k.contains(&b':'))
-            .collect();
-        let unprefixed: Vec<&[u8]> = unprefixed.iter().map(Vec::as_slice).collect();
-        self.unknown.read_attributes(e, &unprefixed);
+        // (The others, as read: `u`, `baseline`, `dirty`...)
+        self.unknown.read_attributes(
+            e,
+            &[
+                b"kumimoji",
+                b"lang",
+                b"altLang",
+                b"b",
+                b"sz",
+                b"strike",
+                b"i",
+                b"cap",
+                b"spc",
+            ],
+        );
 
         if empty_flag {
             return;
@@ -575,9 +536,6 @@ impl RunProperties {
         }
         if self.strike.has_value() {
             attributes.push(("strike", self.strike.value_str()).into());
-        }
-        for (k, v) in &self.other_attributes {
-            attributes.push((&**k, &**v).into());
         }
         self.unknown.write_attributes(&mut attributes);
         if self.solid_fill.is_none()

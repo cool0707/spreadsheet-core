@@ -456,7 +456,7 @@ impl KeptPart {
         }
         match &mut self.content {
             Content::Xml { tree, .. } => {
-                crate::helper::rewrite::rewrite_tree(tree, rw);
+                crate::helper::rewrite::rewrite_xml(tree, rw);
             }
             Content::Bytes(_) => {}
         }
@@ -781,13 +781,8 @@ impl KeptContent {
         for (_, _, part) in &mut self.list {
             part.rewrite_xml(rw);
         }
-        self.rewrite_kept_elements(rw);
-    }
-
-    /// Rewrites the elements kept (not the parts).
-    pub(crate) fn rewrite_kept_elements(&mut self, rw: &mut dyn crate::helper::rewrite::XmlRewrite) {
         for (_, tree) in &mut self.xml {
-            if crate::helper::rewrite::rewrite_tree(tree, rw) {
+            if crate::helper::rewrite::rewrite_xml(tree, rw) {
                 crate::helper::rewrite::remove_emptied_tree(tree);
             }
         }
@@ -805,7 +800,7 @@ impl KeptContent {
                 return true;
             }
             let mut rw = crate::helper::rewrite::KeptAreaXml::new(edit);
-            crate::helper::rewrite::rewrite_tree(tree, &mut rw);
+            crate::helper::rewrite::rewrite_xml(tree, &mut rw);
             crate::helper::rewrite::remove_marked_tree(tree);
             // (These hold one or more of their children.)
             !matches!(name.as_str(), "protectedRanges" | "cellWatches" | "smartTags")

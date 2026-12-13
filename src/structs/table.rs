@@ -24,7 +24,7 @@ pub struct Table {
     /// The attributes of `table` not modelled above, as read: the formats of
     /// its parts (`headerRowDxfId`, `dataDxfId`, `totalsRowDxfId`, the
     /// border ones, the cell styles), `insertRow`, `tableType`...
-    other_attributes: Vec<(Box<str>, Box<str>)>,
+    unknown: crate::tree::Unknown,
     /// The parts the table refers to that the model has nothing for, kept as
     /// read: the query table of a table of external data (Power Query, a
     /// text file, a database), which says how it is refreshed.
@@ -59,7 +59,7 @@ impl Table {
             totals_row_count: UInt32Value::default(),
             header_row_count: UInt32Value::default(),
             auto_filter,
-            other_attributes: Vec::new(),
+            unknown: crate::tree::Unknown::default(),
             kept_content: crate::structs::KeptContent::default(),
         }
     }
@@ -303,13 +303,13 @@ impl Table {
     /// The attributes of the table that are kept as read (see the field).
     #[inline]
     #[must_use]
-    pub fn other_attributes(&self) -> &[(Box<str>, Box<str>)] {
-        &self.other_attributes
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
     }
 
     #[inline]
-    pub(crate) fn add_other_attribute(&mut self, key: &str, value: &str) {
-        self.other_attributes.push((key.into(), value.into()));
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
     }
 
     #[inline]
@@ -353,7 +353,7 @@ pub struct TableColumn {
     totals_row_formula:        Option<(String, bool)>,
     /// The attributes of `tableColumn` not modelled above, as read
     /// (`dataDxfId`, `totalsRowDxfId`, the cell styles, `queryTableFieldId`...).
-    other_attributes:          Vec<(Box<str>, Box<str>)>,
+    unknown:          crate::tree::Unknown,
 }
 impl TableColumn {
 
@@ -377,7 +377,7 @@ impl TableColumn {
             totals_row_function:       EnumValue::default(),
             calculated_column_formula: None,
             totals_row_formula:        None,
-            other_attributes:          Vec::new(),
+            unknown:          crate::tree::Unknown::default(),
         }
     }
 
@@ -473,13 +473,13 @@ impl TableColumn {
     /// The attributes of the column that are kept as read (see the field).
     #[inline]
     #[must_use]
-    pub fn other_attributes(&self) -> &[(Box<str>, Box<str>)] {
-        &self.other_attributes
+    pub fn unknown(&self) -> &crate::tree::Unknown {
+        &self.unknown
     }
 
     #[inline]
-    pub(crate) fn add_other_attribute(&mut self, key: &str, value: &str) {
-        self.other_attributes.push((key.into(), value.into()));
+    pub fn unknown_mut(&mut self) -> &mut crate::tree::Unknown {
+        &mut self.unknown
     }
 }
 

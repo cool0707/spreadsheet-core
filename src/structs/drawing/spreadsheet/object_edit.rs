@@ -2184,7 +2184,8 @@ fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
             rpr.set_italic(flag(i));
         }
         if let Some(u) = st.underline {
-            rpr.set_other_attribute("u", if u { "sng" } else { "none" });
+            rpr.unknown_mut()
+                .set_attribute("u", Some(if u { "sng" } else { "none" }));
         }
         if let Some(k) = st.strike {
             rpr.set_strike(if k { "sngStrike" } else { "noStrike" });
