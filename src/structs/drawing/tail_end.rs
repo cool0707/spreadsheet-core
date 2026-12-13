@@ -46,13 +46,6 @@ impl TailEnd {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use width()")]
-    pub fn get_width(&self) -> &str {
-        self.width()
-    }
-
-    #[inline]
     pub fn set_width<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.width.set_value(value.into());
         self
@@ -62,13 +55,6 @@ impl TailEnd {
     #[must_use]
     pub fn length(&self) -> &str {
         self.length.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use length()")]
-    pub fn get_length(&self) -> &str {
-        self.length()
     }
 
     #[inline]

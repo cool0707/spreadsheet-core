@@ -269,12 +269,6 @@ impl Color {
     }
 
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use argb_str()")]
-    pub fn get_argb_str(&self) -> String {
-        Self::argb8_to_hex(self.argb())
-    }
-
-    #[must_use]
     pub fn argb(&self) -> ARGB8 {
         if let Some(idx) = self.indexed {
             if let Some(v) = INDEX_TO_COLOR.get(&idx) {
@@ -282,12 +276,6 @@ impl Color {
             }
         }
         self.argb.unwrap_or_default()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use argb()")]
-    pub fn get_argb(&self) -> ARGB8 {
-        self.argb()
     }
 
     /// Get Argb.
@@ -316,12 +304,6 @@ impl Color {
             }
         }
         self.argb_str().clone().into()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use argb_with_theme()")]
-    pub fn get_argb_with_theme(&self, theme: &Theme) -> Cow<'static, str> {
-        self.argb_with_theme(theme)
     }
 
     pub fn set_argb<S: Into<ARGB8>>(&mut self, value: S) -> &mut Self {
@@ -365,13 +347,6 @@ impl Color {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use indexed()")]
-    pub fn get_indexed(&self) -> u32 {
-        self.indexed()
-    }
-
-    #[inline]
     pub fn set_indexed(&mut self, index: u32) -> &mut Self {
         self.automatic = None;
         self.indexed = Some(index);
@@ -387,13 +362,6 @@ impl Color {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use theme_index()")]
-    pub fn get_theme_index(&self) -> u32 {
-        self.theme_index()
-    }
-
-    #[inline]
     pub fn set_theme_index(&mut self, index: u32) -> &mut Self {
         self.automatic = None;
         self.indexed = None;
@@ -406,13 +374,6 @@ impl Color {
     #[must_use]
     pub fn tint(&self) -> f64 {
         self.tint.unwrap_or(0.0)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tint()")]
-    pub fn get_tint(&self) -> f64 {
-        self.tint()
     }
 
     #[inline]

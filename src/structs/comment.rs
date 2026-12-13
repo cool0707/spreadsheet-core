@@ -55,34 +55,14 @@ impl Comment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate()")]
-    pub fn get_coordinate(&self) -> &Coordinate {
-        self.coordinate()
-    }
-
-    #[inline]
     pub fn coordinate_mut(&mut self) -> &mut Coordinate {
         &mut self.coordinate
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_mut()")]
-    pub fn get_coordinate_mut(&mut self) -> &mut Coordinate {
-        self.coordinate_mut()
     }
 
     #[inline]
     #[must_use]
     pub fn author(&self) -> &str {
         &self.author
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use author()")]
-    pub fn get_author(&self) -> &str {
-        self.author()
     }
 
     #[inline]
@@ -98,21 +78,8 @@ impl Comment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &CommentText {
-        self.text()
-    }
-
-    #[inline]
     pub fn text_mut(&mut self) -> &mut CommentText {
         &mut self.text
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use text_mut()")]
-    pub fn get_text_mut(&mut self) -> &mut CommentText {
-        self.text_mut()
     }
 
     #[inline]
@@ -134,21 +101,8 @@ impl Comment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use anchor()")]
-    pub fn get_anchor(&self) -> &Anchor {
-        self.anchor()
-    }
-
-    #[inline]
     pub fn anchor_mut(&mut self) -> &mut Anchor {
         self.shape.client_data_mut().anchor_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use anchor_mut()")]
-    pub fn get_anchor_mut(&mut self) -> &mut Anchor {
-        self.anchor_mut()
     }
 
     #[inline]
@@ -164,21 +118,8 @@ impl Comment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape()")]
-    pub fn get_shape(&self) -> &Shape {
-        self.shape()
-    }
-
-    #[inline]
     pub fn shape_mut(&mut self) -> &mut Shape {
         &mut self.shape
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shape_mut()")]
-    pub fn get_shape_mut(&mut self) -> &mut Shape {
-        self.shape_mut()
     }
 
     #[inline]
@@ -191,13 +132,6 @@ impl Comment {
     #[must_use]
     pub fn id(&self) -> &str {
         self.id.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use id()")]
-    pub fn get_id(&self) -> &str {
-        self.id()
     }
 
     /// `xr:uid`: for the note Excel writes in place of a threaded comment,

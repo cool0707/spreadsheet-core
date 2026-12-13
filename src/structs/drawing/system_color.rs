@@ -40,13 +40,6 @@ impl SystemColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> &SystemColorValues {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val(&mut self, value: SystemColorValues) -> &mut Self {
         self.val.set_value(value);
         self
@@ -56,13 +49,6 @@ impl SystemColor {
     #[must_use]
     pub fn last_color(&self) -> &str {
         self.last_color.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use last_color()")]
-    pub fn get_last_color(&self) -> &str {
-        self.last_color()
     }
 
     #[inline]

@@ -40,13 +40,6 @@ impl NonVisualConnectorShapeDrawingProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use start_connection()")]
-    pub fn get_start_connection(&self) -> Option<&StartConnection> {
-        self.start_connection()
-    }
-
-    #[inline]
     pub fn set_start_connection(&mut self, value: StartConnection) {
         self.start_connection = Some(Box::new(value));
     }
@@ -60,13 +53,6 @@ impl NonVisualConnectorShapeDrawingProperties {
     #[must_use]
     pub fn end_connection(&self) -> Option<&EndConnection> {
         self.end_connection.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use end_connection()")]
-    pub fn get_end_connection(&self) -> Option<&EndConnection> {
-        self.end_connection()
     }
 
     #[inline]

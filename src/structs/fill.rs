@@ -36,13 +36,6 @@ impl Fill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pattern_fill()")]
-    pub fn get_pattern_fill(&self) -> Option<&PatternFill> {
-        self.pattern_fill()
-    }
-
-    #[inline]
     #[allow(clippy::unnecessary_unwrap)]
     pub fn pattern_fill_mut(&mut self) -> &mut PatternFill {
         if self.pattern_fill.is_some() {
@@ -50,12 +43,6 @@ impl Fill {
         }
         self.set_pattern_fill(PatternFill::default());
         self.pattern_fill.as_mut().unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use pattern_fill_mut()")]
-    pub fn get_pattern_fill_mut(&mut self) -> &mut PatternFill {
-        self.pattern_fill_mut()
     }
 
     #[inline]
@@ -72,13 +59,6 @@ impl Fill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill()")]
-    pub fn get_gradient_fill(&self) -> Option<&GradientFill> {
-        self.gradient_fill()
-    }
-
-    #[inline]
     #[allow(clippy::unnecessary_unwrap)]
     pub fn gradient_fill_mut(&mut self) -> &mut GradientFill {
         if self.gradient_fill.is_some() {
@@ -86,12 +66,6 @@ impl Fill {
         }
         self.set_gradient_fill(GradientFill::default());
         self.gradient_fill.as_mut().unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill_mut()")]
-    pub fn get_gradient_fill_mut(&mut self) -> &mut GradientFill {
-        self.gradient_fill_mut()
     }
 
     #[inline]

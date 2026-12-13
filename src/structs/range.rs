@@ -78,33 +78,13 @@ impl Range {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use range()")]
-    pub fn get_range(&self) -> String {
-        self.range()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn coordinate_start_col(&self) -> Option<&ColumnReference> {
         self.start_col.as_ref()
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_start_col()")]
-    pub fn get_coordinate_start_col(&self) -> Option<&ColumnReference> {
-        self.coordinate_start_col()
-    }
-
-    #[inline]
     pub fn coordinate_start_col_mut(&mut self) -> Option<&mut ColumnReference> {
         self.start_col.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_start_col_mut()")]
-    pub fn get_coordinate_start_col_mut(&mut self) -> Option<&mut ColumnReference> {
-        self.coordinate_start_col_mut()
     }
 
     #[inline]
@@ -114,21 +94,8 @@ impl Range {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_start_row()")]
-    pub fn get_coordinate_start_row(&self) -> Option<&RowReference> {
-        self.coordinate_start_row()
-    }
-
-    #[inline]
     pub fn coordinate_start_row_mut(&mut self) -> Option<&mut RowReference> {
         self.start_row.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_start_row_mut()")]
-    pub fn get_coordinate_start_row_mut(&mut self) -> Option<&mut RowReference> {
-        self.coordinate_start_row_mut()
     }
 
     #[inline]
@@ -138,21 +105,8 @@ impl Range {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_end_col()")]
-    pub fn get_coordinate_end_col(&self) -> Option<&ColumnReference> {
-        self.coordinate_end_col()
-    }
-
-    #[inline]
     pub fn coordinate_end_col_mut(&mut self) -> Option<&mut ColumnReference> {
         self.end_col.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_end_col_mut()")]
-    pub fn get_coordinate_end_col_mut(&mut self) -> Option<&mut ColumnReference> {
-        self.coordinate_end_col_mut()
     }
 
     #[inline]
@@ -162,21 +116,8 @@ impl Range {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_end_row()")]
-    pub fn get_coordinate_end_row(&self) -> Option<&RowReference> {
-        self.coordinate_end_row()
-    }
-
-    #[inline]
     pub fn coordinate_end_row_mut(&mut self) -> Option<&mut RowReference> {
         self.end_row.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_end_row_mut()")]
-    pub fn get_coordinate_end_row_mut(&mut self) -> Option<&mut RowReference> {
-        self.coordinate_end_row_mut()
     }
 
     #[inline]

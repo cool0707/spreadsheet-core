@@ -102,30 +102,6 @@ impl Borders {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.1", note = "Use left()")]
-    pub fn get_left(&self) -> &Border {
-        self.left()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use left_mut()")]
-    pub fn get_left_mut(&mut self) -> &mut Border {
-        self.left_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use left_border()")]
-    pub fn get_left_border(&self) -> &Border {
-        self.left_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use left_border_mut()")]
-    pub fn get_left_border_mut(&mut self) -> &mut Border {
-        self.left_border_mut()
-    }
-
-    #[inline]
     pub fn right(&self) -> &Border {
         &self.data[BordersIndex::Right as usize]
     }
@@ -154,30 +130,6 @@ impl Borders {
     #[inline]
     pub fn set_right_border(&mut self, value: Border) -> &mut Self {
         self.set_right(value)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use right()")]
-    pub fn get_right(&self) -> &Border {
-        self.right()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use right_mut()")]
-    pub fn get_right_mut(&mut self) -> &mut Border {
-        self.right_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use right_border()")]
-    pub fn get_right_border(&self) -> &Border {
-        self.right_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use right_border_mut()")]
-    pub fn get_right_border_mut(&mut self) -> &mut Border {
-        self.right_border_mut()
     }
 
     #[inline]
@@ -212,30 +164,6 @@ impl Borders {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.1", note = "Use top()")]
-    pub fn get_top(&self) -> &Border {
-        self.top()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use top_mut()")]
-    pub fn get_top_mut(&mut self) -> &mut Border {
-        self.top_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use top_border()")]
-    pub fn get_top_border(&self) -> &Border {
-        self.top_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use top_border_mut()")]
-    pub fn get_top_border_mut(&mut self) -> &mut Border {
-        self.top_border_mut()
-    }
-
-    #[inline]
     pub fn bottom(&self) -> &Border {
         &self.data[BordersIndex::Bottom as usize]
     }
@@ -264,30 +192,6 @@ impl Borders {
     #[inline]
     pub fn set_bottom_border(&mut self, value: Border) -> &mut Self {
         self.set_bottom(value)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use bottom()")]
-    pub fn get_bottom(&self) -> &Border {
-        self.bottom()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use bottom_mut()")]
-    pub fn get_bottom_mut(&mut self) -> &mut Border {
-        self.bottom_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use bottom_border()")]
-    pub fn get_bottom_border(&self) -> &Border {
-        self.bottom_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use bottom_border_mut()")]
-    pub fn get_bottom_border_mut(&mut self) -> &mut Border {
-        self.bottom_border_mut()
     }
 
     #[inline]
@@ -322,30 +226,6 @@ impl Borders {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.1", note = "Use diagonal()")]
-    pub fn get_diagonal(&self) -> &Border {
-        self.diagonal()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use diagonal_mut()")]
-    pub fn get_diagonal_mut(&mut self) -> &mut Border {
-        self.diagonal_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use diagonal_border()")]
-    pub fn get_diagonal_border(&self) -> &Border {
-        self.diagonal_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use diagonal_border_mut()")]
-    pub fn get_diagonal_border_mut(&mut self) -> &mut Border {
-        self.diagonal_border_mut()
-    }
-
-    #[inline]
     pub fn vertical(&self) -> &Border {
         &self.data[BordersIndex::Vertical as usize]
     }
@@ -374,30 +254,6 @@ impl Borders {
     #[inline]
     pub fn set_vertical_border(&mut self, value: Border) -> &mut Self {
         self.set_vertical(value)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use vertical()")]
-    pub fn get_vertical(&self) -> &Border {
-        self.vertical()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use vertical_mut()")]
-    pub fn get_vertical_mut(&mut self) -> &mut Border {
-        self.vertical_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use vertical_border()")]
-    pub fn get_vertical_border(&self) -> &Border {
-        self.vertical_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use vertical_border_mut()")]
-    pub fn get_vertical_border_mut(&mut self) -> &mut Border {
-        self.vertical_border_mut()
     }
 
     #[inline]
@@ -432,38 +288,8 @@ impl Borders {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.1", note = "Use horizontal()")]
-    pub fn get_horizontal(&self) -> &Border {
-        self.horizontal()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use horizontal_mut()")]
-    pub fn get_horizontal_mut(&mut self) -> &mut Border {
-        self.horizontal_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use horizontal_border()")]
-    pub fn get_horizontal_border(&self) -> &Border {
-        self.horizontal_border()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.1", note = "Use horizontal_border_mut()")]
-    pub fn get_horizontal_border_mut(&mut self) -> &mut Border {
-        self.horizontal_border_mut()
-    }
-
-    #[inline]
     pub fn diagonal_down(&self) -> bool {
         self.diagonal_down.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use diagonal_down()")]
-    pub fn get_diagonal_down(&self) -> bool {
-        self.diagonal_down()
     }
 
     #[inline]
@@ -474,12 +300,6 @@ impl Borders {
     #[inline]
     pub fn diagonal_up(&self) -> bool {
         self.diagonal_up.value()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use diagonal_up()")]
-    pub fn get_diagonal_up(&self) -> bool {
-        self.diagonal_up()
     }
 
     #[inline]

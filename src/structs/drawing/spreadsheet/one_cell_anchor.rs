@@ -57,21 +57,8 @@ impl OneCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use from_marker()")]
-    pub fn get_from_marker(&self) -> &MarkerType {
-        self.from_marker()
-    }
-
-    #[inline]
     pub fn from_marker_mut(&mut self) -> &mut MarkerType {
         &mut self.from_marker
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use from_marker_mut()")]
-    pub fn get_from_marker_mut(&mut self) -> &mut MarkerType {
-        self.from_marker_mut()
     }
 
     #[inline]
@@ -87,21 +74,8 @@ impl OneCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use extent()")]
-    pub fn get_extent(&self) -> &Extent {
-        self.extent()
-    }
-
-    #[inline]
     pub fn extent_mut(&mut self) -> &mut Extent {
         &mut self.extent
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use extent_mut()")]
-    pub fn get_extent_mut(&mut self) -> &mut Extent {
-        self.extent_mut()
     }
 
     #[inline]
@@ -117,21 +91,8 @@ impl OneCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use group_shape()")]
-    pub fn get_group_shape(&self) -> Option<&GroupShape> {
-        self.group_shape()
-    }
-
-    #[inline]
     pub fn group_shape_mut(&mut self) -> Option<&mut GroupShape> {
         self.content.group_shape.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use group_shape_mut()")]
-    pub fn get_group_shape_mut(&mut self) -> Option<&mut GroupShape> {
-        self.group_shape_mut()
     }
 
     #[inline]
@@ -147,21 +108,8 @@ impl OneCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape()")]
-    pub fn get_shape(&self) -> Option<&Shape> {
-        self.shape()
-    }
-
-    #[inline]
     pub fn shape_mut(&mut self) -> Option<&mut Shape> {
         self.content.shape.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shape_mut()")]
-    pub fn get_shape_mut(&mut self) -> Option<&mut Shape> {
-        self.shape_mut()
     }
 
     #[inline]
@@ -177,21 +125,8 @@ impl OneCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use picture()")]
-    pub fn get_picture(&self) -> Option<&Picture> {
-        self.picture()
-    }
-
-    #[inline]
     pub fn picture_mut(&mut self) -> Option<&mut Picture> {
         self.content.picture.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use picture_mut()")]
-    pub fn get_picture_mut(&mut self) -> Option<&mut Picture> {
-        self.picture_mut()
     }
 
     #[inline]

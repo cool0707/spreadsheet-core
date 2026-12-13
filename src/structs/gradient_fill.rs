@@ -40,13 +40,6 @@ impl GradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use degree()")]
-    pub fn get_degree(&self) -> f64 {
-        self.degree()
-    }
-
-    #[inline]
     pub fn set_degree(&mut self, value: f64) -> &mut Self {
         self.degree.set_value(value);
         self
@@ -59,21 +52,8 @@ impl GradientFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use gradient_stop()")]
-    pub fn get_gradient_stop(&self) -> &[GradientStop] {
-        self.gradient_stop()
-    }
-
-    #[inline]
     pub fn gradient_stop_mut(&mut self) -> &mut Vec<GradientStop> {
         &mut self.gradient_stop
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use gradient_stop_mut()")]
-    pub fn get_gradient_stop_mut(&mut self) -> &mut Vec<GradientStop> {
-        self.gradient_stop_mut()
     }
 
     #[inline]

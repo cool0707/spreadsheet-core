@@ -15,13 +15,6 @@ impl Address {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_name()")]
-    pub fn get_sheet_name(&self) -> &str {
-        self.sheet_name()
-    }
-
-    #[inline]
     pub fn set_sheet_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.sheet_name = value.into().into_boxed_str();
         self
@@ -34,21 +27,8 @@ impl Address {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use range()")]
-    pub fn get_range(&self) -> &Range {
-        self.range()
-    }
-
-    #[inline]
     pub fn range_mut(&mut self) -> &mut Range {
         &mut self.range
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use range_mut()")]
-    pub fn get_range_mut(&mut self) -> &mut Range {
-        self.range_mut()
     }
 
     #[inline]
@@ -71,12 +51,5 @@ impl Address {
     #[must_use]
     pub fn address(&self) -> String {
         crate::helper::address::join_address(&self.sheet_name, &self.range.range())
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use address()")]
-    pub fn get_address(&self) -> String {
-        self.address()
     }
 }

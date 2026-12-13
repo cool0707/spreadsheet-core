@@ -68,13 +68,6 @@ impl SharedStringItem {
     }
 
     #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use rich_text_mut()")]
-    pub(crate) fn get_rich_text_mut(&mut self) -> Option<&mut RichText> {
-        self.rich_text_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_rich_text(&mut self, value: RichText) -> &mut Self {
         self.rich_text = Some(value);
         self

@@ -55,34 +55,14 @@ impl ThreadedComment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use coordinate()")]
-    pub fn get_coordinate(&self) -> &Coordinate {
-        self.coordinate()
-    }
-
-    #[inline]
     pub fn coordinate_mut(&mut self) -> &mut Coordinate {
         &mut self.coordinate
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use coordinate_mut()")]
-    pub fn get_coordinate_mut(&mut self) -> &mut Coordinate {
-        self.coordinate_mut()
     }
 
     #[inline]
     #[must_use]
     pub fn d_t(&self) -> &str {
         self.d_t.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use d_t()")]
-    pub fn get_d_t(&self) -> &str {
-        self.d_t()
     }
 
     #[inline]
@@ -95,13 +75,6 @@ impl ThreadedComment {
     #[must_use]
     pub fn id(&self) -> &str {
         self.id.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use id()")]
-    pub fn get_id(&self) -> &str {
-        self.id()
     }
 
     #[inline]

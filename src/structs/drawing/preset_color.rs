@@ -38,13 +38,6 @@ impl PresetColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> &str {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val<S: Into<String>>(&mut self, value: S) {
         self.val = value.into().into_boxed_str();
     }
@@ -56,21 +49,8 @@ impl PresetColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alpha()")]
-    pub fn get_alpha(&self) -> Option<&Alpha> {
-        self.alpha()
-    }
-
-    #[inline]
     pub fn alpha_mut(&mut self) -> Option<&mut Alpha> {
         self.alpha.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alpha_mut()")]
-    pub fn get_alpha_mut(&mut self) -> Option<&mut Alpha> {
-        self.alpha_mut()
     }
 
     #[inline]

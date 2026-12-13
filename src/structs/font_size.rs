@@ -26,13 +26,6 @@ impl FontSize {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> f64 {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val(&mut self, value: f64) -> &mut Self {
         self.val.set_value(value);
         self

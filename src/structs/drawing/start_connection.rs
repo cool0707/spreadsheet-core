@@ -26,13 +26,6 @@ impl StartConnection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use id()")]
-    pub fn get_id(&self) -> u32 {
-        self.id()
-    }
-
-    #[inline]
     pub fn set_id(&mut self, value: u32) {
         self.id.set_value(value);
     }
@@ -41,13 +34,6 @@ impl StartConnection {
     #[must_use]
     pub fn index(&self) -> u32 {
         self.index.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use index()")]
-    pub fn get_index(&self) -> u32 {
-        self.index()
     }
 
     #[inline]

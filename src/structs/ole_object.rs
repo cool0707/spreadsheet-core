@@ -54,13 +54,6 @@ impl OleObject {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use requires()")]
-    pub fn get_requires(&self) -> &str {
-        self.requires()
-    }
-
-    #[inline]
     pub fn set_requires<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.requires.set_value(value);
         self
@@ -73,13 +66,6 @@ impl OleObject {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use prog_id()")]
-    pub fn get_prog_id(&self) -> &str {
-        self.prog_id()
-    }
-
-    #[inline]
     pub fn set_prog_id<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.prog_id.set_value(value);
         self
@@ -89,13 +75,6 @@ impl OleObject {
     #[must_use]
     pub fn object_extension(&self) -> &str {
         &self.object_extension
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use object_extension()")]
-    pub fn get_object_extension(&self) -> &str {
-        self.object_extension()
     }
 
     #[inline]
@@ -152,21 +131,8 @@ impl OleObject {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use object_data()")]
-    pub fn get_object_data(&self) -> Option<&[u8]> {
-        self.object_data()
-    }
-
-    #[inline]
     pub fn object_data_mut(&mut self) -> Option<&mut Vec<u8>> {
         self.object_data.as_mut().and_then(crate::structs::KeptPart::bytes_mut)
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use object_data_mut()")]
-    pub fn get_object_data_mut(&mut self) -> Option<&mut Vec<u8>> {
-        self.object_data_mut()
     }
 
     #[inline]
@@ -182,21 +148,8 @@ impl OleObject {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use embedded_object_properties()")]
-    pub fn get_embedded_object_properties(&self) -> &EmbeddedObjectProperties {
-        self.embedded_object_properties()
-    }
-
-    #[inline]
     pub fn embedded_object_properties_mut(&mut self) -> &mut EmbeddedObjectProperties {
         &mut self.embedded_object_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use embedded_object_properties_mut()")]
-    pub fn get_embedded_object_properties_mut(&mut self) -> &mut EmbeddedObjectProperties {
-        self.embedded_object_properties_mut()
     }
 
     #[inline]
@@ -212,21 +165,8 @@ impl OleObject {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape()")]
-    pub fn get_shape(&self) -> &Shape {
-        self.shape()
-    }
-
-    #[inline]
     pub fn shape_mut(&mut self) -> &mut Shape {
         &mut self.shape
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shape_mut()")]
-    pub fn get_shape_mut(&mut self) -> &mut Shape {
-        self.shape_mut()
     }
 
     #[inline]

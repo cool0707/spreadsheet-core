@@ -53,21 +53,8 @@ impl Paragraph {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use paragraph_properties()")]
-    pub fn get_paragraph_properties(&self) -> &ParagraphProperties {
-        self.paragraph_properties()
-    }
-
-    #[inline]
     pub fn paragraph_properties_mut(&mut self) -> &mut ParagraphProperties {
         &mut self.paragraph_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use paragraph_properties_mut()")]
-    pub fn get_paragraph_properties_mut(&mut self) -> &mut ParagraphProperties {
-        self.paragraph_properties_mut()
     }
 
     #[inline]
@@ -80,13 +67,6 @@ impl Paragraph {
     #[must_use]
     pub fn run(&self) -> &[Run] {
         &self.run
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use run()")]
-    pub fn get_run(&self) -> &[Run] {
-        self.run()
     }
 
     #[inline]
@@ -106,21 +86,8 @@ impl Paragraph {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use end_para_run_properties()")]
-    pub fn get_end_para_run_properties(&self) -> Option<&RunProperties> {
-        self.end_para_run_properties()
-    }
-
-    #[inline]
     pub fn end_para_run_properties_mut(&mut self) -> Option<&mut RunProperties> {
         self.end_para_run_properties.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use end_para_run_properties_mut()")]
-    pub fn get_end_para_run_properties_mut(&mut self) -> Option<&mut RunProperties> {
-        self.end_para_run_properties_mut()
     }
 
     #[inline]

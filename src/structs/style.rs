@@ -95,21 +95,8 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use font()")]
-    pub fn get_font(&self) -> Option<&Font> {
-        self.font()
-    }
-
-    #[inline]
     pub fn font_mut(&mut self) -> &mut Font {
         self.font.get_or_insert(Box::new(Font::default_value()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use font_mut()")]
-    pub fn get_font_mut(&mut self) -> &mut Font {
-        self.font_mut()
     }
 
     #[inline]
@@ -137,21 +124,8 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use fill()")]
-    pub fn get_fill(&self) -> Option<&Fill> {
-        self.fill()
-    }
-
-    #[inline]
     pub fn fill_mut(&mut self) -> &mut Fill {
         self.fill.get_or_insert(Box::new(Fill::default_value()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fill_mut()")]
-    pub fn get_fill_mut(&mut self) -> &mut Fill {
-        self.fill_mut()
     }
 
     #[inline]
@@ -167,13 +141,6 @@ impl Style {
             .and_then(|fill| fill.pattern_fill()?.foreground_color())
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use background_color()")]
-    pub fn get_background_color(&self) -> Option<&Color> {
-        self.background_color()
-    }
-    
     #[inline]
     pub fn set_background_color<S: AsRef<str>>(&mut self, color: S) -> &mut Self {
         self.set_background_color_solid(color);
@@ -227,22 +194,9 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use borders()")]
-    pub fn get_borders(&self) -> Option<&Borders> {
-        self.borders()
-    }
-
-    #[inline]
     pub fn borders_mut(&mut self) -> &mut Borders {
         self.borders
             .get_or_insert(Box::new(Borders::default_value()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use borders_mut()")]
-    pub fn get_borders_mut(&mut self) -> &mut Borders {
-        self.borders_mut()
     }
 
     #[inline]
@@ -270,21 +224,8 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alignment()")]
-    pub fn get_alignment(&self) -> Option<&Alignment> {
-        self.alignment()
-    }
-
-    #[inline]
     pub fn alignment_mut(&mut self) -> &mut Alignment {
         self.alignment.get_or_insert(Alignment::default())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alignment_mut()")]
-    pub fn get_alignment_mut(&mut self) -> &mut Alignment {
-        self.alignment_mut()
     }
 
     #[inline]
@@ -312,22 +253,9 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use numbering_format()")]
-    pub fn get_numbering_format(&self) -> Option<&NumberingFormat> {
-        self.numbering_format()
-    }
-
-    #[inline]
     pub fn numbering_format_mut(&mut self) -> &mut NumberingFormat {
         self.numbering_format
             .get_or_insert(Box::new(NumberingFormat::default()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use numbering_format_mut()")]
-    pub fn get_numbering_format_mut(&mut self) -> &mut NumberingFormat {
-        self.numbering_format_mut()
     }
 
     #[inline]
@@ -349,21 +277,8 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use number_format()")]
-    pub fn get_number_format(&self) -> Option<&NumberingFormat> {
-        self.number_format()
-    }
-
-    #[inline]
     pub fn number_format_mut(&mut self) -> &mut NumberingFormat {
         self.numbering_format_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use number_format_mut()")]
-    pub fn get_number_format_mut(&mut self) -> &mut NumberingFormat {
-        self.number_format_mut()
     }
 
     #[inline]
@@ -380,13 +295,6 @@ impl Style {
     #[must_use]
     pub fn format_id(&self) -> u32 {
         self.format_id.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_id()")]
-    pub fn get_format_id(&self) -> u32 {
-        self.format_id()
     }
 
     #[inline]
@@ -429,21 +337,8 @@ impl Style {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use protection()")]
-    pub fn get_protection(&self) -> Option<&Protection> {
-        self.protection()
-    }
-
-    #[inline]
     pub fn protection_mut(&mut self) -> &mut Protection {
         self.protection.get_or_insert(Protection::default())
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use protection_mut()")]
-    pub fn get_protection_mut(&mut self) -> &mut Protection {
-        self.protection_mut()
     }
 
     #[inline]
@@ -493,13 +388,6 @@ impl Style {
         def.set_borders(Borders::default_value());
         def.set_fill(Fill::default_value());
         def
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use default_value()")]
-    pub fn get_default_value() -> Self {
-        Self::default_value()
     }
 
     #[inline]

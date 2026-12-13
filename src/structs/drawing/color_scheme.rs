@@ -110,13 +110,6 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name.set_value(value);
         self
@@ -129,21 +122,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use accent1()")]
-    pub fn get_accent1(&self) -> &Color2Type {
-        self.accent1()
-    }
-
-    #[inline]
     pub fn accent1_mut(&mut self) -> &mut Color2Type {
         &mut self.accent1
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use accent1_mut()")]
-    pub fn get_accent1_mut(&mut self) -> &mut Color2Type {
-        self.accent1_mut()
     }
 
     #[inline]
@@ -159,21 +139,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use accent2()")]
-    pub fn get_accent2(&self) -> &Color2Type {
-        self.accent2()
-    }
-
-    #[inline]
     pub fn accent2_mut(&mut self) -> &mut Color2Type {
         &mut self.accent2
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use accent2_mut()")]
-    pub fn get_accent2_mut(&mut self) -> &mut Color2Type {
-        self.accent2_mut()
     }
 
     #[inline]
@@ -189,21 +156,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use accent3()")]
-    pub fn get_accent3(&self) -> &Color2Type {
-        self.accent3()
-    }
-
-    #[inline]
     pub fn accent3_mut(&mut self) -> &mut Color2Type {
         &mut self.accent3
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use accent3_mut()")]
-    pub fn get_accent3_mut(&mut self) -> &mut Color2Type {
-        self.accent3_mut()
     }
 
     #[inline]
@@ -219,21 +173,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use accent4()")]
-    pub fn get_accent4(&self) -> &Color2Type {
-        self.accent4()
-    }
-
-    #[inline]
     pub fn accent4_mut(&mut self) -> &mut Color2Type {
         &mut self.accent4
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use accent4_mut()")]
-    pub fn get_accent4_mut(&mut self) -> &mut Color2Type {
-        self.accent4_mut()
     }
 
     #[inline]
@@ -249,21 +190,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use accent5()")]
-    pub fn get_accent5(&self) -> &Color2Type {
-        self.accent5()
-    }
-
-    #[inline]
     pub fn accent5_mut(&mut self) -> &mut Color2Type {
         &mut self.accent5
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use accent5_mut()")]
-    pub fn get_accent5_mut(&mut self) -> &mut Color2Type {
-        self.accent5_mut()
     }
 
     #[inline]
@@ -279,21 +207,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use accent6()")]
-    pub fn get_accent6(&self) -> &Color2Type {
-        self.accent6()
-    }
-
-    #[inline]
     pub fn accent6_mut(&mut self) -> &mut Color2Type {
         &mut self.accent6
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use accent6_mut()")]
-    pub fn get_accent6_mut(&mut self) -> &mut Color2Type {
-        self.accent6_mut()
     }
 
     #[inline]
@@ -309,21 +224,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use dk1()")]
-    pub fn get_dk1(&self) -> &Color2Type {
-        self.dk1()
-    }
-
-    #[inline]
     pub fn dk1_mut(&mut self) -> &mut Color2Type {
         &mut self.dk1
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use dk1_mut()")]
-    pub fn get_dk1_mut(&mut self) -> &mut Color2Type {
-        self.dk1_mut()
     }
 
     #[inline]
@@ -339,21 +241,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use dk2()")]
-    pub fn get_dk2(&self) -> &Color2Type {
-        self.dk2()
-    }
-
-    #[inline]
     pub fn dk2_mut(&mut self) -> &mut Color2Type {
         &mut self.dk2
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use dk2_mut()")]
-    pub fn get_dk2_mut(&mut self) -> &mut Color2Type {
-        self.dk2_mut()
     }
 
     #[inline]
@@ -369,21 +258,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use fol_hlink()")]
-    pub fn get_fol_hlink(&self) -> &Color2Type {
-        self.fol_hlink()
-    }
-
-    #[inline]
     pub fn fol_hlink_mut(&mut self) -> &mut Color2Type {
         &mut self.fol_hlink
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use fol_hlink_mut()")]
-    pub fn get_fol_hlink_mut(&mut self) -> &mut Color2Type {
-        self.fol_hlink_mut()
     }
 
     #[inline]
@@ -399,21 +275,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hlink()")]
-    pub fn get_hlink(&self) -> &Color2Type {
-        self.hlink()
-    }
-
-    #[inline]
     pub fn hlink_mut(&mut self) -> &mut Color2Type {
         &mut self.hlink
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use hlink_mut()")]
-    pub fn get_hlink_mut(&mut self) -> &mut Color2Type {
-        self.hlink_mut()
     }
 
     #[inline]
@@ -429,21 +292,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lt1()")]
-    pub fn get_lt1(&self) -> &Color2Type {
-        self.lt1()
-    }
-
-    #[inline]
     pub fn lt1_mut(&mut self) -> &mut Color2Type {
         &mut self.lt1
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use lt1_mut()")]
-    pub fn get_lt1_mut(&mut self) -> &mut Color2Type {
-        self.lt1_mut()
     }
 
     #[inline]
@@ -459,21 +309,8 @@ impl ColorScheme {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lt2()")]
-    pub fn get_lt2(&self) -> &Color2Type {
-        self.lt2()
-    }
-
-    #[inline]
     pub fn lt2_mut(&mut self) -> &mut Color2Type {
         &mut self.lt2
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use lt2_mut()")]
-    pub fn get_lt2_mut(&mut self) -> &mut Color2Type {
-        self.lt2_mut()
     }
 
     #[inline]
@@ -499,13 +336,6 @@ impl ColorScheme {
             self.hlink.val(),
             self.fol_hlink.val(),
         ]
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color_map()")]
-    pub fn get_color_map(&self) -> Vec<String> {
-        self.color_map()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

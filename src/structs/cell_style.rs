@@ -38,13 +38,6 @@ impl CellStyle {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name.set_value(value);
         self
@@ -57,13 +50,6 @@ impl CellStyle {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use builtin_id()")]
-    pub fn get_builtin_id(&self) -> u32 {
-        self.builtin_id()
-    }
-
-    #[inline]
     pub fn set_builtin_id(&mut self, value: u32) -> &mut Self {
         self.builtin_id.set_value(value);
         self
@@ -73,13 +59,6 @@ impl CellStyle {
     #[must_use]
     pub fn format_id(&self) -> u32 {
         self.format_id.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_id()")]
-    pub fn get_format_id(&self) -> u32 {
-        self.format_id()
     }
 
     #[inline]

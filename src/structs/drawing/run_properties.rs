@@ -120,13 +120,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use text()")]
-    pub fn get_text(&self) -> &str {
-        self.text()
-    }
-
-    #[inline]
     pub fn set_text<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.text = value.into().into_boxed_str();
         self
@@ -136,13 +129,6 @@ impl RunProperties {
     #[must_use]
     pub fn kumimoji(&self) -> &str {
         self.kumimoji.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use kumimoji()")]
-    pub fn get_kumimoji(&self) -> &str {
-        self.kumimoji()
     }
 
     #[inline]
@@ -158,13 +144,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use language()")]
-    pub fn get_language(&self) -> &str {
-        self.language()
-    }
-
-    #[inline]
     pub fn set_language<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.language.set_value_string(value.into());
         self
@@ -174,13 +153,6 @@ impl RunProperties {
     #[must_use]
     pub fn alternative_language(&self) -> &str {
         self.alternative_language.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alternative_language()")]
-    pub fn get_alternative_language(&self) -> &str {
-        self.alternative_language()
     }
 
     #[inline]
@@ -196,13 +168,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bold()")]
-    pub fn get_bold(&self) -> &str {
-        self.bold()
-    }
-
-    #[inline]
     pub fn set_bold<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.bold.set_value_string(value.into());
         self
@@ -212,13 +177,6 @@ impl RunProperties {
     #[must_use]
     pub fn sz(&self) -> &str {
         self.sz.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sz()")]
-    pub fn get_sz(&self) -> &str {
-        self.sz()
     }
 
     #[inline]
@@ -234,13 +192,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use italic()")]
-    pub fn get_italic(&self) -> &str {
-        self.italic()
-    }
-
-    #[inline]
     pub fn set_italic<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.italic.set_value_string(value.into());
         self
@@ -250,13 +201,6 @@ impl RunProperties {
     #[must_use]
     pub fn capital(&self) -> &TextCapsValues {
         self.capital.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use capital()")]
-    pub fn get_capital(&self) -> &TextCapsValues {
-        self.capital()
     }
 
     #[inline]
@@ -272,13 +216,6 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use spacing()")]
-    pub fn get_spacing(&self) -> i32 {
-        self.spacing()
-    }
-
-    #[inline]
     pub fn set_spacing(&mut self, value: i32) -> &mut Self {
         self.spacing.set_value(value);
         self
@@ -288,13 +225,6 @@ impl RunProperties {
     #[must_use]
     pub fn strike(&self) -> &str {
         self.strike.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use strike()")]
-    pub fn get_strike(&self) -> &str {
-        self.strike()
     }
 
     #[inline]
@@ -310,21 +240,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use solid_fill()")]
-    pub fn get_solid_fill(&self) -> Option<&SolidFill> {
-        self.solid_fill()
-    }
-
-    #[inline]
     pub fn solid_fill_mut(&mut self) -> Option<&mut SolidFill> {
         self.solid_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use solid_fill_mut()")]
-    pub fn get_solid_fill_mut(&mut self) -> Option<&mut SolidFill> {
-        self.solid_fill_mut()
     }
 
     #[inline]
@@ -340,21 +257,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use outline()")]
-    pub fn get_outline(&self) -> Option<&Outline> {
-        self.outline()
-    }
-
-    #[inline]
     pub fn outline_mut(&mut self) -> Option<&mut Outline> {
         self.outline.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use outline_mut()")]
-    pub fn get_outline_mut(&mut self) -> Option<&mut Outline> {
-        self.outline_mut()
     }
 
     #[inline]
@@ -370,21 +274,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use latin_font()")]
-    pub fn get_latin_font(&self) -> Option<&TextFontType> {
-        self.latin_font()
-    }
-
-    #[inline]
     pub fn latin_font_mut(&mut self) -> Option<&mut TextFontType> {
         self.latin_font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use latin_font_mut()")]
-    pub fn get_latin_font_mut(&mut self) -> Option<&mut TextFontType> {
-        self.latin_font_mut()
     }
 
     #[inline]
@@ -400,21 +291,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use east_asian_font()")]
-    pub fn get_east_asian_font(&self) -> Option<&TextFontType> {
-        self.east_asian_font()
-    }
-
-    #[inline]
     pub fn east_asian_font_mut(&mut self) -> Option<&mut TextFontType> {
         self.east_asian_font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use east_asian_font_mut()")]
-    pub fn get_east_asian_font_mut(&mut self) -> Option<&mut TextFontType> {
-        self.east_asian_font_mut()
     }
 
     #[inline]
@@ -430,21 +308,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use complex_script_font()")]
-    pub fn get_complex_script_font(&self) -> Option<&TextFontType> {
-        self.complex_script_font()
-    }
-
-    #[inline]
     pub fn complex_script_font_mut(&mut self) -> Option<&mut TextFontType> {
         self.complex_script_font.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use complex_script_font_mut()")]
-    pub fn get_complex_script_font_mut(&mut self) -> Option<&mut TextFontType> {
-        self.complex_script_font_mut()
     }
 
     #[inline]
@@ -460,21 +325,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill()")]
-    pub fn get_gradient_fill(&self) -> Option<&GradientFill> {
-        self.gradient_fill()
-    }
-
-    #[inline]
     pub fn gradient_fill_mut(&mut self) -> Option<&mut GradientFill> {
         self.gradient_fill.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use gradient_fill_mut()")]
-    pub fn get_gradient_fill_mut(&mut self) -> Option<&mut GradientFill> {
-        self.gradient_fill_mut()
     }
 
     #[inline]
@@ -490,21 +342,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use no_fill()")]
-    pub fn get_no_fill(&self) -> Option<&NoFill> {
-        self.no_fill()
-    }
-
-    #[inline]
     pub fn no_fill_mut(&mut self) -> Option<&mut NoFill> {
         self.no_fill.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use no_fill_mut()")]
-    pub fn get_no_fill_mut(&mut self) -> Option<&mut NoFill> {
-        self.no_fill_mut()
     }
 
     #[inline]
@@ -520,21 +359,8 @@ impl RunProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use effect_list()")]
-    pub fn get_effect_list(&self) -> Option<&EffectList> {
-        self.effect_list()
-    }
-
-    #[inline]
     pub fn effect_list_mut(&mut self) -> Option<&mut EffectList> {
         self.effect_list.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use effect_list_mut()")]
-    pub fn get_effect_list_mut(&mut self) -> Option<&mut EffectList> {
-        self.effect_list_mut()
     }
 
     #[inline]

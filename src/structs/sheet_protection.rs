@@ -57,13 +57,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use algorithm_name()")]
-    pub fn get_algorithm_name(&self) -> &str {
-        self.algorithm_name()
-    }
-
-    #[inline]
     pub fn set_algorithm_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.algorithm_name.set_value(value);
         self
@@ -73,13 +66,6 @@ impl SheetProtection {
     #[must_use]
     pub fn hash_value(&self) -> &str {
         self.hash_value.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hash_value()")]
-    pub fn get_hash_value(&self) -> &str {
-        self.hash_value()
     }
 
     #[inline]
@@ -95,13 +81,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use salt_value()")]
-    pub fn get_salt_value(&self) -> &str {
-        self.salt_value()
-    }
-
-    #[inline]
     pub fn set_salt_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.salt_value.set_value(value);
         self
@@ -114,13 +93,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use spin_count()")]
-    pub fn get_spin_count(&self) -> u32 {
-        self.spin_count()
-    }
-
-    #[inline]
     pub fn set_spin_count(&mut self, value: u32) -> &mut Self {
         self.spin_count.set_value(value);
         self
@@ -130,13 +102,6 @@ impl SheetProtection {
     #[must_use]
     pub fn password_raw(&self) -> &str {
         self.password.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use password_raw()")]
-    pub fn get_password_raw(&self) -> &str {
-        self.password_raw()
     }
 
     #[inline]
@@ -158,13 +123,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet()")]
-    pub fn get_sheet(&self) -> bool {
-        self.sheet()
-    }
-
-    #[inline]
     pub fn set_sheet(&mut self, value: bool) -> &mut Self {
         self.sheet.set_value(value);
         self
@@ -174,13 +132,6 @@ impl SheetProtection {
     #[must_use]
     pub fn objects(&self) -> bool {
         self.objects.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use objects()")]
-    pub fn get_objects(&self) -> bool {
-        self.objects()
     }
 
     #[inline]
@@ -196,13 +147,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use delete_rows()")]
-    pub fn get_delete_rows(&self) -> bool {
-        self.delete_rows()
-    }
-
-    #[inline]
     pub fn set_delete_rows(&mut self, value: bool) -> &mut Self {
         self.delete_rows.set_value(value);
         self
@@ -212,13 +156,6 @@ impl SheetProtection {
     #[must_use]
     pub fn insert_columns(&self) -> bool {
         self.insert_columns.value_or(true)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use insert_columns()")]
-    pub fn get_insert_columns(&self) -> bool {
-        self.insert_columns()
     }
 
     #[inline]
@@ -234,13 +171,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use delete_columns()")]
-    pub fn get_delete_columns(&self) -> bool {
-        self.delete_columns()
-    }
-
-    #[inline]
     pub fn set_delete_columns(&mut self, value: bool) -> &mut Self {
         self.delete_columns.set_value(value);
         self
@@ -250,13 +180,6 @@ impl SheetProtection {
     #[must_use]
     pub fn insert_hyperlinks(&self) -> bool {
         self.insert_hyperlinks.value_or(true)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use insert_hyperlinks()")]
-    pub fn get_insert_hyperlinks(&self) -> bool {
-        self.insert_hyperlinks()
     }
 
     #[inline]
@@ -272,13 +195,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use auto_filter()")]
-    pub fn get_auto_filter(&self) -> bool {
-        self.auto_filter()
-    }
-
-    #[inline]
     pub fn set_auto_filter(&mut self, value: bool) -> &mut Self {
         self.auto_filter.set_value(value);
         self
@@ -288,13 +204,6 @@ impl SheetProtection {
     #[must_use]
     pub fn scenarios(&self) -> bool {
         self.scenarios.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use scenarios()")]
-    pub fn get_scenarios(&self) -> bool {
-        self.scenarios()
     }
 
     #[inline]
@@ -310,13 +219,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_cells()")]
-    pub fn get_format_cells(&self) -> bool {
-        self.format_cells()
-    }
-
-    #[inline]
     pub fn set_format_cells(&mut self, value: bool) -> &mut Self {
         self.format_cells.set_value(value);
         self
@@ -326,13 +228,6 @@ impl SheetProtection {
     #[must_use]
     pub fn format_columns(&self) -> bool {
         self.format_columns.value_or(true)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_columns()")]
-    pub fn get_format_columns(&self) -> bool {
-        self.format_columns()
     }
 
     #[inline]
@@ -348,13 +243,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use insert_rows()")]
-    pub fn get_insert_rows(&self) -> bool {
-        self.insert_rows()
-    }
-
-    #[inline]
     pub fn set_insert_rows(&mut self, value: bool) -> &mut Self {
         self.insert_rows.set_value(value);
         self
@@ -364,13 +252,6 @@ impl SheetProtection {
     #[must_use]
     pub fn format_rows(&self) -> bool {
         self.format_rows.value_or(true)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_rows()")]
-    pub fn get_format_rows(&self) -> bool {
-        self.format_rows()
     }
 
     #[inline]
@@ -386,13 +267,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use pivot_tables()")]
-    pub fn get_pivot_tables(&self) -> bool {
-        self.pivot_tables()
-    }
-
-    #[inline]
     pub fn set_pivot_tables(&mut self, value: bool) -> &mut Self {
         self.pivot_tables.set_value(value);
         self
@@ -402,13 +276,6 @@ impl SheetProtection {
     #[must_use]
     pub fn select_locked_cells(&self) -> bool {
         self.select_locked_cells.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use select_locked_cells()")]
-    pub fn get_select_locked_cells(&self) -> bool {
-        self.select_locked_cells()
     }
 
     #[inline]
@@ -424,13 +291,6 @@ impl SheetProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use select_unlocked_cells()")]
-    pub fn get_select_unlocked_cells(&self) -> bool {
-        self.select_unlocked_cells()
-    }
-
-    #[inline]
     pub fn set_select_unlocked_cells(&mut self, value: bool) -> &mut Self {
         self.select_unlocked_cells.set_value(value);
         self
@@ -440,13 +300,6 @@ impl SheetProtection {
     #[must_use]
     pub fn sort(&self) -> bool {
         self.sort.value_or(true)
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sort()")]
-    pub fn get_sort(&self) -> bool {
-        self.sort()
     }
 
     #[inline]

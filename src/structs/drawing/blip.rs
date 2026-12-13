@@ -49,21 +49,8 @@ impl Blip {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use image()")]
-    pub fn get_image(&self) -> &MediaObject {
-        self.image()
-    }
-
-    #[inline]
     pub fn image_mut(&mut self) -> &mut MediaObject {
         &mut self.image
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_mut()")]
-    pub fn get_image_mut(&mut self) -> &mut MediaObject {
-        self.image_mut()
     }
 
     #[inline]
@@ -76,13 +63,6 @@ impl Blip {
     #[must_use]
     pub fn cstate(&self) -> &str {
         &self.cstate
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cstate()")]
-    pub fn get_cstate(&self) -> &str {
-        self.cstate()
     }
 
     #[inline]

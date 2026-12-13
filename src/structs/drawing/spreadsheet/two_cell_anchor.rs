@@ -64,13 +64,6 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use edit_as()")]
-    pub fn get_edit_as(&self) -> &EditAsValues {
-        self.edit_as()
-    }
-
-    #[inline]
     pub fn set_edit_as(&mut self, value: EditAsValues) -> &mut Self {
         self.edit_as.set_value(value);
         self
@@ -83,21 +76,8 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use from_marker()")]
-    pub fn get_from_marker(&self) -> &MarkerType {
-        self.from_marker()
-    }
-
-    #[inline]
     pub fn from_marker_mut(&mut self) -> &mut MarkerType {
         &mut self.from_marker
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use from_marker_mut()")]
-    pub fn get_from_marker_mut(&mut self) -> &mut MarkerType {
-        self.from_marker_mut()
     }
 
     #[inline]
@@ -113,21 +93,8 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use to_marker()")]
-    pub fn get_to_marker(&self) -> &MarkerType {
-        self.to_marker()
-    }
-
-    #[inline]
     pub fn to_marker_mut(&mut self) -> &mut MarkerType {
         &mut self.to_marker
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use to_marker_mut()")]
-    pub fn get_to_marker_mut(&mut self) -> &mut MarkerType {
-        self.to_marker_mut()
     }
 
     #[inline]
@@ -143,21 +110,8 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use group_shape()")]
-    pub fn get_group_shape(&self) -> Option<&GroupShape> {
-        self.group_shape()
-    }
-
-    #[inline]
     pub fn group_shape_mut(&mut self) -> Option<&mut GroupShape> {
         self.content.group_shape.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use group_shape_mut()")]
-    pub fn get_group_shape_mut(&mut self) -> Option<&mut GroupShape> {
-        self.group_shape_mut()
     }
 
     #[inline]
@@ -173,21 +127,8 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape()")]
-    pub fn get_shape(&self) -> Option<&Shape> {
-        self.shape()
-    }
-
-    #[inline]
     pub fn shape_mut(&mut self) -> Option<&mut Shape> {
         self.content.shape.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shape_mut()")]
-    pub fn get_shape_mut(&mut self) -> Option<&mut Shape> {
-        self.shape_mut()
     }
 
     #[inline]
@@ -203,21 +144,8 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use connection_shape()")]
-    pub fn get_connection_shape(&self) -> Option<&ConnectionShape> {
-        self.connection_shape()
-    }
-
-    #[inline]
     pub fn connection_shape_mut(&mut self) -> Option<&mut ConnectionShape> {
         self.content.connection_shape.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use connection_shape_mut()")]
-    pub fn get_connection_shape_mut(&mut self) -> Option<&mut ConnectionShape> {
-        self.connection_shape_mut()
     }
 
     #[inline]
@@ -233,21 +161,8 @@ impl TwoCellAnchor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use picture()")]
-    pub fn get_picture(&self) -> Option<&Picture> {
-        self.picture()
-    }
-
-    #[inline]
     pub fn picture_mut(&mut self) -> Option<&mut Picture> {
         self.content.picture.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use picture_mut()")]
-    pub fn get_picture_mut(&mut self) -> Option<&mut Picture> {
-        self.picture_mut()
     }
 
     #[inline]

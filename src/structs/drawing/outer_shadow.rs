@@ -53,13 +53,6 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use blur_radius()")]
-    pub fn get_blur_radius(&self) -> Option<&str> {
-        self.blur_radius()
-    }
-
-    #[inline]
     pub fn set_blur_radius<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.blur_radius.set_value(value);
         self
@@ -69,13 +62,6 @@ impl OuterShadow {
     #[must_use]
     pub fn horizontal_ratio(&self) -> Option<&str> {
         self.horizontal_ratio.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horizontal_ratio()")]
-    pub fn get_horizontal_ratio(&self) -> Option<&str> {
-        self.horizontal_ratio()
     }
 
     #[inline]
@@ -91,13 +77,6 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vertical_ratio()")]
-    pub fn get_vertical_ratio(&self) -> Option<&str> {
-        self.vertical_ratio()
-    }
-
-    #[inline]
     pub fn set_vertical_ratio<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.vertical_ratio.set_value(value);
         self
@@ -107,13 +86,6 @@ impl OuterShadow {
     #[must_use]
     pub fn alignment(&self) -> Option<&str> {
         self.alignment.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alignment()")]
-    pub fn get_alignment(&self) -> Option<&str> {
-        self.alignment()
     }
 
     #[inline]
@@ -129,13 +101,6 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use direction()")]
-    pub fn get_direction(&self) -> Option<&str> {
-        self.direction()
-    }
-
-    #[inline]
     pub fn set_direction<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.direction.set_value(value);
         self
@@ -148,13 +113,6 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use distance()")]
-    pub fn get_distance(&self) -> Option<&str> {
-        self.distance()
-    }
-
-    #[inline]
     pub fn set_distance<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.distance.set_value(value);
         self
@@ -163,12 +121,6 @@ impl OuterShadow {
     #[must_use]
     pub fn rotate_with_shape(&self) -> Option<&str> {
         self.rotate_with_shape.value()
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rotate_with_shape()")]
-    pub fn get_rotate_with_shape(&self) -> Option<&str> {
-        self.rotate_with_shape()
     }
 
     #[inline]
@@ -184,21 +136,8 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use preset_color()")]
-    pub fn get_preset_color(&self) -> Option<&PresetColor> {
-        self.preset_color()
-    }
-
-    #[inline]
     pub fn preset_color_mut(&mut self) -> Option<&mut PresetColor> {
         self.preset_color.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use preset_color_mut()")]
-    pub fn get_preset_color_mut(&mut self) -> Option<&mut PresetColor> {
-        self.preset_color_mut()
     }
 
     #[inline]
@@ -214,21 +153,8 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use scheme_color()")]
-    pub fn get_scheme_color(&self) -> Option<&SchemeColor> {
-        self.scheme_color()
-    }
-
-    #[inline]
     pub fn scheme_color_mut(&mut self) -> Option<&mut SchemeColor> {
         self.scheme_color.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use scheme_color_mut()")]
-    pub fn get_scheme_color_mut(&mut self) -> Option<&mut SchemeColor> {
-        self.scheme_color_mut()
     }
 
     #[inline]
@@ -244,21 +170,8 @@ impl OuterShadow {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rgb_color_model_hex()")]
-    pub fn get_rgb_color_model_hex(&self) -> Option<&RgbColorModelHex> {
-        self.rgb_color_model_hex()
-    }
-
-    #[inline]
     pub fn rgb_color_model_hex_mut(&mut self) -> Option<&mut RgbColorModelHex> {
         self.rgb_color_model_hex.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use rgb_color_model_hex_mut()")]
-    pub fn get_rgb_color_model_hex_mut(&mut self) -> Option<&mut RgbColorModelHex> {
-        self.rgb_color_model_hex_mut()
     }
 
     #[inline]

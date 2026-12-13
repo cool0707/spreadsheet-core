@@ -18,13 +18,6 @@ impl ShapeGuide {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) {
         self.name = value.into().into_boxed_str();
     }
@@ -33,13 +26,6 @@ impl ShapeGuide {
     #[must_use]
     pub fn fmla(&self) -> &str {
         &self.fmla
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use fmla()")]
-    pub fn get_fmla(&self) -> &str {
-        self.fmla()
     }
 
     #[inline]

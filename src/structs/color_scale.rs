@@ -42,13 +42,6 @@ impl ColorScale {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cfvo_collection()")]
-    pub fn get_cfvo_collection(&self) -> &[ConditionalFormatValueObject] {
-        self.cfvo_collection()
-    }
-
-    #[inline]
     pub fn set_cfvo_collection(&mut self, value: Vec<ConditionalFormatValueObject>) -> &mut Self {
         self.cfvo_collection = value;
         self
@@ -64,13 +57,6 @@ impl ColorScale {
     #[must_use]
     pub fn color_collection(&self) -> &[Color] {
         &self.color_collection
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color_collection()")]
-    pub fn get_color_collection(&self) -> &[Color] {
-        self.color_collection()
     }
 
     #[inline]

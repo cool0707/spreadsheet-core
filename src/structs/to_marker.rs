@@ -33,13 +33,6 @@ impl ToMarker {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use col()")]
-    pub fn get_col(&self) -> usize {
-        self.col()
-    }
-
-    #[inline]
     pub fn set_col(&mut self, value: usize) -> &mut ToMarker {
         self.col = value;
         self
@@ -49,13 +42,6 @@ impl ToMarker {
     #[must_use]
     pub fn col_off(&self) -> usize {
         self.col_off
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use col_off()")]
-    pub fn get_col_off(&self) -> usize {
-        self.col_off()
     }
 
     #[inline]
@@ -71,13 +57,6 @@ impl ToMarker {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row()")]
-    pub fn get_row(&self) -> usize {
-        self.row()
-    }
-
-    #[inline]
     pub fn set_row(&mut self, value: usize) -> &mut ToMarker {
         self.row = value;
         self
@@ -87,13 +66,6 @@ impl ToMarker {
     #[must_use]
     pub fn row_off(&self) -> usize {
         self.row_off
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_off()")]
-    pub fn get_row_off(&self) -> usize {
-        self.row_off()
     }
 
     #[inline]

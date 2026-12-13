@@ -24,13 +24,6 @@ impl FillRectangle {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bottom()")]
-    pub fn get_bottom(&self) -> usize {
-        self.bottom()
-    }
-
-    #[inline]
     pub fn set_bottom(&mut self, value: usize) {
         self.bottom = value;
     }
@@ -39,13 +32,6 @@ impl FillRectangle {
     #[must_use]
     pub fn left(&self) -> usize {
         self.left
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use left()")]
-    pub fn get_left(&self) -> usize {
-        self.left()
     }
 
     #[inline]
@@ -60,13 +46,6 @@ impl FillRectangle {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use right()")]
-    pub fn get_right(&self) -> usize {
-        self.right()
-    }
-
-    #[inline]
     pub fn set_right(&mut self, value: usize) {
         self.right = value;
     }
@@ -75,13 +54,6 @@ impl FillRectangle {
     #[must_use]
     pub fn top(&self) -> usize {
         self.top
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use top()")]
-    pub fn get_top(&self) -> usize {
-        self.top()
     }
 
     #[inline]

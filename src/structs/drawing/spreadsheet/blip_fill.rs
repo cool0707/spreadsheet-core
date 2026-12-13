@@ -49,13 +49,6 @@ impl BlipFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rotate_with_shape()")]
-    pub fn get_rotate_with_shape(&self) -> bool {
-        self.rotate_with_shape()
-    }
-
-    #[inline]
     pub fn set_rotate_with_shape(&mut self, value: bool) -> &mut BlipFill {
         self.rotate_with_shape.set_value(value);
         self
@@ -68,21 +61,8 @@ impl BlipFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use source_rectangle()")]
-    pub fn get_source_rectangle(&self) -> Option<&SourceRectangle> {
-        self.source_rectangle()
-    }
-
-    #[inline]
     pub fn source_rectangle_mut(&mut self) -> Option<&mut SourceRectangle> {
         self.source_rectangle.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use source_rectangle_mut()")]
-    pub fn get_source_rectangle_mut(&mut self) -> Option<&mut SourceRectangle> {
-        self.source_rectangle_mut()
     }
 
     #[inline]
@@ -98,21 +78,8 @@ impl BlipFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use blip()")]
-    pub fn get_blip(&self) -> &Blip {
-        self.blip()
-    }
-
-    #[inline]
     pub fn blip_mut(&mut self) -> &mut Blip {
         &mut self.blip
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use blip_mut()")]
-    pub fn get_blip_mut(&mut self) -> &mut Blip {
-        self.blip_mut()
     }
 
     #[inline]
@@ -128,22 +95,9 @@ impl BlipFill {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use stretch()")]
-    pub fn get_stretch(&self) -> &Stretch {
-        self.stretch()
-    }
-
-    #[inline]
     pub fn stretch_mut(&mut self) -> &mut Stretch {
         self.use_stretch();
         &mut self.stretch
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use stretch_mut()")]
-    pub fn get_stretch_mut(&mut self) -> &mut Stretch {
-        self.stretch_mut()
     }
 
     #[inline]

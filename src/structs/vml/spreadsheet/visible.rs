@@ -28,13 +28,6 @@ impl Visible {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> Option<bool> {
-        self.value()
-    }
-
-    #[inline]
     pub fn set_value(&mut self, value: bool) -> &mut Self {
         self.value.set_value(value);
         self

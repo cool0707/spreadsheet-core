@@ -37,13 +37,6 @@ impl Hyperlink {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use url()")]
-    pub fn get_url(&self) -> &str {
-        self.url()
-    }
-
-    #[inline]
     pub fn set_url<S: Into<String>>(&mut self, value: S) -> &mut Hyperlink {
         self.url = value.into().into_boxed_str();
         self
@@ -56,13 +49,6 @@ impl Hyperlink {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tooltip()")]
-    pub fn get_tooltip(&self) -> &str {
-        self.tooltip()
-    }
-
-    #[inline]
     pub fn set_tooltip<S: Into<String>>(&mut self, value: S) -> &mut Hyperlink {
         self.tooltip = value.into().into_boxed_str();
         self
@@ -72,13 +58,6 @@ impl Hyperlink {
     #[must_use]
     pub fn location(&self) -> bool {
         self.location
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use location()")]
-    pub fn get_location(&self) -> bool {
-        self.location()
     }
 
     #[inline]

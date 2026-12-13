@@ -53,13 +53,6 @@ impl NonVisualDrawingProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use id()")]
-    pub fn get_id(&self) -> u32 {
-        self.id()
-    }
-
-    #[inline]
     pub fn set_id(&mut self, value: u32) -> &mut Self {
         self.id.set_value(value);
         self
@@ -72,13 +65,6 @@ impl NonVisualDrawingProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name.set_value(value);
         self
@@ -88,13 +74,6 @@ impl NonVisualDrawingProperties {
     #[must_use]
     pub fn hidden(&self) -> bool {
         self.hidden.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hidden()")]
-    pub fn get_hidden(&self) -> bool {
-        self.hidden()
     }
 
     #[inline]

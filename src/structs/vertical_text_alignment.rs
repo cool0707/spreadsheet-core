@@ -32,13 +32,6 @@ impl VerticalTextAlignment {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> &VerticalAlignmentRunValues {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val(&mut self, value: VerticalAlignmentRunValues) -> &mut Self {
         self.val.set_value(value);
         self

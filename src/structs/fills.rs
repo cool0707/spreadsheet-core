@@ -40,13 +40,6 @@ impl Fills {
     }
 
     #[inline]
-    #[allow(dead_code)]
-    #[deprecated(since = "3.0.0", note = "Use fill_mut()")]
-    pub(crate) fn get_fill_mut(&mut self) -> &mut Vec<Fill> {
-        self.fill_mut()
-    }
-
-    #[inline]
     pub(crate) fn set_fill(&mut self, value: Fill) -> &mut Self {
         self.fill.push(value);
         self

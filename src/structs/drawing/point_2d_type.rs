@@ -35,13 +35,6 @@ impl Point2DType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use x()")]
-    pub fn get_x(&self) -> i64 {
-        self.x()
-    }
-
-    #[inline]
     pub fn set_x(&mut self, value: i64) {
         self.x.set_value(value);
     }
@@ -50,13 +43,6 @@ impl Point2DType {
     #[must_use]
     pub fn y(&self) -> i64 {
         self.y.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use y()")]
-    pub fn get_y(&self) -> i64 {
-        self.y()
     }
 
     #[inline]

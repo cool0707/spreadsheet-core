@@ -42,13 +42,6 @@ impl SheetFormatProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use base_column_width()")]
-    pub fn get_base_column_width(&self) -> u32 {
-        self.base_column_width()
-    }
-
-    #[inline]
     pub fn set_base_column_width(&mut self, value: u32) -> &mut Self {
         self.base_column_width.set_value(value);
         self
@@ -58,13 +51,6 @@ impl SheetFormatProperties {
     #[must_use]
     pub fn custom_height(&self) -> bool {
         self.custom_height.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use custom_height()")]
-    pub fn get_custom_height(&self) -> bool {
-        self.custom_height()
     }
 
     #[inline]
@@ -80,13 +66,6 @@ impl SheetFormatProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use default_column_width()")]
-    pub fn get_default_column_width(&self) -> f64 {
-        self.default_column_width()
-    }
-
-    #[inline]
     pub fn set_default_column_width(&mut self, value: f64) -> &mut Self {
         self.default_column_width.set_value(value);
         self
@@ -96,13 +75,6 @@ impl SheetFormatProperties {
     #[must_use]
     pub fn default_row_height(&self) -> f64 {
         self.default_row_height.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use default_row_height()")]
-    pub fn get_default_row_height(&self) -> f64 {
-        self.default_row_height()
     }
 
     #[inline]
@@ -118,13 +90,6 @@ impl SheetFormatProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use dy_descent()")]
-    pub fn get_dy_descent(&self) -> f64 {
-        self.dy_descent()
-    }
-
-    #[inline]
     pub fn set_dy_descent(&mut self, value: f64) -> &mut Self {
         self.dy_descent.set_value(value);
         self
@@ -134,13 +99,6 @@ impl SheetFormatProperties {
     #[must_use]
     pub fn outline_level_column(&self) -> u8 {
         self.outline_level_column.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use outline_level_column()")]
-    pub fn get_outline_level_column(&self) -> u8 {
-        self.outline_level_column()
     }
 
     #[inline]
@@ -161,13 +119,6 @@ impl SheetFormatProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use outline_level_row()")]
-    pub fn get_outline_level_row(&self) -> u8 {
-        self.outline_level_row()
-    }
-
-    #[inline]
     pub fn set_outline_level_row(&mut self, value: u8) -> &mut Self {
         // (The default is not written, as Excel writes it: one read from a file is kept.)
         if value == 0 {
@@ -185,13 +136,6 @@ impl SheetFormatProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use thick_bottom()")]
-    pub fn get_thick_bottom(&self) -> bool {
-        self.thick_bottom()
-    }
-
-    #[inline]
     pub fn set_thick_bottom(&mut self, value: bool) -> &mut Self {
         self.thick_bottom.set_value(value);
         self
@@ -201,13 +145,6 @@ impl SheetFormatProperties {
     #[must_use]
     pub fn thick_top(&self) -> bool {
         self.thick_top.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use thick_top()")]
-    pub fn get_thick_top(&self) -> bool {
-        self.thick_top()
     }
 
     #[inline]

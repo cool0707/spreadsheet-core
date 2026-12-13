@@ -228,13 +228,6 @@ impl PresetGeometry {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use geometry()")]
-    pub fn get_geometry(&self) -> &str {
-        self.geometry()
-    }
-
-    #[inline]
     pub fn set_geometry<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.geometry = value.into().into_boxed_str();
         self
@@ -247,21 +240,8 @@ impl PresetGeometry {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use adjust_value_list()")]
-    pub fn get_adjust_value_list(&self) -> &AdjustValueList {
-        self.adjust_value_list()
-    }
-
-    #[inline]
     pub fn adjust_value_list_mut(&mut self) -> &mut AdjustValueList {
         &mut self.adjust_value_list
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use adjust_value_list_mut()")]
-    pub fn get_adjust_value_list_mut(&mut self) -> &mut AdjustValueList {
-        self.adjust_value_list_mut()
     }
 
     #[inline]

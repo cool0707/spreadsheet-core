@@ -77,13 +77,6 @@ impl NumberingFormat {
         self.number_format_id
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use number_format_id()")]
-    pub fn get_number_format_id(&self) -> u32 {
-        self.number_format_id()
-    }
-
     pub fn set_number_format_id(&mut self, value: u32) -> &mut Self {
         let format_code_result = FILL_BUILT_IN_FORMAT_CODES.entries().find_map(|(key, val)| {
             if key == &value {
@@ -144,13 +137,6 @@ impl NumberingFormat {
     #[must_use]
     pub fn format_code(&self) -> &str {
         &self.format_code
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use format_code()")]
-    pub fn get_format_code(&self) -> &str {
-        self.format_code()
     }
 
     #[inline]

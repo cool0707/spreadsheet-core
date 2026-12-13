@@ -40,13 +40,6 @@ impl GradientStop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use position()")]
-    pub fn get_position(&self) -> f64 {
-        self.position()
-    }
-
-    #[inline]
     pub fn set_position(&mut self, value: f64) -> &mut Self {
         self.position.set_value(value);
         self
@@ -59,21 +52,8 @@ impl GradientStop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use color()")]
-    pub fn get_color(&self) -> &Color {
-        self.color()
-    }
-
-    #[inline]
     pub fn color_mut(&mut self) -> &mut Color {
         &mut self.color
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use color_mut()")]
-    pub fn get_color_mut(&mut self) -> &mut Color {
-        self.color_mut()
     }
 
     #[inline]

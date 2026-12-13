@@ -165,13 +165,6 @@ impl Workbook {
             .cell_value_by_range(range)
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_by_address()")]
-    pub fn get_cell_value_by_address(&self, address: &str) -> Vec<&CellValue> {
-        self.cell_value_by_address(address)
-    }
-
     /// Get Theme.
     #[inline]
     #[must_use]
@@ -179,23 +172,10 @@ impl Workbook {
         &self.theme
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use theme()")]
-    pub fn get_theme(&self) -> &Theme {
-        self.theme()
-    }
-
     /// Get Theme in mutable.
     #[inline]
     pub fn theme_mut(&mut self) -> &mut Theme {
         &mut self.theme
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use theme_mut()")]
-    pub fn get_theme_mut(&mut self) -> &mut Theme {
-        self.theme_mut()
     }
 
     /// Set Theme.
@@ -214,23 +194,10 @@ impl Workbook {
         &self.properties
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use properties()")]
-    pub fn get_properties(&self) -> &Properties {
-        self.properties()
-    }
-
     /// Get Properties in mutable.
     #[inline]
     pub fn properties_mut(&mut self) -> &mut Properties {
         &mut self.properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use properties_mut()")]
-    pub fn get_properties_mut(&mut self) -> &mut Properties {
-        self.properties_mut()
     }
 
     /// Set Properties.
@@ -249,13 +216,6 @@ impl Workbook {
     #[must_use]
     pub fn macros_code(&self) -> Option<&[u8]> {
         self.macros_code.as_deref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use macros_code()")]
-    pub fn get_macros_code(&self) -> Option<&[u8]> {
-        self.macros_code()
     }
 
     /// Set Macros Code.
@@ -304,13 +264,6 @@ impl Workbook {
         self.macros_code.is_some()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use has_macros()")]
-    pub fn get_has_macros(&self) -> bool {
-        self.has_macros()
-    }
-
     /// Get Macros Code.
     /// # Return value
     /// * `Option<&Vec<u8>>` - Macros Code Raw Data.
@@ -318,16 +271,6 @@ impl Workbook {
     #[must_use]
     pub fn jsa_macros_code(&self) -> Option<&[u8]> {
         self.jsa_macros_code.as_deref()
-    }
-
-    /// Get Macros Code.
-    /// # Return value
-    /// * `Option<&Vec<u8>>` - Macros Code Raw Data.
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use jsa_macros_code()")]
-    pub fn get_jsa_macros_code(&self) -> Option<&[u8]> {
-        self.jsa_macros_code()
     }
 
     /// Set Macros Code.
@@ -353,14 +296,6 @@ impl Workbook {
         self.jsa_macros_code.is_some()
     }
 
-    /// Has Macros Code
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use has_jsa_macros()")]
-    pub fn get_has_jsa_macros(&self) -> bool {
-        self.has_jsa_macros()
-    }
-
     /// Set codeName property of workbook
     ///
     /// May be useful when importing VBA/macros code from another workbook
@@ -384,13 +319,6 @@ impl Workbook {
     #[must_use]
     pub fn code_name(&self) -> Option<&str> {
         self.code_name.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use code_name()")]
-    pub fn get_code_name(&self) -> Option<&str> {
-        self.code_name()
     }
 
     /// The sizes the default font ([`Workbook::default_font`]) gives the
@@ -534,22 +462,10 @@ impl Workbook {
         &self.work_sheet_collection
     }
 
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_collection()")]
-    pub fn get_sheet_collection(&self) -> &[Worksheet] {
-        self.sheet_collection()
-    }
-
     /// Get Work Sheet List in mutable.
     #[inline]
     pub fn sheet_collection_mut(&mut self) -> &mut [Worksheet] {
         &mut self.work_sheet_collection
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_collection_mut()")]
-    pub fn get_sheet_collection_mut(&mut self) -> &mut [Worksheet] {
-        self.sheet_collection_mut()
     }
 
     /// Get Work Sheet Count.
@@ -559,13 +475,6 @@ impl Workbook {
     #[must_use]
     pub fn sheet_count(&self) -> usize {
         self.work_sheet_collection.len()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sheet_count()")]
-    pub fn get_sheet_count(&self) -> usize {
-        self.sheet_count()
     }
 
     #[inline]
@@ -589,12 +498,6 @@ impl Workbook {
         }
     }
 
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet()")]
-    pub fn get_sheet(&self, index: &usize) -> Result<&Worksheet, XlsxError> {
-        self.sheet(*index)
-    }
-
     /// Get Work Sheet.
     /// # Arguments
     /// * `sheet_name` - sheet name
@@ -604,12 +507,6 @@ impl Workbook {
     pub fn sheet_by_name(&self, sheet_name: &str) -> Result<&Worksheet, XlsxError> {
         self.find_sheet_index_by_name(sheet_name)
             .and_then(|index| self.sheet(index))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_by_name()")]
-    pub fn get_sheet_by_name(&self, sheet_name: &str) -> Result<&Worksheet, XlsxError> {
-        self.sheet_by_name(sheet_name)
     }
 
     /// Get Work Sheet in mutable.
@@ -623,11 +520,6 @@ impl Workbook {
             .ok_or(XlsxError::NotFound())
     }
 
-    #[deprecated(since = "3.0.0", note = "Use sheet_mut()")]
-    pub fn get_sheet_mut(&mut self, index: &usize) -> Result<&mut Worksheet, XlsxError> {
-        self.sheet_mut(*index)
-    }
-
     /// Get Work Sheet in mutable.
     /// # Arguments
     /// * `sheet_name` - sheet name
@@ -637,12 +529,6 @@ impl Workbook {
     pub fn sheet_by_name_mut(&mut self, sheet_name: &str) -> Result<&mut Worksheet, XlsxError> {
         self.find_sheet_index_by_name(sheet_name)
             .and_then(move |index| self.sheet_mut(index))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use sheet_by_name_mut()")]
-    pub fn get_sheet_by_name_mut(&mut self, sheet_name: &str) -> Result<&mut Worksheet, XlsxError> {
-        self.sheet_by_name_mut(sheet_name)
     }
 
     #[inline]
@@ -661,13 +547,6 @@ impl Workbook {
         self.sheet(index as usize).unwrap()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_sheet()")]
-    pub fn get_active_sheet(&self) -> &Worksheet {
-        self.active_sheet()
-    }
-
     /// Get Active Work Sheet in mutable.
     /// # Return value
     /// * `&mut Worksheet` - Work sheet.
@@ -675,12 +554,6 @@ impl Workbook {
     pub fn active_sheet_mut(&mut self) -> &mut Worksheet {
         let index = self.workbook_view().active_tab();
         self.sheet_mut(index as usize).unwrap()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use active_sheet_mut()")]
-    pub fn get_active_sheet_mut(&mut self) -> &mut Worksheet {
-        self.active_sheet_mut()
     }
 
     /// Add Work Sheet.
@@ -942,23 +815,10 @@ impl Workbook {
         &self.workbook_view
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_view()")]
-    pub fn get_workbook_view(&self) -> &WorkbookView {
-        self.workbook_view()
-    }
-
     /// Get Workbook View in mutable.
     #[inline]
     pub fn workbook_view_mut(&mut self) -> &mut WorkbookView {
         &mut self.workbook_view
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use workbook_view_mut()")]
-    pub fn get_workbook_view_mut(&mut self) -> &mut WorkbookView {
-        self.workbook_view_mut()
     }
 
     /// Set Workbook View.
@@ -1014,22 +874,9 @@ impl Workbook {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_protection()")]
-    pub fn get_workbook_protection(&self) -> Option<&WorkbookProtection> {
-        self.workbook_protection()
-    }
-
-    #[inline]
     pub fn workbook_protection_mut(&mut self) -> &mut WorkbookProtection {
         self.workbook_protection
             .get_or_insert(Box::new(WorkbookProtection::default()))
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use workbook_protection_mut()")]
-    pub fn get_workbook_protection_mut(&mut self) -> &mut WorkbookProtection {
-        self.workbook_protection_mut()
     }
 
     #[inline]

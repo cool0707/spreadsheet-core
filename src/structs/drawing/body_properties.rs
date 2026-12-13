@@ -69,13 +69,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vert_overflow()")]
-    pub fn get_vert_overflow(&self) -> Option<&str> {
-        self.vert_overflow()
-    }
-
-    #[inline]
     pub fn set_vert_overflow<S: Into<String>>(&mut self, value: S) -> &mut BodyProperties {
         self.vert_overflow.set_value(value);
         self
@@ -85,13 +78,6 @@ impl BodyProperties {
     #[must_use]
     pub fn horz_overflow(&self) -> Option<&str> {
         self.horz_overflow.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horz_overflow()")]
-    pub fn get_horz_overflow(&self) -> Option<&str> {
-        self.horz_overflow()
     }
 
     #[inline]
@@ -107,13 +93,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rtl_col()")]
-    pub fn get_rtl_col(&self) -> Option<&str> {
-        self.rtl_col()
-    }
-
-    #[inline]
     pub fn set_rtl_col<S: Into<String>>(&mut self, value: S) -> &mut BodyProperties {
         self.rtl_col.set_value(value);
         self
@@ -123,13 +102,6 @@ impl BodyProperties {
     #[must_use]
     pub fn anchor(&self) -> Option<&str> {
         self.anchor.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use anchor()")]
-    pub fn get_anchor(&self) -> Option<&str> {
-        self.anchor()
     }
 
     #[inline]
@@ -145,13 +117,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use wrap()")]
-    pub fn get_wrap(&self) -> &TextWrappingValues {
-        self.wrap()
-    }
-
-    #[inline]
     pub fn set_wrap(&mut self, value: TextWrappingValues) -> &mut BodyProperties {
         self.wrap.set_value(value);
         self
@@ -161,13 +126,6 @@ impl BodyProperties {
     #[must_use]
     pub fn rotation(&self) -> i32 {
         self.rotation.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rotation()")]
-    pub fn get_rotation(&self) -> i32 {
-        self.rotation()
     }
 
     #[inline]
@@ -182,13 +140,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use left_inset()")]
-    pub fn get_left_inset(&self) -> i32 {
-        self.left_inset()
-    }
-
-    #[inline]
     pub fn set_left_inset(&mut self, value: i32) {
         self.left_inset.set_value(value);
     }
@@ -197,13 +148,6 @@ impl BodyProperties {
     #[must_use]
     pub fn top_inset(&self) -> i32 {
         self.top_inset.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use top_inset()")]
-    pub fn get_top_inset(&self) -> i32 {
-        self.top_inset()
     }
 
     #[inline]
@@ -218,13 +162,6 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use right_inset()")]
-    pub fn get_right_inset(&self) -> i32 {
-        self.right_inset()
-    }
-
-    #[inline]
     pub fn set_right_inset(&mut self, value: i32) {
         self.right_inset.set_value(value);
     }
@@ -233,13 +170,6 @@ impl BodyProperties {
     #[must_use]
     pub fn bottom_inset(&self) -> i32 {
         self.bottom_inset.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bottom_inset()")]
-    pub fn get_bottom_inset(&self) -> i32 {
-        self.bottom_inset()
     }
 
     #[inline]
@@ -260,22 +190,8 @@ impl BodyProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use use_paragraph_spacing()")]
-    pub fn get_use_paragraph_spacing(&self) -> bool {
-        self.use_paragraph_spacing()
-    }
-
-    #[inline]
     pub fn set_use_paragraph_spacing(&mut self, value: bool) {
         self.use_paragraph_spacing.set_value(value);
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape_auto_fit()")]
-    pub fn get_shape_auto_fit(&self) -> Option<&ShapeAutoFit> {
-        self.shape_auto_fit()
     }
 
     #[inline]

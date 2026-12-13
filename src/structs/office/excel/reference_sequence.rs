@@ -31,21 +31,8 @@ impl ReferenceSequence {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> &[Range] {
-        self.value()
-    }
-
-    #[inline]
     pub fn value_mut(&mut self) -> &mut Vec<Range> {
         &mut self.value
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use value_mut()")]
-    pub fn get_value_mut(&mut self) -> &mut Vec<Range> {
-        self.value_mut()
     }
 
     #[inline]
@@ -89,13 +76,6 @@ impl ReferenceSequence {
             .map(Range::range)
             .collect::<Vec<String>>()
             .join(" ")
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use sqref()")]
-    pub fn get_sqref(&self) -> String {
-        self.sqref()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

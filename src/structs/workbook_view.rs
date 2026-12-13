@@ -75,13 +75,6 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use active_tab()")]
-    pub fn get_active_tab(&self) -> u32 {
-        self.active_tab()
-    }
-
-    #[inline]
     pub fn set_active_tab(&mut self, value: u32) -> &mut Self {
         // (The default is not written, as Excel writes it: one read from a file is kept.)
         if value == 0 {
@@ -99,13 +92,6 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use x_window()")]
-    pub fn get_x_window(&self) -> i32 {
-        self.x_window()
-    }
-
-    #[inline]
     pub fn set_x_window(&mut self, value: i32) -> &mut Self {
         self.x_window.set_value(value);
         self
@@ -115,13 +101,6 @@ impl WorkbookView {
     #[must_use]
     pub fn y_window(&self) -> i32 {
         self.y_window.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use y_window()")]
-    pub fn get_y_window(&self) -> i32 {
-        self.y_window()
     }
 
     #[inline]
@@ -137,13 +116,6 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use window_width()")]
-    pub fn get_window_width(&self) -> i32 {
-        self.window_width()
-    }
-
-    #[inline]
     pub fn set_window_width(&mut self, value: i32) -> &mut Self {
         self.window_width.set_value(value);
         self
@@ -156,13 +128,6 @@ impl WorkbookView {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use window_height()")]
-    pub fn get_window_height(&self) -> i32 {
-        self.window_height()
-    }
-
-    #[inline]
     pub fn set_window_height(&mut self, value: i32) -> &mut Self {
         self.window_height.set_value(value);
         self
@@ -172,13 +137,6 @@ impl WorkbookView {
     #[must_use]
     pub fn tab_ratio(&self) -> i32 {
         self.tab_ratio.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tab_ratio()")]
-    pub fn get_tab_ratio(&self) -> i32 {
-        self.tab_ratio()
     }
 
     #[inline]

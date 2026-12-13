@@ -25,13 +25,6 @@ impl SoftEdge {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use radius()")]
-    pub fn get_radius(&self) -> i64 {
-        self.radius()
-    }
-
-    #[inline]
     pub fn set_radius(&mut self, value: i64) -> &mut SoftEdge {
         self.radius.set_value(value);
         self

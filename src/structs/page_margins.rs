@@ -28,13 +28,6 @@ impl PageMargins {
         self.left.value()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use left()")]
-    pub fn get_left(&self) -> f64 {
-        self.left()
-    }
-
     /// Whether the left margin was explicitly set, including zero.
     #[inline]
     #[must_use]
@@ -52,13 +45,6 @@ impl PageMargins {
     #[must_use]
     pub fn right(&self) -> f64 {
         self.right.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use right()")]
-    pub fn get_right(&self) -> f64 {
-        self.right()
     }
 
     /// Whether the right margin was explicitly set, including zero.
@@ -80,13 +66,6 @@ impl PageMargins {
         self.top.value()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use top()")]
-    pub fn get_top(&self) -> f64 {
-        self.top()
-    }
-
     /// Whether the top margin was explicitly set, including zero.
     #[inline]
     #[must_use]
@@ -104,13 +83,6 @@ impl PageMargins {
     #[must_use]
     pub fn bottom(&self) -> f64 {
         self.bottom.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use bottom()")]
-    pub fn get_bottom(&self) -> f64 {
-        self.bottom()
     }
 
     /// Whether the bottom margin was explicitly set, including zero.
@@ -132,13 +104,6 @@ impl PageMargins {
         self.header.value()
     }
 
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use header()")]
-    pub fn get_header(&self) -> f64 {
-        self.header()
-    }
-
     /// Whether the header margin was explicitly set, including zero.
     #[inline]
     #[must_use]
@@ -156,13 +121,6 @@ impl PageMargins {
     #[must_use]
     pub fn footer(&self) -> f64 {
         self.footer.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use footer()")]
-    pub fn get_footer(&self) -> f64 {
-        self.footer()
     }
 
     /// Whether the footer margin was explicitly set, including zero.

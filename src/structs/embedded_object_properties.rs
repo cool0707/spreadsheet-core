@@ -49,13 +49,6 @@ impl EmbeddedObjectProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use prog_id()")]
-    pub fn get_prog_id(&self) -> &str {
-        self.prog_id()
-    }
-
-    #[inline]
     pub fn set_prog_id<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.prog_id.set_value(value);
         self
@@ -65,13 +58,6 @@ impl EmbeddedObjectProperties {
     #[must_use]
     pub fn shape_id(&self) -> u32 {
         self.shape_id.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shape_id()")]
-    pub fn get_shape_id(&self) -> u32 {
-        self.shape_id()
     }
 
     #[inline]
@@ -87,21 +73,8 @@ impl EmbeddedObjectProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use image()")]
-    pub fn get_image(&self) -> &MediaObject {
-        self.image()
-    }
-
-    #[inline]
     pub fn image_mut(&mut self) -> &mut MediaObject {
         &mut self.image
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_mut()")]
-    pub fn get_image_mut(&mut self) -> &mut MediaObject {
-        self.image_mut()
     }
 
     #[inline]
@@ -113,13 +86,6 @@ impl EmbeddedObjectProperties {
     #[must_use]
     pub fn default_size(&self) -> bool {
         self.default_size.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use default_size()")]
-    pub fn get_default_size(&self) -> bool {
-        self.default_size()
     }
 
     #[inline]
@@ -135,13 +101,6 @@ impl EmbeddedObjectProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use auto_pict()")]
-    pub fn get_auto_pict(&self) -> bool {
-        self.auto_pict()
-    }
-
-    #[inline]
     pub fn set_auto_pict(&mut self, value: bool) -> &mut Self {
         self.auto_pict.set_value(value);
         self
@@ -154,21 +113,8 @@ impl EmbeddedObjectProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use object_anchor()")]
-    pub fn get_object_anchor(&self) -> &ObjectAnchor {
-        self.object_anchor()
-    }
-
-    #[inline]
     pub fn object_anchor_mut(&mut self) -> &mut ObjectAnchor {
         &mut self.object_anchor
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use object_anchor_mut()")]
-    pub fn get_object_anchor_mut(&mut self) -> &mut ObjectAnchor {
-        self.object_anchor_mut()
     }
 
     #[inline]

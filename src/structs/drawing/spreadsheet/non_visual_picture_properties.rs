@@ -36,21 +36,8 @@ impl NonVisualPictureProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_drawing_properties()")]
-    pub fn get_non_visual_drawing_properties(&self) -> &NonVisualDrawingProperties {
-        self.non_visual_drawing_properties()
-    }
-
-    #[inline]
     pub fn non_visual_drawing_properties_mut(&mut self) -> &mut NonVisualDrawingProperties {
         &mut self.non_visual_drawing_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_drawing_properties_mut()")]
-    pub fn get_non_visual_drawing_properties_mut(&mut self) -> &mut NonVisualDrawingProperties {
-        self.non_visual_drawing_properties_mut()
     }
 
     #[inline]
@@ -65,28 +52,10 @@ impl NonVisualPictureProperties {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use non_visual_picture_drawing_properties()")]
-    pub fn get_non_visual_picture_drawing_properties(&self) -> &NonVisualPictureDrawingProperties {
-        self.non_visual_picture_drawing_properties()
-    }
-
-    #[inline]
     pub fn non_visual_picture_drawing_properties_mut(
         &mut self,
     ) -> &mut NonVisualPictureDrawingProperties {
         &mut self.non_visual_picture_drawing_properties
-    }
-
-    #[inline]
-    #[deprecated(
-        since = "3.0.0",
-        note = "Use non_visual_picture_drawing_properties_mut()"
-    )]
-    pub fn get_non_visual_picture_drawing_properties_mut(
-        &mut self,
-    ) -> &mut NonVisualPictureDrawingProperties {
-        self.non_visual_picture_drawing_properties_mut()
     }
 
     #[inline]

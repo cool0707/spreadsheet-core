@@ -42,13 +42,6 @@ impl DefinedName {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name.set_value(value);
         self
@@ -82,13 +75,6 @@ impl DefinedName {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use local_sheet_id()")]
-    pub fn get_local_sheet_id(&self) -> u32 {
-        self.local_sheet_id()
-    }
-
-    #[inline]
     pub fn set_local_sheet_id(&mut self, value: u32) {
         self.local_sheet_id.set_value(value);
     }
@@ -97,13 +83,6 @@ impl DefinedName {
     #[must_use]
     pub fn hidden(&self) -> bool {
         self.hidden.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hidden()")]
-    pub fn get_hidden(&self) -> bool {
-        self.hidden()
     }
 
     #[inline]

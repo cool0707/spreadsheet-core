@@ -24,13 +24,6 @@ impl Alpha {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> &str {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val<S: Into<String>>(&mut self, value: S) {
         self.val = value.into().into_boxed_str();
     }

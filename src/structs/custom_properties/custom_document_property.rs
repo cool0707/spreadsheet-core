@@ -44,13 +44,6 @@ impl CustomDocumentProperty {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use name()")]
-    pub fn get_name(&self) -> &str {
-        self.name()
-    }
-
-    #[inline]
     pub fn set_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name.set_value(value);
         self
@@ -60,13 +53,6 @@ impl CustomDocumentProperty {
     #[must_use]
     pub fn link_target(&self) -> &str {
         self.link_target.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use link_target()")]
-    pub fn get_link_target(&self) -> &str {
-        self.link_target()
     }
 
     #[inline]
@@ -83,35 +69,14 @@ impl CustomDocumentProperty {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> Cow<'static, str> {
-        self.value()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn value_number(&self) -> Option<i32> {
         self.custom_document_property_value.number()
     }
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value_number()")]
-    pub fn get_value_number(&self) -> Option<i32> {
-        self.value_number()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn value_bool(&self) -> Option<bool> {
         self.custom_document_property_value.bool()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value_bool()")]
-    pub fn get_value_bool(&self) -> Option<bool> {
-        self.value_bool()
     }
 
     #[inline]

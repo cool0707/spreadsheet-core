@@ -73,13 +73,6 @@ impl TextParagraphPropertiesType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use right_to_left()")]
-    pub fn get_right_to_left(&self) -> bool {
-        self.right_to_left()
-    }
-
-    #[inline]
     pub fn set_right_to_left(&mut self, value: bool) -> &mut Self {
         self.right_to_left.set_value(value);
         self
@@ -89,13 +82,6 @@ impl TextParagraphPropertiesType {
     #[must_use]
     pub fn alignment(&self) -> &TextAlignmentTypeValues {
         self.alignment.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alignment()")]
-    pub fn get_alignment(&self) -> &TextAlignmentTypeValues {
-        self.alignment()
     }
 
     #[inline]
@@ -111,13 +97,6 @@ impl TextParagraphPropertiesType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use font_alignment()")]
-    pub fn get_font_alignment(&self) -> &TextFontAlignmentValues {
-        self.font_alignment()
-    }
-
-    #[inline]
     pub fn set_font_alignment(&mut self, value: TextFontAlignmentValues) -> &mut Self {
         self.font_alignment.set_value(value);
         self
@@ -130,21 +109,8 @@ impl TextParagraphPropertiesType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use space_before()")]
-    pub fn get_space_before(&self) -> Option<&SpaceBefore> {
-        self.space_before()
-    }
-
-    #[inline]
     pub fn space_before_mut(&mut self) -> Option<&mut SpaceBefore> {
         self.space_before.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use space_before_mut()")]
-    pub fn get_space_before_mut(&mut self) -> Option<&mut SpaceBefore> {
-        self.space_before_mut()
     }
 
     #[inline]
@@ -160,21 +126,8 @@ impl TextParagraphPropertiesType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use space_after()")]
-    pub fn get_space_after(&self) -> Option<&SpaceAfter> {
-        self.space_after()
-    }
-
-    #[inline]
     pub fn space_after_mut(&mut self) -> Option<&mut SpaceAfter> {
         self.space_after.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use space_after_mut()")]
-    pub fn get_space_after_mut(&mut self) -> Option<&mut SpaceAfter> {
-        self.space_after_mut()
     }
 
     #[inline]
@@ -190,21 +143,8 @@ impl TextParagraphPropertiesType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use default_run_properties()")]
-    pub fn get_default_run_properties(&self) -> Option<&RunProperties> {
-        self.default_run_properties()
-    }
-
-    #[inline]
     pub fn default_run_properties_mut(&mut self) -> Option<&mut RunProperties> {
         self.default_run_properties.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use default_run_properties_mut()")]
-    pub fn get_default_run_properties_mut(&mut self) -> Option<&mut RunProperties> {
-        self.default_run_properties_mut()
     }
 
     #[inline]

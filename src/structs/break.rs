@@ -35,13 +35,6 @@ impl Break {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use id()")]
-    pub fn get_id(&self) -> u32 {
-        self.id()
-    }
-
-    #[inline]
     pub fn set_id(&mut self, value: u32) -> &mut Self {
         self.id.set_value(value);
         self
@@ -54,13 +47,6 @@ impl Break {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use max()")]
-    pub fn get_max(&self) -> u32 {
-        self.max()
-    }
-
-    #[inline]
     pub fn set_max(&mut self, value: u32) -> &mut Self {
         self.max.set_value(value);
         self
@@ -70,13 +56,6 @@ impl Break {
     #[must_use]
     pub fn manual_page_break(&self) -> bool {
         self.manual_page_break.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use manual_page_break()")]
-    pub fn get_manual_page_break(&self) -> bool {
-        self.manual_page_break()
     }
 
     #[inline]

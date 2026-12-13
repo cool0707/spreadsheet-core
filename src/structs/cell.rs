@@ -60,21 +60,8 @@ impl Cell {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_value()")]
-    pub fn get_cell_value(&self) -> &CellValue {
-        self.cell_value()
-    }
-
-    #[inline]
     pub fn cell_value_mut(&mut self) -> &mut CellValue {
         &mut self.cell_value
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use cell_value_mut()")]
-    pub fn get_cell_value_mut(&mut self) -> &mut CellValue {
-        self.cell_value_mut()
     }
 
     #[inline]
@@ -90,21 +77,8 @@ impl Cell {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> &Style {
-        self.style()
-    }
-
-    #[inline]
     pub fn style_mut(&mut self) -> &mut Style {
         &mut self.style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style_mut()")]
-    pub fn get_style_mut(&mut self) -> &mut Style {
-        self.style_mut()
     }
 
     #[inline]
@@ -136,13 +110,6 @@ impl Cell {
     #[must_use]
     pub fn cell_meta_index(&self) -> u32 {
         self.cell_meta_index.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use cell_meta_index()")]
-    pub fn get_cell_meta_index(&self) -> u32 {
-        self.cell_meta_index()
     }
 
     #[inline]
@@ -200,22 +167,8 @@ impl Cell {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value()")]
-    pub fn get_value(&self) -> Cow<'static, str> {
-        self.value()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn value_number(&self) -> Option<f64> {
         self.cell_value.value_number()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use value_number()")]
-    pub fn get_value_number(&self) -> Option<f64> {
-        self.value_number()
     }
 
     /// Set the cell's value after trying to convert `value` into one of the
@@ -352,22 +305,8 @@ impl Cell {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use data_type()")]
-    pub fn get_data_type(&self) -> &str {
-        self.data_type()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn raw_value(&self) -> &CellRawValue {
         self.cell_value.raw_value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use raw_value()")]
-    pub fn get_raw_value(&self) -> &CellRawValue {
-        self.raw_value()
     }
 
     #[inline]
@@ -389,22 +328,8 @@ impl Cell {
 
     #[inline]
     #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula()")]
-    pub fn get_formula(&self) -> &str {
-        self.formula()
-    }
-
-    #[inline]
-    #[must_use]
     pub fn formula_obj(&self) -> Option<&CellFormula> {
         self.cell_value.formula_obj()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula_obj()")]
-    pub fn get_formula_obj(&self) -> Option<&CellFormula> {
-        self.formula_obj()
     }
 
     #[inline]
@@ -416,13 +341,6 @@ impl Cell {
             }
         }
         None
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formula_shared_index()")]
-    pub fn get_formula_shared_index(&self) -> Option<u32> {
-        self.formula_shared_index()
     }
 
     pub(crate) fn width_point(&self, column_font_size: f64) -> f64 {
@@ -475,12 +393,6 @@ impl Cell {
             gridcraft_core::date::DateSystem::D1900,
         )
         .text
-    }
-
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use formatted_value()")]
-    pub fn get_formatted_value(&self) -> String {
-        self.formatted_value()
     }
 
     // When opened in software such as Excel, it is visually blank.

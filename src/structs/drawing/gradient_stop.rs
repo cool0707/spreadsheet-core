@@ -40,13 +40,6 @@ impl GradientStop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use position()")]
-    pub fn get_position(&self) -> i32 {
-        self.position()
-    }
-
-    #[inline]
     pub fn set_position(&mut self, value: i32) -> &mut GradientStop {
         self.position = value;
         self
@@ -59,21 +52,8 @@ impl GradientStop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use scheme_color()")]
-    pub fn get_scheme_color(&self) -> Option<&SchemeColor> {
-        self.scheme_color()
-    }
-
-    #[inline]
     pub fn scheme_color_mut(&mut self) -> Option<&mut SchemeColor> {
         self.scheme_color.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use scheme_color_mut()")]
-    pub fn get_scheme_color_mut(&mut self) -> Option<&mut SchemeColor> {
-        self.scheme_color_mut()
     }
 
     #[inline]
@@ -89,21 +69,8 @@ impl GradientStop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use rgb_color_model_hex()")]
-    pub fn get_rgb_color_model_hex(&self) -> Option<&RgbColorModelHex> {
-        self.rgb_color_model_hex()
-    }
-
-    #[inline]
     pub fn rgb_color_model_hex_mut(&mut self) -> Option<&mut RgbColorModelHex> {
         self.rgb_color_model_hex.as_deref_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use rgb_color_model_hex_mut()")]
-    pub fn get_rgb_color_model_hex_mut(&mut self) -> Option<&mut RgbColorModelHex> {
-        self.rgb_color_model_hex_mut()
     }
 
     #[inline]

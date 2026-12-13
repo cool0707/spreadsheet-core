@@ -40,21 +40,8 @@ impl TextBody {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use body_properties()")]
-    pub fn get_body_properties(&self) -> &BodyProperties {
-        self.body_properties()
-    }
-
-    #[inline]
     pub fn body_properties_mut(&mut self) -> &mut BodyProperties {
         &mut self.body_properties
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use body_properties_mut()")]
-    pub fn get_body_properties_mut(&mut self) -> &mut BodyProperties {
-        self.body_properties_mut()
     }
 
     #[inline]
@@ -69,21 +56,8 @@ impl TextBody {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use list_style()")]
-    pub fn get_list_style(&self) -> &ListStyle {
-        self.list_style()
-    }
-
-    #[inline]
     pub fn list_style_mut(&mut self) -> &mut ListStyle {
         &mut self.list_style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use list_style_mut()")]
-    pub fn get_list_style_mut(&mut self) -> &mut ListStyle {
-        self.list_style_mut()
     }
 
     #[inline]
@@ -98,21 +72,8 @@ impl TextBody {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use paragraph()")]
-    pub fn get_paragraph(&self) -> &[Paragraph] {
-        self.paragraph()
-    }
-
-    #[inline]
     pub fn paragraph_mut(&mut self) -> &mut Vec<Paragraph> {
         &mut self.paragraph
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use paragraph_mut()")]
-    pub fn get_paragraph_mut(&mut self) -> &mut Vec<Paragraph> {
-        self.paragraph_mut()
     }
 
     #[inline]

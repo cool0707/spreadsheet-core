@@ -102,12 +102,6 @@ impl FilterColumn {
     }
 
     #[inline]
-    #[deprecated(note = "Use set_column_id()")]
-    pub fn set_font(&mut self, value: u32) -> &mut Self {
-        self.set_column_id(value)
-    }
-
-    #[inline]
     #[must_use]
     pub fn hidden_button(&self) -> bool {
         self.hidden_button.value()

@@ -50,13 +50,6 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use val()")]
-    pub fn get_val(&self) -> &SchemeColorValues {
-        self.val()
-    }
-
-    #[inline]
     pub fn set_val(&mut self, value: SchemeColorValues) -> &mut Self {
         self.val.set_value(value);
         self
@@ -69,21 +62,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use luminance()")]
-    pub fn get_luminance(&self) -> Option<&PercentageType> {
-        self.luminance()
-    }
-
-    #[inline]
     pub fn luminance_mut(&mut self) -> Option<&mut PercentageType> {
         self.luminance.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use luminance_mut()")]
-    pub fn get_luminance_mut(&mut self) -> Option<&mut PercentageType> {
-        self.luminance_mut()
     }
 
     #[inline]
@@ -98,21 +78,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use luminance_modulation()")]
-    pub fn get_luminance_modulation(&self) -> Option<&PercentageType> {
-        self.luminance_modulation()
-    }
-
-    #[inline]
     pub fn luminance_modulation_mut(&mut self) -> Option<&mut PercentageType> {
         self.luminance_modulation.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use luminance_modulation_mut()")]
-    pub fn get_luminance_modulation_mut(&mut self) -> Option<&mut PercentageType> {
-        self.luminance_modulation_mut()
     }
 
     #[inline]
@@ -127,21 +94,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use luminance_offset()")]
-    pub fn get_luminance_offset(&self) -> Option<&PercentageType> {
-        self.luminance_offset()
-    }
-
-    #[inline]
     pub fn luminance_offset_mut(&mut self) -> Option<&mut PercentageType> {
         self.luminance_offset.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use luminance_offset_mut()")]
-    pub fn get_luminance_offset_mut(&mut self) -> Option<&mut PercentageType> {
-        self.luminance_offset_mut()
     }
 
     #[inline]
@@ -156,21 +110,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use saturation()")]
-    pub fn get_saturation(&self) -> Option<&PercentageType> {
-        self.saturation()
-    }
-
-    #[inline]
     pub fn saturation_mut(&mut self) -> Option<&mut PercentageType> {
         self.saturation.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use saturation_mut()")]
-    pub fn get_saturation_mut(&mut self) -> Option<&mut PercentageType> {
-        self.saturation_mut()
     }
 
     #[inline]
@@ -185,21 +126,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use saturation_modulation()")]
-    pub fn get_saturation_modulation(&self) -> Option<&PercentageType> {
-        self.saturation_modulation()
-    }
-
-    #[inline]
     pub fn saturation_modulation_mut(&mut self) -> Option<&mut PercentageType> {
         self.saturation_modulation.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use saturation_modulation_mut()")]
-    pub fn get_saturation_modulation_mut(&mut self) -> Option<&mut PercentageType> {
-        self.saturation_modulation_mut()
     }
 
     #[inline]
@@ -214,21 +142,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use shade()")]
-    pub fn get_shade(&self) -> Option<&PositiveFixedPercentageType> {
-        self.shade()
-    }
-
-    #[inline]
     pub fn shade_mut(&mut self) -> Option<&mut PositiveFixedPercentageType> {
         self.shade.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use shade_mut()")]
-    pub fn get_shade_mut(&mut self) -> Option<&mut PositiveFixedPercentageType> {
-        self.shade_mut()
     }
 
     #[inline]
@@ -243,21 +158,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use alpha()")]
-    pub fn get_alpha(&self) -> Option<&PositiveFixedPercentageType> {
-        self.alpha()
-    }
-
-    #[inline]
     pub fn alpha_mut(&mut self) -> Option<&mut PositiveFixedPercentageType> {
         self.alpha.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use alpha_mut()")]
-    pub fn get_alpha_mut(&mut self) -> Option<&mut PositiveFixedPercentageType> {
-        self.alpha_mut()
     }
 
     #[inline]
@@ -272,21 +174,8 @@ impl SchemeColor {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use tint()")]
-    pub fn get_tint(&self) -> Option<&PositiveFixedPercentageType> {
-        self.tint()
-    }
-
-    #[inline]
     pub fn tint_mut(&mut self) -> Option<&mut PositiveFixedPercentageType> {
         self.tint.as_mut()
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use tint_mut()")]
-    pub fn get_tint_mut(&mut self) -> Option<&mut PositiveFixedPercentageType> {
-        self.tint_mut()
     }
 
     #[inline]

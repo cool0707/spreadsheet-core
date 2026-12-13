@@ -33,13 +33,6 @@ impl Miter {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use limit()")]
-    pub fn get_limit(&self) -> i32 {
-        self.limit()
-    }
-
-    #[inline]
     pub fn set_limit(&mut self, value: i32) -> &mut Self {
         self.limit.set_value(value);
         self

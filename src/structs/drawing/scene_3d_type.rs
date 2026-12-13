@@ -36,13 +36,6 @@ impl Scene3DType {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use camera()")]
-    pub fn get_camera(&self) -> Option<&Camera> {
-        self.camera()
-    }
-
-    #[inline]
     pub fn set_camera(&mut self, value: Camera) -> &mut Scene3DType {
         self.camera = Some(value);
         self
@@ -52,13 +45,6 @@ impl Scene3DType {
     #[must_use]
     pub fn light_rig(&self) -> Option<&LightRig> {
         self.light_rig.as_ref()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use light_rig()")]
-    pub fn get_light_rig(&self) -> Option<&LightRig> {
-        self.light_rig()
     }
 
     #[inline]

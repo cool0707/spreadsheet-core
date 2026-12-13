@@ -30,12 +30,6 @@ impl MediaObject {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_title()")]
-    pub fn get_image_title(&self) -> &str {
-        self.image_title()
-    }
-
-    #[inline]
     pub fn set_image_title<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.title = value.into().into_boxed_str();
         self
@@ -47,12 +41,6 @@ impl MediaObject {
     }
 
     #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_name()")]
-    pub fn get_image_name(&self) -> &str {
-        self.image_name()
-    }
-
-    #[inline]
     pub fn set_image_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.name = value.into().into_boxed_str();
         self
@@ -61,12 +49,6 @@ impl MediaObject {
     #[inline]
     pub fn image_data(&self) -> &[u8] {
         &self.data
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use image_data()")]
-    pub fn get_image_data(&self) -> &[u8] {
-        self.image_data()
     }
 
     #[inline]

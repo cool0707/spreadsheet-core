@@ -31,13 +31,6 @@ impl Rotation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use latitude()")]
-    pub fn get_latitude(&self) -> i32 {
-        self.latitude()
-    }
-
-    #[inline]
     pub fn set_latitude(&mut self, value: i32) -> &mut Self {
         self.latitude.set_value(value);
         self
@@ -50,13 +43,6 @@ impl Rotation {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use longitude()")]
-    pub fn get_longitude(&self) -> i32 {
-        self.longitude()
-    }
-
-    #[inline]
     pub fn set_longitude(&mut self, value: i32) -> &mut Self {
         self.longitude.set_value(value);
         self
@@ -66,13 +52,6 @@ impl Rotation {
     #[must_use]
     pub fn revolution(&self) -> i32 {
         self.revolution.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revolution()")]
-    pub fn get_revolution(&self) -> i32 {
-        self.revolution()
     }
 
     #[inline]

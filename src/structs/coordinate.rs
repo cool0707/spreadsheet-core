@@ -41,13 +41,6 @@ impl Coordinate {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use col_num()")]
-    pub fn get_col_num(&self) -> u32 {
-        self.col_num()
-    }
-
-    #[inline]
     pub fn set_col_num(&mut self, value: u32) -> &mut Self {
         self.column.set_num(value);
         self
@@ -57,13 +50,6 @@ impl Coordinate {
     #[must_use]
     pub fn row_num(&self) -> u32 {
         self.row.num()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use row_num()")]
-    pub fn get_row_num(&self) -> u32 {
-        self.row_num()
     }
 
     #[inline]
@@ -79,13 +65,6 @@ impl Coordinate {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use is_lock_col()")]
-    pub fn get_is_lock_col(&self) -> bool {
-        self.is_lock_col()
-    }
-
-    #[inline]
     pub fn set_is_lock_col(&mut self, value: bool) -> &mut Self {
         self.column.set_is_lock(value);
         self
@@ -95,13 +74,6 @@ impl Coordinate {
     #[must_use]
     pub fn is_lock_row(&self) -> bool {
         self.row.is_lock()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use is_lock_row()")]
-    pub fn get_is_lock_row(&self) -> bool {
-        self.is_lock_row()
     }
 
     #[inline]

@@ -37,13 +37,6 @@ impl BevelTop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use width()")]
-    pub fn get_width(&self) -> i64 {
-        self.width()
-    }
-
-    #[inline]
     pub fn set_width(&mut self, value: i64) -> &mut BevelTop {
         self.width.set_value(value);
         self
@@ -56,13 +49,6 @@ impl BevelTop {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use height()")]
-    pub fn get_height(&self) -> i64 {
-        self.height()
-    }
-
-    #[inline]
     pub fn set_height(&mut self, value: i64) -> &mut BevelTop {
         self.height.set_value(value);
         self
@@ -72,13 +58,6 @@ impl BevelTop {
     #[must_use]
     pub fn preset(&self) -> &BevelPresetValues {
         self.preset.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use preset()")]
-    pub fn get_preset(&self) -> &BevelPresetValues {
-        self.preset()
     }
 
     #[inline]

@@ -48,13 +48,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_algorithm_name()")]
-    pub fn get_workbook_algorithm_name(&self) -> &str {
-        self.workbook_algorithm_name()
-    }
-
-    #[inline]
     pub fn set_workbook_algorithm_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.workbook_algorithm_name.set_value(value);
         self
@@ -64,13 +57,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn workbook_hash_value(&self) -> &str {
         self.workbook_hash_value.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_hash_value()")]
-    pub fn get_workbook_hash_value(&self) -> &str {
-        self.workbook_hash_value()
     }
 
     #[inline]
@@ -86,13 +72,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_salt_value()")]
-    pub fn get_workbook_salt_value(&self) -> &str {
-        self.workbook_salt_value()
-    }
-
-    #[inline]
     pub fn set_workbook_salt_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.workbook_salt_value.set_value(value);
         self
@@ -105,13 +84,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_spin_count()")]
-    pub fn get_workbook_spin_count(&self) -> u32 {
-        self.workbook_spin_count()
-    }
-
-    #[inline]
     pub fn set_workbook_spin_count(&mut self, value: u32) -> &mut Self {
         self.workbook_spin_count.set_value(value);
         self
@@ -121,13 +93,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn workbook_password_raw(&self) -> &str {
         self.workbook_password.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use workbook_password_raw()")]
-    pub fn get_workbook_password_raw(&self) -> &str {
-        self.workbook_password_raw()
     }
 
     #[inline]
@@ -149,13 +114,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_algorithm_name()")]
-    pub fn get_revisions_algorithm_name(&self) -> &str {
-        self.revisions_algorithm_name()
-    }
-
-    #[inline]
     pub fn set_revisions_algorithm_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.revisions_algorithm_name.set_value(value);
         self
@@ -165,13 +123,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn revisions_hash_value(&self) -> &str {
         self.revisions_hash_value.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_hash_value()")]
-    pub fn get_revisions_hash_value(&self) -> &str {
-        self.revisions_hash_value()
     }
 
     #[inline]
@@ -187,13 +138,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_salt_value()")]
-    pub fn get_revisions_salt_value(&self) -> &str {
-        self.revisions_salt_value()
-    }
-
-    #[inline]
     pub fn set_revisions_salt_value<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.revisions_salt_value.set_value(value);
         self
@@ -206,13 +150,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_spin_count()")]
-    pub fn get_revisions_spin_count(&self) -> u32 {
-        self.revisions_spin_count()
-    }
-
-    #[inline]
     pub fn set_revisions_spin_count(&mut self, value: u32) -> &mut Self {
         self.revisions_spin_count.set_value(value);
         self
@@ -222,13 +159,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn revisions_password_raw(&self) -> &str {
         self.revisions_password.value_str()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use revisions_password_raw()")]
-    pub fn get_revisions_password_raw(&self) -> &str {
-        self.revisions_password_raw()
     }
 
     #[inline]
@@ -250,13 +180,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lock_revision()")]
-    pub fn get_lock_revision(&self) -> bool {
-        self.lock_revision()
-    }
-
-    #[inline]
     pub fn set_lock_revision(&mut self, value: bool) -> &mut Self {
         self.lock_revision.set_value(value);
         self
@@ -269,13 +192,6 @@ impl WorkbookProtection {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lock_structure()")]
-    pub fn get_lock_structure(&self) -> bool {
-        self.lock_structure()
-    }
-
-    #[inline]
     pub fn set_lock_structure(&mut self, value: bool) -> &mut Self {
         self.lock_structure.set_value(value);
         self
@@ -285,13 +201,6 @@ impl WorkbookProtection {
     #[must_use]
     pub fn lock_windows(&self) -> bool {
         self.lock_windows.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use lock_windows()")]
-    pub fn get_lock_windows(&self) -> bool {
-        self.lock_windows()
     }
 
     #[inline]

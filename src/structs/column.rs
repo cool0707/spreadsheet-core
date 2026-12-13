@@ -77,13 +77,6 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use col_num()")]
-    pub fn get_col_num(&self) -> u32 {
-        self.col_num()
-    }
-
-    #[inline]
     pub fn set_col_num(&mut self, value: u32) -> &mut Self {
         self.col_num.set_value(value);
         self
@@ -130,13 +123,6 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use width()")]
-    pub fn get_width(&self) -> f64 {
-        self.width()
-    }
-
-    #[inline]
     pub fn set_width(&mut self, value: f64) -> &mut Self {
         self.width.set_value(value);
         self.custom_width = true;
@@ -147,13 +133,6 @@ impl Column {
     #[must_use]
     pub fn hidden(&self) -> bool {
         self.hidden.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use hidden()")]
-    pub fn get_hidden(&self) -> bool {
-        self.hidden()
     }
 
     #[inline]
@@ -208,13 +187,6 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use best_fit()")]
-    pub fn get_best_fit(&self) -> bool {
-        self.best_fit()
-    }
-
-    #[inline]
     pub fn set_best_fit(&mut self, value: bool) -> &mut Self {
         self.best_fit.set_value(value);
         self
@@ -227,21 +199,8 @@ impl Column {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style(&self) -> &Style {
-        self.style()
-    }
-
-    #[inline]
     pub fn style_mut(&mut self) -> &mut Style {
         &mut self.style
-    }
-
-    #[inline]
-    #[deprecated(since = "3.0.0", note = "Use style()")]
-    pub fn get_style_mut(&mut self) -> &mut Style {
-        self.style_mut()
     }
 
     #[inline]
@@ -254,13 +213,6 @@ impl Column {
     #[must_use]
     pub fn auto_width(&self) -> bool {
         self.auto_width.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use auto_width()")]
-    pub fn get_auto_width(&self) -> bool {
-        self.auto_width()
     }
 
     #[inline]

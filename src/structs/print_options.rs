@@ -32,13 +32,6 @@ impl PrintOptions {
     }
 
     #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use horizontal_centered()")]
-    pub fn get_horizontal_centered(&self) -> bool {
-        self.horizontal_centered()
-    }
-
-    #[inline]
     pub fn set_horizontal_centered(&mut self, value: bool) -> &mut Self {
         // (The default is not written, as Excel writes it: one read from a file is kept.)
         if value {
@@ -53,13 +46,6 @@ impl PrintOptions {
     #[must_use]
     pub fn vertical_centered(&self) -> bool {
         self.vertical_centered.value()
-    }
-
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "3.0.0", note = "Use vertical_centered()")]
-    pub fn get_vertical_centered(&self) -> bool {
-        self.vertical_centered()
     }
 
     #[inline]
