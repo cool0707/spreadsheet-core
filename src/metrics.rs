@@ -347,6 +347,23 @@ pub struct ShownFonts {
     major:  Option<String>,
     /// The font of the Normal style as shown: its name and size.
     normal: (String, f64),
+    /// Its sizes, when given (`From<FontMetrics>`) rather than worked out of
+    /// its name.
+    given:  Option<FontMetrics>,
+}
+
+impl From<FontMetrics> for ShownFonts {
+    /// Fonts shown as they are named (no theme), the Normal style's of the
+    /// sizes `normal` (its name not known: a cell without a font of its own
+    /// is as high as `normal` says).
+    fn from(normal: FontMetrics) -> Self {
+        Self {
+            minor:  None,
+            major:  None,
+            normal: (String::new(), 11.0),
+            given:  Some(normal),
+        }
+    }
 }
 
 /// The script of the theme's fonts Excel in the language `lang` (`ja-JP`...)
@@ -422,6 +439,7 @@ impl ShownFonts {
             minor:  theme(false),
             major:  theme(true),
             normal: (String::new(), normal.2),
+            given:  None,
         };
         shown.normal.0 = shown.name(normal.0, normal.1).to_string();
         shown
@@ -435,6 +453,7 @@ impl ShownFonts {
             minor:  None,
             major:  None,
             normal: (name.to_string(), size),
+            given:  None,
         }
     }
 
@@ -459,7 +478,8 @@ impl ShownFonts {
     /// rows of the default height.
     #[must_use]
     pub fn normal(&self) -> FontMetrics {
-        FontMetrics::of(&self.normal.0, self.normal.1)
+        self.given
+            .unwrap_or_else(|| FontMetrics::of(&self.normal.0, self.normal.1))
     }
 
     /// The sizes of the font `font` of a cell or a row (its name shown, its

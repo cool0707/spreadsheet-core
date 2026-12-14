@@ -111,6 +111,18 @@ impl Row {
         self.descent.has_value()
     }
 
+    /// Whether Excel shows the row as high as the file says, rather than
+    /// working its height out of its fonts when it opens the file: a row
+    /// hidden, given its height by hand (`customHeight`), or given a height by
+    /// Excel (with a descent). See
+    /// [`Sizes::of`](crate::drawingml::sizes::Sizes::of).
+    #[must_use]
+    pub fn height_given(&self) -> bool {
+        self.hidden()
+            || (self.custom_height() && self.height() <= 0.0)
+            || (self.height() > 0.0 && (self.custom_height() || self.has_descent()))
+    }
+
     #[inline]
     pub fn set_descent(&mut self, value: f64) -> &mut Self {
         self.descent.set_value(value);

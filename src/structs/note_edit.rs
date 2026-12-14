@@ -5,7 +5,10 @@
 
 use crate::{
     drawingml::sizes::Sizes,
-    metrics::ShownFonts,
+    metrics::{
+        FontMetrics,
+        ShownFonts,
+    },
     structs::{
         Color,
         Comment,
@@ -113,13 +116,33 @@ impl Worksheet {
     /// Gives the cell `(col, row)` (from 1) the note `text` as Excel writes it:
     /// in place of the text of the note it has (its author and box stay), or a
     /// new note by `author` ([`Comment::new_note`]; the box placed by the
-    /// sheet's sizes, of the workbook's fonts `fonts`); None takes its note
-    /// away.
+    /// sheet's sizes, of the default font `font`); None takes its note away.
     /// `japanese`: in the note font of Japanese Excel. A sheet without a VML
     /// drawing gets one whose shapes are numbered in `new_block`
     /// ([`Workbook::new_vml_block`]: a block no other sheet's drawing has).
     /// Returns whether the cell had a note.
     pub fn put_note(
+        &mut self,
+        (col, row): (u32, u32),
+        text: Option<&str>,
+        author: &str,
+        font: FontMetrics,
+        japanese: bool,
+        new_block: u32,
+    ) -> bool {
+        self.put_note_in(
+            (col, row),
+            text,
+            author,
+            &ShownFonts::from(font),
+            japanese,
+            new_block,
+        )
+    }
+
+    /// [`Worksheet::put_note`] with the fonts of the workbook `fonts`
+    /// ([`Workbook::shown_fonts`]).
+    pub(crate) fn put_note_in(
         &mut self,
         (col, row): (u32, u32),
         text: Option<&str>,
@@ -178,7 +201,7 @@ impl Workbook {
         let block = self.new_vml_block();
         Ok(self
             .sheet_mut(sheet)?
-            .put_note(cell, text, author, &fonts, japanese, block))
+            .put_note_in(cell, text, author, &fonts, japanese, block))
     }
 }
 

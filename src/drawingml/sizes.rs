@@ -106,7 +106,7 @@ impl Sizes {
             // (A height of 0 given: hidden.)
             if r.hidden() || (r.custom_height() && r.height() <= 0.0) {
                 sizes.set_height(row, 0.0);
-            } else if r.height() > 0.0 && (r.custom_height() || r.has_descent()) {
+            } else if r.height_given() {
                 sizes.set_height(row, row_px(r.height()));
             } else if !r.has_descent() {
                 if let Some(pt) = fit {
@@ -159,6 +159,30 @@ impl Sizes {
         out
     }
 
+    /// The width of a column of the default width (pixels).
+    #[must_use]
+    pub fn default_w(&self) -> f64 {
+        self.default_w
+    }
+
+    /// The height of a row of the default height (pixels).
+    #[must_use]
+    pub fn default_h(&self) -> f64 {
+        self.default_h
+    }
+
+    /// The columns (0-based) not of the default width, with theirs.
+    #[must_use]
+    pub fn widths(&self) -> &BTreeMap<u32, f64> {
+        &self.widths
+    }
+
+    /// The rows (0-based) not of the default height, with theirs.
+    #[must_use]
+    pub fn heights(&self) -> &BTreeMap<u32, f64> {
+        &self.heights
+    }
+
     /// The width of the column `c` (0-based).
     #[must_use]
     pub fn w(&self, c: u32) -> f64 {
@@ -203,6 +227,25 @@ impl Sizes {
             self.x(col) + (col_off as f64 / EMU_PX).min(self.w(col)),
             self.y(row) + (row_off as f64 / EMU_PX).min(self.h(row)),
         )
+    }
+
+    /// The box (pixels: left, top, right, bottom) of an object of the anchor
+    /// `an`: from its markers, or its place and extent; none for one without
+    /// them, or turned inside out.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn anchor_box(&self, an: &super::anchor::Anchor) -> Option<(f64, f64, f64, f64)> {
+        let (x, y) = match (an.from, an.pos) {
+            (Some(f), _) => self.point(f.0, f.1, f.2, f.3),
+            (None, Some((x, y))) => (x as f64 / EMU_PX, y as f64 / EMU_PX),
+            _ => return None,
+        };
+        let (x2, y2) = match (an.to, an.ext) {
+            (Some(t), _) => self.point(t.0, t.1, t.2, t.3),
+            (None, Some((cx, cy))) => (x + cx as f64 / EMU_PX, y + cy as f64 / EMU_PX),
+            _ => return None,
+        };
+        (x2 >= x && y2 >= y).then_some((x, y, x2, y2))
     }
 }
 

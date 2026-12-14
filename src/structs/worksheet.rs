@@ -893,6 +893,15 @@ impl Worksheet {
         self
     }
 
+    /// Takes away the hyperlink of exactly `range` (one of the links of a
+    /// selection of several areas: Excel takes those that lie in an area);
+    /// returns whether there was one.
+    pub fn remove_hyperlink(&mut self, range: gridcraft_core::RangeRef) -> bool {
+        let before = self.hyperlinks.len();
+        self.hyperlinks.retain(|h| h.range() != range);
+        before != self.hyperlinks.len()
+    }
+
     /// The hyperlinks of the cells of `range`, as Excel's `Range.Hyperlinks`
     /// has them: those whose range holds `range` or lies in it (not those
     /// that only overlap it).
