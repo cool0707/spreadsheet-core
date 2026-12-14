@@ -296,28 +296,61 @@ impl Calc {
         self.circular = if book.calc_settings().iterative { Vec::new() } else { self.loops_among(&circ) };
     }
 
+    /// The circular references of a workbook just read, whose formulas hold the values its file
+    /// saved (a file cannot hold `#CIRC!`, so [`Calc::rebuild`] finds none): one cell of each loop
+    /// of formulas that read one another, as the graph has them, with the cells already listed
+    /// that are still on one. Not the loops that only references worked out while calculating
+    /// (INDIRECT, OFFSET) close; none with iterative calculation. A host calls it after
+    /// [`Calc::rebuild`] instead of calculating every formula again, as Excel tells of the
+    /// circular references of a workbook it opens. Looking at more than `most` references between
+    /// formulas, it gives up and leaves the list as it was: false.
+    pub fn find_loops<B: BookRead>(&mut self, book: &B, most: usize) -> bool {
+        if book.calc_settings().iterative {
+            self.circular.clear();
+            return true;
+        }
+        let mut all: Vec<Key> = self.graph.nodes.keys().copied().collect();
+        all.sort_by_key(|(s, c)| (*s, c.row, c.col));
+        match self.loops_within(&all, Some(most)) {
+            Some(found) => {
+                self.circular = found;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The circular references of a rebuilt workbook (after undo, redo or a rollback, which put
     /// back cells without calculating them), from the formulas whose cached value is `#CIRC!`:
     /// the listed cells still on a loop, and one cell of each loop none of them is on.
     fn loops_among(&self, circ: &[Key]) -> Vec<Key> {
+        self.loops_within(circ, None).unwrap_or_default()
+    }
+
+    /// The loops among the formulas `circ` ([`Calc::loops_among`]); None past `most` references
+    /// between them.
+    fn loops_within(&self, circ: &[Key], most: Option<usize>) -> Option<Vec<Key>> {
         if circ.is_empty() {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let n = circ.len();
         let index: HashMap<Key, usize> = circ.iter().enumerate().map(|(i, k)| (*k, i)).collect();
-        // Edges from a cell to the `#CIRC!` formulas that read it; loops are the same either way.
+        // Edges from a cell to the formulas of `circ` that read it; loops are the same either way.
         let mut deps = Vec::new();
-        let edges: Vec<Vec<usize>> = circ
-            .iter()
-            .map(|k| {
-                deps.clear();
-                self.graph.dependents(k.0, k.1, &mut deps);
-                let mut e: Vec<usize> = deps.iter().filter_map(|d| index.get(d).copied()).collect();
-                e.sort_unstable();
-                e.dedup();
-                e
-            })
-            .collect();
+        let mut seen = 0usize;
+        let mut edges: Vec<Vec<usize>> = Vec::with_capacity(n);
+        for k in circ {
+            deps.clear();
+            self.graph.dependents(k.0, k.1, &mut deps);
+            seen += deps.len();
+            if most.is_some_and(|m| seen > m) {
+                return None;
+            }
+            let mut e: Vec<usize> = deps.iter().filter_map(|d| index.get(d).copied()).collect();
+            e.sort_unstable();
+            e.dedup();
+            edges.push(e);
+        }
         // Loop members: nodes in a component of more than one, or with an edge to themselves.
         let (comp, size) = components(&edges);
         let on_loop = |i: usize| comp.get(i).and_then(|c| size.get(*c)).is_some_and(|s| *s > 1) || edges.get(i).is_some_and(|e| e.contains(&i));
@@ -335,7 +368,7 @@ impl Calc {
                 out.push(k);
             }
         }
-        out
+        Some(out)
     }
 
     /// The cells of `sheet` in `rows` x `cols` (inclusive, `cols` a lower and an upper column) that

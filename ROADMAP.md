@@ -80,7 +80,7 @@ Windows と Excel のある環境で行う（xljs の `tools/excel-verify/`。Li
 - **`Coordinate`・`Range`・`Address`**（M3）: `$` の有無と `A:C`・`1:3` のような片側の参照を文字のまま往復させる型。`gridcraft_core` の `CellRef`・`RangeRef` はそれを持たない。解析とシート名の引用の規則はそれぞれ 1 つ。
 - **色合いの計算 2 つ**（M6）: セルの色の `tint`（Excel の 240 段階の HLS）と DrawingML の色の変換（`lumMod` など）は式の違う別物。
 - **`gridcraft_model::Workbook`**（M1）: エンジンのテストの土台。アダプタでも同じ筋書き（`gridcraft/calc/src/story.rs`）を走らせて比べる。
-- **`Calc::circular`**（M1）: RAS が循環参照の警告に使う。
+- **`Calc::circular`**（M1）: RAS が循環参照の表示（ステータスバーの「循環参照: B1」）と `Worksheet.CircularReference` に使う（2026-12-14）。ファイルは循環参照を値（0）で持つので、開いたブックの循環参照は計算せずに `Calc::find_loops`（数式のグラフの強連結成分。調べる参照の数に上限）で見つける。
 - **パスワード付きの書き出し**（`helper/crypt/*`。M0）: 読み込みもいずれ実装するので、復号側の分岐も残す。
 - **xljs の `src/book/`**（M8）: 開いていないブックの数式・入力規則などを AI への説明文にするもの。セルを読まずに必要な部品だけを読み、ファイルに書かれた形（共有数式の範囲・x14 の拡張）をそのまま使い、壊れた XML も読めたところまで説明するため、モデルを作らない。
 - **`get_type`・`get_macro`**: `type`・`macro` は Rust の予約語なので `get_` を付けたまま。
