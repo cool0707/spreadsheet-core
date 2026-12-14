@@ -115,6 +115,15 @@ impl Stylesheet {
         Some((first.name().to_string(), if first.size() > 0.0 { first.size() } else { 11.0 }))
     }
 
+    /// The theme's font the Normal style's font is (`minor`, `major`), or
+    /// none: one set by `Workbook::set_default_font` is not the theme's.
+    pub(crate) fn default_font_scheme(&self) -> &str {
+        if self.default_font.is_some() {
+            return "";
+        }
+        self.fonts.font().first().map_or("", |f| f.scheme())
+    }
+
     pub(crate) fn set_default_font(&mut self, name: &str, size: f64) {
         self.default_font = Some((name.into(), size));
     }

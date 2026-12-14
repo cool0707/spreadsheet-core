@@ -427,7 +427,7 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
         .unwrap();
     let sizes = Sizes::of(
         book.sheet(at).unwrap(),
-        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+        &umya_spreadsheet::metrics::ShownFonts::plain("游ゴシック", 11.0),
     );
     let kinds = [
         ChartKind::Line,

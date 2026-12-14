@@ -321,19 +321,44 @@ impl Workbook {
         self.code_name.value()
     }
 
-    /// The sizes the default font ([`Workbook::default_font`]) gives the
-    /// columns and rows: the width of its digits and the height of a row of
-    /// it ([`FontMetrics::of`](crate::metrics::FontMetrics::of); Calibri 11
-    /// without a font).
+    /// The fonts Japanese Excel shows the workbook in
+    /// ([`Workbook::shown_fonts_in`] for `ja-JP`).
+    #[must_use]
+    pub fn shown_fonts(&self) -> crate::metrics::ShownFonts {
+        self.shown_fonts_in("ja-JP")
+    }
+
+    /// The fonts Excel in the language `lang` (`ja-JP`, `en-US`...) shows
+    /// the workbook in: those of the theme for the fonts of the theme, its
+    /// built-in theme's for a `defaultThemeVersion` Excel knows
+    /// ([`ShownFonts`](crate::metrics::ShownFonts)). Calibri 11 without a
+    /// font.
+    #[must_use]
+    pub fn shown_fonts_in(&self, lang: &str) -> crate::metrics::ShownFonts {
+        let (name, size) = self
+            .default_font()
+            .unwrap_or_else(|| ("Calibri".to_string(), 11.0));
+        crate::metrics::ShownFonts::new(
+            self.theme.theme_elements().font_scheme(),
+            self.workbook_pr_attribute("defaultThemeVersion"),
+            (&name, self.stylesheet.default_font_scheme(), size),
+            lang,
+        )
+    }
+
+    /// The sizes the font Japanese Excel shows the Normal style in
+    /// ([`Workbook::shown_fonts`]) gives the columns and rows: the width of
+    /// its digits and the height of a row of it
+    /// ([`FontMetrics::of`](crate::metrics::FontMetrics::of)).
     #[must_use]
     pub fn font_metrics(&self) -> crate::metrics::FontMetrics {
-        self.default_font().map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
-            crate::metrics::FontMetrics::of(&name, size)
-        })
+        self.shown_fonts().normal()
     }
 
     /// The font of the Normal style (the first font of the stylesheet): its
-    /// name and size. Cells without a font of their own show it.
+    /// name and size, as the file has it. Cells without a font of their own
+    /// show it; Excel may show another font for it
+    /// ([`Workbook::shown_fonts`]).
     #[inline]
     #[must_use]
     pub fn default_font(&self) -> Option<(String, f64)> {

@@ -92,7 +92,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 ) -> Result<(), XlsxError> {
     // The relationships read that what is written as it was read refers to
     // (by the ids read): the first, for their ids to stay.
-    let (shared_string_table, has_macros) = (writing.shared_string_table, writing.has_macros);
+    let (shared_string_table, has_macros, font) = (
+        writing.shared_string_table,
+        writing.has_macros,
+        writing.font,
+    );
     let mut rels = PartRelationships::new();
     worksheet
         .kept_content()
@@ -115,12 +119,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 
     write_worksheet_header(&mut writer);
     write_worksheet_properties(&mut writer, worksheet, has_macros);
-    let row_height = stylesheet
-        .default_font()
-        .map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
-            crate::metrics::FontMetrics::of(&name, size)
-        })
-        .row_height;
+    let row_height = font.row_height;
     write_dimension_and_views(&mut writer, worksheet, row_height);
     write_columns_and_rows(
         &mut writer,
@@ -128,6 +127,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         shared_string_table,
         stylesheet,
         cell_metadata,
+        font,
     );
     write_worksheet_features(&mut writer, worksheet, stylesheet);
     write_worksheet_extensions(&mut writer, worksheet, parts, &mut rels);
@@ -275,15 +275,11 @@ fn write_columns_and_rows(
     shared_string_table: &mut SharedStrings,
     stylesheet: &mut Stylesheet,
     cell_metadata: &mut CellMetadata,
+    font: crate::metrics::FontMetrics,
 ) {
     let mut column_dimensions = worksheet.columns().clone();
     column_dimensions
         .calculation_auto_width(worksheet.cell_collection(), worksheet.merged_ranges());
-    let font = stylesheet
-        .default_font()
-        .map_or(crate::metrics::FontMetrics::CALIBRI_11, |(name, size)| {
-            crate::metrics::FontMetrics::of(&name, size)
-        });
     let default_width =
         (worksheet.default_column_px(font) / font.digit_width * 256.0).trunc() / 256.0;
     column_dimensions.write_to(writer, stylesheet, default_width);
@@ -874,6 +870,7 @@ mod tests {
             crate::writer::xlsx::SheetWriting {
                 shared_string_table: &mut shared_string_table,
                 has_macros:          false,
+                font:                crate::metrics::FontMetrics::CALIBRI_11,
             },
             &mut stylesheet,
             &mut CellMetadata::default(),

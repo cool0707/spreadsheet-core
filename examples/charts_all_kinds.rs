@@ -42,7 +42,7 @@ fn main() {
     }
     let sizes = Sizes::of(
         book.sheet(0).unwrap(),
-        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+        &umya_spreadsheet::metrics::ShownFonts::plain("游ゴシック", 11.0),
     );
     for (n, kind) in ChartKind::all().enumerate() {
         // (The x values of a scatter or bubble chart: the numbers of column B.)

@@ -66,13 +66,15 @@ fn write_package<W: io::Write + io::Seek>(
     let mut stylesheet = wb.stylesheet().clone();
     // The cell metadata the written cells refer to.
     let mut cell_metadata = wb.cell_metadata().for_writing();
+    let font = wb.font_metrics();
     for (index, worksheet) in wb.sheet_collection().iter().enumerate() {
         write_sheet(
             index + 1,
             worksheet,
             SheetWriting {
                 shared_string_table: &mut shared_string_table,
-                has_macros:          wb.has_macros(),
+                has_macros: wb.has_macros(),
+                font,
             },
             &mut stylesheet,
             &mut cell_metadata,
@@ -112,6 +114,10 @@ fn write_package<W: io::Write + io::Seek>(
 pub(crate) struct SheetWriting<'a> {
     pub(crate) shared_string_table: &'a mut crate::structs::SharedStrings,
     pub(crate) has_macros:          bool,
+    /// The sizes of the font the workbook is shown in
+    /// ([`Workbook::font_metrics`](crate::structs::Workbook::font_metrics)):
+    /// for the default height of the rows and width of the columns.
+    pub(crate) font:                crate::metrics::FontMetrics,
 }
 
 /// Writes the sheet `worksheet` (its number `worksheet_no`, from 1): the

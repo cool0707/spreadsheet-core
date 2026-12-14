@@ -597,7 +597,7 @@ fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
     let mut book = book();
     let sizes = Sizes::of(
         book.sheet(0).unwrap(),
-        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+        &umya_spreadsheet::metrics::ShownFonts::plain("游ゴシック", 11.0),
     );
     let spec = settled(&ChartSpec::from_source(
         &book,

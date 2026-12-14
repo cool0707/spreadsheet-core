@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 
 use super::EMU_PX;
 use crate::{
-    metrics::FontMetrics,
+    metrics::{
+        FontMetrics,
+        ShownFonts,
+    },
     structs::Worksheet,
 };
 
@@ -58,18 +61,29 @@ impl Sizes {
         self
     }
 
-    /// The sizes of a sheet as the file gives them, with `font` the
-    /// metrics of the workbook's default font ([`Workbook::font_metrics`]):
-    /// a column is as many pixels as its width in digits, rounded; a row its
-    /// height in points at 96 dpi, rounded; hidden ones none.
+    /// The sizes of a sheet as Excel shows them, with `fonts` the fonts of
+    /// the workbook ([`Workbook::shown_fonts`]): a column is as many pixels
+    /// as its width in digits, rounded; a row its height in points at 96 dpi,
+    /// rounded; hidden ones none.
     ///
-    /// [`Workbook::font_metrics`]: crate::structs::Workbook::font_metrics
+    /// The height of a row Excel works out when it opens the file
+    /// ([`Sizes::fitted_heights`]) unless the row is given its height by
+    /// hand (`customHeight`), or has a height and was written by Excel (it
+    /// has a descent, `x14ac:dyDescent`: Excel writes the height it works
+    /// out). (Excel 2021 keeps the height of a row with a descent that is
+    /// in its window when it opens the file, even when scrolled away and
+    /// back, and works out the others: which rows depends on the window. The
+    /// rows Excel wrote have the height it works out.)
+    ///
+    /// [`Workbook::shown_fonts`]: crate::structs::Workbook::shown_fonts
     #[must_use]
-    pub fn of(ws: &Worksheet, font: FontMetrics) -> Self {
+    pub fn of(ws: &Worksheet, fonts: &ShownFonts) -> Self {
+        let font = fonts.normal();
         let px = |w: f64| font.width_px(w);
         let default_w = ws.default_column_px(font);
         let row_px = FontMetrics::height_px;
-        let default_h = row_px(ws.default_row_height(font));
+        let default_pt = ws.default_row_height(font);
+        let default_h = row_px(default_pt);
         let mut sizes = Self::new(default_w, default_h);
         for c in ws.column_dimensions() {
             let w = if c.hidden() {
@@ -83,18 +97,90 @@ impl Sizes {
                 sizes.set_width(col, w);
             }
         }
+        let mut fitted = Self::fitted_heights(ws, fonts);
         for r in ws.row_dimensions() {
             let Some(row) = r.row_num().checked_sub(1) else {
                 continue;
             };
+            let fit = fitted.remove(&r.row_num());
             // (A height of 0 given: hidden.)
             if r.hidden() || (r.custom_height() && r.height() <= 0.0) {
                 sizes.set_height(row, 0.0);
-            } else if r.height() > 0.0 {
+            } else if r.height_given() {
                 sizes.set_height(row, row_px(r.height()));
+            } else if !r.has_descent() {
+                if let Some(pt) = fit {
+                    sizes.set_height(row, row_px(pt));
+                }
+            }
+        }
+        // (Rows of cells without a row of their own.)
+        for (row, pt) in fitted {
+            if let Some(row) = row.checked_sub(1) {
+                sizes.set_height(row, row_px(pt));
             }
         }
         sizes
+    }
+
+    /// The heights (points) Excel gives the rows of `ws` (1-based) that have
+    /// cells, or a style of their own, from their fonts (`fonts`: those of
+    /// the workbook): the height of the tallest font of the row, of its
+    /// cells (those without a value too; the Normal style's font for a cell
+    /// without one of its own) and of the row's style, a cell whose text is
+    /// wrapped (`wrapText`) as high as its lines. (Measured on Excel 2021;
+    /// the lines are those the text breaks at, not those a long text is
+    /// wrapped into, which are not worked out.)
+    #[must_use]
+    pub fn fitted_heights(ws: &Worksheet, fonts: &ShownFonts) -> BTreeMap<u32, f64> {
+        let normal = fonts.normal().row_height;
+        let mut out: BTreeMap<u32, f64> = BTreeMap::new();
+        for r in ws.row_dimensions() {
+            if let Some(f) = r.style().font() {
+                out.insert(r.row_num(), fonts.of(f).row_height);
+            }
+        }
+        for (_, row, cell) in ws.cells() {
+            let style = cell.style();
+            let line = style.font().map_or(normal, |f| fonts.of(f).row_height);
+            let lines = if style
+                .alignment()
+                .is_some_and(crate::structs::Alignment::wrap_text)
+            {
+                cell.value().split('\n').count()
+            } else {
+                1
+            };
+            #[allow(clippy::cast_precision_loss, reason = "a few lines")]
+            let pt = line * lines as f64;
+            let at = out.entry(row).or_insert(normal);
+            *at = at.max(pt);
+        }
+        out
+    }
+
+    /// The width of a column of the default width (pixels).
+    #[must_use]
+    pub fn default_w(&self) -> f64 {
+        self.default_w
+    }
+
+    /// The height of a row of the default height (pixels).
+    #[must_use]
+    pub fn default_h(&self) -> f64 {
+        self.default_h
+    }
+
+    /// The columns (0-based) not of the default width, with theirs.
+    #[must_use]
+    pub fn widths(&self) -> &BTreeMap<u32, f64> {
+        &self.widths
+    }
+
+    /// The rows (0-based) not of the default height, with theirs.
+    #[must_use]
+    pub fn heights(&self) -> &BTreeMap<u32, f64> {
+        &self.heights
     }
 
     /// The width of the column `c` (0-based).
@@ -141,6 +227,25 @@ impl Sizes {
             self.x(col) + (col_off as f64 / EMU_PX).min(self.w(col)),
             self.y(row) + (row_off as f64 / EMU_PX).min(self.h(row)),
         )
+    }
+
+    /// The box (pixels: left, top, right, bottom) of an object of the anchor
+    /// `an`: from its markers, or its place and extent; none for one without
+    /// them, or turned inside out.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn anchor_box(&self, an: &super::anchor::Anchor) -> Option<(f64, f64, f64, f64)> {
+        let (x, y) = match (an.from, an.pos) {
+            (Some(f), _) => self.point(f.0, f.1, f.2, f.3),
+            (None, Some((x, y))) => (x as f64 / EMU_PX, y as f64 / EMU_PX),
+            _ => return None,
+        };
+        let (x2, y2) = match (an.to, an.ext) {
+            (Some(t), _) => self.point(t.0, t.1, t.2, t.3),
+            (None, Some((cx, cy))) => (x + cx as f64 / EMU_PX, y + cy as f64 / EMU_PX),
+            _ => return None,
+        };
+        (x2 >= x && y2 >= y).then_some((x, y, x2, y2))
     }
 }
 

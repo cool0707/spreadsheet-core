@@ -102,6 +102,27 @@ impl Row {
         self.descent.value()
     }
 
+    /// Whether it has a descent (`x14ac:dyDescent`): Excel writes one on
+    /// every row, and shows the height of a row with one as the file gives
+    /// it (see [`Sizes::of`](crate::drawingml::sizes::Sizes::of)).
+    #[inline]
+    #[must_use]
+    pub fn has_descent(&self) -> bool {
+        self.descent.has_value()
+    }
+
+    /// Whether Excel shows the row as high as the file says, rather than
+    /// working its height out of its fonts when it opens the file: a row
+    /// hidden, given its height by hand (`customHeight`), or given a height by
+    /// Excel (with a descent). See
+    /// [`Sizes::of`](crate::drawingml::sizes::Sizes::of).
+    #[must_use]
+    pub fn height_given(&self) -> bool {
+        self.hidden()
+            || (self.custom_height() && self.height() <= 0.0)
+            || (self.height() > 0.0 && (self.custom_height() || self.has_descent()))
+    }
+
     #[inline]
     pub fn set_descent(&mut self, value: f64) -> &mut Self {
         self.descent.set_value(value);
