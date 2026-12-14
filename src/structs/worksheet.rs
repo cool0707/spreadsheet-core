@@ -883,19 +883,32 @@ impl Worksheet {
     }
 
     /// Gives the cells of `link`'s range the link, as Excel's "リンクの挿入"
-    /// does: the links that meet the range are taken away first (all of
-    /// each, as Excel keeps a link to its whole range).
+    /// (Ctrl+K) and `Hyperlinks.Add` do: in place of a link of the same
+    /// range; the links that only meet the range stay (a cell of both has
+    /// two). (Checked on Excel 2021.)
     pub fn set_hyperlink(&mut self, link: Hyperlink) -> &mut Self {
-        self.remove_hyperlinks(link.range());
+        let range = link.range();
+        self.hyperlinks.retain(|h| h.range() != range);
         self.hyperlinks.push(link);
         self
     }
 
-    /// Takes away the hyperlinks that meet `range` (all of each), as Excel's
-    /// "ハイパーリンクの削除" does; returns how many there were.
+    /// The hyperlinks of the cells of `range`, as Excel's `Range.Hyperlinks`
+    /// has them: those whose range holds `range` or lies in it (not those
+    /// that only overlap it).
+    pub fn hyperlinks_of(&self, range: gridcraft_core::RangeRef) -> impl Iterator<Item = &Hyperlink> {
+        self.hyperlinks.iter().filter(move |h| links_range(h, range))
+    }
+
+    /// Takes away the hyperlinks of the cells of `range` (all of each), as
+    /// Excel's "ハイパーリンクの削除", `Hyperlinks.Delete` and
+    /// `ClearHyperlinks` do: those whose range holds `range` or lies in it
+    /// ([`Worksheet::hyperlinks_of`]); returns how many there were. (Of a
+    /// selection of several areas, Excel takes the links that lie in an
+    /// area.)
     pub fn remove_hyperlinks(&mut self, range: gridcraft_core::RangeRef) -> usize {
         let before = self.hyperlinks.len();
-        self.hyperlinks.retain(|h| !h.range().intersects(&range));
+        self.hyperlinks.retain(|h| !links_range(h, range));
         before - self.hyperlinks.len()
     }
 
@@ -2404,7 +2417,8 @@ impl Worksheet {
             self.hyperlinks.retain(|h| !from.contains_range(&h.range()));
         }
         if let Some(to) = to {
-            self.remove_hyperlinks(to);
+            // (The links the cells pasted on meet go; not checked on Excel.)
+            self.hyperlinks.retain(|h| !h.range().intersects(&to));
             for mut h in carried {
                 if let Some(r) = shifted(h.range()) {
                     h.set_range(r);
@@ -2547,4 +2561,10 @@ impl Worksheet {
         );
     }
 
+}
+
+/// Whether `h` is a link of the cells of `range`, as Excel has them: its
+/// range holds `range` or lies in it.
+fn links_range(h: &Hyperlink, range: gridcraft_core::RangeRef) -> bool {
+    range.contains_range(&h.range()) || h.range().contains_range(&range)
 }

@@ -109,13 +109,15 @@ fn hyperlink_without_a_cell_reference_is_dropped() {
 }
 
 #[test]
-fn a_link_given_to_a_range_takes_the_place_of_those_it_meets() {
+fn a_link_given_to_a_range_takes_the_place_of_one_of_the_same_range() {
+    // (As Excel 2021's Ctrl+K and Hyperlinks.Add.)
     let mut book = umya_spreadsheet::new_file();
     let sheet = book.sheet_mut(0).unwrap();
     sheet.set_hyperlink(link("A1:B2", "https://a.example/"));
     sheet.set_hyperlink(link("D1", "https://d.example/"));
-    // (B2:C3 meets A1:B2: all of it goes, as Excel keeps a link whole.)
+    // B2:C3 meets A1:B2: both stay. A1:B2 again: in place of it.
     sheet.set_hyperlink(link("B2:C3", "https://b.example/"));
+    sheet.set_hyperlink(link("A1:B2", "https://a2.example/"));
     let urls: Vec<(String, &str)> = sheet
         .hyperlinks()
         .iter()
@@ -125,12 +127,16 @@ fn a_link_given_to_a_range_takes_the_place_of_those_it_meets() {
         urls,
         [
             ("D1".to_string(), "https://d.example/"),
-            ("B2:C3".to_string(), "https://b.example/")
+            ("B2:C3".to_string(), "https://b.example/"),
+            ("A1:B2".to_string(), "https://a2.example/")
         ]
     );
-    assert!(sheet.hyperlink("A1").is_none());
-    assert_eq!(sheet.remove_hyperlinks(range("C3:F9")), 1);
-    assert_eq!(sheet.hyperlinks().len(), 1);
+    // The links of a range: those that hold it or lie in it.
+    assert_eq!(sheet.hyperlinks_of(range("B2")).count(), 2);
+    assert_eq!(sheet.hyperlinks_of(range("C3:F9")).count(), 0);
+    assert_eq!(sheet.remove_hyperlinks(range("C3:F9")), 0);
+    assert_eq!(sheet.remove_hyperlinks(range("A1:D3")), 3);
+    assert!(sheet.hyperlinks().is_empty());
 }
 
 #[test]
