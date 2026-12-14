@@ -45,6 +45,14 @@ pub fn value_of(c: &Cell) -> Value {
 /// a file has no value for stays that error in the workbook, which writes what a file holds for
 /// it (`CellRawValue::saved`).
 pub fn set_raw(c: &mut Cell, v: &Value) {
+    // As Excel writes a value: the readings of the furigana go, even of the same text; how
+    // they are shown stays from text to text (`CellValue::forget_readings`). A move or a copy
+    // gives the cell its furigana again (`CellValue::set_furigana`).
+    let text = match (v, c.raw_value()) {
+        (Value::Text(s), CellRawValue::String(_) | CellRawValue::RichText(_)) => Some(s.as_ref()),
+        _ => None,
+    };
+    c.cell_value_mut().forget_readings(text);
     let raw = match v {
         Value::Empty => CellRawValue::Empty,
         Value::Number(n) => CellRawValue::Numeric(*n),

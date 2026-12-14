@@ -701,6 +701,38 @@ fn phonetic_is_as_excel_gives_it_for_a_file() {
     }
 }
 
+/// A value written over a cell with furigana, as Excel 2021 writes one (`Value`, `Formula`):
+/// the readings go even for the same text, how they are shown stays from text to text and goes
+/// for a number or a formula; a copy of the cell keeps them.
+#[test]
+fn written_values_drop_the_readings_as_in_excel() {
+    let mut b = Book::of(umya_spreadsheet::new_file());
+    for cell in ["A1", "A2", "A3", "A4"] {
+        b.enter(0, at(cell), "東京", None);
+        furigana(&mut b, cell, &[(0, 2, "とうきょう")], Some("Hiragana"));
+    }
+    let copy = b.book.sheet(0).expect("Sheet1").cell("A4").expect("A4").cell_value().furigana();
+    b.enter(0, at("A1"), "東京", None);
+    b.enter(0, at("A2"), "京都", None);
+    b.enter(0, at("A3"), "5", None);
+    b.enter(0, at("A3"), "カナ", None);
+    b.enter(0, at("A4"), "=\"東京\"", None);
+    b.enter(0, at("A4"), "東京", None);
+    b.book.sheet_mut(0).expect("Sheet1").cell_mut("A4").cell_value_mut().set_furigana(copy.as_ref());
+    for (cell, formula) in [("D1", "=PHONETIC(A1)"), ("D2", "=PHONETIC(A2)"), ("D3", "=PHONETIC(A3)"), ("D4", "=PHONETIC(A4)")] {
+        b.enter(0, at(cell), formula, None);
+    }
+    b.recalc();
+    let value = |c: &str| b.book.sheet(0).expect("Sheet1").cell(c).expect("cell").cell_value().clone();
+    assert_eq!(value("A1").phonetic_runs(), vec![], "the same text: no readings");
+    assert_eq!(value("A1").phonetic_type().as_deref(), Some("Hiragana"), "the kind stays");
+    assert_eq!(b.shows(0, "D1"), Value::text("東京"));
+    assert_eq!(value("A2").phonetic_type().as_deref(), Some("Hiragana"), "another text keeps the kind");
+    assert_eq!(value("A3").phonetic_type(), None, "a number in between: no kind");
+    assert_eq!(b.shows(0, "D3"), Value::text("カナ"));
+    assert_eq!(b.shows(0, "D4"), Value::text("とうきょう"), "the furigana copied with the text");
+}
+
 #[test]
 fn phonetic_reads_merged_cells_as_the_cells_they_are() {
     let mut b = Book::of(umya_spreadsheet::new_file());
