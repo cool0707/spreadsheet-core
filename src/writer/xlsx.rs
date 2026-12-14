@@ -73,7 +73,7 @@ fn write_package<W: io::Write + io::Seek>(
             worksheet,
             SheetWriting {
                 shared_string_table: &mut shared_string_table,
-                has_macros:          wb.has_macros(),
+                has_macros: wb.has_macros(),
                 font,
             },
             &mut stylesheet,

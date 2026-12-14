@@ -143,7 +143,10 @@ impl Sizes {
         for (_, row, cell) in ws.cells() {
             let style = cell.style();
             let line = style.font().map_or(normal, |f| fonts.of(f).row_height);
-            let lines = if style.alignment().is_some_and(crate::structs::Alignment::wrap_text) {
+            let lines = if style
+                .alignment()
+                .is_some_and(crate::structs::Alignment::wrap_text)
+            {
                 cell.value().split('\n').count()
             } else {
                 1

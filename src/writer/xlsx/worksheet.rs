@@ -92,8 +92,11 @@ pub(crate) fn write<W: io::Seek + io::Write>(
 ) -> Result<(), XlsxError> {
     // The relationships read that what is written as it was read refers to
     // (by the ids read): the first, for their ids to stay.
-    let (shared_string_table, has_macros, font) =
-        (writing.shared_string_table, writing.has_macros, writing.font);
+    let (shared_string_table, has_macros, font) = (
+        writing.shared_string_table,
+        writing.has_macros,
+        writing.font,
+    );
     let mut rels = PartRelationships::new();
     worksheet
         .kept_content()

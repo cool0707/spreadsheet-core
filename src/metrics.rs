@@ -176,8 +176,15 @@ const FONTS: &[(&[&str], [u8; 21], [u8; 21])] = &[
 /// The row of [`FONTS`] for a font not measured: Excel shows a font it does
 /// not have as Arial when the name is ASCII, else as ＭＳ Ｐゴシック.
 fn fallback(name: &str) -> usize {
-    let like = if name.is_ascii() { "Arial" } else { "ＭＳ Ｐゴシック" };
-    FONTS.iter().position(|(names, ..)| names.contains(&like)).unwrap_or(0)
+    let like = if name.is_ascii() {
+        "Arial"
+    } else {
+        "ＭＳ Ｐゴシック"
+    };
+    FONTS
+        .iter()
+        .position(|(names, ..)| names.contains(&like))
+        .unwrap_or(0)
 }
 
 impl FontMetrics {
@@ -396,7 +403,11 @@ impl ShownFonts {
             if let Some(name) = version.and_then(|v| built_in(v, script, major)) {
                 return Some(name.to_string());
             }
-            let set = if major { fonts.major_font() } else { fonts.minor_font() };
+            let set = if major {
+                fonts.major_font()
+            } else {
+                fonts.minor_font()
+            };
             let name = match script {
                 Some(s) => set
                     .supplemental_font_list()
@@ -460,7 +471,11 @@ impl ShownFonts {
         } else {
             self.name(font.name(), font.scheme())
         };
-        let size = if font.size() > 0.0 { font.size() } else { self.normal.1 };
+        let size = if font.size() > 0.0 {
+            font.size()
+        } else {
+            self.normal.1
+        };
         FontMetrics::of(name, size)
     }
 }
@@ -532,7 +547,10 @@ mod tests {
             SupplementalFont,
         };
         let mut fonts = FontScheme::default();
-        fonts.minor_font_mut().latin_font_mut().set_typeface("Century Gothic");
+        fonts
+            .minor_font_mut()
+            .latin_font_mut()
+            .set_typeface("Century Gothic");
         let mut jpan = SupplementalFont::default();
         jpan.set_script("Jpan").set_typeface("メイリオ");
         fonts.minor_font_mut().add_supplemental_font_list(jpan);
