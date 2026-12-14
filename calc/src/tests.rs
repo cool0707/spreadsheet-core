@@ -688,3 +688,32 @@ fn phonetic_reads_merged_cells_as_the_cells_they_are() {
     assert_eq!(b.shows(0, "D1"), Value::text("オオサカナゴヤ"), "the first cell of the merged cells holds the text");
     assert_eq!(b.shows(0, "D2"), Value::text(""), "the cells it covers hold nothing");
 }
+
+/// A workbook read from a file holds its loops as the 0 they were saved as: `Calc::find_loops`
+/// tells of them from the graph, without calculating, as Excel does of a workbook it opens.
+#[test]
+fn loops_of_a_workbook_read_are_found_without_calculating() {
+    let mut b = Book::of(umya_spreadsheet::new_file());
+    b.enter(0, at("C3"), "=D3+1", None);
+    b.enter(0, at("D3"), "=C3+1", None);
+    b.enter(0, at("A9"), "=A9*2", None);
+    b.enter(0, at("E1"), "=SUM(C3:D3)", None);
+    b.enter(0, at("F1"), "=E1+1", None);
+    for cell in ["C3", "D3", "A9", "E1", "F1"] {
+        set_raw(b.book.sheet_mut(0).expect("Sheet1").cell_mut(coord(at(cell))), &Value::Number(0.0));
+    }
+    let mut calc = Calc::new();
+    calc.rebuild(&b.view());
+    assert!(calc.circular.is_empty(), "a file holds no #CIRC!");
+    // Too much to look at: given up, the list as it was.
+    assert!(!calc.find_loops(&b.view(), 1));
+    assert!(calc.circular.is_empty());
+    assert!(calc.find_loops(&b.view(), 1000));
+    // A cell of each loop, not those that only read one (E1, F1).
+    assert_eq!(calc.circular, vec![(0, at("C3")), (0, at("A9"))]);
+    assert_eq!(b.shows(0, "C3"), Value::Number(0.0), "nothing is calculated");
+    // With iterative calculation, none.
+    b.book.calculation_properties_mut().set_iterate(true);
+    assert!(calc.find_loops(&b.view(), 1000));
+    assert!(calc.circular.is_empty());
+}
