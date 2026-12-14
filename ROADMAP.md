@@ -30,7 +30,7 @@ Windows と Excel のある環境で行う（xljs の `tools/excel-verify/`。Li
   - 標準のフォントは、Excel が表示するもの（`ShownFonts`、`Workbook::shown_fonts`）で数える。テーマのフォント（`scheme` が `minor`・`major`）は、言語の文字のテーマのフォント（日本語なら `Jpan`。`ea`・`latin` ではない）、なければ名前。`defaultThemeVersion` が `166925`・`124226` なら、テーマの部品でなく組み込みのテーマ（Office 2013-2022・2007-2010）のもの（ほかの値はテーマの部品）。日本語の Excel で確かめた。ほかの言語は同じ形にしただけで未確認。openpyxl のブック（Calibri、Office 2007 のテーマ）は ＭＳ Ｐゴシックになる。
   - 行の高さ（`Sizes::of`）: `customHeight` のある行と、高さがあって Excel が書いた（`x14ac:dyDescent` のある）行はファイルの高さ。ほかは Excel が開くときに求める高さ（`Sizes::fitted_heights`）: 行のセル（値のない書式だけのセルも、フォントのないセルは標準のフォント）と行のスタイルのフォントのいちばん高いもの、折り返しのセルは改行の行数ぶん。Excel 2021 は `dyDescent` のない行の `ht` を見ずに求め直す。`dyDescent` のある行は、シートの 24 行目までは `ht`（なければ既定）のまま、25 行目からは求め直す。このクレートで書いた行の高さを Excel で開いて比べ、同じだった。
   - 残り: 長い文字列の折り返し（幅から行数を求める）は数えない。セルの中の書式の違う文字（リッチテキスト）のフォントも数えない。フォントを変えた行の `ht`・`dyDescent` は書くときに直さない（Excel の書いた行のフォントをこのクレートで大きくすると、24 行目までは Excel で元の高さのまま）。
-- **ハイパーリンク（RAS）: Excel は範囲に 1 つのリンクを付ける**。`Hyperlinks.Add(Range("A1:C3"), …)` で `Hyperlinks.Count` は 1、`Range.Address` は `$A$1:$C$3`、ファイルは `<hyperlink ref="A1:C3">`。範囲のどのセルの `Hyperlinks.Count` も 1 で、`B2.Hyperlinks(1).Delete` で範囲のリンクごと消え、スタイルも標準に戻る。ハイパーリンクのスタイルは範囲のすべてのセルに付く。文字は最初のセルだけに入る（空ならアドレス、`TextToDisplay` があればそれで上書き、値があれば残す）。範囲のリンクの中のセルに別のリンクを付けると両方が残る。RAS の `Book::set_hyperlink` は最初のセルに付けるので、範囲で付けるように直す（RAS の仕事）。
+- **ハイパーリンク（RAS）: 済み**（RAS のブランチ `range-hyperlinks`）。Excel の `Hyperlinks.Add` は範囲に 1 つのリンクを付ける（`<hyperlink ref="A1:C3">`。複数の領域なら領域ごと、返すのは最後の領域のリンク）。同じ範囲のリンクだけを置き換え、重なるだけのリンクは残す（両方のセルの `Hyperlinks.Count` は 2）。文字は最初のセルだけ（空ならアドレス、`TextToDisplay` があれば上書き）、ハイパーリンクのスタイルは範囲のすべてのセル。どのセルから消してもリンクごと消える。RAS の互換レイヤーと `Book::set_hyperlink` をこれに合わせた。
 
 ### 3. 計算でまだ答えないもの（README の 2.11）
 
