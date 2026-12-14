@@ -70,9 +70,10 @@ impl Sizes {
     /// ([`Sizes::fitted_heights`]) unless the row is given its height by
     /// hand (`customHeight`), or has a height and was written by Excel (it
     /// has a descent, `x14ac:dyDescent`: Excel writes the height it works
-    /// out). (Excel 2021 keeps the height of a row with a descent in the
-    /// first 24 rows of the sheet, and works out the others; the rows Excel
-    /// wrote have the height it works out.)
+    /// out). (Excel 2021 keeps the height of a row with a descent that is
+    /// in its window when it opens the file, even when scrolled away and
+    /// back, and works out the others: which rows depends on the window. The
+    /// rows Excel wrote have the height it works out.)
     ///
     /// [`Workbook::shown_fonts`]: crate::structs::Workbook::shown_fonts
     #[must_use]
