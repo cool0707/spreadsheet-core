@@ -643,7 +643,7 @@ fn phonetic_is_answered_from_the_cell() {
     assert_eq!(b.shows(0, "D4"), text("ヒラガナガ"), "no furigana: the text, its kana as katakana");
     assert_eq!(b.shows(0, "D5"), text(""), "a number and a blank cell have none");
     assert_eq!(b.shows(0, "D6"), text("トウキョウひがしきょうﾄｳｷｮｳﾄﾆｲｸヒラガナガ"), "a block, one cell after the other");
-    assert_eq!(b.shows(0, "D7"), text("東京2ア"), "the result of a formula and a spilled value have no readings");
+    assert_eq!(b.shows(0, "D7"), text(""), "a formula and a spilled value give nothing, as in Excel 2021");
     assert_eq!(b.shows(0, "D8"), text("カナ"));
     assert_eq!(b.info().phonetic(0, at("A4")), None, "nothing is said about a cell without furigana");
     assert_eq!(b.info().phonetic(0, at("A1")).map(|p| p.spans.len()), Some(1));
@@ -672,6 +672,33 @@ fn phonetic_is_answered_from_the_cell() {
     furigana(&mut b, "A1", &[(0, 2, "きょうと")], Some("noConversion"));
     b.recalc();
     assert_eq!(b.shows(0, "D1"), text("きょうと"));
+}
+
+/// A workbook Excel 2021 made (`Phonetics.Add`), its strings' `phoneticPr` taken out and its
+/// sheet's set to Hiragana: PHONETIC answers as Excel 2021 does once it is calculated again.
+#[test]
+fn phonetic_is_as_excel_gives_it_for_a_file() {
+    let file = umya_spreadsheet::reader::xlsx::read_reader(std::io::Cursor::new(&include_bytes!("../../tests/test_files/phonetic_kinds.xlsx")[..])).expect("read");
+    let mut b = Book::of(file);
+    let _ = load(&mut b.book, &mut gridcraft_model::Shapes::default(), &Supports::ENGINE, FUNCTIONS);
+    b.recalc();
+    for (cell, excel, why) in [
+        ("D1", "ひらがなが", "no readings: the text, its kana as the sheet says"),
+        ("D2", "ﾄｳｷｮｳ", "readings without a phoneticPr: half-width katakana, not as the sheet says"),
+        ("D3", "なごや", "readings with their own kind"),
+        ("D5", "ｵｵｻｶ", "the first cell of merged cells"),
+        ("D6", "", "a cell the merged cells cover"),
+        ("D7", "ｵｵｻｶ", "the merged cells"),
+        ("D8", "かたかな", "no readings, katakana as hiragana"),
+        ("E1", "", "=\"ひらがな\""),
+        ("E2", "", "=A2"),
+        ("E3", "", "the anchor of a spill"),
+        ("E4", "", "a value spilled"),
+        ("E5", "", "values spilled and a blank cell"),
+        ("E6", "ひらがながﾄｳｷｮｳなごやｵｵｻｶかたかな", "a block"),
+    ] {
+        assert_eq!(b.shows(0, cell), Value::text(excel), "{cell}: {why}");
+    }
 }
 
 #[test]

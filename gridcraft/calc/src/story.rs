@@ -102,7 +102,8 @@ impl Edit for Workbook {
         let Some(sh) = self.sheet_mut(sheet) else { return };
         let Some(Value::Text(text)) = sh.cell(at).map(|c| c.value.clone()) else { return };
         let runs = vec![PhoneticRun { start: 0, end: text.encode_utf16().count() as u32, text: reading.into() }];
-        let props = hiragana.then(|| PhoneticProps { kind: Some("Hiragana".into()), ..PhoneticProps::default() });
+        // (With its phoneticPr, as Excel writes furigana.)
+        let props = Some(PhoneticProps { kind: hiragana.then(|| "Hiragana".into()), ..PhoneticProps::default() });
         sh.phonetics.insert(at, PhoneticString { text: text.to_string(), runs, props });
     }
 }

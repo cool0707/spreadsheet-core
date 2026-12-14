@@ -337,7 +337,8 @@ impl<'h> Evaluator<'h> {
     /// PHONETIC(reference): the furigana of the text of the cells (of a block, one after the
     /// other), as Excel gives them: each reading in place of the characters it is of, the
     /// characters none covers as they are. A cell without furigana gives its text, one without
-    /// text nothing. xljs: the book is asked for the furigana of each cell
+    /// text nothing, and so does a formula or a value spilled into a cell (Excel 2021: `="かな"`
+    /// and `=SEQUENCE(2)&"あ"` give ""). xljs: the book is asked for the furigana of each cell
     /// (`BookInfo::phonetic`).
     pub(super) fn phonetic(&mut self, args: &[Expr]) -> Ev {
         if args.len() != 1 {
@@ -354,6 +355,10 @@ impl<'h> Evaluator<'h> {
         let range = self.trim_lines(&area);
         let mut out = String::new();
         for c in range.iter() {
+            let book = self.pass.book();
+            if book.formula_text(area.sheet, c).is_some() || (!book.has_content(area.sheet, c) && book.spilled(area.sheet, c).is_some()) {
+                continue;
+            }
             if let Value::Text(t) = self.pass.cell_value(area.sheet, c) {
                 // As the kind of furigana shows them (full-width katakana when the cell says
                 // nothing). xljs: the furigana of the cell through `Pass::book`.

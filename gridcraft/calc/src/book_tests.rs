@@ -799,7 +799,8 @@ fn furigana(book: &mut Workbook, cell: &str, runs: &[(u32, u32, &str)], kind: Op
     let Some(sh) = book.sheet_mut(0) else { return };
     let text = sh.value(at(cell)).to_text().unwrap_or_default();
     let runs = runs.iter().map(|(start, end, reading)| PhoneticRun { start: *start, end: *end, text: reading.to_string() }).collect();
-    let props = kind.map(|k| PhoneticProps { kind: Some(k.to_string()), ..PhoneticProps::default() });
+    // (With its phoneticPr, as Excel writes furigana: `kind` None, one without a kind.)
+    let props = Some(PhoneticProps { kind: kind.map(str::to_string), ..PhoneticProps::default() });
     sh.phonetics.insert(at(cell), PhoneticString { text, runs, props });
 }
 
@@ -823,8 +824,12 @@ fn phonetic_gives_the_furigana_of_each_cell() {
     assert_eq!(phonetic_of(&mut book, "=PHONETIC(A5)"), text(""), "a number has none");
     assert_eq!(phonetic_of(&mut book, "=PHONETIC(A6)"), text(""), "nor a blank cell");
     assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1:A6)"), text("トウキョウひがしきょうﾄｳｷｮｳﾄﾆｲｸヒラガナガ"), "a block, one cell after the other");
-    assert_eq!(phonetic_of(&mut book, "=PHONETIC(B1)"), text("東京"), "the result of a formula has no furigana");
-    assert_eq!(phonetic_of(&mut book, "=PHONETIC(B4)"), text("2ア"), "nor a spilled value");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(B1)"), text(""), "a formula gives nothing, as in Excel 2021");
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(B4)"), text(""), "nor does a spilled value");
+    // Readings without a phoneticPr (a file Excel did not write): half-width katakana, as Excel
+    // 2021 shows them.
+    book.sheet_mut(0).expect("sheet").phonetics.get_mut(&at("A1")).expect("A1").props = None;
+    assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1)"), text("ﾄｳｷｮｳ"));
     // The furigana are of the text they were given to.
     book.put(0, at("A1"), "京都", None);
     assert_eq!(phonetic_of(&mut book, "=PHONETIC(A1)"), text("京都"));
