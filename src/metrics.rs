@@ -500,9 +500,87 @@ impl ShownFonts {
     }
 }
 
+/// The height of a line of a shape's text (`DrawingML`) per point of its
+/// size, as Excel 2021 sizes a shape to its text: the fonts measured, and
+/// whether they have Japanese characters. Not the height of a row of cells
+/// (游ゴシック: 1.69 in a shape, 1.70 a row; Calibri 1.23 and 1.36).
+#[rustfmt::skip]
+const SHAPE_LINES: &[(&[&str], f64, bool)] = &[
+    (&["游ゴシック", "Yu Gothic", "游ゴシック Light", "Yu Gothic Light", "游ゴシック Medium",
+       "Yu Gothic Medium", "游明朝", "Yu Mincho"], 1.6911, true),
+    (&["ＭＳ ゴシック", "MS Gothic", "ＭＳ Ｐゴシック", "MS PGothic", "ＭＳ 明朝", "MS Mincho",
+       "ＭＳ Ｐ明朝", "MS PMincho", "BIZ UDゴシック", "BIZ UDGothic", "BIZ UDPゴシック",
+       "BIZ UDPGothic", "BIZ UD明朝", "BIZ UDMincho", "BIZ UDP明朝", "BIZ UDPMincho"], 1.3147, true),
+    (&["メイリオ", "Meiryo"], 1.9755, true),
+    (&["Meiryo UI"], 1.6689, true),
+    (&["Calibri"], 1.2344, false),
+    (&["Arial"], 1.1676, false),
+    (&["Times New Roman"], 1.1627, false),
+    (&["Century"], 1.2155, false),
+    (&["Segoe UI"], 1.3447, false),
+    (&["Verdana"], 1.2289, false),
+    (&["Tahoma"], 1.2205, false),
+    (&["Cambria"], 1.1857, false),
+    (&["Consolas"], 1.1842, false),
+    (&["Courier New"], 1.1456, false),
+];
+
+/// The height in points of a line of a shape's text at `size` points:
+/// `latin` the font of its Latin characters (a:latin), `ea` of its East
+/// Asian ones (a:ea), `wide` whether the line has East Asian characters.
+/// As Excel 2021 lays it out (measured on shapes sized to their text): a line
+/// of Japanese characters is as tall as the East Asian font's lines, or
+/// 游ゴシック's when neither font has them (Calibri with 游ゴシック, Excel's
+/// defaults: 11pt, 13.58 a Latin line, 18.6 a Japanese one). A font not
+/// measured is taken as Calibri when its name is ASCII, else as ＭＳ ゴシック
+/// (the fonts Excel shows for fonts it does not have).
+#[must_use]
+pub fn shape_line_height(latin: &str, ea: &str, wide: bool, size: f64) -> f64 {
+    let size = if size > 0.0 { size } else { 11.0 };
+    let find = |name: &str| {
+        let name = name.trim();
+        SHAPE_LINES
+            .iter()
+            .find(|(names, ..)| {
+                names
+                    .iter()
+                    .any(|n| *n == name || (n.is_ascii() && n.eq_ignore_ascii_case(name)))
+            })
+            .map(|(_, k, ja)| (*k, *ja))
+            .or_else(|| (!name.is_empty() && !name.is_ascii()).then_some((1.3147, true)))
+    };
+    let ratio = if wide {
+        [ea, latin]
+            .iter()
+            .filter_map(|f| find(f))
+            .find(|(_, ja)| *ja)
+            .map_or(1.6911, |(k, _)| k)
+    } else {
+        find(latin).map_or(1.2344, |(k, _)| k)
+    };
+    ratio * size
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
+    #[test]
+    fn shape_lines_are_as_excel_lays_them_out() {
+        let at = |latin: &str, ea: &str, wide: bool, size: f64| {
+            (shape_line_height(latin, ea, wide, size) * 100.0).round() / 100.0
+        };
+        // Excel's defaults: Calibri, 游ゴシック.
+        assert_eq!(at("Calibri", "游ゴシック", false, 11.0), 13.58);
+        assert_eq!(at("Calibri", "游ゴシック", true, 11.0), 18.6);
+        assert_eq!(at("Calibri", "游ゴシック", true, 20.0), 33.82);
+        // A Latin font for both: Japanese in 游ゴシック.
+        assert_eq!(at("Arial", "Arial", true, 11.0), 18.6);
+        assert_eq!(at("Arial", "Arial", false, 11.0), 12.84);
+        assert_eq!(at("ＭＳ ゴシック", "ＭＳ ゴシック", false, 11.0), 14.46);
+        assert_eq!(at("NoSuchFont", "", false, 20.0), 24.69);
+        assert_eq!(at("ないフォント", "ないフォント", true, 20.0), 26.29);
+    }
+
     use super::*;
 
     #[test]

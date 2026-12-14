@@ -101,11 +101,17 @@ pub struct PhoneticInfo<'a> {
 }
 
 impl<'a> PhoneticInfo<'a> {
-    /// What the engine reads of furigana of the model.
+    /// What the engine reads of furigana of the model. Readings without a `phoneticPr` of their
+    /// own are shown in half-width katakana, as Excel 2021 shows them (not as the sheet says).
     pub fn of(p: &'a PhoneticString) -> PhoneticInfo<'a> {
+        let kind = match &p.props {
+            Some(props) => props.kind.as_deref().and_then(PhoneticKind::parse).unwrap_or_default(),
+            None if !p.runs.is_empty() => PhoneticKind::HalfwidthKatakana,
+            None => PhoneticKind::default(),
+        };
         PhoneticInfo {
             spans: p.runs.iter().map(|r| PhoneticSpan { start: r.start, end: r.end, reading: Cow::Borrowed(r.text.as_str()) }).collect(),
-            kind: p.props.as_ref().and_then(|props| props.kind.as_deref()).and_then(PhoneticKind::parse).unwrap_or_default(),
+            kind,
         }
     }
 

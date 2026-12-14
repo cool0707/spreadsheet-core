@@ -886,7 +886,7 @@ fn param(name: &str, i: usize, functions: FunctionInfo) -> Param {
         // LOOKUP's vectors and AGGREGATE's array form evaluate their arguments as arrays.
         "LOOKUP" if i > 0 => Param::Array,
         "AGGREGATE" if i == 2 => Param::Array,
-        "ROW" | "COLUMN" | "ROWS" | "COLUMNS" | "AREAS" | "ISREF" | "ISFORMULA" | "FORMULATEXT" | "SHEET" | "SHEETS" | "TRIMRANGE"
+        "ROW" | "COLUMN" | "ROWS" | "COLUMNS" | "AREAS" | "ISREF" | "ISFORMULA" | "FORMULATEXT" | "SHEET" | "SHEETS" | "TRIMRANGE" | "PHONETIC"
         | "ANCHORARRAY" => Param::Ref,
         "CELL" | "GETPIVOTDATA" if i == 1 => Param::Ref,
         "T" => Param::First,
