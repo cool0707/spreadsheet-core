@@ -398,6 +398,26 @@ impl CellValue {
         Some(crate::structs::PhoneticProperties::parse(tag))
     }
 
+    /// How the furigana of the text are shown, as Excel 2021 shows them
+    /// (`PHONETIC`, `Range.Phonetic`): as the text says (`phoneticPr`);
+    /// readings without a `phoneticPr` in half-width katakana, not aligned
+    /// (Excel writes them so when it saves them again); a text without
+    /// readings as its sheet says (`sheet`), else the default.
+    #[must_use]
+    pub fn phonetic_shown(&self, sheet: Option<&crate::structs::PhoneticProperties>) -> crate::structs::PhoneticProperties {
+        use crate::structs::{PhoneticAlignment, PhoneticProperties, PhoneticType};
+        if let Some(own) = self.phonetic_properties() {
+            return own;
+        }
+        if self.phonetic().is_some_and(|raw| raw.contains("<rPh")) {
+            let mut half = PhoneticProperties::default();
+            half.set_phonetic_type(PhoneticType::HalfwidthKatakana);
+            half.set_alignment(PhoneticAlignment::NoControl);
+            return half;
+        }
+        sheet.copied().unwrap_or_default()
+    }
+
     /// Sets how the furigana of the text are shown, keeping its furigana
     /// (`None`: the default, and no settings of its own when it has no
     /// furigana). A cell without text takes none.
