@@ -275,7 +275,7 @@ fn a_new_chart_beside_kept_ones() {
         .unwrap();
     let sizes = Sizes::of(
         book.sheet(at).unwrap(),
-        umya_spreadsheet::metrics::FontMetrics::YU_GOTHIC_11,
+        &umya_spreadsheet::metrics::ShownFonts::plain("游ゴシック", 11.0),
     );
     let place = ObjectPlace::Cells {
         from_col: 11,

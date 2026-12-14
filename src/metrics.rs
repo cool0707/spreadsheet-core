@@ -10,11 +10,15 @@
 //!   without the padding, to 2 decimals ([`FontMetrics::column_width`]);
 //! - in pixels at 100% ([`FontMetrics::width_px`]).
 //!
-//! The conversions of the widths are those Excel 2021 shows with 游ゴシック
-//! 11 (checked on Excel). The widths of the digits and the heights of the rows
-//! of the fonts ([`FontMetrics::of`]) are not all checked on Excel yet: those
-//! of 游ゴシック 11 and Calibri 11 are Excel's; the others are worked out from
-//! them and may be off.
+//! The conversions are Excel's: checked on Excel 2021 with 25 fonts at 8
+//! sizes, the digits 4 to 21 pixels wide. The widths of the digits and the
+//! heights of the rows ([`FontMetrics::of`]) are those Excel 2021 (Japanese,
+//! 96 dpi) shows, measured at 21 sizes from 6 to 72 points: they do not grow
+//! with the size in proportion, and fonts of the same size differ. Between
+//! the sizes measured they are interpolated, outside them scaled.
+//!
+//! The font a workbook shows is not always the name its Normal style has:
+//! see [`ShownFonts`].
 //!
 //! [`Column::width`]: crate::structs::Column::width
 
@@ -30,47 +34,151 @@ pub struct FontMetrics {
     pub row_height:  f64,
 }
 
-/// The fonts known: the start of their names, the size they are given at,
-/// the width of a digit (pixels) and the height of a row (points) there.
-/// (Not all checked on Excel: see the module.)
-const FONTS: &[(&[&str], f64, f64, f64)] = &[
-    (
-        &["游ゴシック", "Yu Gothic", "游明朝", "Yu Mincho"],
-        11.0,
-        8.0,
-        18.75,
-    ),
-    (
-        &[
-            "ＭＳ Ｐゴシック",
-            "ＭＳ ゴシック",
-            "ＭＳ Ｐ明朝",
-            "ＭＳ 明朝",
-            "MS PGothic",
-            "MS Gothic",
-            "MS PMincho",
-            "MS Mincho",
-        ],
-        11.0,
-        8.0,
-        13.5,
-    ),
-    (&["メイリオ", "Meiryo"], 11.0, 9.0, 18.75),
-    (&["BIZ UD"], 11.0, 8.0, 18.75),
-    (&["맑은 고딕", "Malgun Gothic"], 11.0, 8.0, 16.5),
-    (&["等线", "DengXian"], 11.0, 8.0, 14.25),
-    (
-        &["新細明體", "PMingLiU", "細明體", "MingLiU"],
-        12.0,
-        8.0,
-        15.0,
-    ),
-    (&["Calibri"], 11.0, 7.0, 15.0),
-    (&["Aptos"], 11.0, 7.0, 15.0),
-    (&["Arial"], 10.0, 7.0, 12.75),
-    (&["Tahoma", "Verdana"], 10.0, 7.0, 12.75),
-    (&["Times New Roman"], 10.0, 6.0, 12.75),
+/// The sizes (points) the fonts were measured at.
+const SIZES: [f64; 21] = [
+    6.0, 7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 20.0, 22.0, 24.0,
+    26.0, 28.0, 36.0, 48.0, 72.0,
 ];
+
+/// The fonts measured on Excel 2021: their names (fonts that measured the
+/// same share a row), the width of a digit (pixels) and the height of a row
+/// (pixels: points / 0.75) at each of [`SIZES`]. Aptos, 等线 and 新細明體
+/// are not here: they were not on the PC measured on.
+#[rustfmt::skip]
+const FONTS: &[(&[&str], [u8; 21], [u8; 21])] = &[
+    (
+        &["游ゴシック", "Yu Gothic"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 11, 11, 12, 13, 15, 16, 18, 19, 21, 27, 36, 53],
+        [13, 15, 17, 21, 22, 23, 25, 26, 27, 32, 33, 34, 40, 44, 47, 53, 57, 59, 78, 102, 154],
+    ),
+    (
+        &["游明朝", "Yu Mincho"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 10, 11, 11, 13, 15, 16, 17, 19, 20, 26, 35, 52],
+        [13, 15, 17, 21, 22, 23, 24, 26, 27, 32, 33, 34, 40, 44, 46, 52, 56, 61, 77, 104, 155],
+    ),
+    (
+        &["游ゴシック Light", "Yu Gothic Light"],
+        [4, 5, 6, 6, 7, 8, 8, 9, 9, 10, 11, 11, 13, 14, 16, 17, 19, 20, 26, 34, 51],
+        [13, 15, 17, 21, 22, 23, 24, 26, 27, 32, 33, 34, 40, 44, 47, 53, 56, 61, 77, 102, 154],
+    ),
+    (
+        &["游ゴシック Medium", "Yu Gothic Medium"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 11, 11, 12, 13, 15, 16, 18, 19, 21, 27, 36, 53],
+        [13, 15, 17, 21, 22, 23, 24, 26, 27, 32, 33, 34, 40, 44, 47, 53, 56, 61, 77, 102, 154],
+    ),
+    (
+        &["ＭＳ Ｐゴシック", "ＭＳ ゴシック", "ＭＳ 明朝", "ＭＳ Ｐ明朝", "MS PGothic", "MS Gothic", "MS Mincho", "MS PMincho", "HGｺﾞｼｯｸM", "HGGothicM"],
+        [4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 11, 12, 14, 15, 16, 18, 19, 24, 32, 48],
+        [12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 28, 32, 34, 38, 41, 43, 56, 74, 111],
+    ),
+    (
+        &["メイリオ", "Meiryo"],
+        [5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 12, 13, 15, 17, 18, 20, 22, 23, 30, 40, 60],
+        [13, 16, 19, 20, 22, 23, 25, 26, 27, 30, 32, 33, 38, 44, 47, 51, 55, 58, 76, 101, 151],
+    ),
+    (
+        &["Meiryo UI"],
+        [5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 12, 13, 15, 17, 18, 20, 22, 23, 30, 40, 60],
+        [11, 14, 16, 16, 19, 20, 21, 22, 24, 26, 27, 28, 32, 38, 40, 44, 47, 50, 65, 86, 129],
+    ),
+    (
+        &["BIZ UDPゴシック", "BIZ UDPGothic"],
+        [6, 7, 8, 9, 10, 11, 11, 12, 13, 14, 15, 16, 18, 21, 22, 24, 27, 28, 36, 49, 73],
+        [12, 13, 15, 16, 16, 17, 18, 19, 20, 22, 23, 25, 28, 31, 33, 37, 40, 42, 55, 73, 109],
+    ),
+    (
+        &["BIZ UDゴシック", "BIZ UDGothic", "BIZ UD明朝 Medium", "BIZ UDMincho Medium"],
+        [4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 11, 12, 14, 15, 16, 18, 19, 24, 32, 48],
+        [12, 13, 15, 16, 16, 17, 18, 19, 20, 22, 23, 25, 28, 31, 33, 37, 40, 42, 55, 73, 109],
+    ),
+    (
+        &["BIZ UDP明朝 Medium", "BIZ UDPMincho Medium"],
+        [5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 14, 16, 18, 20, 22, 24, 25, 33, 44, 65],
+        [12, 13, 15, 16, 16, 17, 18, 19, 20, 22, 23, 25, 28, 31, 33, 37, 40, 42, 55, 73, 109],
+    ),
+    (
+        &["HGPｺﾞｼｯｸM", "HGPGothicM"],
+        [5, 5, 6, 7, 8, 8, 9, 9, 10, 11, 12, 12, 14, 16, 17, 19, 20, 22, 28, 37, 56],
+        [12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 28, 32, 34, 38, 41, 43, 56, 74, 111],
+    ),
+    (
+        &["HG丸ｺﾞｼｯｸM-PRO", "HGMaruGothicMPRO"],
+        [6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 27, 36, 48, 71],
+        [12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 28, 32, 34, 38, 41, 43, 56, 74, 111],
+    ),
+    (
+        &["맑은 고딕", "Malgun Gothic"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 10, 11, 12, 13, 15, 16, 18, 19, 20, 26, 35, 53],
+        [13, 13, 15, 16, 18, 21, 22, 23, 26, 27, 32, 35, 35, 42, 45, 51, 52, 55, 72, 93, 137],
+    ),
+    (
+        &["Yu Gothic UI", "Segoe UI"],
+        [4, 5, 6, 6, 7, 8, 8, 9, 9, 10, 11, 11, 13, 15, 16, 17, 19, 20, 26, 35, 52],
+        [13, 14, 14, 16, 19, 21, 22, 23, 25, 27, 32, 34, 35, 41, 44, 50, 51, 54, 70, 92, 136],
+    ),
+    (
+        &["Calibri"],
+        [4, 5, 6, 6, 7, 7, 7, 8, 9, 10, 10, 11, 12, 14, 15, 16, 18, 19, 24, 32, 49],
+        [11, 12, 15, 16, 17, 19, 20, 21, 23, 25, 26, 28, 31, 35, 38, 42, 45, 48, 62, 82, 123],
+    ),
+    (
+        &["Calibri Light"],
+        [4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 11, 12, 14, 15, 16, 18, 19, 24, 32, 49],
+        [11, 12, 15, 16, 17, 19, 20, 21, 23, 25, 26, 28, 31, 35, 38, 42, 45, 48, 62, 82, 123],
+    ),
+    (
+        &["Cambria"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 11, 11, 12, 13, 15, 16, 18, 19, 20, 27, 35, 53],
+        [11, 12, 14, 16, 17, 18, 19, 21, 22, 24, 25, 27, 30, 34, 36, 40, 44, 46, 60, 79, 118],
+    ),
+    (
+        &["Arial"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 11, 11, 12, 13, 15, 16, 18, 19, 21, 27, 36, 53],
+        [11, 13, 15, 16, 17, 18, 19, 20, 22, 24, 25, 27, 31, 34, 36, 40, 44, 46, 59, 79, 120],
+    ),
+    (
+        &["Tahoma"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 10, 11, 11, 13, 15, 16, 17, 19, 20, 26, 35, 52],
+        [11, 12, 14, 15, 17, 18, 19, 20, 22, 24, 25, 26, 30, 34, 36, 40, 43, 46, 59, 78, 117],
+    ),
+    (
+        &["Verdana"],
+        [5, 7, 7, 8, 8, 9, 10, 10, 11, 12, 13, 13, 15, 17, 18, 20, 22, 24, 31, 41, 61],
+        [11, 14, 14, 15, 17, 18, 19, 20, 21, 24, 27, 26, 30, 33, 36, 39, 43, 47, 61, 80, 117],
+    ),
+    (
+        &["Times New Roman"],
+        [4, 5, 6, 6, 6, 7, 7, 8, 9, 9, 10, 11, 12, 14, 14, 16, 18, 19, 24, 32, 48],
+        [11, 14, 15, 16, 17, 18, 20, 21, 22, 25, 26, 27, 31, 35, 37, 41, 44, 47, 61, 82, 122],
+    ),
+    (
+        &["Consolas"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 10, 11, 12, 13, 15, 16, 18, 19, 20, 26, 35, 53],
+        [11, 12, 15, 16, 17, 19, 20, 21, 22, 25, 26, 27, 31, 35, 37, 41, 45, 47, 61, 81, 121],
+    ),
+    (
+        &["Century"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 11, 11, 12, 13, 15, 16, 18, 19, 21, 27, 36, 53],
+        [16, 17, 17, 18, 17, 18, 19, 21, 22, 24, 25, 27, 30, 34, 36, 40, 44, 46, 59, 79, 118],
+    ),
+    (
+        &["Century Gothic"],
+        [4, 5, 6, 7, 7, 8, 8, 9, 9, 11, 11, 12, 13, 15, 16, 18, 19, 21, 27, 35, 53],
+        [15, 15, 18, 19, 18, 21, 22, 23, 22, 24, 25, 26, 32, 35, 38, 41, 44, 46, 61, 82, 119],
+    ),
+    (
+        &["Georgia"],
+        [5, 6, 8, 8, 9, 9, 9, 10, 10, 12, 12, 13, 15, 17, 18, 20, 21, 23, 29, 39, 59],
+        [11, 13, 15, 16, 17, 18, 19, 20, 22, 24, 26, 27, 31, 34, 36, 40, 44, 46, 60, 79, 118],
+    ),
+];
+
+/// The row of [`FONTS`] for a font not measured: Excel shows a font it does
+/// not have as Arial when the name is ASCII, else as ＭＳ Ｐゴシック.
+fn fallback(name: &str) -> usize {
+    let like = if name.is_ascii() { "Arial" } else { "ＭＳ Ｐゴシック" };
+    FONTS.iter().position(|(names, ..)| names.contains(&like)).unwrap_or(0)
+}
 
 impl FontMetrics {
     /// Calibri 11, Excel's Normal font in English (2007 to 2021).
@@ -84,30 +192,26 @@ impl FontMetrics {
         row_height:  18.75,
     };
 
-    /// The sizes of the font `name` at `size` points: those of a font known
-    /// at its size scaled to `size` (a digit in whole pixels, a row in whole
-    /// pixels of 0.75 points); a font not known is taken as Calibri, or as
-    /// 游ゴシック when its name is not ASCII (Japanese, Chinese, Korean).
+    /// The sizes of the font `name` at `size` points, as Excel 2021 shows
+    /// them. A font not measured is taken as Excel shows a font it does not
+    /// have (as Arial when its name is ASCII, else as ＭＳ Ｐゴシック): a font
+    /// installed but not measured may differ.
     #[must_use]
     pub fn of(name: &str, size: f64) -> Self {
         let size = if size > 0.0 { size } else { 11.0 };
-        let (at, digit, row) = FONTS
+        let row = FONTS
             .iter()
-            .find(|(names, ..)| names.iter().any(|n| name.starts_with(n)))
-            .map_or_else(
-                || {
-                    if name.is_ascii() {
-                        (11.0, 7.0, 15.0)
-                    } else {
-                        (11.0, 8.0, 18.75)
-                    }
-                },
-                |&(_, at, digit, row)| (at, digit, row),
-            );
-        let k = size / at;
+            .position(|(names, ..)| {
+                names
+                    .iter()
+                    .any(|n| *n == name || (n.is_ascii() && n.eq_ignore_ascii_case(name)))
+            })
+            .unwrap_or_else(|| fallback(name));
+        let (_, digits, rows) = &FONTS[row];
+        let (digit, px) = at_size(digits, rows, size);
         Self {
-            digit_width: (digit * k).round().max(1.0),
-            row_height:  ((row * k) / 0.75).round() * 0.75,
+            digit_width: digit.round().max(1.0),
+            row_height:  px.round().max(1.0) * 0.75,
         }
     }
 
@@ -191,6 +295,176 @@ impl FontMetrics {
     }
 }
 
+/// The width of a digit and the height of a row (pixels) of a row of
+/// [`FONTS`] at `size` points: between two sizes measured, on the line
+/// between them; under or over all of them, in proportion to the nearest.
+fn at_size(digits: &[u8; 21], rows: &[u8; 21], size: f64) -> (f64, f64) {
+    let at = |i: usize| (f64::from(digits[i]), f64::from(rows[i]));
+    let last = SIZES.len() - 1;
+    let scaled = |i: usize| {
+        let (d, r) = at(i);
+        let k = size / SIZES[i];
+        (d * k, r * k)
+    };
+    if size <= SIZES[0] {
+        return scaled(0);
+    }
+    if size >= SIZES[last] {
+        return scaled(last);
+    }
+    // (A size measured: the end of the line, t = 1.)
+    let i = SIZES.iter().position(|&s| s >= size).unwrap_or(last);
+    let ((d0, r0), (d1, r1)) = (at(i - 1), at(i));
+    let t = (size - SIZES[i - 1]) / (SIZES[i] - SIZES[i - 1]);
+    (d0 + (d1 - d0) * t, r0 + (r1 - r0) * t)
+}
+
+/// The fonts a workbook shows, which the sizes of its cells come from.
+///
+/// A font of the theme (`<scheme val="minor"/>`, the body font 本文, or
+/// `major`, the headings font 見出し) is not the name the font has in the
+/// file: Excel shows the theme's font for the script of its language (in
+/// Japanese, the `Jpan` font of the theme; the `ea` and `latin` fonts are not
+/// used), and the name when the theme has none. A workbook whose `workbookPr`
+/// has `defaultThemeVersion="166925"` (Office 2013-2022) or `124226`
+/// (Office 2007-2010) is shown with the fonts of that built-in theme, whatever
+/// its theme part says. (Checked on Excel 2021 in Japanese; the other
+/// languages are worked out the same way, not checked.) Workbooks Excel
+/// saved have the name of the font shown; others may not: a workbook of
+/// openpyxl (Calibri, with the theme of Office 2007) is shown in ＭＳ
+/// Ｐゴシック by Japanese Excel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShownFonts {
+    /// The body font and the headings font of the theme, as shown.
+    minor:  Option<String>,
+    major:  Option<String>,
+    /// The font of the Normal style as shown: its name and size.
+    normal: (String, f64),
+}
+
+/// The script of the theme's fonts Excel in the language `lang` (`ja-JP`...)
+/// shows: none for the Latin font.
+fn script_of(lang: &str) -> Option<&'static str> {
+    let lang = lang.to_ascii_lowercase();
+    if lang.starts_with("ja") {
+        Some("Jpan")
+    } else if lang.starts_with("ko") {
+        Some("Hang")
+    } else if ["zh-tw", "zh-hk", "zh-mo", "zh-hant"]
+        .iter()
+        .any(|p| lang.starts_with(p))
+    {
+        Some("Hant")
+    } else if lang.starts_with("zh") {
+        Some("Hans")
+    } else {
+        None
+    }
+}
+
+/// The font of a built-in theme Excel shows a workbook with for its
+/// `defaultThemeVersion`: the headings font (`major`) or the body font, for
+/// `script` (none: Latin).
+fn built_in(version: &str, script: Option<&str>, major: bool) -> Option<&'static str> {
+    let pick = |m: &'static str, b: &'static str| Some(if major { m } else { b });
+    match (version, script) {
+        ("166925", Some("Jpan")) => pick("游ゴシック Light", "游ゴシック"),
+        ("166925", Some("Hans")) => pick("等线 Light", "等线"),
+        ("166925", None) => pick("Calibri Light", "Calibri"),
+        ("124226", Some("Jpan")) => Some("ＭＳ Ｐゴシック"),
+        ("124226", Some("Hans")) => Some("宋体"),
+        ("124226", None) => pick("Cambria", "Calibri"),
+        ("166925" | "124226", Some("Hang")) => Some("맑은 고딕"),
+        ("166925" | "124226", Some("Hant")) => Some("新細明體"),
+        _ => None,
+    }
+}
+
+impl ShownFonts {
+    /// The fonts of a workbook shown by Excel in the language `lang`: of its
+    /// theme's font scheme `fonts`, its `defaultThemeVersion` `version`, and
+    /// the font of its Normal style (`name`, `scheme`, `size`).
+    #[must_use]
+    pub fn new(
+        fonts: &crate::structs::drawing::FontScheme,
+        version: Option<&str>,
+        normal: (&str, &str, f64),
+        lang: &str,
+    ) -> Self {
+        let script = script_of(lang);
+        let theme = |major: bool| -> Option<String> {
+            if let Some(name) = version.and_then(|v| built_in(v, script, major)) {
+                return Some(name.to_string());
+            }
+            let set = if major { fonts.major_font() } else { fonts.minor_font() };
+            let name = match script {
+                Some(s) => set
+                    .supplemental_font_list()
+                    .iter()
+                    .find(|f| f.script() == s)
+                    .map(|f| f.typeface().to_string()),
+                None => Some(set.latin_font().typeface().to_string()),
+            };
+            name.filter(|n| !n.is_empty())
+        };
+        let mut shown = Self {
+            minor:  theme(false),
+            major:  theme(true),
+            normal: (String::new(), normal.2),
+        };
+        shown.normal.0 = shown.name(normal.0, normal.1).to_string();
+        shown
+    }
+
+    /// Fonts shown as they are named (no theme): the Normal style's font
+    /// `name` at `size`.
+    #[must_use]
+    pub fn plain(name: &str, size: f64) -> Self {
+        Self {
+            minor:  None,
+            major:  None,
+            normal: (name.to_string(), size),
+        }
+    }
+
+    /// The name of the font shown for a font named `name` of the theme's
+    /// `scheme` (`minor`, `major`, or none).
+    #[must_use]
+    pub fn name<'a>(&'a self, name: &'a str, scheme: &str) -> &'a str {
+        match scheme {
+            "minor" => self.minor.as_deref().unwrap_or(name),
+            "major" => self.major.as_deref().unwrap_or(name),
+            _ => name,
+        }
+    }
+
+    /// The font of the Normal style as shown: its name and size.
+    #[must_use]
+    pub fn normal_font(&self) -> (&str, f64) {
+        (&self.normal.0, self.normal.1)
+    }
+
+    /// The sizes of the Normal style's font: those of the columns and of the
+    /// rows of the default height.
+    #[must_use]
+    pub fn normal(&self) -> FontMetrics {
+        FontMetrics::of(&self.normal.0, self.normal.1)
+    }
+
+    /// The sizes of the font `font` of a cell or a row (its name shown, its
+    /// size; the Normal style's for what it does not give).
+    #[must_use]
+    pub fn of(&self, font: &crate::structs::Font) -> FontMetrics {
+        let name = if font.name().is_empty() {
+            &self.normal.0
+        } else {
+            self.name(font.name(), font.scheme())
+        };
+        let size = if font.size() > 0.0 { font.size() } else { self.normal.1 };
+        FontMetrics::of(name, size)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
@@ -215,17 +489,75 @@ mod tests {
         assert_eq!(c.column_width(12.710_937_5), 12.0);
     }
 
+    /// (digit, row height) of `name` at `size`.
+    fn of(name: &str, size: f64) -> (f64, f64) {
+        let m = FontMetrics::of(name, size);
+        (m.digit_width, m.row_height)
+    }
+
     #[test]
-    fn fonts_are_known_by_name_and_scaled_to_their_size() {
+    fn fonts_are_as_excel_shows_them_at_each_size() {
         assert_eq!(
             FontMetrics::of("游ゴシック", 11.0),
             FontMetrics::YU_GOTHIC_11
         );
         assert_eq!(FontMetrics::of("Calibri", 11.0), FontMetrics::CALIBRI_11);
-        assert_eq!(FontMetrics::of("Arial", 10.0).digit_width, 7.0);
-        assert_eq!(FontMetrics::of("ＭＳ Ｐゴシック", 11.0).row_height, 13.5);
-        assert_eq!(FontMetrics::of("游ゴシック", 9.0).row_height, 15.0);
-        assert_eq!(FontMetrics::of("見知らぬ", 11.0), FontMetrics::YU_GOTHIC_11);
-        assert_eq!(FontMetrics::of("Unknown", 11.0), FontMetrics::CALIBRI_11);
+        // (Measured on Excel 2021: not in proportion to the size.)
+        assert_eq!(of("游ゴシック", 9.0), (7.0, 15.75));
+        assert_eq!(of("游ゴシック", 12.0), (9.0, 19.5));
+        assert_eq!(of("游ゴシック", 14.0), (11.0, 24.0));
+        assert_eq!(of("Yu Gothic", 20.0), (15.0, 33.0));
+        assert_eq!(of("游明朝", 11.0), (8.0, 18.0));
+        assert_eq!(of("ＭＳ Ｐゴシック", 11.0), (8.0, 13.5));
+        assert_eq!(of("ms pgothic", 11.0), (8.0, 13.5));
+        assert_eq!(of("メイリオ", 11.0), (9.0, 18.75));
+        assert_eq!(of("BIZ UDPゴシック", 11.0), (11.0, 13.5));
+        assert_eq!(of("Calibri", 14.0), (10.0, 18.75));
+        assert_eq!(of("Arial", 10.0), (7.0, 12.75));
+        assert_eq!(of("Verdana", 10.0), (8.0, 12.75));
+        // (A name that only begins like one is another font.)
+        assert_eq!(of("游ゴシック Light", 11.0), (8.0, 18.0));
+        // Fonts Excel does not have: as Arial, or as ＭＳ Ｐゴシック.
+        assert_eq!(of("Unknown", 11.0), (8.0, 14.25));
+        assert_eq!(of("見知らぬ", 11.0), (8.0, 13.5));
+        // Between the sizes measured, and over them.
+        assert_eq!(of("游ゴシック", 17.0), (13.0, 27.75));
+        assert_eq!(of("游ゴシック", 144.0), (106.0, 231.0));
+    }
+
+    #[test]
+    fn fonts_of_the_theme_are_those_of_the_language() {
+        use crate::structs::drawing::{
+            FontScheme,
+            SupplementalFont,
+        };
+        let mut fonts = FontScheme::default();
+        fonts.minor_font_mut().latin_font_mut().set_typeface("Century Gothic");
+        let mut jpan = SupplementalFont::default();
+        jpan.set_script("Jpan").set_typeface("メイリオ");
+        fonts.minor_font_mut().add_supplemental_font_list(jpan);
+        let normal = ("游ゴシック", "minor", 11.0);
+        // The theme's font for the script, not the name.
+        let ja = ShownFonts::new(&fonts, None, normal, "ja-JP");
+        assert_eq!(ja.normal_font(), ("メイリオ", 11.0));
+        assert_eq!(ja.normal(), FontMetrics::of("メイリオ", 11.0));
+        assert_eq!(ja.name("Arial", ""), "Arial");
+        // In English, the Latin font.
+        let en = ShownFonts::new(&fonts, None, normal, "en-US");
+        assert_eq!(en.normal_font().0, "Century Gothic");
+        // Not of the theme: the name.
+        let named = ShownFonts::new(&fonts, None, ("游ゴシック", "", 11.0), "ja-JP");
+        assert_eq!(named.normal_font().0, "游ゴシック");
+        // A built-in theme for the version, whatever the theme part says.
+        let v = ShownFonts::new(&fonts, Some("166925"), normal, "ja-JP");
+        assert_eq!(v.normal_font().0, "游ゴシック");
+        assert_eq!(v.name("x", "major"), "游ゴシック Light");
+        let v = ShownFonts::new(&fonts, Some("124226"), normal, "ja-JP");
+        assert_eq!(v.normal_font().0, "ＭＳ Ｐゴシック");
+        let v = ShownFonts::new(&fonts, Some("153222"), normal, "ja-JP");
+        assert_eq!(v.normal_font().0, "メイリオ");
+        // No font for the script: the name.
+        let none = ShownFonts::new(&FontScheme::default(), None, normal, "ja-JP");
+        assert_eq!(none.normal_font().0, "游ゴシック");
     }
 }

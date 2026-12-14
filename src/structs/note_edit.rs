@@ -5,7 +5,7 @@
 
 use crate::{
     drawingml::sizes::Sizes,
-    metrics::FontMetrics,
+    metrics::ShownFonts,
     structs::{
         Color,
         Comment,
@@ -113,7 +113,8 @@ impl Worksheet {
     /// Gives the cell `(col, row)` (from 1) the note `text` as Excel writes it:
     /// in place of the text of the note it has (its author and box stay), or a
     /// new note by `author` ([`Comment::new_note`]; the box placed by the
-    /// sheet's sizes, of the default font `font`); None takes its note away.
+    /// sheet's sizes, of the workbook's fonts `fonts`); None takes its note
+    /// away.
     /// `japanese`: in the note font of Japanese Excel. A sheet without a VML
     /// drawing gets one whose shapes are numbered in `new_block`
     /// ([`Workbook::new_vml_block`]: a block no other sheet's drawing has).
@@ -123,7 +124,7 @@ impl Worksheet {
         (col, row): (u32, u32),
         text: Option<&str>,
         author: &str,
-        font: FontMetrics,
+        fonts: &ShownFonts,
         japanese: bool,
         new_block: u32,
     ) -> bool {
@@ -140,7 +141,7 @@ impl Worksheet {
                 true
             }
             (Some(t), None) => {
-                let sizes = Sizes::of(self, font);
+                let sizes = Sizes::of(self, fonts);
                 let note = Comment::new_note((col, row), t, author, japanese, &sizes);
                 self.add_note(note, new_block);
                 false
@@ -172,12 +173,12 @@ impl Workbook {
         text: Option<&str>,
         author: &str,
     ) -> Result<bool, XlsxError> {
-        let font = self.font_metrics();
+        let fonts = self.shown_fonts();
         let japanese = self.japanese_notes();
         let block = self.new_vml_block();
         Ok(self
             .sheet_mut(sheet)?
-            .put_note(cell, text, author, font, japanese, block))
+            .put_note(cell, text, author, &fonts, japanese, block))
     }
 }
 
@@ -203,7 +204,7 @@ mod tests {
         assert_eq!(font.size(), 9.0);
         // (Beside the cell: 15 pixels into column C and into row 1, 128 × 79
         // pixels.)
-        let sizes = Sizes::of(ws, book.font_metrics());
+        let sizes = Sizes::of(ws, &book.shown_fonts());
         let a = note.shape().client_data().anchor();
         // (The VML anchor's offsets are pixels.)
         let x = sizes.x(a.left_column()) + f64::from(a.left_offset());
