@@ -5,6 +5,8 @@ use std::cmp::Ordering;
 use gridcraft_core::parse::parse_number_text;
 use gridcraft_core::{CellError, Value, compare_numbers, compare_text};
 
+use crate::block::EqKey;
+
 /// Longest text criterion COUNTIF and its relatives accept, in UTF-16 code units as Excel
 /// counts them (😀 is two units); a longer one is `#VALUE!`.
 const MAX_CRITERION_UTF16_UNITS: usize = 255;
@@ -177,6 +179,25 @@ impl Criterion {
         }
     }
 
+    /// xljs: the key of the cells an "equal to" criterion picks in the index of a kept block
+    /// ([`EqKey`]): `None` for the criteria the index does not answer (another comparison,
+    /// wildcards, a blank, a cut text). A cell has this key exactly when the criterion matches it:
+    /// numbers `compare_numbers` calls equal round to the same 15 digits, and two that round to
+    /// the same are close enough that it calls them equal; text without wildcards matches when
+    /// its lowercased chars are the same.
+    pub(crate) fn eq_key(&self) -> Option<EqKey> {
+        if self.op != Op::Eq || self.bare_empty {
+            return None;
+        }
+        match &self.operand {
+            Operand::Number(n) => EqKey::number(*n),
+            Operand::Bool(b) => Some(EqKey::Bool(*b)),
+            Operand::Error(e) => Some(EqKey::Error(e.code())),
+            Operand::Text(pat) if !has_wildcards(pat) => Some(EqKey::Text(fold_text(pat))),
+            Operand::Text(_) | Operand::CutText(_) | Operand::Blank => None,
+        }
+    }
+
     /// Whether a cell value satisfies the criterion.
     pub(crate) fn matches(&self, v: &Value) -> bool {
         let v = match v {
@@ -261,6 +282,12 @@ fn tokenize(pattern: &str) -> Vec<Tok> {
 /// (U+0130 `İ` folds to `i`, like `fold` in text.rs).
 fn lower_char(c: char) -> char {
     c.to_lowercase().next().unwrap_or(c)
+}
+
+/// xljs: text as a criterion without wildcards compares it, each char lowercased as
+/// [`wildcard_match`] lowers it.
+pub(crate) fn fold_text(s: &str) -> std::sync::Arc<str> {
+    s.chars().map(lower_char).collect::<String>().into()
 }
 
 fn lower_chars(s: &str) -> Vec<char> {

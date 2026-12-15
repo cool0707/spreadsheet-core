@@ -13,7 +13,11 @@
 //!   copyable slot, text as its number in a list of the block's distinct texts, so that a criterion
 //!   is tested once for each distinct text and a cell's test is a look at a table.
 //!
-//! Both only speed up what the functions did before: the index answers where a scan would stop
+//! - an [`Equal`] index of the whole block, for the criteria functions with an "equal to"
+//!   criterion (`COUNTIF(A:A,A2)`, `SUMIF(A:A,"x",B:B)`…): where the cells of each value a
+//!   criterion can pick are, so that a criterion finds its cells without testing every one.
+//!
+//! All of them only speed up what the functions did before: the index answers where a scan would stop
 //! (and the entry it finds is compared again as the scan compares), a criterion's answer for a
 //! text is the one `Criterion::matches` gives.
 
@@ -21,6 +25,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use gridcraft_core::parse::parse_number_text;
 use gridcraft_core::{Array, CellError, Value};
 
 use crate::criteria::Criterion;
@@ -30,6 +35,8 @@ pub struct Block {
     array: Arc<Array>,
     typed: OnceLock<Typed>,
     exact: Mutex<HashMap<LineId, Arc<Exact>>>,
+    /// `None` inside: the block holds a value the index does not (an array).
+    equal: OnceLock<Option<Equal>>,
 }
 
 impl std::fmt::Debug for Block {
@@ -47,7 +54,7 @@ pub(crate) enum LineId {
 
 impl Block {
     pub fn new(array: Arc<Array>) -> Block {
-        Block { array, typed: OnceLock::new(), exact: Mutex::new(HashMap::new()) }
+        Block { array, typed: OnceLock::new(), exact: Mutex::new(HashMap::new()), equal: OnceLock::new() }
     }
 
     /// The values, row by row.
@@ -58,6 +65,12 @@ impl Block {
     /// The values in their typed form, made at the first call.
     pub(crate) fn typed(&self) -> &Typed {
         self.typed.get_or_init(|| Typed::of(&self.array.data))
+    }
+
+    /// The index of the cells an "equal to" criterion picks, made at the first call. `None`: the
+    /// block holds a value the index does not, and the cells are tested one by one.
+    pub(crate) fn equal(&self) -> Option<&Equal> {
+        self.equal.get_or_init(|| Equal::of(&self.array.data)).as_ref()
     }
 
     /// The index of the exact matches along `line`, made at the first call for it.
@@ -96,6 +109,12 @@ impl Block {
         let array = &self.array;
         if let Some(t) = self.typed.get_mut() {
             t.extend(array.data.get(from..).unwrap_or(&[]));
+        }
+        if let Some(slot) = self.equal.get_mut()
+            && let Some(e) = slot
+            && !e.extend(array.data.get(from..).unwrap_or(&[]))
+        {
+            *slot = None;
         }
         let kept = match self.exact.get_mut() {
             Ok(k) => k,
@@ -488,6 +507,100 @@ impl Typed {
                 };
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Equal values
+
+/// xljs: what an "equal to" criterion compares a cell by ([`Criterion::matches`]): numbers at 15
+/// digits (`compare_numbers`), and a text cell that reads as a number as that number too; text
+/// with each char lowercased; logicals; errors by their code.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum EqKey {
+    /// The bits of the number rounded to 15 digits (`0.0` for `-0.0`).
+    Number(u64),
+    Text(Arc<str>),
+    Bool(bool),
+    Error(u32),
+}
+
+impl EqKey {
+    /// `None`: NaN equals nothing.
+    pub(crate) fn number(n: f64) -> Option<EqKey> {
+        if n.is_nan() {
+            return None;
+        }
+        Some(EqKey::Number((round15(n) + 0.0).to_bits()))
+    }
+}
+
+/// `n` rounded to 15 significant digits, as `compare_numbers` rounds it: two numbers it calls
+/// equal round to the same.
+fn round15(n: f64) -> f64 {
+    if !n.is_finite() || n == 0.0 || (n.fract() == 0.0 && n.abs() < 1e15) {
+        // An integer of 15 digits or fewer is what it rounds to.
+        n
+    } else {
+        format!("{n:.14e}").parse().unwrap_or(n)
+    }
+}
+
+/// xljs: where the cells of each [`EqKey`] are in a block (row by row), in rising order, so the
+/// cells of a key inside a [`Window`] are found by bisection.
+pub(crate) struct Equal {
+    at: HashMap<EqKey, Vec<u32>>,
+    /// The keys of each distinct text of the block.
+    texts: HashMap<Arc<str>, (Option<EqKey>, EqKey)>,
+    len: usize,
+}
+
+impl Equal {
+    /// `None`: a value the index does not hold (an array), or too many.
+    fn of(values: &[Value]) -> Option<Equal> {
+        let mut e = Equal { at: HashMap::new(), texts: HashMap::new(), len: 0 };
+        e.extend(values).then_some(e)
+    }
+
+    /// Adds the cells after the last one it knows; `false` when it can't.
+    fn extend(&mut self, values: &[Value]) -> bool {
+        for v in values {
+            let Ok(p) = u32::try_from(self.len) else { return false };
+            let at = &mut self.at;
+            let mut add = |k: EqKey| at.entry(k).or_default().push(p);
+            match v {
+                Value::Number(n) => {
+                    if let Some(k) = EqKey::number(*n) {
+                        add(k);
+                    }
+                }
+                Value::Text(t) => {
+                    // The keys of a text are worked out once.
+                    let (number, text) = self.texts.entry(Arc::clone(t)).or_insert_with(|| {
+                        // A number criterion picks text that reads as that number.
+                        (parse_number_text(t).and_then(EqKey::number), EqKey::Text(crate::criteria::fold_text(t)))
+                    });
+                    if let Some(k) = number {
+                        add(k.clone());
+                    }
+                    add(text.clone());
+                }
+                Value::Bool(b) => add(EqKey::Bool(*b)),
+                Value::Error(e) => add(EqKey::Error(e.code())),
+                Value::Empty => {}
+                Value::Array(_) => return false,
+            }
+            self.len += 1;
+        }
+        true
+    }
+
+    /// The positions of the cells of `key` in `from..to`.
+    pub(crate) fn within(&self, key: &EqKey, from: usize, to: usize) -> &[u32] {
+        let Some(all) = self.at.get(key) else { return &[] };
+        let a = all.partition_point(|p| (*p as usize) < from);
+        let b = all.partition_point(|p| (*p as usize) < to);
+        all.get(a..b).unwrap_or(&[])
     }
 }
 

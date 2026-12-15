@@ -185,6 +185,54 @@ fn criteria_answer_as_a_test_of_each_cell_does() {
 }
 
 #[test]
+fn equal_criteria_answer_as_a_test_of_each_cell_does() {
+    // The index of a kept block answers "equal to" criteria: numbers at 15 digits, text that reads
+    // as a number, text in any case (and outside ASCII), logicals, errors, over one column, two
+    // columns and windows that grow.
+    let mut book = records();
+    put(&mut book, "A13", "=0.1+0.2");
+    put(&mut book, "A14", "0.3");
+    put(&mut book, "A15", "'0.3");
+    put(&mut book, "A16", "=1/3");
+    put(&mut book, "A17", "-0");
+    put(&mut book, "A18", "FALSE");
+    put(&mut book, "A19", "=NA()");
+    let criteria = [
+        "\"item03\"", "\"ITEM03\"", "\"=item05\"", "\"Item16\"", "\"nothing\"", "42", "\"42\"", "\"=42\"", "TRUE", "\"true\"", "FALSE", "0.3",
+        "0.1+0.2", "\"0.3\"", "1/3", "0.333333333333333", "0.3333333333333", "0", "-0", "\"äpfel\"", "\"ÄPFEL\"", "\"ｉtem\"", "\"abc\"", "\"ABC\"",
+        "\"#N/A\"", "#DIV/0!", "A8", "A9", "A12", "A20", "\"a*c\"", "\"a~*c\"", "\"\"", "\"=\"", "G1",
+    ];
+    for (i, c) in criteria.iter().enumerate() {
+        let r = i + 1;
+        put(&mut book, &format!("H{r}"), &format!("=COUNTIF($A$2:$A$41,{c})"));
+        put(&mut book, &format!("I{r}"), &format!("=SUMIF($A$2:$A$41,{c},$C$2:$C$41)"));
+        put(&mut book, &format!("J{r}"), &format!("=AVERAGEIF($A$2:$A$41,{c},$D$2)"));
+        put(&mut book, &format!("K{r}"), &format!("=COUNTIF($A$2:$B$41,{c})+SUMIF($A$2:$B$41,{c},$C$2:$D$41)"));
+        put(&mut book, &format!("L{r}"), &format!("=COUNTIFS($A$2:$A$41,{c},$E$2:$E$41,\"1\")"));
+        put(&mut book, &format!("M{r}"), &format!("=SUMIFS($C$2:$C$41,$A$2:$A$41,{c},$B$2:$B$41,\"north\")"));
+        put(&mut book, &format!("N{r}"), &format!("=COUNTIF($E$2:$E$41,{c})+SUMIF($E$2:$E$41,{c})"));
+    }
+    // Windows: a range that grows and one that moves down with its formula.
+    for r in 2..=41u32 {
+        put(&mut book, &format!("P{r}"), &format!("=COUNTIF($A$2:A{r},A{r})+COUNTIF(E{r}:E{},E{r})", r + 30));
+        put(&mut book, &format!("Q{r}"), &format!("=SUMIF($A$2:A{r},A{r},$C$2:C{r})+SUMIF(B{r}:B{},B{r},C{r}:C{})", r + 30, r + 30));
+    }
+    let (shown, kept) = both(&book, "H1:N35");
+    assert!(kept >= 6, "{kept} blocks kept");
+    // Item03 is in rows 3, 20 and 37 (in any case); "42" is the number 42 and the text '42.
+    assert_eq!(value(&shown, "H1"), Value::Number(3.0));
+    assert_eq!(value(&shown, "H2"), Value::Number(3.0));
+    assert_eq!(value(&shown, "H6"), Value::Number(2.0));
+    assert_eq!(value(&shown, "H7"), Value::Number(2.0));
+    // At 15 digits 0.1+0.2 is 0.3, and the text '0.3 reads as it.
+    assert_eq!(value(&shown, "H12"), Value::Number(4.0));
+    assert_eq!(value(&shown, "H13"), Value::Number(4.0));
+    assert_eq!(value(&shown, "H20"), Value::Number(2.0));
+    let (moving, _) = both_covered(&book, "P2:Q41");
+    assert!(moving.iter().filter(|(_, v)| matches!(v, Value::Number(_))).count() > 60);
+}
+
+#[test]
 fn a_block_of_formulas_is_kept_with_their_results() {
     // D is a formula on C, which reads the lookups' own column back for some rows.
     let mut book = records();
@@ -507,6 +555,14 @@ fn timings() {
         formula(&mut book, at(i + 1, 7), &format!("=COUNTIF($B$2:$B${last},\"Cat{:02}\")+SUMIF($C:$C,\"Region{}\",$D:$D)", i % 20, i % 5));
     }
     timed("COUNTIF+SUMIF x100", &mut book);
+    // A count and a sum by the key of each row, over all the rows.
+    const PER_ROW: u32 = 20_000;
+    let mut book = table(PER_ROW);
+    for r in 1..=PER_ROW {
+        formula(&mut book, at(r, 5), &format!("=COUNTIF($B$2:$B${0},B{1})", PER_ROW + 1, r + 1));
+        formula(&mut book, at(r, 6), &format!("=SUMIF($E$2:$E${0},E{1},$D$2:$D${0})", PER_ROW + 1, r + 1));
+    }
+    timed("COUNTIF+SUMIF of each row x20000", &mut book);
     let mut book = table(ROWS);
     for r in 1..=ROWS {
         formula(&mut book, at(r, 5), &format!("=D{0}*E{0}", r + 1));

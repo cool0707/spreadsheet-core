@@ -261,6 +261,24 @@ What differs from the GridCraft commit above, besides the cuts.
   found by bisection. A cover is made only of columns that hold constants alone and no spilled
   value (it reads rows the formula did not name, and must calculate nothing for them); other
   columns are read as before.
+- **"Equal to" criteria by an index.** A kept range was still tested cell by cell by every
+  COUNTIF or SUMIF that reads it, so a count or a sum by the key of each row
+  (`COUNTIF($A$2:$A$20001,A2)` filled down) took time as the square of the rows.
+  `functions/src/block.rs` (`Equal`, `EqKey`, `Block::equal`): the positions in the block, in
+  rising order, of each value an "equal to" criterion picks, made at the first use and extended
+  with the block (`Block::extend`). A number is keyed by its 15 digits, as `compare_numbers`
+  rounds it, and text that reads as a number by that number too; text by its chars, each
+  lowercased as `wildcard_match` lowers it (worked out once for each distinct text); logicals;
+  errors by their code. A block that holds an array has none. `functions/src/criteria.rs` (`Criterion::eq_key`): the key of a criterion
+  with `=` (or none) and a number, a logical, an error or text without wildcards; a cell has the
+  key exactly when the criterion matches it. `functions/src/math/criteria.rs` (`indexed`):
+  COUNTIF counts the positions inside its range (by bisection), SUMIF and AVERAGEIF go through
+  them in the order the scan meets them, and the *IFS functions set their mask from them; other
+  criteria are tested as before. `calc/src/block_tests.rs`
+  (`equal_criteria_answer_as_a_test_of_each_cell_does`) compares every cell with the blocks and
+  without; `timings` (release build, the median of three runs, before → after): 20,000 rows each
+  with a COUNTIF and a SUMIF by its own key 6,763 → 252 ms, 100 SUMIFS of two criteria over
+  60,000 rows 71 → 51 ms, 100 COUNTIF+SUMIF 120 → 67 ms.
 
 `NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
 calculation: a host answers `BookInfo::calc_settings` from the workbook's `calcPr`.

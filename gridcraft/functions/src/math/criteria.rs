@@ -31,6 +31,20 @@ fn criteria_mask(a: &[Arg], first_pair: usize, rows: usize, cols: usize) -> R<Ve
 /// Clears `mask` where the value of `range` does not meet `c`.
 // xljs: a range the engine keeps for the calculation is tested in its typed form.
 fn keep_matching(range: &ArgRows, c: &Criterion, mask: &mut [bool]) {
+    if let Some(hits) = indexed(range, c) {
+        // The positions rise: the cells between two of them are cleared.
+        let mut from = 0;
+        for i in hits {
+            for m in mask.get_mut(from..i).unwrap_or(&mut []) {
+                *m = false;
+            }
+            from = i + 1;
+        }
+        for m in mask.get_mut(from..).unwrap_or(&mut []) {
+            *m = false;
+        }
+        return;
+    }
     match range.block {
         Some(block) if range.len() >= crate::block::MIN_LEN => block.typed().keep_matching(c, mask, range.row() * range.cols),
         _ => {
@@ -41,6 +55,19 @@ fn keep_matching(range: &ArgRows, c: &Criterion, mask: &mut [bool]) {
             }
         }
     }
+}
+
+/// xljs: the positions in `range` (row by row, in order) of the values that meet `c`, found with
+/// the index of the kept block of equal values ([`crate::block::Equal`]); `None` when they are
+/// not found that way (no block, a small one, a criterion other than "equal to").
+fn indexed<'r>(range: &ArgRows<'r>, c: &Criterion) -> Option<impl ExactSizeIterator<Item = usize> + 'r> {
+    let block = range.block?;
+    if range.len() < crate::block::MIN_LEN {
+        return None;
+    }
+    let key = c.eq_key()?;
+    let base = range.row() * range.cols;
+    Some(block.equal()?.within(&key, base, base + range.len()).iter().map(move |p| *p as usize - base))
 }
 
 /// Numbers in `target` where `mask` is set (errors at matched positions propagate).
@@ -97,6 +124,10 @@ pub(super) fn minifs(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 pub(super) fn countif(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let range = ArgRows::of(crate::util::arg(a, 0)?);
     let c = Criterion::parse_arg(&crate::util::arg(a, 1)?.value.scalar())?;
+    // xljs: an "equal to" criterion counts the cells the kept block's index gives.
+    if let Some(hits) = indexed(&range, &c) {
+        return num_val(hits.len() as f64);
+    }
     // xljs: through `keep_matching`.
     let mut mask = vec![true; range.len()];
     keep_matching(&range, &c, &mut mask);
@@ -111,24 +142,36 @@ fn if_numbers(a: &[Arg]) -> R<Vec<f64>> {
     let c = Criterion::parse_arg(&crate::util::arg(a, 1)?.value.scalar())?;
     let sum_range = if has(a, 2) { Some(ArgRows::of(crate::util::arg(a, 2)?)) } else { None };
     let mut out = Vec::new();
+    let mut take = |r: usize, col: usize| -> R<()> {
+        let target = match &sum_range {
+            Some(s) => s.get(r, col),
+            None => range.get(r, col),
+        };
+        match target {
+            Some(Value::Number(n)) => out.push(*n),
+            Some(Value::Error(e)) => return Err(*e),
+            _ => {}
+        }
+        Ok(())
+    };
+    // xljs: an "equal to" criterion goes through the cells the kept block's index gives, in the
+    // order the scan below meets them.
+    if let Some(hits) = indexed(&range, &c) {
+        let cols = range.cols.max(1);
+        for i in hits {
+            take(i / cols, i % cols)?;
+        }
+        return Ok(out);
+    }
     // xljs: the cells that meet the criterion through `keep_matching`.
     let mut mask = vec![true; range.len()];
     keep_matching(&range, &c, &mut mask);
     for r in 0..range.rows {
         for col in 0..range.cols {
-            let Some(v) = range.get(r, col) else { continue };
-            if !mask.get(r * range.cols + col).copied().unwrap_or(false) {
+            if range.get(r, col).is_none() || !mask.get(r * range.cols + col).copied().unwrap_or(false) {
                 continue;
             }
-            let target = match &sum_range {
-                Some(s) => s.get(r, col),
-                None => Some(v),
-            };
-            match target {
-                Some(Value::Number(n)) => out.push(*n),
-                Some(Value::Error(e)) => return Err(*e),
-                _ => {}
-            }
+            take(r, col)?;
         }
     }
     Ok(out)
