@@ -2,11 +2,7 @@
 //! properties.
 
 use proptest::prelude::*;
-use umya_spreadsheet::vba::compression::{
-    compress,
-    decompress,
-    is_lossless,
-};
+use umya_spreadsheet::vba::compression::{compress, decompress, is_lossless};
 
 /// 3.2.1 No Compression Example
 const NO_COMPRESSION_TEXT: &[u8] = b"abcdefghijklmnopqrstuv.";

@@ -90,20 +90,29 @@ struct StackStr {
 
 impl Default for StackStr {
     fn default() -> Self {
-        StackStr { buf: [0; 64], len: 0 }
+        StackStr {
+            buf: [0; 64],
+            len: 0,
+        }
     }
 }
 
 impl StackStr {
     fn as_str(&self) -> &str {
-        self.buf.get(..self.len).and_then(|b| std::str::from_utf8(b).ok()).unwrap_or("")
+        self.buf
+            .get(..self.len)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("")
     }
 }
 
 impl std::fmt::Write for StackStr {
     fn write_str(&mut self, s: &str) -> std::fmt::Result {
         let end = self.len.checked_add(s.len()).ok_or(std::fmt::Error)?;
-        self.buf.get_mut(self.len..end).ok_or(std::fmt::Error)?.copy_from_slice(s.as_bytes());
+        self.buf
+            .get_mut(self.len..end)
+            .ok_or(std::fmt::Error)?
+            .copy_from_slice(s.as_bytes());
         self.len = end;
         Ok(())
     }
@@ -111,7 +120,9 @@ impl std::fmt::Write for StackStr {
 
 /// True when `a`'s exact decimal expansion has a 5 as its 16th significant digit and only zeros after.
 fn is_exact_tie(a: f64) -> bool {
-    let is_tie = |ds: &[u8]| ds.get(15) == Some(&5) && ds.get(16..).is_some_and(|t| t.iter().all(|&d| d == 0));
+    let is_tie = |ds: &[u8]| {
+        ds.get(15) == Some(&5) && ds.get(16..).is_some_and(|t| t.iter().all(|&d| d == 0))
+    };
     // A cheap screen first (30 digits), then the exact expansion: a double has at most 767
     // significant digits and Rust prints every one of them.
     let mut screen = [0u8; 30];
@@ -193,7 +204,11 @@ fn fixed_into(digits: &[u8; 15], exp: i32, decimals: usize, int: &mut String, fr
     // Digit `k` of the rounded number after its leading zeros.
     let digit_at = |k: usize| {
         let pos = lead + k;
-        if pos < head_len { head.get(pos).map_or('0', |&d| char::from(b'0' + d)) } else { '0' }
+        if pos < head_len {
+            head.get(pos).map_or('0', |&d| char::from(b'0' + d))
+        } else {
+            '0'
+        }
     };
     if len <= decimals_calc {
         frac.extend(std::iter::repeat_n('0', decimals_calc - len));
@@ -284,7 +299,12 @@ pub fn format_general_fit(n: f64, max_chars: usize) -> Option<String> {
             s.push('.');
             s.push_str(ft);
         }
-        let _ = write!(s, "E{}{:02}", if e < 0 { '-' } else { '+' }, e.unsigned_abs());
+        let _ = write!(
+            s,
+            "E{}{:02}",
+            if e < 0 { '-' } else { '+' },
+            e.unsigned_abs()
+        );
         if s.chars().count() <= max_chars {
             if let Some(d) = small.filter(|d| significant(d) >= significant(&s)) {
                 return Some(d);
@@ -298,7 +318,10 @@ pub fn format_general_fit(n: f64, max_chars: usize) -> Option<String> {
 /// xljs: the significant digits of a General text (`0.000015`: 2, `1.5E-05`: 2).
 fn significant(s: &str) -> usize {
     let m = s.split('E').next().unwrap_or(s);
-    m.chars().filter(char::is_ascii_digit).skip_while(|&c| c == '0').count()
+    m.chars()
+        .filter(char::is_ascii_digit)
+        .skip_while(|&c| c == '0')
+        .count()
 }
 
 #[cfg(test)]
@@ -318,23 +341,44 @@ mod tests {
         assert_eq!(fixed(1e20, 0).0, "100000000000000000000");
         assert_eq!(fixed(0.0, 2), ("".into(), "00".into()));
         // Past 400 decimals only zeros are added; huge exponents keep all their digits.
-        assert_eq!(fixed(1.5, 450), ("1".into(), format!("5{}", "0".repeat(449))));
-        assert_eq!(fixed(1e300, 1), (format!("1{}", "0".repeat(300)), "0".into()));
+        assert_eq!(
+            fixed(1.5, 450),
+            ("1".into(), format!("5{}", "0".repeat(449)))
+        );
+        assert_eq!(
+            fixed(1e300, 1),
+            (format!("1{}", "0".repeat(300)), "0".into())
+        );
         assert_eq!(fixed(123456789012345678.0, 0).0, "123456789012346000");
     }
 
     #[test]
     fn general_fit() {
         assert_eq!(format_general_fit(1e11, 11).as_deref(), Some("1E+11"));
-        assert_eq!(format_general_fit(12345678901.0, 11).as_deref(), Some("12345678901"));
+        assert_eq!(
+            format_general_fit(12345678901.0, 11).as_deref(),
+            Some("12345678901")
+        );
         // A huge width neither allocates width-sized padding nor changes the text.
         assert_eq!(format_general_fit(1.5, usize::MAX).as_deref(), Some("1.5"));
-        assert_eq!(format_general_fit(123456789012.0, 11).as_deref(), Some("1.23457E+11"));
+        assert_eq!(
+            format_general_fit(123456789012.0, 11).as_deref(),
+            Some("1.23457E+11")
+        );
         assert_eq!(format_general_fit(0.1 + 0.2, 11).as_deref(), Some("0.3"));
-        assert_eq!(format_general_fit(1.0 / 3.0, 11).as_deref(), Some("0.333333333"));
-        assert_eq!(format_general_fit(123456.789012, 11).as_deref(), Some("123456.789"));
+        assert_eq!(
+            format_general_fit(1.0 / 3.0, 11).as_deref(),
+            Some("0.333333333")
+        );
+        assert_eq!(
+            format_general_fit(123456.789012, 11).as_deref(),
+            Some("123456.789")
+        );
         assert_eq!(format_general_fit(1e-10, 11).as_deref(), Some("1E-10"));
-        assert_eq!(format_general_fit(0.0000123456789, 11).as_deref(), Some("1.23457E-05"));
+        assert_eq!(
+            format_general_fit(0.0000123456789, 11).as_deref(),
+            Some("1.23457E-05")
+        );
         assert_eq!(format_general_fit(0.0001, 11).as_deref(), Some("0.0001"));
         assert_eq!(format_general_fit(-5.0, 11).as_deref(), Some("-5"));
         assert_eq!(format_general_fit(0.0, 11).as_deref(), Some("0"));
@@ -344,6 +388,9 @@ mod tests {
         assert_eq!(format_general_fit(123456.0, 3), None);
         assert_eq!(format_general_fit(9.99999999999, 5).as_deref(), Some("10"));
         assert_eq!(format_general_fit(f64::NAN, 11), None);
-        assert_eq!(format_general_fit(1.7976931348623157e308, 11).as_deref(), Some("1.7977E+308"));
+        assert_eq!(
+            format_general_fit(1.7976931348623157e308, 11).as_deref(),
+            Some("1.7977E+308")
+        );
     }
 }

@@ -37,12 +37,23 @@ pub(crate) enum DatePart {
 impl DatePart {
     /// `[h]`, `[m]` or `[s]`.
     pub(crate) fn is_elapsed(self) -> bool {
-        matches!(self, DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_))
+        matches!(
+            self,
+            DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_)
+        )
     }
 
     pub(crate) fn is_calendar(self) -> bool {
         // xljs: the Japanese era and weekday parts need the date too.
-        matches!(self, DatePart::Year(_) | DatePart::Month(_) | DatePart::Day(_) | DatePart::Era(_) | DatePart::EraYear(..) | DatePart::Weekday(_))
+        matches!(
+            self,
+            DatePart::Year(_)
+                | DatePart::Month(_)
+                | DatePart::Day(_)
+                | DatePart::Era(_)
+                | DatePart::EraYear(..)
+                | DatePart::Weekday(_)
+        )
     }
 }
 
@@ -244,7 +255,10 @@ fn push_lit(toks: &mut Vec<Tok>, s: &str) {
 }
 
 fn is_currency_char(c: char) -> bool {
-    matches!(c, '$' | '€' | '£' | '¥' | '₹' | '₩' | '₽' | '¢' | '₪' | '₫' | '฿')
+    matches!(
+        c,
+        '$' | '€' | '£' | '¥' | '₹' | '₩' | '₽' | '¢' | '₪' | '₫' | '฿'
+    )
 }
 
 fn parse_color(lc: &str) -> Option<FormatColor> {
@@ -308,7 +322,10 @@ fn after_leading_brackets(cs: &[char]) -> (usize, bool) {
     let mut i = 0usize;
     let mut locale = false;
     while cs.get(i) == Some(&'[') {
-        match cs.get(i + 1..).and_then(|r| r.iter().position(|&d| d == ']')) {
+        match cs
+            .get(i + 1..)
+            .and_then(|r| r.iter().position(|&d| d == ']'))
+        {
             Some(p) => {
                 locale |= cs.get(i + 1) == Some(&'$');
                 i += p + 2;
@@ -321,7 +338,16 @@ fn after_leading_brackets(cs: &[char]) -> (usize, bool) {
 
 fn tokenize(src: &str) -> Raw {
     let cs: Vec<char> = src.chars().collect();
-    let mut raw = Raw { toks: Vec::new(), color: None, cond: None, currency: false, calendar: Calendar::Gregorian, prefix: None, invalid: false, kanji: None };
+    let mut raw = Raw {
+        toks: Vec::new(),
+        color: None,
+        cond: None,
+        currency: false,
+        calendar: Calendar::Gregorian,
+        prefix: None,
+        invalid: false,
+        kanji: None,
+    };
     let toks = &mut raw.toks;
     // With no `]` at or after a `[`, that `[` is a literal; checking this once keeps the scan linear.
     let last_close = cs.iter().rposition(|&c| c == ']');
@@ -335,7 +361,9 @@ fn tokenize(src: &str) -> Raw {
             // (`B2B2`) but not mixed (`B2B1`) or with more digits (`B12`, `B02`).
             'B' | 'b' if i == prefix_at && cs.get(i + 1).is_some_and(char::is_ascii_digit) => {
                 let d = cs.get(i + 1).copied();
-                let ok = matches!(d, Some('1' | '2')) && !cs.get(i + 2).is_some_and(char::is_ascii_digit) && raw.prefix.is_none_or(|p| Some(p) == d);
+                let ok = matches!(d, Some('1' | '2'))
+                    && !cs.get(i + 2).is_some_and(char::is_ascii_digit)
+                    && raw.prefix.is_none_or(|p| Some(p) == d);
                 raw.invalid |= !ok;
                 raw.prefix = d;
                 i += 2;
@@ -370,7 +398,8 @@ fn tokenize(src: &str) -> Raw {
                         raw.currency = true;
                     }
                     // Excel rejects an escaped `\B2` as well.
-                    raw.invalid |= matches!(d, 'B' | 'b') && cs.get(i + 2).is_some_and(char::is_ascii_digit);
+                    raw.invalid |=
+                        matches!(d, 'B' | 'b') && cs.get(i + 2).is_some_and(char::is_ascii_digit);
                     push_lit(toks, d.encode_utf8(&mut [0; 4]));
                 }
                 i += 2;
@@ -391,10 +420,24 @@ fn tokenize(src: &str) -> Raw {
                 continue;
             }
             '[' => {
-                let close = if last_close.is_some_and(|l| l > i) { cs.get(i + 1..).and_then(|r| r.iter().position(|&d| d == ']')) } else { None };
+                let close = if last_close.is_some_and(|l| l > i) {
+                    cs.get(i + 1..)
+                        .and_then(|r| r.iter().position(|&d| d == ']'))
+                } else {
+                    None
+                };
                 if let Some(p) = close {
                     let content: String = cs.get(i + 1..i + 1 + p).unwrap_or(&[]).iter().collect();
-                    bracket(&mut raw_parts(toks, &mut raw.color, &mut raw.cond, &mut raw.currency, &mut raw.kanji), &content);
+                    bracket(
+                        &mut raw_parts(
+                            toks,
+                            &mut raw.color,
+                            &mut raw.cond,
+                            &mut raw.currency,
+                            &mut raw.kanji,
+                        ),
+                        &content,
+                    );
                     i += p + 2;
                 } else {
                     push_lit(toks, "[");
@@ -424,7 +467,10 @@ fn tokenize(src: &str) -> Raw {
                 continue;
             }
             'e' | 'E' if matches!(cs.get(i + 1), Some('+' | '-')) => {
-                toks.push(Tok::Exp { upper: c == 'E', plus: cs.get(i + 1) == Some(&'+') });
+                toks.push(Tok::Exp {
+                    upper: c == 'E',
+                    plus: cs.get(i + 1) == Some(&'+'),
+                });
                 i += 2;
                 continue;
             }
@@ -500,7 +546,12 @@ fn tokenize(src: &str) -> Raw {
         i += 1;
     }
     // xljs: `[$-ja-JP-x-gannen]` shows the first year of an era as 元.
-    if cs.iter().collect::<String>().to_ascii_lowercase().contains("x-gannen]") {
+    if cs
+        .iter()
+        .collect::<String>()
+        .to_ascii_lowercase()
+        .contains("x-gannen]")
+    {
         for t in raw.toks.iter_mut() {
             if let Tok::Date(DatePart::EraYear(1, first)) = t {
                 *first = true;
@@ -531,7 +582,13 @@ fn raw_parts<'a>(
     currency: &'a mut bool,
     kanji: &'a mut Option<Kanji>,
 ) -> RawParts<'a> {
-    RawParts { toks, color, cond, currency, kanji }
+    RawParts {
+        toks,
+        color,
+        cond,
+        currency,
+        kanji,
+    }
 }
 
 /// Handles the content of a `[...]` tag.
@@ -586,7 +643,16 @@ fn date_part(t: &Tok) -> Option<DatePart> {
 fn analyze(raw: Raw) -> Section {
     // xljs: with the section's `[DBNum1]` tag (`kanji`). The tag on its own is `[DBNum1]G/標準`,
     // as Excel completes it.
-    let Raw { mut toks, color, cond, currency, calendar, prefix, invalid, kanji } = raw;
+    let Raw {
+        mut toks,
+        color,
+        cond,
+        currency,
+        calendar,
+        prefix,
+        invalid,
+        kanji,
+    } = raw;
     if kanji.is_some() && toks.is_empty() {
         toks.push(Tok::General);
     }
@@ -635,12 +701,16 @@ fn analyze(raw: Raw) -> Section {
 fn analyze_date(mut toks: Vec<Tok>, mut sec: Section) -> Section {
     // m/mm after hours or before seconds means minutes.
     for i in 0..toks.len() {
-        let Some(Tok::Date(DatePart::Month(n))) = toks.get(i) else { continue };
+        let Some(Tok::Date(DatePart::Month(n))) = toks.get(i) else {
+            continue;
+        };
         let n = *n;
         if n > 2 {
             continue;
         }
-        let prev = toks.get(..i).and_then(|s| s.iter().rev().find_map(date_part));
+        let prev = toks
+            .get(..i)
+            .and_then(|s| s.iter().rev().find_map(date_part));
         let next = toks.get(i + 1..).and_then(|s| s.iter().find_map(date_part));
         let after_h = matches!(prev, Some(DatePart::Hour(_) | DatePart::ElapsedH(_)));
         let before_s = matches!(next, Some(DatePart::Second(_) | DatePart::ElapsedS(_)));
@@ -668,9 +738,24 @@ fn analyze_date(mut toks: Vec<Tok>, mut sec: Section) -> Section {
         }
         i += 1;
     }
-    sec.sub_digits = out.iter().filter_map(|t| if let Tok::Date(DatePart::SubSec(n)) = t { Some(*n) } else { None }).max().unwrap_or(0).min(3);
-    sec.needs_date = out.iter().any(|t| matches!(t, Tok::Date(d) if d.is_calendar()));
-    sec.ampm = out.iter().any(|t| matches!(t, Tok::Date(DatePart::AmPm | DatePart::AP(..))));
+    sec.sub_digits = out
+        .iter()
+        .filter_map(|t| {
+            if let Tok::Date(DatePart::SubSec(n)) = t {
+                Some(*n)
+            } else {
+                None
+            }
+        })
+        .max()
+        .unwrap_or(0)
+        .min(3);
+    sec.needs_date = out
+        .iter()
+        .any(|t| matches!(t, Tok::Date(d) if d.is_calendar()));
+    sec.ampm = out
+        .iter()
+        .any(|t| matches!(t, Tok::Date(DatePart::AmPm | DatePart::AP(..))));
     sec.toks = out;
     sec
 }
@@ -718,7 +803,10 @@ fn analyze_number(mut toks: Vec<Tok>, mut sec: Section) -> Section {
         }
     }
     let last_exp = toks.iter().rposition(|t| matches!(t, Tok::Exp { .. }));
-    let scientific = toks.iter().skip_while(|t| !matches!(t, Tok::Digit(_))).any(|t| matches!(t, Tok::Exp { .. }));
+    let scientific = toks
+        .iter()
+        .skip_while(|t| !matches!(t, Tok::Digit(_)))
+        .any(|t| matches!(t, Tok::Exp { .. }));
     for i in 0..toks.len() {
         let Some(t) = toks.get(i).cloned() else { break };
         let replace = match t {
@@ -766,7 +854,11 @@ fn analyze_number(mut toks: Vec<Tok>, mut sec: Section) -> Section {
             Tok::Slash => {
                 // Literal text may sit between the bar and the denominator (`#/ #`, `# ?=/=?`).
                 let next_ok = matches!(toks.get(i + 1), Some(Tok::FixedDenom(_)))
-                    || matches!(toks.get(i + 1..).and_then(|s| s.iter().find(|t| !matches!(t, Tok::Lit(_)))), Some(Tok::Digit(_)));
+                    || matches!(
+                        toks.get(i + 1..)
+                            .and_then(|s| s.iter().find(|t| !matches!(t, Tok::Lit(_)))),
+                        Some(Tok::Digit(_))
+                    );
                 // An exponent kept before this bar (`seen_exp`) or any marker still ahead of it.
                 let has_exp = seen_exp || last_exp.is_some_and(|l| l > i);
                 if !fraction_slash && seen_digit && next_ok && !seen_point && !has_exp {
@@ -778,7 +870,9 @@ fn analyze_number(mut toks: Vec<Tok>, mut sec: Section) -> Section {
                 }
             }
             Tok::FixedDenom(ref s) => {
-                if matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Slash)) && sec.fraction {
+                if matches!(i.checked_sub(1).and_then(|p| toks.get(p)), Some(Tok::Slash))
+                    && sec.fraction
+                {
                     None
                 } else {
                     Some(Tok::Lit(s.clone()))
@@ -814,7 +908,10 @@ fn analyze_number(mut toks: Vec<Tok>, mut sec: Section) -> Section {
 
 /// Parses a whole format code into its sections.
 pub(crate) fn parse_sections(code: &str) -> Vec<Section> {
-    split_sections(code).iter().map(|s| analyze(tokenize(s))).collect()
+    split_sections(code)
+        .iter()
+        .map(|s| analyze(tokenize(s)))
+        .collect()
 }
 
 #[cfg(test)]

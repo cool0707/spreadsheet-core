@@ -260,11 +260,18 @@ impl Expr {
             node = *a;
         }
         let e = match node {
-            Expr::Array(rows) => Expr::Array(rows.into_iter().map(|r| r.into_iter().map(|e| e.map(f)).collect()).collect()),
+            Expr::Array(rows) => Expr::Array(
+                rows.into_iter()
+                    .map(|r| r.into_iter().map(|e| e.map(f)).collect())
+                    .collect(),
+            ),
             Expr::Unary(op, e) => Expr::Unary(op, Box::new(e.map(f))),
             Expr::Paren(e) => Expr::Paren(Box::new(e.map(f))),
             Expr::Call(n, args) => Expr::Call(n, args.into_iter().map(|e| e.map(f)).collect()),
-            Expr::Invoke(c, args) => Expr::Invoke(Box::new(c.map(f)), args.into_iter().map(|e| e.map(f)).collect()),
+            Expr::Invoke(c, args) => Expr::Invoke(
+                Box::new(c.map(f)),
+                args.into_iter().map(|e| e.map(f)).collect(),
+            ),
             other => other,
         };
         let mut acc = f(e);
@@ -372,5 +379,9 @@ impl PartialEq for Expr {
 }
 
 pub(crate) fn clamp_anchor(row: i64, col: i64) -> Option<(u32, u32)> {
-    if (0..MAX_ROWS as i64).contains(&row) && (0..MAX_COLS as i64).contains(&col) { Some((row as u32, col as u32)) } else { None }
+    if (0..MAX_ROWS as i64).contains(&row) && (0..MAX_COLS as i64).contains(&col) {
+        Some((row as u32, col as u32))
+    } else {
+        None
+    }
 }

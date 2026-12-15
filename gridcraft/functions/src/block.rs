@@ -34,7 +34,10 @@ pub struct Block {
 
 impl std::fmt::Debug for Block {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Block").field("rows", &self.array.rows).field("cols", &self.array.cols).finish()
+        f.debug_struct("Block")
+            .field("rows", &self.array.rows)
+            .field("cols", &self.array.cols)
+            .finish()
     }
 }
 
@@ -47,7 +50,11 @@ pub(crate) enum LineId {
 
 impl Block {
     pub fn new(array: Arc<Array>) -> Block {
-        Block { array, typed: OnceLock::new(), exact: Mutex::new(HashMap::new()) }
+        Block {
+            array,
+            typed: OnceLock::new(),
+            exact: Mutex::new(HashMap::new()),
+        }
     }
 
     /// The values, row by row.
@@ -136,7 +143,11 @@ pub struct Window {
 impl Window {
     /// The window's values: `None` when it does not lie in its block.
     pub fn of(block: Arc<Block>, row: usize, rows: usize) -> Option<Window> {
-        (rows > 0 && row.checked_add(rows)? <= block.array.rows).then_some(Window { block, row, rows })
+        (rows > 0 && row.checked_add(rows)? <= block.array.rows).then_some(Window {
+            block,
+            row,
+            rows,
+        })
     }
 
     pub fn cols(&self) -> usize {
@@ -185,11 +196,23 @@ impl<'a> ArgRows<'a> {
     pub(crate) fn of(arg: &'a crate::Arg) -> ArgRows<'a> {
         if let Some(w) = &arg.window {
             let a = w.block.array.as_ref();
-            return ArgRows { array: Cow::Borrowed(a), row: w.row, rows: w.rows, cols: a.cols, block: Some(&w.block) };
+            return ArgRows {
+                array: Cow::Borrowed(a),
+                row: w.row,
+                rows: w.rows,
+                cols: a.cols,
+                block: Some(&w.block),
+            };
         }
         let array = crate::util::as_array(&arg.value);
         let (rows, cols) = (array.rows, array.cols);
-        ArgRows { array, row: 0, rows, cols, block: arg.block() }
+        ArgRows {
+            array,
+            row: 0,
+            rows,
+            cols,
+            block: arg.block(),
+        }
     }
 
     /// The first row of the argument in its block.
@@ -199,7 +222,10 @@ impl<'a> ArgRows<'a> {
 
     /// The values, row by row.
     pub(crate) fn data(&self) -> &[Value] {
-        self.array.data.get(self.row * self.cols..(self.row + self.rows) * self.cols).unwrap_or(&[])
+        self.array
+            .data
+            .get(self.row * self.cols..(self.row + self.rows) * self.cols)
+            .unwrap_or(&[])
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -207,7 +233,11 @@ impl<'a> ArgRows<'a> {
     }
 
     pub(crate) fn get(&self, r: usize, c: usize) -> Option<&Value> {
-        if r < self.rows && c < self.cols { self.array.data.get((self.row + r) * self.cols + c) } else { None }
+        if r < self.rows && c < self.cols {
+            self.array.data.get((self.row + r) * self.cols + c)
+        } else {
+            None
+        }
     }
 }
 
@@ -247,14 +277,22 @@ pub(crate) enum Found {
 
 /// The bits a number is indexed by: `0.0` and `-0.0` are equal. `None`: NaN equals nothing.
 fn number_key(n: f64) -> Option<u64> {
-    if n.is_nan() { None } else { Some((n + 0.0).to_bits()) }
+    if n.is_nan() {
+        None
+    } else {
+        Some((n + 0.0).to_bits())
+    }
 }
 
 /// Text as an exact lookup compares it: two texts are equal when their characters are, each in
 /// lowercase (the last level of `compare_text`, which alone says "equal").
 fn fold(t: &str) -> Cow<'_, str> {
     if t.is_ascii() {
-        if t.bytes().any(|b| b.is_ascii_uppercase()) { Cow::Owned(t.to_ascii_lowercase()) } else { Cow::Borrowed(t) }
+        if t.bytes().any(|b| b.is_ascii_uppercase()) {
+            Cow::Owned(t.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(t)
+        }
     } else {
         Cow::Owned(t.chars().flat_map(char::to_lowercase).collect())
     }
@@ -376,11 +414,19 @@ impl Exact {
         let at = key.and_then(|k| {
             let made = (k as usize)
                 .checked_add(1)
-                .and_then(|end| self.positions.get(*self.starts.get(k as usize)? as usize..*self.starts.get(end)? as usize))
+                .and_then(|end| {
+                    self.positions.get(
+                        *self.starts.get(k as usize)? as usize..*self.starts.get(end)? as usize,
+                    )
+                })
                 .unwrap_or(&[]);
             let added = self.tail.get(&k).map_or(&[][..], Vec::as_slice);
             // The added positions all come after the others.
-            let (one, two) = if reverse { (added, made) } else { (made, added) };
+            let (one, two) = if reverse {
+                (added, made)
+            } else {
+                (made, added)
+            };
             within(one, reverse, from, to).or_else(|| within(two, reverse, from, to))
         });
         match at {
@@ -394,9 +440,13 @@ impl Exact {
 fn within(all: &[u32], reverse: bool, from: usize, to: usize) -> Option<u32> {
     if reverse {
         let n = all.partition_point(|p| (*p as usize) < to);
-        all.get(n.checked_sub(1)?).copied().filter(|p| *p as usize >= from)
+        all.get(n.checked_sub(1)?)
+            .copied()
+            .filter(|p| *p as usize >= from)
     } else {
-        all.get(all.partition_point(|p| (*p as usize) < from)).copied().filter(|p| (*p as usize) < to)
+        all.get(all.partition_point(|p| (*p as usize) < from))
+            .copied()
+            .filter(|p| (*p as usize) < to)
     }
 }
 
@@ -426,7 +476,12 @@ pub(crate) struct Typed {
 
 impl Typed {
     fn of(values: &[Value]) -> Typed {
-        let mut t = Typed { slots: Vec::with_capacity(values.len()), texts: Vec::new(), ids: HashMap::new(), last: None };
+        let mut t = Typed {
+            slots: Vec::with_capacity(values.len()),
+            texts: Vec::new(),
+            ids: HashMap::new(),
+            last: None,
+        };
         t.extend(values);
         t
     }
@@ -475,7 +530,11 @@ impl Typed {
     /// Clears `mask` where the value does not meet `c`. `mask` is for the values from `from` on
     /// (all of the block, or the rows of a [`Window`]).
     pub(crate) fn keep_matching(&self, c: &Criterion, mask: &mut [bool], from: usize) {
-        let text: Vec<bool> = self.texts.iter().map(|t| c.matches(&Value::Text(Arc::clone(t)))).collect();
+        let text: Vec<bool> = self
+            .texts
+            .iter()
+            .map(|t| c.matches(&Value::Text(Arc::clone(t))))
+            .collect();
         let empty = c.matches(&Value::Empty);
         for (m, s) in mask.iter_mut().zip(self.slots.iter().skip(from)) {
             if *m {
@@ -523,12 +582,24 @@ mod tests {
             Found::Nowhere => None,
             Found::Unknown => Some(usize::MAX),
         };
-        assert_eq!((at(Value::text("APPLE"), false), at(Value::text("APPLE"), true)), (Some(0), Some(2)));
-        assert_eq!((at(Value::Number(2.0), false), at(Value::Number(2.0), true)), (Some(1), Some(7)));
+        assert_eq!(
+            (
+                at(Value::text("APPLE"), false),
+                at(Value::text("APPLE"), true)
+            ),
+            (Some(0), Some(2))
+        );
+        assert_eq!(
+            (at(Value::Number(2.0), false), at(Value::Number(2.0), true)),
+            (Some(1), Some(7))
+        );
         assert_eq!(at(Value::Number(0.0), false), Some(3));
         assert_eq!(at(Value::Bool(true), false), Some(4));
         assert_eq!(at(Value::Bool(false), false), None);
-        assert_eq!((at(Value::text("Àb"), false), at(Value::text("Àb"), true)), (Some(6), Some(9)));
+        assert_eq!(
+            (at(Value::text("Àb"), false), at(Value::text("Àb"), true)),
+            (Some(6), Some(9))
+        );
         assert_eq!(at(Value::text("pear"), false), None);
         assert_eq!(at(Value::Number(f64::NAN), false), None);
         assert_eq!(at(Value::Empty, false), Some(usize::MAX));
@@ -540,9 +611,27 @@ mod tests {
             Found::Nowhere => None,
             Found::Unknown => Some(usize::MAX),
         };
-        assert_eq!((within(Value::text("apple"), false, 1, 10), within(Value::text("apple"), true, 1, 10)), (Some(2), Some(2)));
-        assert_eq!((within(Value::text("apple"), false, 3, 10), within(Value::text("apple"), true, 0, 2)), (None, Some(0)));
-        assert_eq!((within(Value::Number(2.0), false, 2, 8), within(Value::Number(2.0), true, 2, 7)), (Some(7), None));
+        assert_eq!(
+            (
+                within(Value::text("apple"), false, 1, 10),
+                within(Value::text("apple"), true, 1, 10)
+            ),
+            (Some(2), Some(2))
+        );
+        assert_eq!(
+            (
+                within(Value::text("apple"), false, 3, 10),
+                within(Value::text("apple"), true, 0, 2)
+            ),
+            (None, Some(0))
+        );
+        assert_eq!(
+            (
+                within(Value::Number(2.0), false, 2, 8),
+                within(Value::Number(2.0), true, 2, 7)
+            ),
+            (Some(7), None)
+        );
         assert_eq!(within(Value::text("àb"), true, 0, 9), Some(6));
     }
 
@@ -562,7 +651,10 @@ mod tests {
         ];
         let b = block(values.clone());
         assert_eq!(b.typed().texts.len(), 4);
-        for c in ["apple", "a*", "<>apple", "12", ">5", "<>", "=", "", "*", "<>*", "TRUE", "#DIV/0!", "<b", "0.3", "<>12"] {
+        for c in [
+            "apple", "a*", "<>apple", "12", ">5", "<>", "=", "", "*", "<>*", "TRUE", "#DIV/0!",
+            "<b", "0.3", "<>12",
+        ] {
             let c = Criterion::parse(&Value::text(c));
             let mut mask = vec![true; values.len()];
             b.typed().keep_matching(&c, &mut mask, 0);
@@ -589,7 +681,12 @@ mod tests {
         // Two columns, made at 10 rows and grown a row, then many rows, at a time: the index of a
         // column is extended until its tail is too long, then made again.
         let mut b = Block::new(Arc::new(Array::new(10, 2, all[..20].to_vec()).unwrap()));
-        let _ = (b.typed(), b.exact(LineId::Column(0)), b.exact(LineId::Column(1)), b.exact(LineId::Row(3)));
+        let _ = (
+            b.typed(),
+            b.exact(LineId::Column(0)),
+            b.exact(LineId::Column(1)),
+            b.exact(LineId::Row(3)),
+        );
         let mut at = 20;
         for step in [2, 2, 2, 400, 2, 9000, 2, 2570] {
             b.extend(all[at..at + step].to_vec());
@@ -600,15 +697,35 @@ mod tests {
             let rows = at / 2;
             for line in [LineId::Column(0), LineId::Column(1), LineId::Row(3)] {
                 let (mine, theirs) = (b.exact(line), fresh.exact(line));
-                let len = if matches!(line, LineId::Row(_)) { 2 } else { rows };
-                for x in [Value::text("key1"), Value::text("KEY4"), Value::Number(3.0), Value::Bool(true), Value::text("àb"), Value::text("none")] {
-                    for (reverse, from, to) in [(false, 0, len), (true, 0, len), (false, len / 3, len), (true, 0, len / 2)] {
+                let len = if matches!(line, LineId::Row(_)) {
+                    2
+                } else {
+                    rows
+                };
+                for x in [
+                    Value::text("key1"),
+                    Value::text("KEY4"),
+                    Value::Number(3.0),
+                    Value::Bool(true),
+                    Value::text("àb"),
+                    Value::text("none"),
+                ] {
+                    for (reverse, from, to) in [
+                        (false, 0, len),
+                        (true, 0, len),
+                        (false, len / 3, len),
+                        (true, 0, len / 2),
+                    ] {
                         let found = |ix: &Exact| match ix.find(&x, reverse, from, to) {
                             Found::At(p) => Some(p),
                             Found::Nowhere => None,
                             Found::Unknown => Some(usize::MAX),
                         };
-                        assert_eq!(found(&mine), found(&theirs), "{x:?} {line:?} {reverse} {from}..{to} at {rows} rows");
+                        assert_eq!(
+                            found(&mine),
+                            found(&theirs),
+                            "{x:?} {line:?} {reverse} {from}..{to} at {rows} rows"
+                        );
                     }
                 }
             }

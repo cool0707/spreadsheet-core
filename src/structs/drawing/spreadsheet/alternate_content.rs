@@ -8,32 +8,16 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    AbsoluteAnchor,
-    AnchorParts,
-    MarkerType,
-    OneCellAnchor,
-    TwoCellAnchor,
-};
+use super::{AbsoluteAnchor, AnchorParts, MarkerType, OneCellAnchor, TwoCellAnchor};
 use crate::{
-    helper::const_str::{
-        DRAWING_MAIN_NS,
-        MC_NS,
-    },
+    helper::const_str::{DRAWING_MAIN_NS, MC_NS},
     structs::Relationships,
     writer::{
-        driver::{
-            write_end_tag,
-            write_start_tag,
-        },
+        driver::{write_end_tag, write_start_tag},
         relationships::PartRelationships,
     },
 };
@@ -329,10 +313,7 @@ impl DrawingAnchor {
 
     #[must_use]
     pub fn image_data_base64(&self) -> String {
-        use base64::{
-            Engine as _,
-            engine::general_purpose::STANDARD,
-        };
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
         STANDARD.encode(self.image_data())
     }
 
@@ -364,10 +345,10 @@ impl DrawingAnchor {
 pub struct AlternateAnchors {
     /// The prefixes of the namespaces a program must know to read the
     /// anchors (`a14`; of an `mc:Choice`).
-    requires:   String,
+    requires: String,
     /// The namespaces the element declares (those `requires` names).
     namespaces: Vec<(String, String)>,
-    anchors:    Vec<DrawingAnchor>,
+    anchors: Vec<DrawingAnchor>,
 }
 
 impl AlternateAnchors {
@@ -490,11 +471,11 @@ impl AlternateAnchors {
 #[derive(Clone, Debug, Default)]
 pub struct AlternateContent {
     /// Its `mc:Choice` elements (Excel writes one).
-    choices:  Vec<AlternateAnchors>,
+    choices: Vec<AlternateAnchors>,
     /// Its `mc:Fallback` (`None`: it has none).
     fallback: Option<AlternateAnchors>,
     /// The parts what its anchors hold refer to.
-    parts:    Option<Box<AnchorParts>>,
+    parts: Option<Box<AnchorParts>>,
 }
 
 impl AlternateContent {

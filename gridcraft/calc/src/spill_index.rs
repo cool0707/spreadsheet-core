@@ -47,7 +47,12 @@ pub(crate) struct SpillIndex {
 }
 
 fn tile_span(rect: &RangeRef) -> (u32, u32, u32, u32) {
-    (rect.start.row / TILE, rect.end.row / TILE, rect.start.col / TILE, rect.end.col / TILE)
+    (
+        rect.start.row / TILE,
+        rect.end.row / TILE,
+        rect.start.col / TILE,
+        rect.end.col / TILE,
+    )
 }
 
 fn tile_count(rect: &RangeRef) -> u64 {
@@ -58,7 +63,10 @@ fn tile_count(rect: &RangeRef) -> u64 {
 /// Whether registering `areas` in tiles costs less than checking each of them against each of
 /// `lookups` cells would: a few tile entries cost about one containment check each. A tall or
 /// wide area is not registered at all (see `BIG_AREA_TILES`) and so costs nothing here.
-pub(crate) fn indexing_pays<'a>(areas: impl ExactSizeIterator<Item = &'a RangeRef>, lookups: usize) -> bool {
+pub(crate) fn indexing_pays<'a>(
+    areas: impl ExactSizeIterator<Item = &'a RangeRef>,
+    lookups: usize,
+) -> bool {
     const TILE_COST: u64 = 16;
     let budget = (lookups as u64).saturating_mul(areas.len() as u64) / TILE_COST;
     let mut tiles = 0u64;
@@ -79,15 +87,23 @@ impl SpillIndex {
     /// Whether any area is indexed on `sheet`.
     #[cfg(test)]
     pub(crate) fn has_sheet(&self, sheet: usize) -> bool {
-        self.sheets.get(&sheet).is_some_and(|s| !s.entries.is_empty())
+        self.sheets
+            .get(&sheet)
+            .is_some_and(|s| !s.entries.is_empty())
     }
 
     /// Indexes the area an array of `rows` x `cols` anchored at `anchor` covers (replacing the
     /// one already indexed for that anchor).
     pub(crate) fn insert(&mut self, (sheet, anchor): Key, rows: usize, cols: usize) {
-        let end =
-            CellRef::new(anchor.row.saturating_add((rows as u32).saturating_sub(1)), anchor.col.saturating_add((cols as u32).saturating_sub(1)));
-        self.insert_rect((sheet, anchor), RangeRef::new(anchor, end), rows == 0 || cols == 0);
+        let end = CellRef::new(
+            anchor.row.saturating_add((rows as u32).saturating_sub(1)),
+            anchor.col.saturating_add((cols as u32).saturating_sub(1)),
+        );
+        self.insert_rect(
+            (sheet, anchor),
+            RangeRef::new(anchor, end),
+            rows == 0 || cols == 0,
+        );
     }
 
     /// Indexes an area given as a range.
@@ -108,8 +124,12 @@ impl SpillIndex {
     }
 
     pub(crate) fn remove(&mut self, (sheet, anchor): Key) {
-        let Some(areas) = self.sheets.get_mut(&sheet) else { return };
-        let Some(old) = areas.entries.remove(&anchor) else { return };
+        let Some(areas) = self.sheets.get_mut(&sheet) else {
+            return;
+        };
+        let Some(old) = areas.entries.remove(&anchor) else {
+            return;
+        };
         if tile_count(&old.rect) > BIG_AREA_TILES {
             areas.big.retain(|a| *a != anchor);
             return;
@@ -129,8 +149,13 @@ impl SpillIndex {
 
     /// The areas that cover `c`.
     pub(crate) fn covering(&self, sheet: usize, c: CellRef) -> Covering {
-        let Some(areas) = self.sheets.get(&sheet) else { return Covering::None };
-        let in_tile = areas.tiles.get(&(c.row / TILE, c.col / TILE)).map_or(&[][..], |l| l.as_slice());
+        let Some(areas) = self.sheets.get(&sheet) else {
+            return Covering::None;
+        };
+        let in_tile = areas
+            .tiles
+            .get(&(c.row / TILE, c.col / TILE))
+            .map_or(&[][..], |l| l.as_slice());
         let mut found = Covering::None;
         for a in in_tile.iter().chain(&areas.big) {
             if let Some(e) = areas.entries.get(a)
@@ -150,21 +175,39 @@ impl SpillIndex {
     /// anchor cell), sorted by anchor.
     pub(crate) fn meeting(&self, sheet: usize, range: RangeRef, out: &mut Vec<CellRef>) {
         out.clear();
-        let Some(areas) = self.sheets.get(&sheet) else { return };
+        let Some(areas) = self.sheets.get(&sheet) else {
+            return;
+        };
         let (r0, r1, c0, c1) = tile_span(&range);
         let touched = u64::from(r1 - r0 + 1) * u64::from(c1 - c0 + 1);
         if touched > 4 * areas.entries.len() as u64 + 16 {
             // A range wider than the areas are many: look at each area once.
-            out.extend(areas.entries.iter().filter(|(_, e)| e.rect.intersects(&range)).map(|(a, _)| *a));
+            out.extend(
+                areas
+                    .entries
+                    .iter()
+                    .filter(|(_, e)| e.rect.intersects(&range))
+                    .map(|(a, _)| *a),
+            );
         } else {
             for tr in r0..=r1 {
                 for tc in c0..=c1 {
                     if let Some(list) = areas.tiles.get(&(tr, tc)) {
-                        out.extend(list.iter().copied().filter(|a| areas.entries.get(a).is_some_and(|e| e.rect.intersects(&range))));
+                        out.extend(list.iter().copied().filter(|a| {
+                            areas
+                                .entries
+                                .get(a)
+                                .is_some_and(|e| e.rect.intersects(&range))
+                        }));
                     }
                 }
             }
-            out.extend(areas.big.iter().copied().filter(|a| areas.entries.get(a).is_some_and(|e| e.rect.intersects(&range))));
+            out.extend(areas.big.iter().copied().filter(|a| {
+                areas
+                    .entries
+                    .get(a)
+                    .is_some_and(|e| e.rect.intersects(&range))
+            }));
         }
         out.sort_unstable();
         out.dedup();
@@ -172,7 +215,11 @@ impl SpillIndex {
 
     /// The rectangle indexed for `anchor` and whether it covers no cells.
     pub(crate) fn area(&self, sheet: usize, anchor: CellRef) -> Option<(RangeRef, bool)> {
-        self.sheets.get(&sheet)?.entries.get(&anchor).map(|e| (e.rect, e.empty))
+        self.sheets
+            .get(&sheet)?
+            .entries
+            .get(&anchor)
+            .map(|e| (e.rect, e.empty))
     }
 }
 
@@ -219,11 +266,16 @@ mod tests {
         ix.meeting(0, RangeRef::new(at(5, 0), at(6, 3)), &mut hits);
         assert_eq!(hits, vec![at(0, 0)]);
         ix.remove((0, at(0, 0)));
-        assert!(matches!(ix.covering(0, at(900_000, 0)), Covering::None) && ix.sheets[&0].big.is_empty());
+        assert!(
+            matches!(ix.covering(0, at(900_000, 0)), Covering::None)
+                && ix.sheets[&0].big.is_empty()
+        );
         // Registering a big area costs nothing (lookups test it directly), so a small paste still indexes next to many small areas.
         assert!(indexing_pays([column].iter(), 17));
         // Many small areas pay back for a paste of a hundred cells, but not for a handful.
-        let small: Vec<RangeRef> = (0..1_000).map(|i| RangeRef::new(at(i * 3, 0), at(i * 3 + 2, 0))).collect();
+        let small: Vec<RangeRef> = (0..1_000)
+            .map(|i| RangeRef::new(at(i * 3, 0), at(i * 3 + 2, 0)))
+            .collect();
         assert!(indexing_pays(small.iter(), 100));
         assert!(!indexing_pays(small.iter(), 17));
     }
@@ -240,7 +292,8 @@ mod tests {
             (seed >> 11) as u32 % n
         };
         let mut ix = SpillIndex::default();
-        let mut model: std::collections::BTreeMap<(usize, CellRef), (RangeRef, bool)> = Default::default();
+        let mut model: std::collections::BTreeMap<(usize, CellRef), (RangeRef, bool)> =
+            Default::default();
         for step in 0..3_000 {
             let sheet = next(2) as usize;
             let anchor = at(next(400) * 5, next(40) * 3);
@@ -257,8 +310,14 @@ mod tests {
                     _ => (1 + next(60) as usize, 1 + next(40) as usize),
                 };
                 ix.insert((sheet, anchor), rows, cols);
-                let end = at(anchor.row + (rows as u32).saturating_sub(1), anchor.col + (cols as u32).saturating_sub(1));
-                model.insert((sheet, anchor), (RangeRef::new(anchor, end), rows == 0 || cols == 0));
+                let end = at(
+                    anchor.row + (rows as u32).saturating_sub(1),
+                    anchor.col + (cols as u32).saturating_sub(1),
+                );
+                model.insert(
+                    (sheet, anchor),
+                    (RangeRef::new(anchor, end), rows == 0 || cols == 0),
+                );
             }
             if step % 7 != 0 {
                 continue;
@@ -266,17 +325,27 @@ mod tests {
             let sheet = next(3) as usize;
             for _ in 0..20 {
                 let cell = at(next(2_100), next(130));
-                let want: Vec<CellRef> =
-                    model.iter().filter(|((s, _), (r, e))| *s == sheet && !e && r.contains(cell)).map(|((_, a), _)| *a).collect();
+                let want: Vec<CellRef> = model
+                    .iter()
+                    .filter(|((s, _), (r, e))| *s == sheet && !e && r.contains(cell))
+                    .map(|((_, a), _)| *a)
+                    .collect();
                 match ix.covering(sheet, cell) {
                     Covering::None => assert!(want.is_empty(), "{cell:?}"),
                     Covering::One(a) => assert_eq!(want, vec![a], "{cell:?}"),
                     Covering::Many => assert!(want.len() > 1, "{cell:?}"),
                 }
                 let (r0, c0) = (next(2_100), next(130));
-                let (tall, wide) = (if next(5) == 0 { 3_000 } else { 40 }, if next(5) == 0 { 130 } else { 20 });
+                let (tall, wide) = (
+                    if next(5) == 0 { 3_000 } else { 40 },
+                    if next(5) == 0 { 130 } else { 20 },
+                );
                 let range = RangeRef::new(at(r0, c0), at(r0 + next(tall), c0 + next(wide)));
-                let want: Vec<CellRef> = model.iter().filter(|((s, _), (r, _))| *s == sheet && r.intersects(&range)).map(|((_, a), _)| *a).collect();
+                let want: Vec<CellRef> = model
+                    .iter()
+                    .filter(|((s, _), (r, _))| *s == sheet && r.intersects(&range))
+                    .map(|((_, a), _)| *a)
+                    .collect();
                 let mut got = Vec::new();
                 ix.meeting(sheet, range, &mut got);
                 assert_eq!(got, want, "{range:?}");

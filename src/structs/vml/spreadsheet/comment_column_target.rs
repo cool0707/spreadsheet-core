@@ -4,15 +4,8 @@ use quick_xml::Writer;
 
 use crate::{
     structs::UInt32Value,
-    tree::{
-        Node,
-        Tree,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-        write_text_node,
-    },
+    tree::{Node, Tree},
+    writer::driver::{write_end_tag, write_start_tag, write_text_node},
 };
 
 #[derive(Clone, Default, Debug)]

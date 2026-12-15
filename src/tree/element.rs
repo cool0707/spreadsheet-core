@@ -3,22 +3,9 @@
 //! program draws need (drawings, charts, VML, themes, relationships), read
 //! with [`Tree::read`] and its kin.
 
-use std::{
-    borrow::Cow,
-    fmt,
-};
+use std::{borrow::Cow, fmt};
 
-use super::{
-    CDATA,
-    NAMES,
-    Name,
-    Node,
-    TEXT,
-    Tree,
-    XMLNS,
-    at,
-    following,
-};
+use super::{CDATA, NAMES, Name, Node, TEXT, Tree, XMLNS, at, following};
 
 /// An element of a [`Tree`], for reading: a place in the tree it borrows.
 /// Names are local names (without the prefix), of elements and of
@@ -27,7 +14,7 @@ use super::{
 pub struct Element<'a> {
     tree: &'a Tree,
     /// Its place in the nodes of the tree.
-    at:   u32,
+    at: u32,
 }
 
 impl fmt::Debug for Element<'_> {
@@ -122,7 +109,7 @@ impl<'a> Element<'a> {
         let p = self.tree.nodes[at(self.at)].parent;
         (p != 0 && self.tree.nodes[at(p)].tag < NAMES).then_some(Element {
             tree: self.tree,
-            at:   p,
+            at: p,
         })
     }
 

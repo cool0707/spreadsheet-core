@@ -1,9 +1,4 @@
-use crate::structs::{
-    PartStore,
-    Relationships,
-    Worksheet,
-    drawing::spreadsheet::read_drawing,
-};
+use crate::structs::{PartStore, Relationships, Worksheet, drawing::spreadsheet::read_drawing};
 
 pub(crate) fn read(
     worksheet: &mut Worksheet,

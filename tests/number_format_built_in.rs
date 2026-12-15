@@ -1,15 +1,8 @@
 //! `NumberingFormat::is_built_in`: whether the file names a format by its
 //! id alone, or defines it in its `numFmts` (even under a built-in id).
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
+use umya_spreadsheet::{reader, writer};
 
 fn rewrite_styles(file: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(file)).unwrap();

@@ -1,17 +1,8 @@
 //! What-if data table formulas (`t="dataTable"`) must keep their range and
 //! input cells when a workbook is read and saved again.
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    CellFormulaValues,
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{CellFormulaValues, Workbook, reader, writer};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

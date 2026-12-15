@@ -2,39 +2,23 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    ConnectionShape,
-    GroupShapeProperties,
-    NonVisualGroupShapeProperties,
-    Picture,
-    Shape,
-};
+use super::{ConnectionShape, GroupShapeProperties, NonVisualGroupShapeProperties, Picture, Shape};
 use crate::{
     reader::driver::xml_read_loop,
-    structs::{
-        MediaObject,
-        Relationships,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    structs::{MediaObject, Relationships},
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct GroupShape {
     non_visual_group_shape_properties: NonVisualGroupShapeProperties,
-    group_shape_properties:            GroupShapeProperties,
+    group_shape_properties: GroupShapeProperties,
     /// What it groups, in the order drawn (the last on top).
-    items:                             Vec<GroupItem>,
+    items: Vec<GroupItem>,
 }
 
 /// A thing in a group (`xdr:grpSp`).

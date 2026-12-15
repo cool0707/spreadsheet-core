@@ -36,7 +36,12 @@ struct Unit {
 }
 
 const fn u(names: &'static [&'static str], dim: Dim, factor: f64, pre: Pre) -> Unit {
-    Unit { names, dim, factor, pre }
+    Unit {
+        names,
+        dim,
+        factor,
+        pre,
+    }
 }
 
 const IN: f64 = 0.0254;
@@ -66,10 +71,20 @@ const UNITS: &[Unit] = &[
     u(&["ozm"], Dim::Mass, 28.349_523_125, Pre::No),
     u(&["grain"], Dim::Mass, 0.064_798_91, Pre::No),
     u(&["cwt", "shweight"], Dim::Mass, 45_359.237, Pre::No),
-    u(&["uk_cwt", "lcwt", "hweight"], Dim::Mass, 50_802.345_44, Pre::No),
+    u(
+        &["uk_cwt", "lcwt", "hweight"],
+        Dim::Mass,
+        50_802.345_44,
+        Pre::No,
+    ),
     u(&["stone"], Dim::Mass, 6_350.293_18, Pre::No),
     u(&["ton"], Dim::Mass, 907_184.74, Pre::No),
-    u(&["uk_ton", "LTON", "brton"], Dim::Mass, 1_016_046.908_8, Pre::No),
+    u(
+        &["uk_ton", "LTON", "brton"],
+        Dim::Mass,
+        1_016_046.908_8,
+        Pre::No,
+    ),
     // Length (metre)
     u(&["m"], Dim::Length, 1.0, Pre::Si(1)),
     u(&["mi"], Dim::Length, MI, Pre::No),
@@ -80,7 +95,12 @@ const UNITS: &[Unit] = &[
     u(&["ang"], Dim::Length, 1e-10, Pre::Si(1)),
     u(&["ell"], Dim::Length, 1.143, Pre::No),
     u(&["ly"], Dim::Length, LY, Pre::Si(1)),
-    u(&["parsec", "pc"], Dim::Length, 30_856_775_814_913_673.0, Pre::Si(1)),
+    u(
+        &["parsec", "pc"],
+        Dim::Length,
+        30_856_775_814_913_673.0,
+        Pre::Si(1),
+    ),
     u(&["Picapt", "Pica"], Dim::Length, PICA_PT, Pre::No),
     u(&["pica"], Dim::Length, PICA, Pre::No),
     u(&["survey_mi"], Dim::Length, 1_609.347_218_694_437, Pre::No),
@@ -145,7 +165,12 @@ const UNITS: &[Unit] = &[
     u(&["in3"], Dim::Volume, IN * IN * IN, Pre::No),
     u(&["ang3"], Dim::Volume, 1e-30, Pre::Si(3)),
     u(&["ly3"], Dim::Volume, LY * LY * LY, Pre::No),
-    u(&["Picapt3", "Pica3"], Dim::Volume, PICA_PT * PICA_PT * PICA_PT, Pre::No),
+    u(
+        &["Picapt3", "Pica3"],
+        Dim::Volume,
+        PICA_PT * PICA_PT * PICA_PT,
+        Pre::No,
+    ),
     u(&["barrel"], Dim::Volume, 0.158_987_294_928, Pre::No),
     u(&["bushel"], Dim::Volume, 0.035_239_070_166_88, Pre::No),
     u(&["MTON"], Dim::Volume, 1.132_673_863_68, Pre::No),

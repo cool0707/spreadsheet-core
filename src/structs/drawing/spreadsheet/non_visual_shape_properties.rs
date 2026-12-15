@@ -2,33 +2,23 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
 use super::NonVisualDrawingProperties;
 use crate::{
-    reader::driver::{
-        get_attribute_value,
-        xml_read_loop,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    reader::driver::{get_attribute_value, xml_read_loop},
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct NonVisualShapeProperties {
     non_visual_drawing_properties: NonVisualDrawingProperties,
     /// The attributes of `xdr:cNvSpPr` (`txBox="1"` for a text box), as read.
-    shape_attributes:              Vec<(Box<str>, Box<str>)>,
+    shape_attributes: Vec<(Box<str>, Box<str>)>,
     /// The attributes of its `a:spLocks`, as read.
-    shape_locks:                   Option<Vec<(Box<str>, Box<str>)>>,
+    shape_locks: Option<Vec<(Box<str>, Box<str>)>>,
 }
 
 fn attributes_of(e: &BytesStart) -> Vec<(Box<str>, Box<str>)> {

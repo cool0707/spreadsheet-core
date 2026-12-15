@@ -1,6 +1,13 @@
 //! The Excel formula language: tokenizer, parser, syntax tree, printer (A1 and R1C1) and
 //! reference adjustment for copy/fill and structural edits.
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 #![forbid(unsafe_code)]
 
 pub mod adjust;
@@ -12,8 +19,13 @@ pub mod printer;
 // xljs: the shape of a formula, for formulas that share one tree.
 pub mod shape;
 
-pub use ast::{Anchor, BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, TrimMode, UnOp};
-pub use parser::{MAX_FORMULA_LEN, ParseError, normalize_function_name, parse, parse_closing_parens, parse_name, parse_tokens};
+pub use ast::{
+    Anchor, BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, TrimMode, UnOp,
+};
+pub use parser::{
+    MAX_FORMULA_LEN, ParseError, normalize_function_name, parse, parse_closing_parens, parse_name,
+    parse_tokens,
+};
 pub use printer::{Dialect, print, print_r1c1, print_with, quote_sheet};
 pub use shape::Shift;
 

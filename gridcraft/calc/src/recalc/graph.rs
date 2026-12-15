@@ -68,7 +68,13 @@ pub(super) struct Intervals<T> {
 
 impl<T> Default for Intervals<T> {
     fn default() -> Self {
-        Intervals { items: Vec::new(), dead: Vec::new(), dead_count: 0, max_end: Vec::new(), pending: BTreeSet::new() }
+        Intervals {
+            items: Vec::new(),
+            dead: Vec::new(),
+            dead_count: 0,
+            max_end: Vec::new(),
+            pending: BTreeSet::new(),
+        }
     }
 }
 
@@ -110,8 +116,15 @@ impl<T: Copy + Ord> Intervals<T> {
         if self.pending.len() <= PENDING && self.dead_count <= (self.items.len() / 2).max(PENDING) {
             return;
         }
-        let mut all: Vec<(u32, u32, T)> = Vec::with_capacity(self.items.len() - self.dead_count + self.pending.len());
-        all.extend(self.items.iter().zip(&self.dead).filter(|(_, d)| !**d).map(|(it, _)| *it));
+        let mut all: Vec<(u32, u32, T)> =
+            Vec::with_capacity(self.items.len() - self.dead_count + self.pending.len());
+        all.extend(
+            self.items
+                .iter()
+                .zip(&self.dead)
+                .filter(|(_, d)| !**d)
+                .map(|(it, _)| *it),
+        );
         all.extend(std::mem::take(&mut self.pending));
         // Two sorted runs: the stable sort merges them in linear time.
         all.sort();
@@ -124,7 +137,11 @@ impl<T: Copy + Ord> Intervals<T> {
             }
         }
         for i in (1..size).rev() {
-            let m = max_end.get(2 * i).copied().unwrap_or(0).max(max_end.get(2 * i + 1).copied().unwrap_or(0));
+            let m = max_end
+                .get(2 * i)
+                .copied()
+                .unwrap_or(0)
+                .max(max_end.get(2 * i + 1).copied().unwrap_or(0));
             if let Some(slot) = max_end.get_mut(i) {
                 *slot = m;
             }
@@ -156,7 +173,13 @@ impl<T: Copy + Ord> Intervals<T> {
     /// all. `f` answers whether it took the entry; one it declines is offered again later.
     /// `taken` belongs to this index as it is now; start it empty. Pending insertions (a few at
     /// most after [`Intervals::settle`]) are offered every time.
-    pub(super) fn query_untaken(&self, a: u32, b: u32, taken: &mut Vec<bool>, f: &mut dyn FnMut(&T) -> bool) {
+    pub(super) fn query_untaken(
+        &self,
+        a: u32,
+        b: u32,
+        taken: &mut Vec<bool>,
+        f: &mut dyn FnMut(&T) -> bool,
+    ) {
         for it in &self.pending {
             if it.0 <= b && it.1 >= a {
                 f(&it.2);
@@ -174,7 +197,16 @@ impl<T: Copy + Ord> Intervals<T> {
 
     /// Returns whether everything under `node` has now been reported (or is dead).
     #[allow(clippy::too_many_arguments)]
-    fn walk_untaken(&self, node: usize, lo: usize, hi: usize, p: usize, a: u32, taken: &mut [bool], f: &mut dyn FnMut(&T) -> bool) -> bool {
+    fn walk_untaken(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        p: usize,
+        a: u32,
+        taken: &mut [bool],
+        f: &mut dyn FnMut(&T) -> bool,
+    ) -> bool {
         if taken.get(node).copied().unwrap_or(true) {
             return true;
         }
@@ -199,7 +231,15 @@ impl<T: Copy + Ord> Intervals<T> {
         done
     }
 
-    fn walk(&self, node: usize, lo: usize, hi: usize, p: usize, a: u32, f: &mut dyn FnMut(&T)) -> usize {
+    fn walk(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        p: usize,
+        a: u32,
+        f: &mut dyn FnMut(&T),
+    ) -> usize {
         if lo >= p || self.max_end.get(node).is_none_or(|m| *m < a) {
             return 1;
         }
@@ -239,7 +279,11 @@ pub struct Graph {
 }
 
 /// A formula's precedents split by shape: single cells, column intervals and wide ranges.
-type Entries = (Vec<Key>, Vec<(usize, u32, u32, u32)>, Vec<(usize, RangeRef)>);
+type Entries = (
+    Vec<Key>,
+    Vec<(usize, u32, u32, u32)>,
+    Vec<(usize, RangeRef)>,
+);
 
 impl Graph {
     pub fn len(&self) -> usize {
@@ -284,7 +328,11 @@ impl Graph {
             self.unsettled_cols.insert((s, c));
         }
         for (s, r) in wide {
-            self.wide_deps.entry(s).or_default().insert(r.start.row, r.end.row, (r.start.col, r.end.col, k));
+            self.wide_deps.entry(s).or_default().insert(
+                r.start.row,
+                r.end.row,
+                (r.start.col, r.end.col, k),
+            );
             self.unsettled_wide.insert(s);
         }
         if node.dynamic {
@@ -294,7 +342,9 @@ impl Graph {
     }
 
     pub(super) fn remove(&mut self, k: Key) {
-        let Some(old) = self.nodes.remove(&k) else { return };
+        let Some(old) = self.nodes.remove(&k) else {
+            return;
+        };
         let (cells, cols, wide) = Self::entries(&old.areas);
         for c in cells {
             if let Some(v) = self.cell_deps.get_mut(&c) {
@@ -361,25 +411,41 @@ impl Graph {
     /// same `taken` already listed. A walk over many changed cells that a few broad ranges cover
     /// then lists those formulas once, instead of once per cell (which squared the work). The
     /// graph must not change while `taken` is in use.
-    pub(super) fn dependents_untaken(&self, sheet: usize, c: CellRef, taken: &mut Taken, out: &mut Vec<Key>) {
+    pub(super) fn dependents_untaken(
+        &self,
+        sheet: usize,
+        c: CellRef,
+        taken: &mut Taken,
+        out: &mut Vec<Key>,
+    ) {
         if let Some(v) = self.cell_deps.get(&(sheet, c)) {
             out.extend(v.iter().copied());
         }
         if let Some(v) = self.col_deps.get(&(sheet, c.col)) {
-            v.query_untaken(c.row, c.row, taken.cols.entry((sheet, c.col)).or_default(), &mut |k| {
-                out.push(*k);
-                true
-            });
+            v.query_untaken(
+                c.row,
+                c.row,
+                taken.cols.entry((sheet, c.col)).or_default(),
+                &mut |k| {
+                    out.push(*k);
+                    true
+                },
+            );
         }
         if let Some(v) = self.wide_deps.get(&sheet) {
             // A wide entry is taken once it covers the cell's column too.
-            v.query_untaken(c.row, c.row, taken.wide.entry(sheet).or_default(), &mut |(c0, c1, k)| {
-                let hit = *c0 <= c.col && c.col <= *c1;
-                if hit {
-                    out.push(*k);
-                }
-                hit
-            });
+            v.query_untaken(
+                c.row,
+                c.row,
+                taken.wide.entry(sheet).or_default(),
+                &mut |(c0, c1, k)| {
+                    let hit = *c0 <= c.col && c.col <= *c1;
+                    if hit {
+                        out.push(*k);
+                    }
+                    hit
+                },
+            );
         }
     }
 
@@ -423,6 +489,9 @@ impl Graph {
 
     /// Precedent areas of a formula cell (for Trace Precedents).
     pub fn precedents_of(&self, k: Key) -> Vec<Area> {
-        self.nodes.get(&k).map(|n| n.areas.clone()).unwrap_or_default()
+        self.nodes
+            .get(&k)
+            .map(|n| n.areas.clone())
+            .unwrap_or_default()
     }
 }

@@ -2,33 +2,21 @@ use std::io::Cursor;
 
 use quick_xml::Writer;
 
-use super::shape::{
-    read_unknown,
-    write_leaf,
-};
+use super::shape::{read_unknown, write_leaf};
 use crate::{
-    structs::{
-        MediaObject,
-        Relationships,
-        StringValue,
-        TrueFalseValue,
-    },
-    tree::{
-        Node,
-        Tree,
-        Unknown,
-    },
+    structs::{MediaObject, Relationships, StringValue, TrueFalseValue},
+    tree::{Node, Tree, Unknown},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Fill {
-    color:      StringValue,
-    color_2:    StringValue,
-    on:         TrueFalseValue,
+    color: StringValue,
+    color_2: StringValue,
+    on: TrueFalseValue,
     focus_size: StringValue,
-    image:      Option<MediaObject>,
+    image: Option<MediaObject>,
     /// The attributes and children it does not read.
-    unknown:    Unknown,
+    unknown: Unknown,
 }
 
 impl Fill {

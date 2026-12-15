@@ -2,35 +2,25 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    rgb_color_model_hex::RgbColorModelHex,
-    scheme_color::SchemeColor,
-};
+use super::{rgb_color_model_hex::RgbColorModelHex, scheme_color::SchemeColor};
 use crate::{
     drawing::SystemColor,
     reader::driver::xml_read_loop,
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct SolidFill {
-    scheme_color:        Option<Box<SchemeColor>>,
+    scheme_color: Option<Box<SchemeColor>>,
     rgb_color_model_hex: Option<Box<RgbColorModelHex>>,
-    system_color:        Option<Box<SystemColor>>,
+    system_color: Option<Box<SystemColor>>,
     /// A color of another kind (`a:prstClr`, `a:scrgbClr`, `a:hslClr`),
     /// as read.
-    unknown:             crate::tree::Unknown,
+    unknown: crate::tree::Unknown,
 }
 
 impl SolidFill {

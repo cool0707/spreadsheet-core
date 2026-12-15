@@ -4,24 +4,11 @@ use quick_xml::Writer;
 
 use super::{
     XlsxError,
-    driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    driver::{write_end_tag, write_start_tag},
 };
 use crate::{
-    helper::const_str::{
-        EXCEL_NS,
-        OFFICE_NS,
-        PKG_VML_DRAWING_RELS,
-        VML_NS,
-    },
-    structs::{
-        OleObject,
-        Worksheet,
-        WriterManager,
-        vml::Shape,
-    },
+    helper::const_str::{EXCEL_NS, OFFICE_NS, PKG_VML_DRAWING_RELS, VML_NS},
+    structs::{OleObject, Worksheet, WriterManager, vml::Shape},
     writer::relationships::PartRelationships,
 };
 
@@ -381,11 +368,11 @@ pub(crate) fn ole_shapes_xml(worksheet: &Worksheet) -> Vec<Vec<u8>> {
 pub(crate) struct ShapeIds {
     /// All of them: the embedded objects', the controls', the frames' of
     /// the notes.
-    pub(crate) taken:    Vec<usize>,
+    pub(crate) taken: Vec<usize>,
     /// Those of the frames of the notes, in the order of the notes.
     pub(crate) comments: Vec<usize>,
     /// The blocks of 1024 numbers they are in (`o:idmap`), in order.
-    pub(crate) blocks:   Vec<u32>,
+    pub(crate) blocks: Vec<u32>,
 }
 
 /// The controls as read, the embedded objects ([`ole_shape_ids`]) and the

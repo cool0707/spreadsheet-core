@@ -1,4 +1,7 @@
-use super::{Arg, C, CellError, R, Value, arg, array_numbers, array_val, as_array, has, num, num_val, opt_num};
+use super::{
+    Arg, C, CellError, R, Value, arg, array_numbers, array_val, as_array, has, num, num_val,
+    opt_num,
+};
 
 // ---------------------------------------------------------------------------------------------
 // Basic helpers over number lists
@@ -62,11 +65,24 @@ pub(super) fn median(v: Vec<f64>) -> R<f64> {
     let n = v.len();
     if sorted_if_monotone(&mut v) {
         let hi = v.get(n / 2).copied().unwrap_or(0.0);
-        return if n % 2 == 1 { Ok(hi) } else { Ok(v.get(n / 2 - 1).copied().unwrap_or(0.0).midpoint(hi)) };
+        return if n % 2 == 1 {
+            Ok(hi)
+        } else {
+            Ok(v.get(n / 2 - 1).copied().unwrap_or(0.0).midpoint(hi))
+        };
     }
     let (lower, hi, _) = v.select_nth_unstable_by(n / 2, f64::total_cmp);
     let hi = *hi;
-    if n % 2 == 1 { Ok(hi) } else { Ok(lower.iter().copied().max_by(f64::total_cmp).unwrap_or(0.0).midpoint(hi)) }
+    if n % 2 == 1 {
+        Ok(hi)
+    } else {
+        Ok(lower
+            .iter()
+            .copied()
+            .max_by(f64::total_cmp)
+            .unwrap_or(0.0)
+            .midpoint(hi))
+    }
 }
 
 /// Values occurring at least twice, ordered by first occurrence, with their (equal, maximal) count.
@@ -98,7 +114,11 @@ fn modes(v: &[f64]) -> Vec<f64> {
     if best < 2 {
         return Vec::new();
     }
-    counts.into_iter().filter(|e| e.1 == best).map(|e| e.0).collect()
+    counts
+        .into_iter()
+        .filter(|e| e.1 == best)
+        .map(|e| e.0)
+        .collect()
 }
 
 pub(super) fn mode_sngl(v: &[f64]) -> R<f64> {
@@ -135,15 +155,27 @@ pub(super) fn mode_numbers(args: &[Arg]) -> R<Vec<f64>> {
 }
 
 fn product(v: &[f64]) -> f64 {
-    if v.is_empty() { 0.0 } else { v.iter().product() }
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().product()
+    }
 }
 
 pub(super) fn min_of(v: &[f64]) -> f64 {
-    if v.is_empty() { 0.0 } else { v.iter().copied().fold(f64::INFINITY, f64::min) }
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().copied().fold(f64::INFINITY, f64::min)
+    }
 }
 
 pub(super) fn max_of(v: &[f64]) -> f64 {
-    if v.is_empty() { 0.0 } else { v.iter().copied().fold(f64::NEG_INFINITY, f64::max) }
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+    }
 }
 
 /// k-th largest (k is rounded up like Excel).
@@ -346,7 +378,8 @@ pub(super) fn counta_impl(a: &[Arg]) -> f64 {
 
 pub(super) fn countblank(a: &[Arg], _: C) -> R<Value> {
     let v = &arg(a, 0)?.value;
-    let blank = |x: &Value| matches!(x, Value::Empty) || matches!(x, Value::Text(t) if t.is_empty());
+    let blank =
+        |x: &Value| matches!(x, Value::Empty) || matches!(x, Value::Text(t) if t.is_empty());
     let c = match v {
         Value::Array(arr) => arr.iter().filter(|x| blank(x)).count(),
         x => usize::from(blank(x)),
@@ -379,7 +412,10 @@ pub(super) fn rank_impl(a: &[Arg], avg: bool) -> R<Value> {
     if eq == 0 {
         return Err(CellError::NA);
     }
-    let before = v.iter().filter(|&&y| if asc { y < x } else { y > x }).count();
+    let before = v
+        .iter()
+        .filter(|&&y| if asc { y < x } else { y > x })
+        .count();
     let r = before as f64 + 1.0;
     num_val(if avg { r + (eq as f64 - 1.0) / 2.0 } else { r })
 }
@@ -395,7 +431,10 @@ pub(super) fn percentrank_impl(a: &[Arg], exc: bool) -> R<Value> {
     if sig >= 309.0 {
         return Err(CellError::Div0);
     }
-    let (first, last) = (s.first().copied().unwrap_or(0.0), s.last().copied().unwrap_or(0.0));
+    let (first, last) = (
+        s.first().copied().unwrap_or(0.0),
+        s.last().copied().unwrap_or(0.0),
+    );
     if x < first || x > last {
         return Err(CellError::NA);
     }
@@ -413,8 +452,16 @@ pub(super) fn percentrank_impl(a: &[Arg], exc: bool) -> R<Value> {
     let r = if s.contains(&x) {
         rank_of(x)
     } else {
-        let lo = s.iter().copied().filter(|&y| y < x).fold(f64::NEG_INFINITY, f64::max);
-        let hi = s.iter().copied().filter(|&y| y > x).fold(f64::INFINITY, f64::min);
+        let lo = s
+            .iter()
+            .copied()
+            .filter(|&y| y < x)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let hi = s
+            .iter()
+            .copied()
+            .filter(|&y| y > x)
+            .fold(f64::INFINITY, f64::min);
         let (rl, rh) = (rank_of(lo), rank_of(hi));
         rl + (x - lo) / (hi - lo) * (rh - rl)
     };
@@ -449,7 +496,8 @@ pub(super) fn kurt(v: &[f64]) -> R<f64> {
         return Err(CellError::Div0);
     }
     let sum4: f64 = v.iter().map(|x| ((x - m) / s).powi(4)).sum();
-    Ok(n * (n + 1.0) / ((n - 1.0) * (n - 2.0) * (n - 3.0)) * sum4 - 3.0 * (n - 1.0).powi(2) / ((n - 2.0) * (n - 3.0)))
+    Ok(n * (n + 1.0) / ((n - 1.0) * (n - 2.0) * (n - 3.0)) * sum4
+        - 3.0 * (n - 1.0).powi(2) / ((n - 2.0) * (n - 3.0)))
 }
 
 pub(super) fn skew(v: &[f64]) -> R<f64> {
@@ -507,13 +555,24 @@ pub(super) fn frequency(a: &[Arg], _: C) -> R<Value> {
         return col_value(vec![data.len() as f64]);
     }
     // a NaN bin equals no value (and would break the ascending order searched below)
-    let mut order: Vec<usize> = (0..bins.len()).filter(|&i| bins.get(i).is_some_and(|b| !b.is_nan())).collect();
-    order.sort_by(|&i, &j| bins.get(i).copied().unwrap_or(0.0).total_cmp(&bins.get(j).copied().unwrap_or(0.0)));
+    let mut order: Vec<usize> = (0..bins.len())
+        .filter(|&i| bins.get(i).is_some_and(|b| !b.is_nan()))
+        .collect();
+    order.sort_by(|&i, &j| {
+        bins.get(i)
+            .copied()
+            .unwrap_or(0.0)
+            .total_cmp(&bins.get(j).copied().unwrap_or(0.0))
+    });
     let mut counts = vec![0.0; bins.len() + 1];
     for x in data {
         // `order` sorts the bins ascending, so the bins `x` exceeds come first: binary search for
         // the first bin at or above `x` (the first of equal bins, as a linear scan would find).
-        let pos = if x.is_nan() { order.len() } else { order.partition_point(|&i| bins.get(i).copied().unwrap_or(f64::INFINITY) < x) };
+        let pos = if x.is_nan() {
+            order.len()
+        } else {
+            order.partition_point(|&i| bins.get(i).copied().unwrap_or(f64::INFINITY) < x)
+        };
         let slot = order.get(pos).copied().unwrap_or(bins.len());
         if let Some(c) = counts.get_mut(slot) {
             *c += 1.0;
@@ -533,7 +592,13 @@ pub(super) fn prob(a: &[Arg], _: C) -> R<Value> {
     if (total - 1.0).abs() > 1e-7 {
         return Err(CellError::Num);
     }
-    num_val(xs.iter().zip(&ps).filter(|(x, _)| **x >= lo && **x <= hi).map(|(_, p)| p).sum())
+    num_val(
+        xs.iter()
+            .zip(&ps)
+            .filter(|(x, _)| **x >= lo && **x <= hi)
+            .map(|(_, p)| p)
+            .sum(),
+    )
 }
 
 pub(super) fn standardize(a: &[Arg], _: C) -> R<Value> {
@@ -566,7 +631,11 @@ pub fn aggregate_values_k(function_num: u32, values: &[Value], k: &Value) -> Val
 }
 
 fn aggregate_impl(function_num: u32, values: &[Value], k: Option<&Value>) -> R<Value> {
-    let code = if (101..=111).contains(&function_num) { function_num - 100 } else { function_num };
+    let code = if (101..=111).contains(&function_num) {
+        function_num - 100
+    } else {
+        function_num
+    };
     let mut xs = Vec::new();
     let mut nonempty = 0usize;
     let mut push = |v: &Value| -> R<()> {

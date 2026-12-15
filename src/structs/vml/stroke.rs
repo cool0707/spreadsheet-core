@@ -2,26 +2,19 @@ use std::io::Cursor;
 
 use quick_xml::Writer;
 
-use super::shape::{
-    read_unknown,
-    write_leaf,
-};
+use super::shape::{read_unknown, write_leaf};
 use crate::{
     structs::StringValue,
-    tree::{
-        Node,
-        Tree,
-        Unknown,
-    },
+    tree::{Node, Tree, Unknown},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Stroke {
-    color:      StringValue,
-    color_2:    StringValue,
+    color: StringValue,
+    color_2: StringValue,
     dash_style: StringValue,
     /// The attributes and children it does not read.
-    unknown:    Unknown,
+    unknown: Unknown,
 }
 
 impl Stroke {

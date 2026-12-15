@@ -90,8 +90,17 @@ pub(crate) enum Export {
     Dynamic,
 }
 
-pub(crate) fn export(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut NameCache) -> Export {
-    let Some(expr) = formula.expr_arc() else { return Export::Unchanged };
+pub(crate) fn export(
+    book: &dyn BookInfo,
+    sheet: usize,
+    at: CellRef,
+    formula: &Formula,
+    functions: FunctionInfo,
+    names: &mut NameCache,
+) -> Export {
+    let Some(expr) = formula.expr_arc() else {
+        return Export::Unchanged;
+    };
     let mut explicit = false;
     expr.walk(&mut |e| explicit |= matches!(e, Expr::Unary(UnOp::At, _)));
     let mut legacy = Legacy::new(book, at, functions, names);
@@ -121,14 +130,25 @@ pub(crate) fn export(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &F
             candidates.insert(0, unwrap_at(x.as_ref().clone()));
         }
         for text in candidates {
-            let read = self::legacy(book, sheet, at, &Formula::from_expr(text.clone()), functions, names);
+            let read = self::legacy(
+                book,
+                sheet,
+                at,
+                &Formula::from_expr(text.clone()),
+                functions,
+                names,
+            );
             if read.map_or(text == *expr, |f| f.expr_arc().is_some_and(|e| *e == *expr)) {
                 return reads_back(text).map_or(Export::Dynamic, Export::Legacy);
             }
         }
         return Export::Dynamic;
     }
-    if !legacy.foreign && legacy.inserted == 0 { reads_back(out).map_or(Export::Dynamic, Export::Legacy) } else { Export::Dynamic }
+    if !legacy.foreign && legacy.inserted == 0 {
+        reads_back(out).map_or(Export::Dynamic, Export::Legacy)
+    } else {
+        Export::Dynamic
+    }
 }
 
 /// `e` without any `@` and the parentheses [`at`] adds with one.
@@ -143,7 +163,11 @@ fn remove_at(e: Expr) -> Expr {
 /// dynamic-array reading, with `@` where Excel intersects. Runs once names and tables are loaded.
 /// The formulas are read and replaced through `gridcraft_calc::BookWrite`, names and tables are asked
 /// of it as an `BookInfo`.
-pub(crate) fn apply_legacy<B: gridcraft_calc::BookWrite>(book: &mut B, cells: Vec<(usize, Vec<CellRef>)>, functions: FunctionInfo) {
+pub(crate) fn apply_legacy<B: gridcraft_calc::BookWrite>(
+    book: &mut B,
+    cells: Vec<(usize, Vec<CellRef>)>,
+    functions: FunctionInfo,
+) {
     // Defined names do not change during the pass: each is analysed once for all the cells.
     let mut names = NameCache::default();
     for (si, positions) in cells {
@@ -152,7 +176,10 @@ pub(crate) fn apply_legacy<B: gridcraft_calc::BookWrite>(book: &mut B, cells: Ve
         }
         let mut changed = Vec::new();
         for at in positions {
-            let Some((array, expr)) = gridcraft_calc::with_cell(&*book, si, at, |cell| cell.formula.map(|f| (f.array(), f.expr()))).flatten() else {
+            let Some((array, expr)) = gridcraft_calc::with_cell(&*book, si, at, |cell| {
+                cell.formula.map(|f| (f.array(), f.expr()))
+            })
+            .flatten() else {
                 continue;
             };
             if array.is_some() {
@@ -171,7 +198,14 @@ pub(crate) fn apply_legacy<B: gridcraft_calc::BookWrite>(book: &mut B, cells: Ve
 
 /// The dynamic-array reading of a legacy formula, when it differs.
 // xljs: pub(crate), for `legacy_reading` of lib.rs.
-pub(crate) fn legacy(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &Formula, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
+pub(crate) fn legacy(
+    book: &dyn BookInfo,
+    sheet: usize,
+    at: CellRef,
+    formula: &Formula,
+    functions: FunctionInfo,
+    names: &mut NameCache,
+) -> Option<Formula> {
     if formula.array.is_some() {
         return None;
     }
@@ -180,7 +214,14 @@ pub(crate) fn legacy(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &F
 
 /// xljs: [`legacy`] of a parsed formula that is not a legacy array formula (split off, so that
 /// `apply_legacy` needs no `Formula` of the model).
-fn legacy_expr(book: &dyn BookInfo, sheet: usize, at: CellRef, expr: Arc<Expr>, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
+fn legacy_expr(
+    book: &dyn BookInfo,
+    sheet: usize,
+    at: CellRef,
+    expr: Arc<Expr>,
+    functions: FunctionInfo,
+    names: &mut NameCache,
+) -> Option<Formula> {
     let mut legacy = Legacy::new(book, at, functions, names);
     let out = legacy.formula(expr.as_ref().clone(), sheet);
     if legacy.certain && legacy.complete {
@@ -200,14 +241,19 @@ fn legacy_expr(book: &dyn BookInfo, sheet: usize, at: CellRef, expr: Arc<Expr>, 
     // it was read.
     let whole = matches!(expr.as_ref(), Expr::Unary(UnOp::At, _));
     let multi = legacy.top != Kind::Scalar || (legacy.certain && legacy.complete);
-    (multi && !whole).then(|| self::at(expr.as_ref().clone())).and_then(reads_back).map(|e| Formula::new(&gridcraft_formula::print(&e)))
+    (multi && !whole)
+        .then(|| self::at(expr.as_ref().clone()))
+        .and_then(reads_back)
+        .map(|e| Formula::new(&gridcraft_formula::print(&e)))
 }
 
 /// `e` when its text (the printer writes only the parentheses the expression has) reads back as
 /// the same expression, so a dropped `@` never takes parentheses the text needs with it. An `@`
 /// of a bare union has no such text, so its formula is saved as a dynamic one.
 fn reads_back(e: Expr) -> Option<Expr> {
-    gridcraft_formula::parse(&gridcraft_formula::print(&e)).is_ok_and(|p| p == e).then_some(e)
+    gridcraft_formula::parse(&gridcraft_formula::print(&e))
+        .is_ok_and(|p| p == e)
+        .then_some(e)
 }
 
 /// The operand of an `@` without the parentheses [`at`] adds.
@@ -221,7 +267,11 @@ fn unwrap_at(e: Expr) -> Expr {
 /// `@e`, parenthesized unless `e` prints as one operand. An operand already in parentheses (the
 /// file's own) gets a second pair, so [`unwrap_at`] can tell them from the ones added here.
 fn at(e: Expr) -> Expr {
-    let e = if bare(&e) { e } else { Expr::Paren(Box::new(e)) };
+    let e = if bare(&e) {
+        e
+    } else {
+        Expr::Paren(Box::new(e))
+    };
     Expr::Unary(UnOp::At, Box::new(e))
 }
 
@@ -232,7 +282,10 @@ fn bare(e: &Expr) -> bool {
 }
 
 fn atomic(e: &Expr) -> bool {
-    matches!(e, Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_) | Expr::Call(..) | Expr::Array(_))
+    matches!(
+        e,
+        Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_) | Expr::Call(..) | Expr::Array(_)
+    )
 }
 
 /// Nesting the analysis follows: the formula parser's own limit. Functions, parentheses and
@@ -323,7 +376,12 @@ struct Legacy<'a> {
 }
 
 impl<'a> Legacy<'a> {
-    fn new(book: &'a dyn BookInfo, at: CellRef, functions: FunctionInfo, shared: &'a mut NameCache) -> Self {
+    fn new(
+        book: &'a dyn BookInfo,
+        at: CellRef,
+        functions: FunctionInfo,
+        shared: &'a mut NameCache,
+    ) -> Self {
         Legacy {
             book,
             shared,
@@ -353,7 +411,11 @@ impl<'a> Legacy<'a> {
     /// text), evaluated as legacy Excel evaluates a name: as an array throughout, IF's condition
     /// included. Its rewrite is discarded, so it inserts no `@` into the formula.
     fn kind_of(&mut self, e: Expr, sheet: usize, depth: usize) -> Kind {
-        let outer = (std::mem::replace(&mut self.discarded, true), std::mem::replace(&mut self.explicit, false), self.inserted);
+        let outer = (
+            std::mem::replace(&mut self.discarded, true),
+            std::mem::replace(&mut self.explicit, false),
+            self.inserted,
+        );
         let (_, kind) = self.expr(e, sheet, Ctx::Array, depth);
         (self.discarded, self.explicit, self.inserted) = outer;
         kind
@@ -362,7 +424,9 @@ impl<'a> Legacy<'a> {
     /// The whole cell formula: a multi-valued result shows its top-left value.
     fn formula(&mut self, e: Expr, sheet: usize) -> Expr {
         let e = match e {
-            Expr::Unary(UnOp::At, x) if self.explicit => return self.explicit_at(*x, sheet, Ctx::Value, 0, true).0,
+            Expr::Unary(UnOp::At, x) if self.explicit => {
+                return self.explicit_at(*x, sheet, Ctx::Value, 0, true).0;
+            }
             e => e,
         };
         let (e, kind) = self.expr(e, sheet, Ctx::Value, 0);
@@ -380,7 +444,14 @@ impl<'a> Legacy<'a> {
     /// (that insertion is then not counted, and the `@` is dropped from the legacy text). An `@`
     /// of a single value stays, as Excel keeps it (`_xlfn.SINGLE` in a legacy formula); any other
     /// `@` makes the formula a dynamic-array one (`foreign`).
-    fn explicit_at(&mut self, x: Expr, sheet: usize, ctx: Ctx, depth: usize, top: bool) -> (Expr, Kind) {
+    fn explicit_at(
+        &mut self,
+        x: Expr,
+        sheet: usize,
+        ctx: Ctx,
+        depth: usize,
+        top: bool,
+    ) -> (Expr, Kind) {
         let added = matches!(&x, Expr::Paren(p) if !bare(p));
         let operand = unwrap_at(x);
         let nested = matches!(operand, Expr::Unary(UnOp::At, _));
@@ -390,7 +461,8 @@ impl<'a> Legacy<'a> {
         // implied if it is with such ranges counted as several cells. The retry's analysis is
         // kept only when it implies the `@`, and runs only when the first pass reached such a
         // range (otherwise it cannot differ).
-        let retry = (!nested && !self.collapsed && matches!(operand, Expr::Ref(_) | Expr::Name(_))).then(|| operand.clone());
+        let retry = (!nested && !self.collapsed && matches!(operand, Expr::Ref(_) | Expr::Name(_)))
+            .then(|| operand.clone());
         let seen = std::mem::replace(&mut self.one_cell_range, false);
         let (mut y, mut kind) = self.expr(operand, sheet, ctx, depth + 1);
         let mut implied = !nested && self.inserted > before;
@@ -456,16 +528,30 @@ impl<'a> Legacy<'a> {
     }
 
     fn node(&mut self, e: Expr, sheet: usize, ctx: Ctx, depth: usize) -> (Expr, Kind) {
-        let inner = |wanted: Ctx| if ctx == Ctx::Array { Ctx::Array } else { wanted };
+        let inner = |wanted: Ctx| {
+            if ctx == Ctx::Array {
+                Ctx::Array
+            } else {
+                wanted
+            }
+        };
         match e {
             Expr::Ref(r) => {
-                let one_cell_range = r.range().is_single() && !matches!(r.sheet, SheetSel::Span(_, _)) && matches!(r.kind, RefKind::Range(..));
+                let one_cell_range = r.range().is_single()
+                    && !matches!(r.sheet, SheetSel::Span(_, _))
+                    && matches!(r.kind, RefKind::Range(..));
                 self.one_cell_range |= one_cell_range;
-                let single = r.range().is_single() && !matches!(r.sheet, SheetSel::Span(_, _)) && !(self.collapsed && one_cell_range);
+                let single = r.range().is_single()
+                    && !matches!(r.sheet, SheetSel::Span(_, _))
+                    && !(self.collapsed && one_cell_range);
                 (Expr::Ref(r), if single { Kind::Scalar } else { Kind::Ref })
             }
             Expr::Array(rows) => {
-                let kind = if rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1) { Kind::Array } else { Kind::Scalar };
+                let kind = if rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1) {
+                    Kind::Array
+                } else {
+                    Kind::Scalar
+                };
                 (Expr::Array(rows), kind)
             }
             Expr::Name(n) => {
@@ -479,19 +565,33 @@ impl<'a> Legacy<'a> {
                 } else {
                     self.book.table(&r.table)
                 };
-                let one_row = r.specifiers.iter().any(|s| matches!(s, StructItem::ThisRow | StructItem::Headers | StructItem::Totals));
+                let one_row = r.specifiers.iter().any(|s| {
+                    matches!(
+                        s,
+                        StructItem::ThisRow | StructItem::Headers | StructItem::Totals
+                    )
+                });
                 let one_col = match (&r.col_start, &r.col_end) {
                     (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
                     (Some(_), None) => true,
                     _ => table.is_some_and(|t| t.columns == 1),
                 };
-                (Expr::Struct(r), if one_row && one_col { Kind::Scalar } else { Kind::Ref })
+                (
+                    Expr::Struct(r),
+                    if one_row && one_col {
+                        Kind::Scalar
+                    } else {
+                        Kind::Ref
+                    },
+                )
             }
             Expr::Paren(x) => {
                 let (x, kind) = self.expr(*x, sheet, ctx, depth + 1);
                 (Expr::Paren(Box::new(x)), kind)
             }
-            Expr::Unary(UnOp::At, x) if self.explicit => self.explicit_at(*x, sheet, ctx, depth, false),
+            Expr::Unary(UnOp::At, x) if self.explicit => {
+                self.explicit_at(*x, sheet, ctx, depth, false)
+            }
             Expr::Unary(UnOp::At, x) => {
                 let (x, _) = self.expr(*x, sheet, inner(Ctx::Ref), depth + 1);
                 (Expr::Unary(UnOp::At, Box::new(x)), Kind::Scalar)
@@ -503,7 +603,14 @@ impl<'a> Legacy<'a> {
             }
             Expr::Unary(op, x) => {
                 let (x, kind) = self.expr(*x, sheet, inner(Ctx::Value), depth + 1);
-                (Expr::Unary(op, Box::new(x)), if kind == Kind::Scalar { Kind::Scalar } else { Kind::Array })
+                (
+                    Expr::Unary(op, Box::new(x)),
+                    if kind == Kind::Scalar {
+                        Kind::Scalar
+                    } else {
+                        Kind::Array
+                    },
+                )
             }
             Expr::Binary(..) => self.binary(e, sheet, ctx, depth),
             Expr::Call(name, args) => self.call(name, args, sheet, ctx, depth + 1),
@@ -517,11 +624,21 @@ impl<'a> Legacy<'a> {
 
     fn name(&mut self, n: &str, sheet: usize, depth: usize) -> Kind {
         let workbook_name = n.starts_with(gridcraft_formula::WORKBOOK_NAME_PREFIX);
-        if !workbook_name && let Some((_, kind)) = self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(n)) {
+        if !workbook_name
+            && let Some((_, kind)) = self
+                .locals
+                .iter()
+                .rev()
+                .find(|(key, _)| key.eq_ignore_ascii_case(n))
+        {
             return *kind;
         }
         // xljs: the name from the book.
-        let Some((bare, definition)) = gridcraft_calc::book_info::name_reference(self.book, sheet, n) else { return Kind::Scalar };
+        let Some((bare, definition)) =
+            gridcraft_calc::book_info::name_reference(self.book, sheet, n)
+        else {
+            return Kind::Scalar;
+        };
         if let Some(def) = definition {
             let scope = def.scope.unwrap_or(sheet);
             let key = (bare.to_ascii_uppercase(), def.scope, scope, self.collapsed);
@@ -543,7 +660,11 @@ impl<'a> Legacy<'a> {
             // Taken only when the formula can afford it and has read none of the names it read:
             // otherwise the fresh analysis below differs (cut short, or reusing those names).
             let hit = self.shared.map.get(&key).filter(|i| {
-                reached + i.depth < MAX_DEPTH && i.cost <= self.remaining && i.closure.iter().all(|(k, _, _)| !self.names.contains_key(k))
+                reached + i.depth < MAX_DEPTH
+                    && i.cost <= self.remaining
+                    && i.closure
+                        .iter()
+                        .all(|(k, _, _)| !self.names.contains_key(k))
             });
             if let Some(info) = hit {
                 // Charged and recorded as the analysis was: the formula reads as a fresh one does.
@@ -557,7 +678,10 @@ impl<'a> Legacy<'a> {
                 self.read.extend(info.closure.iter().cloned());
                 return info.kind;
             }
-            let Ok(expr) = gridcraft_formula::parse_name(def.formula.trim_start_matches('=')) else { return Kind::Array };
+            let Ok(expr) = gridcraft_formula::parse_name(def.formula.trim_start_matches('='))
+            else {
+                return Kind::Array;
+            };
             self.shared.analyses += 1;
             self.names.insert(key.clone(), None);
             // A name's own formula does not see the formula's LET variables.
@@ -597,17 +721,40 @@ impl<'a> Legacy<'a> {
             self.names.insert(key, Some((kind, one_cell_range)));
             return kind;
         }
-        if !workbook_name && self.book.table(bare).is_some() { Kind::Ref } else { Kind::Scalar }
+        if !workbook_name && self.book.table(bare).is_some() {
+            Kind::Ref
+        } else {
+            Kind::Scalar
+        }
     }
 
-    fn call(&mut self, name: String, args: Vec<Expr>, sheet: usize, ctx: Ctx, depth: usize) -> (Expr, Kind) {
+    fn call(
+        &mut self,
+        name: String,
+        args: Vec<Expr>,
+        sheet: usize,
+        ctx: Ctx,
+        depth: usize,
+    ) -> (Expr, Kind) {
         if name == "LET" && args.len() >= 3 {
             return self.let_(args, sheet, ctx, depth);
         }
-        let lambda_name = !(self.functions.is_builtin)(&name) && !host_function(&name) && self.book.name(&name, sheet).is_some();
+        let lambda_name = !(self.functions.is_builtin)(&name)
+            && !host_function(&name)
+            && self.book.name(&name, sheet).is_some();
         if args.len() > 255
             || lambda_name
-            || matches!(name.as_str(), "LAMBDA" | "MAP" | "REDUCE" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" | "ISOMITTED")
+            || matches!(
+                name.as_str(),
+                "LAMBDA"
+                    | "MAP"
+                    | "REDUCE"
+                    | "SCAN"
+                    | "BYROW"
+                    | "BYCOL"
+                    | "MAKEARRAY"
+                    | "ISOMITTED"
+            )
         {
             self.certain = false;
             return (Expr::Call(name, args), Kind::Array);
@@ -627,17 +774,24 @@ impl<'a> Legacy<'a> {
                     Ctx::Array
                 }
             };
-            let arg_ctx = if ctx == Ctx::Array && (param != Param::Single || self.discarded) { Ctx::Array } else { arg_ctx };
+            let arg_ctx = if ctx == Ctx::Array && (param != Param::Single || self.discarded) {
+                Ctx::Array
+            } else {
+                arg_ctx
+            };
             // A union argument, under the file's parentheses and any `@` the reader put on it.
             let mut operand = &arg;
             while let Expr::Paren(x) | Expr::Unary(UnOp::At, x) = operand {
                 operand = x;
             }
-            self.union_arg = arg_ctx == Ctx::Value && matches!(operand, Expr::Binary(BinOp::Union, ..));
+            self.union_arg =
+                arg_ctx == Ctx::Value && matches!(operand, Expr::Binary(BinOp::Union, ..));
             let (arg, kind) = self.expr(arg, sheet, arg_ctx, depth);
             // A value parameter given several values evaluates the function once per value.
             lifted |= match param {
-                Param::Value | Param::Single => kind == Kind::Array || (kind == Kind::Ref && arg_ctx == Ctx::Array),
+                Param::Value | Param::Single => {
+                    kind == Kind::Array || (kind == Kind::Ref && arg_ctx == Ctx::Array)
+                }
                 Param::First => kind != Kind::Scalar,
                 _ => false,
             };
@@ -646,7 +800,9 @@ impl<'a> Legacy<'a> {
         }
         let first = kinds.first().copied().unwrap_or(Kind::Scalar);
         let kind = match name.as_str() {
-            "IF" | "CHOOSE" if !lifted => kinds.iter().skip(1).fold(Kind::Scalar, |k, x| k.join(*x)),
+            "IF" | "CHOOSE" if !lifted => {
+                kinds.iter().skip(1).fold(Kind::Scalar, |k, x| k.join(*x))
+            }
             "ROW" | "COLUMN" => {
                 if first == Kind::Scalar {
                     Kind::Scalar
@@ -659,28 +815,40 @@ impl<'a> Legacy<'a> {
                 }
             }
             "INDIRECT" => match out.first() {
-                Some(Expr::Text(text)) if !matches!(out.get(1), Some(Expr::Bool(false))) => match gridcraft_formula::parse(text) {
-                    Ok(e) => {
-                        let kind = self.kind_of(e, sheet, depth);
-                        if kind == Kind::Scalar { Kind::Scalar } else { Kind::Ref }
+                Some(Expr::Text(text)) if !matches!(out.get(1), Some(Expr::Bool(false))) => {
+                    match gridcraft_formula::parse(text) {
+                        Ok(e) => {
+                            let kind = self.kind_of(e, sheet, depth);
+                            if kind == Kind::Scalar {
+                                Kind::Scalar
+                            } else {
+                                Kind::Ref
+                            }
+                        }
+                        Err(_) => Kind::Ref,
                     }
-                    Err(_) => Kind::Ref,
-                },
+                }
                 _ => Kind::Ref,
             },
             "OFFSET" => offset_kind(&out, first, lifted),
             "INDEX" => index_kind(&out, &kinds, first, lifted),
             "XLOOKUP" if !lifted => match (out.get(1), out.get(2)) {
                 (Some(Expr::Ref(lookup)), Some(Expr::Ref(result))) => {
-                    let multi = if lookup.range().width() == 1 { result.range().width() > 1 } else { result.range().height() > 1 };
+                    let multi = if lookup.range().width() == 1 {
+                        result.range().width() > 1
+                    } else {
+                        result.range().height() > 1
+                    };
                     if multi { Kind::Ref } else { Kind::Scalar }
                 }
                 _ => Kind::Ref,
             },
             "ANCHORARRAY" | "TRIMRANGE" => Kind::Ref,
-            "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "SEQUENCE" | "RANDARRAY" | "VSTACK" | "HSTACK" | "TOROW" | "TOCOL" | "WRAPROWS"
-            | "WRAPCOLS" | "TAKE" | "DROP" | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY" | "TRANSPOSE" | "MMULT" | "MINVERSE"
-            | "MUNIT" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" | "MODE.MULT" | "TEXTSPLIT" | "FILTERXML" => Kind::Array,
+            "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "SEQUENCE" | "RANDARRAY" | "VSTACK"
+            | "HSTACK" | "TOROW" | "TOCOL" | "WRAPROWS" | "WRAPCOLS" | "TAKE" | "DROP"
+            | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY" | "TRANSPOSE"
+            | "MMULT" | "MINVERSE" | "MUNIT" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND"
+            | "GROWTH" | "MODE.MULT" | "TEXTSPLIT" | "FILTERXML" => Kind::Array,
             // Every match (mode 1) or the capture groups (mode 2); the first match by default.
             "REGEXEXTRACT" => match out.get(2) {
                 None | Some(Expr::Missing) => Kind::Scalar,
@@ -702,7 +870,11 @@ fn offset_kind(out: &[Expr], first: Kind, lifted: bool) -> Kind {
     // Omitted dimensions keep the source reference's shape; unknown dimensions might
     // become several cells on a later calculation.
     let first_multi = first != Kind::Scalar;
-    let multi = if out.len() <= 3 { first_multi } else { !out.get(3).is_some_and(one) || out.get(4).map_or(first_multi, |e| !one(e)) };
+    let multi = if out.len() <= 3 {
+        first_multi
+    } else {
+        !out.get(3).is_some_and(one) || out.get(4).map_or(first_multi, |e| !one(e))
+    };
     if lifted {
         Kind::Array
     } else if multi {
@@ -717,9 +889,15 @@ fn index_kind(out: &[Expr], kinds: &[Kind], first: Kind, lifted: bool) -> Kind {
     let col = out.get(2);
     let row_positive = row.is_some_and(|e| positive_index(e, kinds.get(1).copied()));
     let col_positive = col.is_some_and(|e| positive_index(e, kinds.get(2).copied()));
-    let multi = !row_positive || col.is_some_and(|_| !col_positive) || (col.is_none() && !out.first().is_some_and(one_line));
+    let multi = !row_positive
+        || col.is_some_and(|_| !col_positive)
+        || (col.is_none() && !out.first().is_some_and(one_line));
     if multi {
-        if first == Kind::Array { Kind::Array } else { Kind::Ref }
+        if first == Kind::Array {
+            Kind::Array
+        } else {
+            Kind::Ref
+        }
     } else if lifted {
         Kind::Array
     } else {
@@ -798,7 +976,11 @@ impl Legacy<'_> {
                 };
                 out.push(arg);
             } else {
-                let value_ctx = if ctx == Ctx::Array { Ctx::Array } else { Ctx::Ref };
+                let value_ctx = if ctx == Ctx::Array {
+                    Ctx::Array
+                } else {
+                    Ctx::Ref
+                };
                 let (value, k) = self.expr(arg, sheet, value_ctx, depth);
                 if let Some(n) = pending.take() {
                     self.locals.push((n, k));
@@ -816,7 +998,9 @@ fn positive(e: &Expr) -> bool {
 }
 fn positive_index(e: &Expr, kind: Option<Kind>) -> bool {
     // MATCH returns a one-based position or an error, never INDEX's zero whole-row selector.
-    positive(e) || (matches!(e, Expr::Call(name, _) if matches!(name.as_str(), "MATCH" | "XMATCH")) && kind.is_some_and(|k| k != Kind::Ref))
+    positive(e)
+        || (matches!(e, Expr::Call(name, _) if matches!(name.as_str(), "MATCH" | "XMATCH"))
+            && kind.is_some_and(|k| k != Kind::Ref))
 }
 
 fn one(e: &Expr) -> bool {
@@ -881,24 +1065,28 @@ fn param(name: &str, i: usize, functions: FunctionInfo) -> Param {
         "IFERROR" | "IFNA" => Param::Single,
         "CHOOSE" if i == 0 => Param::Value,
         "IF" | "CHOOSE" => Param::Pass,
-        "SUMPRODUCT" | "MMULT" | "MINVERSE" | "MDETERM" | "TRANSPOSE" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" => Param::Array,
+        "SUMPRODUCT" | "MMULT" | "MINVERSE" | "MDETERM" | "TRANSPOSE" | "FREQUENCY" | "LINEST"
+        | "LOGEST" | "TREND" | "GROWTH" => Param::Array,
         "INDEX" if i == 0 => Param::Array,
         // LOOKUP's vectors and AGGREGATE's array form evaluate their arguments as arrays.
         "LOOKUP" if i > 0 => Param::Array,
         "AGGREGATE" if i == 2 => Param::Array,
-        "ROW" | "COLUMN" | "ROWS" | "COLUMNS" | "AREAS" | "ISREF" | "ISFORMULA" | "FORMULATEXT" | "SHEET" | "SHEETS" | "TRIMRANGE" | "PHONETIC"
-        | "ANCHORARRAY" => Param::Ref,
+        "ROW" | "COLUMN" | "ROWS" | "COLUMNS" | "AREAS" | "ISREF" | "ISFORMULA" | "FORMULATEXT"
+        | "SHEET" | "SHEETS" | "TRIMRANGE" | "PHONETIC" | "ANCHORARRAY" => Param::Ref,
         "CELL" | "GETPIVOTDATA" if i == 1 => Param::Ref,
         "T" => Param::First,
         "N" if i == 0 => Param::Value,
-        "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "VSTACK" | "HSTACK" | "TOROW" | "TOCOL" | "WRAPROWS" | "WRAPCOLS" | "TAKE" | "DROP"
-        | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY"
+        "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "VSTACK" | "HSTACK" | "TOROW" | "TOCOL"
+        | "WRAPROWS" | "WRAPCOLS" | "TAKE" | "DROP" | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND"
+        | "GROUPBY" | "PIVOTBY"
             if !scalar_arg(name, i) =>
         {
             Param::Uncertain
         }
         n if user_function(n, functions) => Param::Ref,
-        n if scalar_arg(n, i) && (host_function(n) || (functions.is_scalar_arg)(n, i)) => Param::Value,
+        n if scalar_arg(n, i) && (host_function(n) || (functions.is_scalar_arg)(n, i)) => {
+            Param::Value
+        }
         _ => Param::Ref,
     }
 }
@@ -907,17 +1095,23 @@ fn param(name: &str, i: usize, functions: FunctionInfo) -> Param {
 /// function library's lifting metadata refines this for the functions it implements.
 fn scalar_arg(name: &str, i: usize) -> bool {
     match name {
-        "SUM" | "AVERAGE" | "AVERAGEA" | "MIN" | "MINA" | "MAX" | "MAXA" | "COUNT" | "COUNTA" | "COUNTBLANK" | "PRODUCT" | "SUMSQ" | "MEDIAN"
-        | "MODE" | "MODE.SNGL" | "STDEV" | "STDEV.S" | "STDEV.P" | "STDEVP" | "VAR" | "VAR.S" | "VAR.P" | "VARP" | "AVEDEV" | "DEVSQ" | "GEOMEAN"
-        | "HARMEAN" | "KURT" | "SKEW" | "SKEW.P" | "AND" | "OR" | "XOR" | "SUMPRODUCT" | "SUMX2MY2" | "SUMX2PY2" | "SUMXMY2" | "CORREL" | "COVAR"
-        | "COVARIANCE.P" | "COVARIANCE.S" | "PEARSON" | "RSQ" | "SLOPE" | "INTERCEPT" | "STEYX" | "ROWS" | "COLUMNS" | "AREAS" | "ROW" | "COLUMN"
-        | "TRANSPOSE" | "ISREF" | "MMULT" | "MINVERSE" | "MDETERM" | "FREQUENCY" | "CONCAT" | "VSTACK" | "HSTACK" | "ANCHORARRAY" => false,
+        "SUM" | "AVERAGE" | "AVERAGEA" | "MIN" | "MINA" | "MAX" | "MAXA" | "COUNT" | "COUNTA"
+        | "COUNTBLANK" | "PRODUCT" | "SUMSQ" | "MEDIAN" | "MODE" | "MODE.SNGL" | "STDEV"
+        | "STDEV.S" | "STDEV.P" | "STDEVP" | "VAR" | "VAR.S" | "VAR.P" | "VARP" | "AVEDEV"
+        | "DEVSQ" | "GEOMEAN" | "HARMEAN" | "KURT" | "SKEW" | "SKEW.P" | "AND" | "OR" | "XOR"
+        | "SUMPRODUCT" | "SUMX2MY2" | "SUMX2PY2" | "SUMXMY2" | "CORREL" | "COVAR"
+        | "COVARIANCE.P" | "COVARIANCE.S" | "PEARSON" | "RSQ" | "SLOPE" | "INTERCEPT" | "STEYX"
+        | "ROWS" | "COLUMNS" | "AREAS" | "ROW" | "COLUMN" | "TRANSPOSE" | "ISREF" | "MMULT"
+        | "MINVERSE" | "MDETERM" | "FREQUENCY" | "CONCAT" | "VSTACK" | "HSTACK" | "ANCHORARRAY" => {
+            false
+        }
         "SUMIF" | "AVERAGEIF" => i == 1,
         "COUNTIF" => i != 0,
         "SUMIFS" | "AVERAGEIFS" | "MINIFS" | "MAXIFS" => i > 0 && i.is_multiple_of(2),
         "COUNTIFS" => i % 2 == 1,
-        "INDEX" | "LARGE" | "SMALL" | "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC" | "QUARTILE" | "QUARTILE.INC" | "QUARTILE.EXC" | "IRR"
-        | "MIRR" | "RANK" | "RANK.EQ" | "RANK.AVG" => i != if name.starts_with("RANK") { 1 } else { 0 },
+        "INDEX" | "LARGE" | "SMALL" | "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC"
+        | "QUARTILE" | "QUARTILE.INC" | "QUARTILE.EXC" | "IRR" | "MIRR" | "RANK" | "RANK.EQ"
+        | "RANK.AVG" => i != if name.starts_with("RANK") { 1 } else { 0 },
         "VLOOKUP" | "HLOOKUP" | "MATCH" | "XMATCH" => i != 1,
         "LOOKUP" | "NPV" | "XNPV" | "SUBTOTAL" => i == 0,
         "XLOOKUP" => i != 1 && i != 2,
@@ -925,7 +1119,8 @@ fn scalar_arg(name: &str, i: usize) -> bool {
         "OFFSET" => i != 0,
         "AGGREGATE" | "TEXTJOIN" => i < 2,
         "FILTER" | "SORTBY" => i > 1,
-        "SORT" | "UNIQUE" | "TAKE" | "DROP" | "CHOOSECOLS" | "CHOOSEROWS" | "TOROW" | "TOCOL" | "WRAPROWS" | "WRAPCOLS" | "EXPAND" => i != 0,
+        "SORT" | "UNIQUE" | "TAKE" | "DROP" | "CHOOSECOLS" | "CHOOSEROWS" | "TOROW" | "TOCOL"
+        | "WRAPROWS" | "WRAPCOLS" | "EXPAND" => i != 0,
         "LINEST" | "LOGEST" | "TREND" | "GROWTH" => i > 1,
         "FORECAST" | "FORECAST.LINEAR" => i == 0,
         "FORECAST.ETS" | "FORECAST.ETS.CONFINT" => i != 1 && i != 2,

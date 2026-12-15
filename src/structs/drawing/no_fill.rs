@@ -2,18 +2,11 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use crate::{
-    reader::driver::xml_read_loop,
-    writer::driver::write_start_tag,
-};
+use crate::{reader::driver::xml_read_loop, writer::driver::write_start_tag};
 
 #[derive(Clone, Default, Debug)]
 pub struct NoFill {}

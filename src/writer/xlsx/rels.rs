@@ -3,19 +3,10 @@ use std::io;
 use super::XlsxError;
 use crate::{
     helper::const_str::{
-        ARC_APP,
-        ARC_CORE,
-        ARC_CUSTOM,
-        COREPROPS_REL,
-        CUSTOM_PROPS_REL,
-        OFCDOC_NS,
-        PKG_WORKBOOK,
+        ARC_APP, ARC_CORE, ARC_CUSTOM, COREPROPS_REL, CUSTOM_PROPS_REL, OFCDOC_NS, PKG_WORKBOOK,
         XPROPS_REL,
     },
-    structs::{
-        Workbook,
-        WriterManager,
-    },
+    structs::{Workbook, WriterManager},
     writer::relationships::PartRelationships,
 };
 

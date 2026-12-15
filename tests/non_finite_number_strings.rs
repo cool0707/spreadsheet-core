@@ -1,17 +1,9 @@
 //! xlsx has no representation for NaN or infinity, so they must never be
 //! written as a number: text that Rust parses as a non-finite float stays
 //! text, and non-finite numbers become the `#NUM!` error.
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
-use umya_spreadsheet::{
-    CellErrorType,
-    CellRawValue,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{CellErrorType, CellRawValue, reader, writer};
 
 const NON_FINITE: [&str; 8] = [
     "NaN",

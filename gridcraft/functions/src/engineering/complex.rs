@@ -1,4 +1,7 @@
-use super::{Arg, CellError, Ctx, R, Value, flatten, has, num, num_val, number_to_text, scalar, text, text_val};
+use super::{
+    Arg, CellError, Ctx, R, Value, flatten, has, num, num_val, number_to_text, scalar, text,
+    text_val,
+};
 
 // ---------------------------------------------------------------------------------------------
 // Complex numbers
@@ -20,14 +23,20 @@ impl Cx {
         Cx::new(self.re - o.re, self.im - o.im)
     }
     fn mul(self, o: Cx) -> Cx {
-        Cx::new(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
+        Cx::new(
+            self.re * o.re - self.im * o.im,
+            self.re * o.im + self.im * o.re,
+        )
     }
     pub(super) fn div(self, o: Cx) -> R<Cx> {
         let d = o.re * o.re + o.im * o.im;
         if d == 0.0 {
             return Err(CellError::Num);
         }
-        Ok(Cx::new((self.re * o.re + self.im * o.im) / d, (self.im * o.re - self.re * o.im) / d))
+        Ok(Cx::new(
+            (self.re * o.re + self.im * o.im) / d,
+            (self.im * o.re - self.re * o.im) / d,
+        ))
     }
     pub(super) fn abs(self) -> f64 {
         self.re.hypot(self.im)
@@ -46,20 +55,36 @@ impl Cx {
         Ok(Cx::new(self.abs().ln(), self.arg()))
     }
     pub(super) fn sin(self) -> Cx {
-        Cx::new(self.re.sin() * self.im.cosh(), self.re.cos() * self.im.sinh())
+        Cx::new(
+            self.re.sin() * self.im.cosh(),
+            self.re.cos() * self.im.sinh(),
+        )
     }
     pub(super) fn cos(self) -> Cx {
-        Cx::new(self.re.cos() * self.im.cosh(), -self.re.sin() * self.im.sinh())
+        Cx::new(
+            self.re.cos() * self.im.cosh(),
+            -self.re.sin() * self.im.sinh(),
+        )
     }
     pub(super) fn sinh(self) -> Cx {
-        Cx::new(self.re.sinh() * self.im.cos(), self.re.cosh() * self.im.sin())
+        Cx::new(
+            self.re.sinh() * self.im.cos(),
+            self.re.cosh() * self.im.sin(),
+        )
     }
     pub(super) fn cosh(self) -> Cx {
-        Cx::new(self.re.cosh() * self.im.cos(), self.re.sinh() * self.im.sin())
+        Cx::new(
+            self.re.cosh() * self.im.cos(),
+            self.re.sinh() * self.im.sin(),
+        )
     }
     fn powf(self, n: f64) -> R<Cx> {
         if self.re == 0.0 && self.im == 0.0 {
-            return if n > 0.0 { Ok(Cx::new(0.0, 0.0)) } else { Err(CellError::Num) };
+            return if n > 0.0 {
+                Ok(Cx::new(0.0, 0.0))
+            } else {
+                Err(CellError::Num)
+            };
         }
         let r = self.abs().powf(n);
         let t = self.arg() * n;
@@ -74,7 +99,9 @@ fn parse_real(s: &str) -> Option<f64> {
     if s.is_empty() || s.contains(char::is_whitespace) {
         return None;
     }
-    let ok = s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+    let ok = s
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
     if !ok {
         return None;
     }
@@ -91,7 +118,9 @@ pub(super) fn parse_complex(s: &str) -> R<(Cx, Option<char>)> {
         _ => None,
     };
     let Some(sfx) = suffix else {
-        return parse_real(s).map(|r| (Cx::new(r, 0.0), None)).ok_or(CellError::Num);
+        return parse_real(s)
+            .map(|r| (Cx::new(r, 0.0), None))
+            .ok_or(CellError::Num);
     };
     let body = &s[..s.len() - 1];
     // Split at the last sign that is not at the start and not part of an exponent.
@@ -109,7 +138,11 @@ pub(super) fn parse_complex(s: &str) -> R<(Cx, Option<char>)> {
         Some(i) => (&body[..i], &body[i..]),
         None => ("", body),
     };
-    let re = if re_s.is_empty() { 0.0 } else { parse_real(re_s).ok_or(CellError::Num)? };
+    let re = if re_s.is_empty() {
+        0.0
+    } else {
+        parse_real(re_s).ok_or(CellError::Num)?
+    };
     let im = match im_s {
         "" | "+" => 1.0,
         "-" => -1.0,
@@ -208,7 +241,13 @@ pub(super) fn imaginary(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 pub(super) fn imargument(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    im_real_fn(a, |z| if z.re == 0.0 && z.im == 0.0 { Err(CellError::Div0) } else { Ok(z.arg()) })
+    im_real_fn(a, |z| {
+        if z.re == 0.0 && z.im == 0.0 {
+            Err(CellError::Div0)
+        } else {
+            Ok(z.arg())
+        }
+    })
 }
 
 fn im_binary(a: &[Arg], f: fn(Cx, Cx) -> R<Cx>) -> R<Value> {

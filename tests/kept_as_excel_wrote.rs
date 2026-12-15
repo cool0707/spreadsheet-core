@@ -6,17 +6,9 @@
 //! (`xr:revisionPtr`) and the calculation chain (`calcChain.xml`, of the
 //! cells that still have formulas).
 
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{Workbook, reader, writer};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

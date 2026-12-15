@@ -5,20 +5,8 @@
 
 use crate::{
     drawingml::sizes::Sizes,
-    metrics::{
-        FontMetrics,
-        ShownFonts,
-    },
-    structs::{
-        Color,
-        Comment,
-        Font,
-        RichText,
-        TextElement,
-        Workbook,
-        Worksheet,
-        XlsxError,
-    },
+    metrics::{FontMetrics, ShownFonts},
+    structs::{Color, Comment, Font, RichText, TextElement, Workbook, Worksheet, XlsxError},
 };
 
 /// The text of a note as Excel writes it: one run in the note font, of the

@@ -27,16 +27,30 @@ impl DisplayedPrecision {
         let code = book.number_format(sheet, c);
         let f = NumberFormat::parse_cached(&code);
         // General keeps the full value.
-        if f.is_general() { n } else { f.round_as_displayed(n) }
+        if f.is_general() {
+            n
+        } else {
+            f.round_as_displayed(n)
+        }
     }
 
     /// Like [`DisplayedPrecision::round`] for a value: only numbers change.
-    pub fn round_value(&self, book: &dyn crate::BookInfo, sheet: usize, c: CellRef, v: Value) -> Value {
+    pub fn round_value(
+        &self,
+        book: &dyn crate::BookInfo,
+        sheet: usize,
+        c: CellRef,
+        v: Value,
+    ) -> Value {
         match v {
             Value::Number(n) => {
                 let r = self.round(book, sheet, c, n);
                 // Bit-equal results keep the value as it was (no needless change for undo/diffs).
-                if r.to_bits() == n.to_bits() { Value::Number(n) } else { Value::Number(r) }
+                if r.to_bits() == n.to_bits() {
+                    Value::Number(n)
+                } else {
+                    Value::Number(r)
+                }
             }
             v => v,
         }

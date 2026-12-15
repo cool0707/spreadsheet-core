@@ -6,10 +6,7 @@ use std::collections::BTreeMap;
 
 use super::EMU_PX;
 use crate::{
-    metrics::{
-        FontMetrics,
-        ShownFonts,
-    },
+    metrics::{FontMetrics, ShownFonts},
     structs::Worksheet,
 };
 
@@ -23,8 +20,8 @@ pub struct Sizes {
     default_w: f64,
     default_h: f64,
     /// Those not of the default size (0-based).
-    widths:    BTreeMap<u32, f64>,
-    heights:   BTreeMap<u32, f64>,
+    widths: BTreeMap<u32, f64>,
+    heights: BTreeMap<u32, f64>,
 }
 
 impl Sizes {
@@ -140,6 +137,13 @@ impl Sizes {
                 out.insert(r.row_num(), fonts.of(f).row_height);
             }
         }
+        // (The cells come by rows: the tallest of a row is looked up in the map once, not for
+        // each of its cells, which was most of what an edit of a cell of a large sheet took.)
+        let mut tallest: Option<(u32, f64)> = None;
+        let put = |out: &mut BTreeMap<u32, f64>, (row, pt): (u32, f64)| {
+            let at = out.entry(row).or_insert(normal);
+            *at = at.max(pt);
+        };
         for (_, row, cell) in ws.cells() {
             let style = cell.style();
             let line = style.font().map_or(normal, |f| fonts.of(f).row_height);
@@ -153,8 +157,17 @@ impl Sizes {
             };
             #[allow(clippy::cast_precision_loss, reason = "a few lines")]
             let pt = line * lines as f64;
-            let at = out.entry(row).or_insert(normal);
-            *at = at.max(pt);
+            match &mut tallest {
+                Some((r, h)) if *r == row => *h = h.max(pt),
+                _ => {
+                    if let Some(done) = tallest.replace((row, pt)) {
+                        put(&mut out, done);
+                    }
+                }
+            }
+        }
+        if let Some(done) = tallest {
+            put(&mut out, done);
         }
         out
     }

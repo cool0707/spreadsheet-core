@@ -3,11 +3,7 @@
 //! (`duplicate_object`), and the part of a chart replaced (`set_chart_xml`):
 //! written and read back.
 
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
 use umya_spreadsheet::{
     ObjectId,
@@ -16,15 +12,8 @@ use umya_spreadsheet::{
     structs::{
         Workbook,
         drawing::spreadsheet::{
-            AddError,
-            AddObject,
-            ListedObject,
-            NewObject,
-            ObjectEdit,
-            ObjectName,
-            ObjectPlace,
-            Which,
-            picture_info,
+            AddError, AddObject, ListedObject, NewObject, ObjectEdit, ObjectName, ObjectPlace,
+            Which, picture_info,
         },
     },
     tree::Tree,
@@ -128,9 +117,9 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
                     text: "A\nB".into(),
                     flip: (false, false),
                 },
-                place:  Some(at(1, 1)),
-                name:   ObjectName::Numbered("正方形/長方形".into()),
-                id:     None,
+                place: Some(at(1, 1)),
+                name: ObjectName::Numbered("正方形/長方形".into()),
+                id: None,
             },
         )
         .unwrap();
@@ -145,14 +134,14 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
                     text: String::new(),
                     flip: (true, false),
                 },
-                place:  Some(ObjectPlace::Cells {
+                place: Some(ObjectPlace::Cells {
                     from_col: 0,
                     from_row: 0,
-                    to_col:   1,
-                    to_row:   0,
+                    to_col: 1,
+                    to_row: 0,
                 }),
-                name:   ObjectName::Given("矢印".into()),
-                id:     Some(ObjectId(4)),
+                name: ObjectName::Given("矢印".into()),
+                id: Some(ObjectId(4)),
             },
         )
         .unwrap();
@@ -212,12 +201,12 @@ fn a_picture_is_put_with_its_own_size_and_file() {
             &sizes(),
             &AddObject {
                 object: NewObject::Picture {
-                    data:  png(96, 48),
+                    data: png(96, 48),
                     media: media.clone(),
                 },
-                place:  Some(at(2, 3)),
-                name:   ObjectName::Numbered("図".into()),
-                id:     Some(ObjectId(10)),
+                place: Some(at(2, 3)),
+                name: ObjectName::Numbered("図".into()),
+                id: Some(ObjectId(10)),
             },
         )
         .unwrap();
@@ -226,12 +215,12 @@ fn a_picture_is_put_with_its_own_size_and_file() {
         &sizes(),
         &AddObject {
             object: NewObject::Picture {
-                data:  b"not a picture".to_vec(),
+                data: b"not a picture".to_vec(),
                 media: "x.png".into(),
             },
-            place:  None,
-            name:   ObjectName::Numbered("図".into()),
-            id:     None,
+            place: None,
+            name: ObjectName::Numbered("図".into()),
+            id: None,
         },
     );
     assert_eq!(bad, Err(AddError::PictureFormat));
@@ -269,9 +258,9 @@ fn a_chart_is_put_and_its_part_replaced() {
         &sizes(),
         &AddObject {
             object: NewObject::Chart { xml: xml.clone() },
-            place:  None,
-            name:   ObjectName::Given("グラフ 1".into()),
-            id:     None,
+            place: None,
+            name: ObjectName::Given("グラフ 1".into()),
+            id: None,
         },
     );
     assert_eq!(taken, Err(AddError::NameTaken));
@@ -280,9 +269,9 @@ fn a_chart_is_put_and_its_part_replaced() {
             &sizes(),
             &AddObject {
                 object: NewObject::Chart { xml: xml.clone() },
-                place:  Some(at(0, 40)),
-                name:   ObjectName::Given("売上".into()),
-                id:     None,
+                place: Some(at(0, 40)),
+                name: ObjectName::Given("売上".into()),
+                id: None,
             },
         )
         .unwrap();
@@ -414,19 +403,19 @@ fn the_objects_are_listed_with_their_texts_and_cells() {
             text: "新しい".into(),
             flip: (false, false),
         },
-        place:  Some(at(6, 4)),
-        name:   ObjectName::Numbered("楕円".into()),
-        id:     None,
+        place: Some(at(6, 4)),
+        name: ObjectName::Numbered("楕円".into()),
+        id: None,
     };
     let id = ws
         .worksheet_drawing_mut()
         .add_object(&sizes(), &add)
         .unwrap();
     let listed = |id: u32, name: &str, text: &str, from: (u32, u32)| ListedObject {
-        id:      ObjectId(id),
-        name:    name.into(),
-        text:    text.into(),
-        from:    Some(from),
+        id: ObjectId(id),
+        name: name.into(),
+        text: text.into(),
+        from: Some(from),
         control: None,
     };
     assert_eq!(

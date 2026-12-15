@@ -29,7 +29,15 @@ const HIJRI_MONTHS: [&str; 12] = [
 ];
 
 /// Arabic weekday names, Sunday first, shown for `ddd` and `dddd` under `B2`.
-const ARABIC_WEEKDAYS: [&str; 7] = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const ARABIC_WEEKDAYS: [&str; 7] = [
+    "الأحد",
+    "الإثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت",
+];
 
 /// Year, month and day of a date in a section's calendar, with the month and weekday names.
 pub(crate) struct CalendarDate {
@@ -59,7 +67,10 @@ impl Calendar {
 }
 
 fn gregorian_date(dt: &DateTime) -> CalendarDate {
-    let month_name = MONTHS.get((dt.month as usize).wrapping_sub(1)).copied().unwrap_or("");
+    let month_name = MONTHS
+        .get((dt.month as usize).wrapping_sub(1))
+        .copied()
+        .unwrap_or("");
     let day_name = WEEKDAYS.get(dt.weekday as usize).copied().unwrap_or("");
     CalendarDate {
         year: dt.year.into(),
@@ -106,8 +117,12 @@ fn hijri_date(dt: &DateTime) -> Option<CalendarDate> {
     if dt.day > days_in_month(dt.year, dt.month) {
         return None;
     }
-    let (year, month, day) = hijri_from_days(days_from_civil(dt.year, dt.month, dt.day.max(1)) - days_from_civil(622, 7, 18))?;
-    let month_name = HIJRI_MONTHS.get(usize::try_from(month - 1).ok()?).copied()?;
+    let (year, month, day) = hijri_from_days(
+        days_from_civil(dt.year, dt.month, dt.day.max(1)) - days_from_civil(622, 7, 18),
+    )?;
+    let month_name = HIJRI_MONTHS
+        .get(usize::try_from(month - 1).ok()?)
+        .copied()?;
     // Excel shows the full Arabic name for `ddd` as well as `dddd`, as it does for `mmm`.
     let day_name = ARABIC_WEEKDAYS.get(dt.weekday as usize).copied()?;
     Some(CalendarDate {
@@ -135,7 +150,11 @@ mod tests {
     }
 
     fn month_len(year: i64, month: i64) -> i64 {
-        if month == 12 { 29 + i64::from(is_leap(year)) } else { 30 - (month + 1) % 2 }
+        if month == 12 {
+            29 + i64::from(is_leap(year))
+        } else {
+            30 - (month + 1) % 2
+        }
     }
 
     /// Years 1 to 10,000 (every cycle up to and past 31 December 9999, which is 9666 AH): year,
@@ -148,13 +167,27 @@ mod tests {
             let len = days_before_month(year + 1, 1) - start;
             assert_eq!(len, if is_leap(year) { 355 } else { 354 }, "year {year}");
             for month in 1..=12 {
-                let next = if month == 12 { days_before_month(year + 1, 1) } else { days_before_month(year, month + 1) };
-                assert_eq!(next - days_before_month(year, month), month_len(year, month), "{year}-{month}");
+                let next = if month == 12 {
+                    days_before_month(year + 1, 1)
+                } else {
+                    days_before_month(year, month + 1)
+                };
+                assert_eq!(
+                    next - days_before_month(year, month),
+                    month_len(year, month),
+                    "{year}-{month}"
+                );
             }
-            assert_eq!(days_before_month(year + 30, 1) - start, 10_631, "cycle from {year}");
+            assert_eq!(
+                days_before_month(year + 30, 1) - start,
+                10_631,
+                "cycle from {year}"
+            );
         }
         // One cycle: exactly the eleven leap years, 10,631 days.
-        let cycle: Vec<i64> = (1..=30).filter(|&y| days_before_month(y + 1, 1) - days_before_month(y, 1) == 355).collect();
+        let cycle: Vec<i64> = (1..=30)
+            .filter(|&y| days_before_month(y + 1, 1) - days_before_month(y, 1) == 355)
+            .collect();
         assert_eq!(cycle, LEAP);
     }
 
@@ -166,7 +199,10 @@ mod tests {
         let mut prev: Option<(i64, i64, i64)> = None;
         for days in 0..=last {
             let (y, m, d) = hijri_from_days(days).unwrap();
-            assert!((1..=12).contains(&m) && (1..=month_len(y, m)).contains(&d), "{days}: {y}-{m}-{d}");
+            assert!(
+                (1..=12).contains(&m) && (1..=month_len(y, m)).contains(&d),
+                "{days}: {y}-{m}-{d}"
+            );
             assert_eq!(days_before_month(y, m) + d - 1, days, "{y}-{m}-{d}");
             if let Some((py, pm, pd)) = prev {
                 let expected = if pd < month_len(py, pm) {
@@ -194,9 +230,16 @@ mod tests {
             }
             let dt = datetime_from_serial(DateSystem::D1900, serial as f64).unwrap();
             let h = Calendar::Hijri.date(&dt).unwrap();
-            assert!((1..=month_len(h.year, i64::from(h.month))).contains(&i64::from(h.day)), "serial {serial}");
+            assert!(
+                (1..=month_len(h.year, i64::from(h.month))).contains(&i64::from(h.day)),
+                "serial {serial}"
+            );
             let days = days_before_month(h.year, i64::from(h.month)) + i64::from(h.day) - 1;
-            assert_eq!(days, days_from_civil(dt.year, dt.month, dt.day) - epoch, "serial {serial}");
+            assert_eq!(
+                days,
+                days_from_civil(dt.year, dt.month, dt.day) - epoch,
+                "serial {serial}"
+            );
             if let Some(p) = prev {
                 assert_eq!(days, p + 1, "serial {serial}");
             }

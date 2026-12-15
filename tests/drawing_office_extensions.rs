@@ -5,21 +5,10 @@
 //! to (`a14:imgLayer r:embed`). Written again, the drawing declares the
 //! namespaces it uses and has the parts it refers to.
 
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use quick_xml::{
-    NsReader,
-    events::Event,
-    name::ResolveResult,
-};
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
+use quick_xml::{NsReader, events::Event, name::ResolveResult};
+use umya_spreadsheet::{reader, writer};
 
 /// The parts of a file.
 fn parts(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
@@ -141,8 +130,7 @@ fn the_hd_photo_of_a_picture_is_kept() {
     let photo: &[u8] = b"II\xbc\x01 an HD photo";
     let bytes = changed(
         &bytes,
-        |name, xml| {
-            match name {
+        |name, xml| match name {
             "xl/drawings/drawing1.xml" => xml.replace(
                 "cstate=\"print\" r:embed=\"rId2\"/>",
                 &format!("cstate=\"print\" r:embed=\"rId2\">{layer}</a:blip>"),
@@ -158,7 +146,6 @@ fn the_hd_photo_of_a_picture_is_kept() {
                 "<Default Extension=\"wdp\" ContentType=\"image/vnd.ms-photo\"/><Default ",
             ),
             _ => xml,
-        }
         },
         vec![("xl/media/hdphoto1.wdp".to_string(), photo.to_vec())],
     );

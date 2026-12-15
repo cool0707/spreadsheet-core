@@ -2,37 +2,26 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    ParagraphProperties,
-    Run,
-    RunProperties,
-};
+use super::{ParagraphProperties, Run, RunProperties};
 use crate::{
     reader::driver::xml_read_loop,
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Paragraph {
-    paragraph_properties:    ParagraphProperties,
-    run:                     Vec<Run>,
+    paragraph_properties: ParagraphProperties,
+    run: Vec<Run>,
     end_para_run_properties: Option<Box<RunProperties>>,
     /// It was read with an `a:pPr`: written with one, empty or not.
-    has_properties:          bool,
+    has_properties: bool,
     /// What it has that is not read: line breaks and fields among the runs
     /// (`a:br`, `a:fld`), extensions.
-    unknown:                 crate::tree::Unknown,
+    unknown: crate::tree::Unknown,
 }
 
 impl Paragraph {

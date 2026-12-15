@@ -2,32 +2,15 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    ClientData,
-    ConnectionShape,
-    Extent,
-    GroupShape,
-    Picture,
-    Shape,
-};
+use super::{ClientData, ConnectionShape, Extent, GroupShape, Picture, Shape};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        xml_read_loop,
-    },
+    reader::driver::{get_attribute, xml_read_loop},
     structs::Relationships,
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 /// An object placed at a point of the sheet (`xdr:absoluteAnchor`): it does
@@ -35,12 +18,12 @@ use crate::{
 #[derive(Clone, Default, Debug)]
 pub struct AbsoluteAnchor {
     /// Where it is, in EMU from the top left of the sheet (`xdr:pos`).
-    x:                  i64,
-    y:                  i64,
-    extent:             Extent,
+    x: i64,
+    y: i64,
+    extent: Extent,
     pub(crate) content: super::AnchorContent,
     /// The parts what it holds refers to.
-    parts:              Option<Box<super::AnchorParts>>,
+    parts: Option<Box<super::AnchorParts>>,
 }
 
 impl AbsoluteAnchor {

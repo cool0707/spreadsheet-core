@@ -4,26 +4,16 @@
 //! in the drawing).
 use std::{
     collections::HashMap,
-    io::{
-        Cursor,
-        Read,
-    },
+    io::{Cursor, Read},
 };
 
 use umya_spreadsheet::{
-    ShapeId,
-    Workbook,
+    ShapeId, Workbook,
     drawingml::sizes::Sizes,
     reader,
     structs::{
-        ControlEdit,
-        ControlError,
-        NewFormControl,
-        drawing::spreadsheet::{
-            EditAsValues,
-            ObjectPlace,
-            Order,
-        },
+        ControlEdit, ControlError, NewFormControl,
+        drawing::spreadsheet::{EditAsValues, ObjectPlace, Order},
     },
     writer,
 };
@@ -114,11 +104,11 @@ fn sheet3(files: &HashMap<String, Vec<u8>>) -> (String, String, String) {
 #[test]
 fn a_control_is_moved_and_sized_in_all_its_places() {
     let place = ObjectPlace::At {
-        col:    1,
-        row:    1,
-        dx:     0.0,
-        dy:     0.0,
-        width:  Some(100.0),
+        col: 1,
+        row: 1,
+        dx: 0.0,
+        dy: 0.0,
+        width: Some(100.0),
         height: Some(20.0),
     };
     let (book, cell) = edited(
@@ -410,11 +400,11 @@ fn an_activex_control_is_given_a_caption_and_sized() {
         _ => panic!("an ActiveX control"),
     };
     let place = ObjectPlace::At {
-        col:    6,
-        row:    11,
-        dx:     0.0,
-        dy:     0.0,
-        width:  Some(96.0),
+        col: 6,
+        row: 11,
+        dx: 0.0,
+        dy: 0.0,
+        width: Some(96.0),
         height: Some(48.0),
     };
     sheet
@@ -509,11 +499,11 @@ fn a_form_control_is_put_in_all_its_places_and_read_back() {
     let new = NewFormControl {
         kind: "checkBox".into(),
         place: Some(ObjectPlace::At {
-            col:    7,
-            row:    17,
-            dx:     0.0,
-            dy:     0.0,
-            width:  Some(100.0),
+            col: 7,
+            row: 17,
+            dx: 0.0,
+            dy: 0.0,
+            width: Some(100.0),
             height: Some(22.0),
         }),
         text: Some("済み".into()),
@@ -615,8 +605,8 @@ fn mirrors_written_without_their_alternate_content_are_wrapped() {
         place: Some(ObjectPlace::Cells {
             from_col: 1,
             from_row: 1,
-            to_col:   2,
-            to_row:   2,
+            to_col: 2,
+            to_row: 2,
         }),
         ..Default::default()
     };

@@ -1,18 +1,7 @@
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
-use zip::{
-    ZipArchive,
-    ZipWriter,
-    write::SimpleFileOptions,
-};
+use umya_spreadsheet::{reader, writer};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 fn workbook_with_header_text(content: &str) -> Vec<u8> {
     let mut book = umya_spreadsheet::new_file();

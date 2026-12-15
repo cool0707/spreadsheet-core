@@ -3,14 +3,25 @@ use super::{Arg, CellError, Ctx, R, Value, num, num_val, opt_num, text, text_val
 // ---------------------------------------------------------------------------------------------
 // Number systems
 
-const NUMERALS: [(char, u32); 7] = [('I', 1), ('V', 5), ('X', 10), ('L', 50), ('C', 100), ('D', 500), ('M', 1000)];
+const NUMERALS: [(char, u32); 7] = [
+    ('I', 1),
+    ('V', 5),
+    ('X', 10),
+    ('L', 50),
+    ('C', 100),
+    ('D', 500),
+    ('M', 1000),
+];
 
 /// Tokens (text, value) for a ROMAN form, largest value first. Form 0 is classic; each higher
 /// form widens one of two limits on the subtracted numeral's ratio to the larger one, alternating:
 /// the limit for I/X/C (10, 10, 100, 100, 1000) and for V/L (none, 20, 20, 200, 200). So form 2
 /// allows IC and XM but not VD, and form 3 adds VD and VM but not ID.
 fn roman_tokens(form: u32) -> Vec<(String, u32)> {
-    let (pow10_max, five_max) = [(10, 0), (10, 20), (100, 20), (100, 200), (1000, 200)].get(form as usize).copied().unwrap_or((10, 0));
+    let (pow10_max, five_max) = [(10, 0), (10, 20), (100, 20), (100, 200), (1000, 200)]
+        .get(form as usize)
+        .copied()
+        .unwrap_or((10, 0));
     let mut toks: Vec<(String, u32)> = NUMERALS.iter().map(|(c, v)| (c.to_string(), *v)).collect();
     for (i, (sc, sv)) in NUMERALS.iter().enumerate() {
         for (lc, lv) in NUMERALS.iter().skip(i + 1) {
@@ -44,7 +55,9 @@ pub(super) fn roman(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let mut rem = n as u32;
     let mut out = String::new();
     while rem > 0 {
-        let Some((t, v)) = toks.iter().find(|(_, v)| *v <= rem) else { break };
+        let Some((t, v)) = toks.iter().find(|(_, v)| *v <= rem) else {
+            break;
+        };
         out.push_str(t);
         rem -= v;
     }
@@ -64,7 +77,9 @@ pub(super) fn arabic(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let mut vals = Vec::new();
     for ch in body.chars() {
         let u = ch.to_ascii_uppercase();
-        let Some((_, v)) = NUMERALS.iter().find(|(c, _)| *c == u) else { return Err(CellError::Value) };
+        let Some((_, v)) = NUMERALS.iter().find(|(c, _)| *c == u) else {
+            return Err(CellError::Value);
+        };
         vals.push(*v as i64);
     }
     let mut total = 0i64;
@@ -82,7 +97,10 @@ pub(super) fn base(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let n = num(a, 0)?.trunc();
     let radix = num(a, 1)?.trunc();
     let min_len = opt_num(a, 2, 0.0)?.trunc();
-    if !(0.0..9.007_199_254_740_992e15).contains(&n) || !(2.0..=36.0).contains(&radix) || !(0.0..=255.0).contains(&min_len) {
+    if !(0.0..9.007_199_254_740_992e15).contains(&n)
+        || !(2.0..=36.0).contains(&radix)
+        || !(0.0..=255.0).contains(&min_len)
+    {
         return Err(CellError::Num);
     }
     let radix = radix as u64;
@@ -90,7 +108,11 @@ pub(super) fn base(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let mut digits = Vec::new();
     loop {
         let d = (v % radix) as u32;
-        digits.push(char::from_digit(d, radix as u32).unwrap_or('0').to_ascii_uppercase());
+        digits.push(
+            char::from_digit(d, radix as u32)
+                .unwrap_or('0')
+                .to_ascii_uppercase(),
+        );
         v /= radix;
         if v == 0 {
             break;
@@ -111,7 +133,9 @@ pub(super) fn decimal(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let radix = radix as u32;
     let mut total = 0f64;
     for ch in s.trim().chars() {
-        let Some(d) = ch.to_digit(radix) else { return Err(CellError::Num) };
+        let Some(d) = ch.to_digit(radix) else {
+            return Err(CellError::Num);
+        };
         total = total * radix as f64 + d as f64;
     }
     if total >= 9.007_199_254_740_992e15 {

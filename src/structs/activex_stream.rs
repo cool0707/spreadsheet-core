@@ -172,16 +172,16 @@ pub(crate) fn forms_type(class: &str, display: u8) -> &'static str {
 /// it.
 #[derive(Clone, Debug)]
 pub(crate) struct Stream {
-    class:   &'static str,
+    class: &'static str,
     /// The CLSID before the stream (of a `.bin` part), kept.
-    head:    Vec<u8>,
-    mask:    u64,
-    values:  HashMap<&'static str, u32>,
+    head: Vec<u8>,
+    mask: u64,
+    values: HashMap<&'static str, u32>,
     /// The strings of the `ExtraDataBlock` as they are stored.
     strings: HashMap<&'static str, Vec<u8>>,
-    size:    Option<(i32, i32)>,
+    size: Option<(i32, i32)>,
     /// What follows the record.
-    rest:    Vec<u8>,
+    rest: Vec<u8>,
 }
 
 fn u16_at(d: &[u8], i: usize) -> Option<u16> {
@@ -530,13 +530,13 @@ impl Stream {
         let tail = &self.rest[at..];
         let (mut font, after) = if tail.is_empty() {
             let mut font = Stream {
-                class:   "TextProps",
-                head:    Vec::new(),
-                mask:    0,
-                values:  HashMap::new(),
+                class: "TextProps",
+                head: Vec::new(),
+                mask: 0,
+                values: HashMap::new(),
                 strings: HashMap::new(),
-                size:    None,
-                rest:    Vec::new(),
+                size: None,
+                rest: Vec::new(),
             };
             let (name, height, charset, pitch) = fresh;
             font.set_string("FontName", name);

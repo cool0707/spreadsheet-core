@@ -2,29 +2,19 @@ use std::io::Cursor;
 
 use quick_xml::Writer;
 
-use super::shape::{
-    read_unknown,
-    write_leaf,
-};
+use super::shape::{read_unknown, write_leaf};
 use crate::{
-    structs::{
-        StringValue,
-        TrueFalseValue,
-    },
-    tree::{
-        Node,
-        Tree,
-        Unknown,
-    },
+    structs::{StringValue, TrueFalseValue},
+    tree::{Node, Tree, Unknown},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Shadow {
-    on:       TrueFalseValue,
-    color:    StringValue,
+    on: TrueFalseValue,
+    color: StringValue,
     obscured: TrueFalseValue,
     /// The attributes and children it does not read.
-    unknown:  Unknown,
+    unknown: Unknown,
 }
 impl Shadow {
     #[must_use]

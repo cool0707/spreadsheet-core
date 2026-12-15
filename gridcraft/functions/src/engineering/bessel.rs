@@ -10,7 +10,11 @@ const MAX_BESSEL_POINTS: f64 = 4_000_000.0;
 fn bessel_j(n: u32, x: f64) -> Option<f64> {
     let pts = (2.0 * (x.abs() + n as f64) + 64.0).ceil();
     if pts > MAX_BESSEL_POINTS {
-        return if x.abs() > 1e6 { hankel(n, x.abs()).map(|(j, _)| if x < 0.0 && n % 2 == 1 { -j } else { j }) } else { None };
+        return if x.abs() > 1e6 {
+            hankel(n, x.abs()).map(|(j, _)| if x < 0.0 && n % 2 == 1 { -j } else { j })
+        } else {
+            None
+        };
     }
     let m = pts as usize;
     let h = 2.0 * PI / m as f64;
@@ -52,7 +56,11 @@ fn hankel(n: u32, x: f64) -> Option<(f64, f64)> {
     let f = (2.0 / (PI * x)).sqrt();
     let j = f * (p * chi.cos() - q * chi.sin());
     let y = f * (p * chi.sin() + q * chi.cos());
-    if j.is_finite() && y.is_finite() { Some((j, y)) } else { None }
+    if j.is_finite() && y.is_finite() {
+        Some((j, y))
+    } else {
+        None
+    }
 }
 
 const EULER: f64 = std::f64::consts::EULER_GAMMA;
@@ -80,7 +88,8 @@ fn bessel_j_all(x: f64) -> Vec<f64> {
             *v = prev;
         }
     }
-    let norm: f64 = j.first().copied().unwrap_or(0.0) + 2.0 * j.iter().skip(2).step_by(2).sum::<f64>();
+    let norm: f64 =
+        j.first().copied().unwrap_or(0.0) + 2.0 * j.iter().skip(2).step_by(2).sum::<f64>();
     if norm != 0.0 {
         for v in j.iter_mut() {
             *v /= norm;
@@ -112,7 +121,11 @@ fn bessel_y01(x: f64) -> Option<(f64, f64)> {
     }
     let y0 = (2.0 / PI) * l * jj(0) - (4.0 / PI) * s0;
     let y1 = -(2.0 / PI) * (jj(0) / x - l * jj(1)) + (2.0 / PI) * s1;
-    if y0.is_finite() && y1.is_finite() { Some((y0, y1)) } else { None }
+    if y0.is_finite() && y1.is_finite() {
+        Some((y0, y1))
+    } else {
+        None
+    }
 }
 
 fn bessel_y(n: u32, x: f64) -> Option<f64> {

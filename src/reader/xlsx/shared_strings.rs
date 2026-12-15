@@ -1,16 +1,9 @@
 use std::io;
 
-use quick_xml::{
-    Reader,
-    events::Event,
-};
+use quick_xml::{Reader, events::Event};
 
 use super::XlsxError;
-use crate::{
-    helper::const_str::PKG_SHARED_STRINGS,
-    structs::SharedStringTable,
-    xml_read_loop,
-};
+use crate::{helper::const_str::PKG_SHARED_STRINGS, structs::SharedStringTable, xml_read_loop};
 
 pub(crate) fn read(store: &crate::structs::PartStore<'_>) -> Result<SharedStringTable, XlsxError> {
     let mut table = SharedStringTable::default();

@@ -2,27 +2,16 @@ use std::io::Cursor;
 
 use quick_xml::Writer;
 
-use super::shape::{
-    read_unknown,
-    write_leaf,
-};
+use super::shape::{read_unknown, write_leaf};
 use crate::{
-    structs::{
-        MediaObject,
-        Relationships,
-        StringValue,
-    },
-    tree::{
-        Node,
-        Tree,
-        Unknown,
-    },
+    structs::{MediaObject, Relationships, StringValue},
+    tree::{Node, Tree, Unknown},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct ImageData {
-    image:   Option<MediaObject>,
-    title:   StringValue,
+    image: Option<MediaObject>,
+    title: StringValue,
     /// The attributes and children it does not read.
     unknown: Unknown,
 }

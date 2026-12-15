@@ -1,14 +1,7 @@
 use std::io::Cursor;
 
 use umya_spreadsheet::{
-    ShowColumn,
-    ShowStripes,
-    Table,
-    TableColumn,
-    TableStyleInfo,
-    Workbook,
-    reader,
-    writer,
+    ShowColumn, ShowStripes, Table, TableColumn, TableStyleInfo, Workbook, reader, writer,
 };
 
 fn add_table(book: &mut Workbook, name: &str, area: (&str, &str), style_info: TableStyleInfo) {

@@ -6,17 +6,10 @@
 //! `cell_images.xlsx`: sheet 1 has pictures in B2 (vm 1), B3 (vm 2) and B4
 //! (vm 3) and the formulas `=B2`, `=B3` in D2, D3 with the `vm` of what they
 //! show; sheet 2 has `=商品!B3` in A2 (vm 2).
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
 use umya_spreadsheet::{
-    CellFormula,
-    Workbook,
-    reader,
-    structs::drawing::spreadsheet::MarkerType,
-    writer,
+    CellFormula, Workbook, reader, structs::drawing::spreadsheet::MarkerType, writer,
 };
 
 const FILE: &str = "./tests/test_files/cell_images.xlsx";

@@ -47,7 +47,11 @@ fn parse_base(s: &str, radix: u32) -> R<i64> {
         _ => 40,
     };
     // A full 10-digit number with the top bit set is negative.
-    if s.len() == 10 && v >= 1i64 << (bits - 1) { Ok(v - (1i64 << bits)) } else { Ok(v) }
+    if s.len() == 10 && v >= 1i64 << (bits - 1) {
+        Ok(v - (1i64 << bits))
+    } else {
+        Ok(v)
+    }
 }
 
 /// Writes `v` in `radix`, using 10-digit two's complement for negatives and padding to `places`.
@@ -94,7 +98,11 @@ fn to_radix(mut v: i64, radix: u32) -> String {
     let mut out = Vec::new();
     while v > 0 {
         let d = (v % radix as i64) as u32;
-        out.push(char::from_digit(d, radix).unwrap_or('0').to_ascii_uppercase());
+        out.push(
+            char::from_digit(d, radix)
+                .unwrap_or('0')
+                .to_ascii_uppercase(),
+        );
         v /= radix as i64;
     }
     out.iter().rev().collect()
@@ -173,13 +181,19 @@ fn bit_operand(a: &[Arg], i: usize) -> R<u64> {
 }
 
 fn bitand(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    Ok(Value::Number((bit_operand(a, 0)? & bit_operand(a, 1)?) as f64))
+    Ok(Value::Number(
+        (bit_operand(a, 0)? & bit_operand(a, 1)?) as f64,
+    ))
 }
 fn bitor(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    Ok(Value::Number((bit_operand(a, 0)? | bit_operand(a, 1)?) as f64))
+    Ok(Value::Number(
+        (bit_operand(a, 0)? | bit_operand(a, 1)?) as f64,
+    ))
 }
 fn bitxor(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    Ok(Value::Number((bit_operand(a, 0)? ^ bit_operand(a, 1)?) as f64))
+    Ok(Value::Number(
+        (bit_operand(a, 0)? ^ bit_operand(a, 1)?) as f64,
+    ))
 }
 
 fn shift(a: &[Arg], left: bool) -> R<Value> {
@@ -253,14 +267,23 @@ mod units;
 use bessel::{besseli, besselj, besselk, bessely};
 #[cfg(test)]
 use complex::parse_complex;
-use complex::{Cx, ONE, complex, im_unary, imabs, imaginary, imargument, imdiv, impower, improduct, imreal, imsub, imsum};
+use complex::{
+    Cx, ONE, complex, im_unary, imabs, imaginary, imargument, imdiv, impower, improduct, imreal,
+    imsub, imsum,
+};
 use units::convert;
 
 im1!(imconjugate, |z: Cx| Ok(Cx::new(z.re, -z.im)));
 im1!(imexp, |z: Cx| Ok(z.exp()));
 im1!(imln, |z: Cx| z.ln());
-im1!(imlog10, |z: Cx| z.ln().map(|l| Cx::new(l.re / std::f64::consts::LN_10, l.im / std::f64::consts::LN_10)));
-im1!(imlog2, |z: Cx| z.ln().map(|l| Cx::new(l.re / std::f64::consts::LN_2, l.im / std::f64::consts::LN_2)));
+im1!(imlog10, |z: Cx| z.ln().map(|l| Cx::new(
+    l.re / std::f64::consts::LN_10,
+    l.im / std::f64::consts::LN_10
+)));
+im1!(imlog2, |z: Cx| z.ln().map(|l| Cx::new(
+    l.re / std::f64::consts::LN_2,
+    l.im / std::f64::consts::LN_2
+)));
 // Excel takes the polar route, so IMSQRT("-4") is 1.22514845490862E-16+2i, not 2i. Its cosine
 // reduces its argument with a 64-bit-mantissa pi, which is PI/2 + 2.5e-20 and shows up as the
 // stray real part. `+ 0.0` turns a -0 imaginary part into +0, so the angle stays +pi.
@@ -277,10 +300,20 @@ im1!(imsqrt, |z: Cx| {
             }
         }
         x if x > 0.0 => (im / x).atan(),
-        x => (im / x).atan() + if im < 0.0 { -std::f64::consts::PI } else { std::f64::consts::PI },
+        x => {
+            (im / x).atan()
+                + if im < 0.0 {
+                    -std::f64::consts::PI
+                } else {
+                    std::f64::consts::PI
+                }
+        }
     };
     let (half, root) = (theta / 2.0, z.abs().sqrt());
-    Ok(Cx::new(root * (half.cos() + HALF_PI_EXCESS * half.abs().sin()), root * half.sin()))
+    Ok(Cx::new(
+        root * (half.cos() + HALF_PI_EXCESS * half.abs().sin()),
+        root * half.sin(),
+    ))
 });
 im1!(imsin, |z: Cx| Ok(z.sin()));
 im1!(imcos, |z: Cx| Ok(z.cos()));
@@ -295,21 +328,156 @@ im1!(imcsch, |z: Cx| ONE.div(z.sinh()));
 
 pub(crate) fn specs() -> Vec<FnSpec> {
     vec![
-        f!("BIN2DEC", 1, 1, Engineering, S, "BIN2DEC(number)", "Converts a binary number to decimal.", bin2dec),
-        f!("BIN2HEX", 1, 2, Engineering, S, "BIN2HEX(number, [places])", "Converts a binary number to hexadecimal.", bin2hex),
-        f!("BIN2OCT", 1, 2, Engineering, S, "BIN2OCT(number, [places])", "Converts a binary number to octal.", bin2oct),
-        f!("DEC2BIN", 1, 2, Engineering, S, "DEC2BIN(number, [places])", "Converts a decimal number to binary.", dec2bin),
-        f!("DEC2HEX", 1, 2, Engineering, S, "DEC2HEX(number, [places])", "Converts a decimal number to hexadecimal.", dec2hex),
-        f!("DEC2OCT", 1, 2, Engineering, S, "DEC2OCT(number, [places])", "Converts a decimal number to octal.", dec2oct),
-        f!("HEX2BIN", 1, 2, Engineering, S, "HEX2BIN(number, [places])", "Converts a hexadecimal number to binary.", hex2bin),
-        f!("HEX2DEC", 1, 1, Engineering, S, "HEX2DEC(number)", "Converts a hexadecimal number to decimal.", hex2dec),
-        f!("HEX2OCT", 1, 2, Engineering, S, "HEX2OCT(number, [places])", "Converts a hexadecimal number to octal.", hex2oct),
-        f!("OCT2BIN", 1, 2, Engineering, S, "OCT2BIN(number, [places])", "Converts an octal number to binary.", oct2bin),
-        f!("OCT2DEC", 1, 1, Engineering, S, "OCT2DEC(number)", "Converts an octal number to decimal.", oct2dec),
-        f!("OCT2HEX", 1, 2, Engineering, S, "OCT2HEX(number, [places])", "Converts an octal number to hexadecimal.", oct2hex),
-        f!("BITAND", 2, 2, Engineering, S, "BITAND(number1, number2)", "Bitwise AND of two non-negative integers.", bitand),
-        f!("BITOR", 2, 2, Engineering, S, "BITOR(number1, number2)", "Bitwise OR of two non-negative integers.", bitor),
-        f!("BITXOR", 2, 2, Engineering, S, "BITXOR(number1, number2)", "Bitwise exclusive OR of two non-negative integers.", bitxor),
+        f!(
+            "BIN2DEC",
+            1,
+            1,
+            Engineering,
+            S,
+            "BIN2DEC(number)",
+            "Converts a binary number to decimal.",
+            bin2dec
+        ),
+        f!(
+            "BIN2HEX",
+            1,
+            2,
+            Engineering,
+            S,
+            "BIN2HEX(number, [places])",
+            "Converts a binary number to hexadecimal.",
+            bin2hex
+        ),
+        f!(
+            "BIN2OCT",
+            1,
+            2,
+            Engineering,
+            S,
+            "BIN2OCT(number, [places])",
+            "Converts a binary number to octal.",
+            bin2oct
+        ),
+        f!(
+            "DEC2BIN",
+            1,
+            2,
+            Engineering,
+            S,
+            "DEC2BIN(number, [places])",
+            "Converts a decimal number to binary.",
+            dec2bin
+        ),
+        f!(
+            "DEC2HEX",
+            1,
+            2,
+            Engineering,
+            S,
+            "DEC2HEX(number, [places])",
+            "Converts a decimal number to hexadecimal.",
+            dec2hex
+        ),
+        f!(
+            "DEC2OCT",
+            1,
+            2,
+            Engineering,
+            S,
+            "DEC2OCT(number, [places])",
+            "Converts a decimal number to octal.",
+            dec2oct
+        ),
+        f!(
+            "HEX2BIN",
+            1,
+            2,
+            Engineering,
+            S,
+            "HEX2BIN(number, [places])",
+            "Converts a hexadecimal number to binary.",
+            hex2bin
+        ),
+        f!(
+            "HEX2DEC",
+            1,
+            1,
+            Engineering,
+            S,
+            "HEX2DEC(number)",
+            "Converts a hexadecimal number to decimal.",
+            hex2dec
+        ),
+        f!(
+            "HEX2OCT",
+            1,
+            2,
+            Engineering,
+            S,
+            "HEX2OCT(number, [places])",
+            "Converts a hexadecimal number to octal.",
+            hex2oct
+        ),
+        f!(
+            "OCT2BIN",
+            1,
+            2,
+            Engineering,
+            S,
+            "OCT2BIN(number, [places])",
+            "Converts an octal number to binary.",
+            oct2bin
+        ),
+        f!(
+            "OCT2DEC",
+            1,
+            1,
+            Engineering,
+            S,
+            "OCT2DEC(number)",
+            "Converts an octal number to decimal.",
+            oct2dec
+        ),
+        f!(
+            "OCT2HEX",
+            1,
+            2,
+            Engineering,
+            S,
+            "OCT2HEX(number, [places])",
+            "Converts an octal number to hexadecimal.",
+            oct2hex
+        ),
+        f!(
+            "BITAND",
+            2,
+            2,
+            Engineering,
+            S,
+            "BITAND(number1, number2)",
+            "Bitwise AND of two non-negative integers.",
+            bitand
+        ),
+        f!(
+            "BITOR",
+            2,
+            2,
+            Engineering,
+            S,
+            "BITOR(number1, number2)",
+            "Bitwise OR of two non-negative integers.",
+            bitor
+        ),
+        f!(
+            "BITXOR",
+            2,
+            2,
+            Engineering,
+            S,
+            "BITXOR(number1, number2)",
+            "Bitwise exclusive OR of two non-negative integers.",
+            bitxor
+        ),
         f!(
             "BITLSHIFT",
             2,
@@ -330,9 +498,36 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Shifts the bits of a number right (left for negative shifts).",
             bitrshift
         ),
-        f!("CONVERT", 3, 3, Engineering, S, "CONVERT(number, from_unit, to_unit)", "Converts a measurement from one unit to another.", convert),
-        f!("DELTA", 1, 2, Engineering, S, "DELTA(number1, [number2])", "Returns 1 when two numbers are equal, otherwise 0.", delta),
-        f!("GESTEP", 1, 2, Engineering, S, "GESTEP(number, [step])", "Returns 1 when a number is at least the step, otherwise 0.", gestep),
+        f!(
+            "CONVERT",
+            3,
+            3,
+            Engineering,
+            S,
+            "CONVERT(number, from_unit, to_unit)",
+            "Converts a measurement from one unit to another.",
+            convert
+        ),
+        f!(
+            "DELTA",
+            1,
+            2,
+            Engineering,
+            S,
+            "DELTA(number1, [number2])",
+            "Returns 1 when two numbers are equal, otherwise 0.",
+            delta
+        ),
+        f!(
+            "GESTEP",
+            1,
+            2,
+            Engineering,
+            S,
+            "GESTEP(number, [step])",
+            "Returns 1 when a number is at least the step, otherwise 0.",
+            gestep
+        ),
         f!(
             "ERF",
             1,
@@ -343,9 +538,36 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Error function integrated from 0 to a limit, or between two limits.",
             erf_fn
         ),
-        f!("ERF.PRECISE", 1, 1, Engineering, S, "ERF.PRECISE(x)", "Error function integrated from 0 to x.", erf_precise),
-        f!("ERFC", 1, 1, Engineering, S, "ERFC(x)", "Complementary error function, 1 - ERF(x).", erfc_fn),
-        f!("ERFC.PRECISE", 1, 1, Engineering, S, "ERFC.PRECISE(x)", "Complementary error function, 1 - ERF(x).", erfc_fn),
+        f!(
+            "ERF.PRECISE",
+            1,
+            1,
+            Engineering,
+            S,
+            "ERF.PRECISE(x)",
+            "Error function integrated from 0 to x.",
+            erf_precise
+        ),
+        f!(
+            "ERFC",
+            1,
+            1,
+            Engineering,
+            S,
+            "ERFC(x)",
+            "Complementary error function, 1 - ERF(x).",
+            erfc_fn
+        ),
+        f!(
+            "ERFC.PRECISE",
+            1,
+            1,
+            Engineering,
+            S,
+            "ERFC.PRECISE(x)",
+            "Complementary error function, 1 - ERF(x).",
+            erfc_fn
+        ),
         f!(
             "COMPLEX",
             2,
@@ -356,35 +578,296 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Builds a complex number as text from real and imaginary parts.",
             complex
         ),
-        f!("IMABS", 1, 1, Engineering, S, "IMABS(inumber)", "Absolute value (modulus) of a complex number.", imabs),
-        f!("IMAGINARY", 1, 1, Engineering, S, "IMAGINARY(inumber)", "Imaginary coefficient of a complex number.", imaginary),
-        f!("IMREAL", 1, 1, Engineering, S, "IMREAL(inumber)", "Real coefficient of a complex number.", imreal),
-        f!("IMARGUMENT", 1, 1, Engineering, S, "IMARGUMENT(inumber)", "Angle of a complex number in radians.", imargument),
-        f!("IMCONJUGATE", 1, 1, Engineering, S, "IMCONJUGATE(inumber)", "Complex conjugate of a complex number.", imconjugate),
-        f!("IMCOS", 1, 1, Engineering, S, "IMCOS(inumber)", "Cosine of a complex number.", imcos),
-        f!("IMCOSH", 1, 1, Engineering, S, "IMCOSH(inumber)", "Hyperbolic cosine of a complex number.", imcosh),
-        f!("IMCOT", 1, 1, Engineering, S, "IMCOT(inumber)", "Cotangent of a complex number.", imcot),
-        f!("IMCSC", 1, 1, Engineering, S, "IMCSC(inumber)", "Cosecant of a complex number.", imcsc),
-        f!("IMCSCH", 1, 1, Engineering, S, "IMCSCH(inumber)", "Hyperbolic cosecant of a complex number.", imcsch),
-        f!("IMDIV", 2, 2, Engineering, S, "IMDIV(inumber1, inumber2)", "Quotient of two complex numbers.", imdiv),
-        f!("IMEXP", 1, 1, Engineering, S, "IMEXP(inumber)", "Exponential of a complex number.", imexp),
-        f!("IMLN", 1, 1, Engineering, S, "IMLN(inumber)", "Natural logarithm of a complex number.", imln),
-        f!("IMLOG10", 1, 1, Engineering, S, "IMLOG10(inumber)", "Base-10 logarithm of a complex number.", imlog10),
-        f!("IMLOG2", 1, 1, Engineering, S, "IMLOG2(inumber)", "Base-2 logarithm of a complex number.", imlog2),
-        f!("IMPOWER", 2, 2, Engineering, S, "IMPOWER(inumber, number)", "Raises a complex number to a power.", impower),
-        f!("IMPRODUCT", 1, VAR, Engineering, A, "IMPRODUCT(inumber1, [inumber2], ...)", "Product of complex numbers.", improduct),
-        f!("IMSEC", 1, 1, Engineering, S, "IMSEC(inumber)", "Secant of a complex number.", imsec),
-        f!("IMSECH", 1, 1, Engineering, S, "IMSECH(inumber)", "Hyperbolic secant of a complex number.", imsech),
-        f!("IMSIN", 1, 1, Engineering, S, "IMSIN(inumber)", "Sine of a complex number.", imsin),
-        f!("IMSINH", 1, 1, Engineering, S, "IMSINH(inumber)", "Hyperbolic sine of a complex number.", imsinh),
-        f!("IMSQRT", 1, 1, Engineering, S, "IMSQRT(inumber)", "Square root of a complex number.", imsqrt),
-        f!("IMSUB", 2, 2, Engineering, S, "IMSUB(inumber1, inumber2)", "Difference of two complex numbers.", imsub),
-        f!("IMSUM", 1, VAR, Engineering, A, "IMSUM(inumber1, [inumber2], ...)", "Sum of complex numbers.", imsum),
-        f!("IMTAN", 1, 1, Engineering, S, "IMTAN(inumber)", "Tangent of a complex number.", imtan),
-        f!("BESSELJ", 2, 2, Engineering, S, "BESSELJ(x, n)", "Bessel function of the first kind, J_n(x).", besselj),
-        f!("BESSELY", 2, 2, Engineering, S, "BESSELY(x, n)", "Bessel function of the second kind, Y_n(x).", bessely),
-        f!("BESSELI", 2, 2, Engineering, S, "BESSELI(x, n)", "Modified Bessel function of the first kind, I_n(x).", besseli),
-        f!("BESSELK", 2, 2, Engineering, S, "BESSELK(x, n)", "Modified Bessel function of the second kind, K_n(x).", besselk),
+        f!(
+            "IMABS",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMABS(inumber)",
+            "Absolute value (modulus) of a complex number.",
+            imabs
+        ),
+        f!(
+            "IMAGINARY",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMAGINARY(inumber)",
+            "Imaginary coefficient of a complex number.",
+            imaginary
+        ),
+        f!(
+            "IMREAL",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMREAL(inumber)",
+            "Real coefficient of a complex number.",
+            imreal
+        ),
+        f!(
+            "IMARGUMENT",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMARGUMENT(inumber)",
+            "Angle of a complex number in radians.",
+            imargument
+        ),
+        f!(
+            "IMCONJUGATE",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMCONJUGATE(inumber)",
+            "Complex conjugate of a complex number.",
+            imconjugate
+        ),
+        f!(
+            "IMCOS",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMCOS(inumber)",
+            "Cosine of a complex number.",
+            imcos
+        ),
+        f!(
+            "IMCOSH",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMCOSH(inumber)",
+            "Hyperbolic cosine of a complex number.",
+            imcosh
+        ),
+        f!(
+            "IMCOT",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMCOT(inumber)",
+            "Cotangent of a complex number.",
+            imcot
+        ),
+        f!(
+            "IMCSC",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMCSC(inumber)",
+            "Cosecant of a complex number.",
+            imcsc
+        ),
+        f!(
+            "IMCSCH",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMCSCH(inumber)",
+            "Hyperbolic cosecant of a complex number.",
+            imcsch
+        ),
+        f!(
+            "IMDIV",
+            2,
+            2,
+            Engineering,
+            S,
+            "IMDIV(inumber1, inumber2)",
+            "Quotient of two complex numbers.",
+            imdiv
+        ),
+        f!(
+            "IMEXP",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMEXP(inumber)",
+            "Exponential of a complex number.",
+            imexp
+        ),
+        f!(
+            "IMLN",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMLN(inumber)",
+            "Natural logarithm of a complex number.",
+            imln
+        ),
+        f!(
+            "IMLOG10",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMLOG10(inumber)",
+            "Base-10 logarithm of a complex number.",
+            imlog10
+        ),
+        f!(
+            "IMLOG2",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMLOG2(inumber)",
+            "Base-2 logarithm of a complex number.",
+            imlog2
+        ),
+        f!(
+            "IMPOWER",
+            2,
+            2,
+            Engineering,
+            S,
+            "IMPOWER(inumber, number)",
+            "Raises a complex number to a power.",
+            impower
+        ),
+        f!(
+            "IMPRODUCT",
+            1,
+            VAR,
+            Engineering,
+            A,
+            "IMPRODUCT(inumber1, [inumber2], ...)",
+            "Product of complex numbers.",
+            improduct
+        ),
+        f!(
+            "IMSEC",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMSEC(inumber)",
+            "Secant of a complex number.",
+            imsec
+        ),
+        f!(
+            "IMSECH",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMSECH(inumber)",
+            "Hyperbolic secant of a complex number.",
+            imsech
+        ),
+        f!(
+            "IMSIN",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMSIN(inumber)",
+            "Sine of a complex number.",
+            imsin
+        ),
+        f!(
+            "IMSINH",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMSINH(inumber)",
+            "Hyperbolic sine of a complex number.",
+            imsinh
+        ),
+        f!(
+            "IMSQRT",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMSQRT(inumber)",
+            "Square root of a complex number.",
+            imsqrt
+        ),
+        f!(
+            "IMSUB",
+            2,
+            2,
+            Engineering,
+            S,
+            "IMSUB(inumber1, inumber2)",
+            "Difference of two complex numbers.",
+            imsub
+        ),
+        f!(
+            "IMSUM",
+            1,
+            VAR,
+            Engineering,
+            A,
+            "IMSUM(inumber1, [inumber2], ...)",
+            "Sum of complex numbers.",
+            imsum
+        ),
+        f!(
+            "IMTAN",
+            1,
+            1,
+            Engineering,
+            S,
+            "IMTAN(inumber)",
+            "Tangent of a complex number.",
+            imtan
+        ),
+        f!(
+            "BESSELJ",
+            2,
+            2,
+            Engineering,
+            S,
+            "BESSELJ(x, n)",
+            "Bessel function of the first kind, J_n(x).",
+            besselj
+        ),
+        f!(
+            "BESSELY",
+            2,
+            2,
+            Engineering,
+            S,
+            "BESSELY(x, n)",
+            "Bessel function of the second kind, Y_n(x).",
+            bessely
+        ),
+        f!(
+            "BESSELI",
+            2,
+            2,
+            Engineering,
+            S,
+            "BESSELI(x, n)",
+            "Modified Bessel function of the first kind, I_n(x).",
+            besseli
+        ),
+        f!(
+            "BESSELK",
+            2,
+            2,
+            Engineering,
+            S,
+            "BESSELK(x, n)",
+            "Modified Bessel function of the second kind, K_n(x).",
+            besselk
+        ),
     ]
 }
 
@@ -397,11 +880,21 @@ mod tests {
 
     #[track_caller]
     fn cx(v: Value, re: f64, im: f64) {
-        let Value::Text(s) = &v else { panic!("expected complex text, got {v:?}") };
+        let Value::Text(s) = &v else {
+            panic!("expected complex text, got {v:?}")
+        };
         let (z, _) = parse_complex(s).unwrap();
         let tol = 1e-12;
-        assert!((z.re - re).abs() <= tol * re.abs().max(1.0), "{s}: re {} vs {re}", z.re);
-        assert!((z.im - im).abs() <= tol * im.abs().max(1.0), "{s}: im {} vs {im}", z.im);
+        assert!(
+            (z.re - re).abs() <= tol * re.abs().max(1.0),
+            "{s}: re {} vs {re}",
+            z.re
+        );
+        assert!(
+            (z.im - im).abs() <= tol * im.abs().max(1.0),
+            "{s}: im {} vs {im}",
+            z.im
+        );
     }
 
     #[test]
@@ -418,7 +911,10 @@ mod tests {
         is_err(ev("DEC2BIN", vec![n(-1.0), n(0.0)]), CellError::Num);
         is_err(ev("DEC2HEX", vec![n(-1.0), n(11.0)]), CellError::Num);
         is_err(ev("DEC2OCT", vec![n(-1.0), n(-1.0)]), CellError::Num);
-        is_err(ev("DEC2BIN", vec![n(1.0), crate::Arg::val(Value::Bool(true))]), CellError::Value);
+        is_err(
+            ev("DEC2BIN", vec![n(1.0), crate::Arg::val(Value::Bool(true))]),
+            CellError::Value,
+        );
         is_text(ev("DEC2BIN", vec![n(-1.0), n(1.0)]), "1111111111");
         is_text(ev("DEC2HEX", vec![n(-1.0), n(10.0)]), "FFFFFFFFFF");
         is_err(ev("DEC2BIN", vec![n(512.0)]), CellError::Num);
@@ -479,7 +975,10 @@ mod tests {
         is_err(ev("BITAND", vec![n(-1.0), n(5.0)]), CellError::Num);
         is_err(ev("BITAND", vec![n(1.5), n(5.0)]), CellError::Num);
         is_err(ev("BITLSHIFT", vec![n(1.0), n(54.0)]), CellError::Num);
-        is_err(ev("BITLSHIFT", vec![n(2f64.powi(47)), n(1.0)]), CellError::Num);
+        is_err(
+            ev("BITLSHIFT", vec![n(2f64.powi(47)), n(1.0)]),
+            CellError::Num,
+        );
         for f in ["BITLSHIFT", "BITRSHIFT"] {
             for shift in [-100.0, -54.0, -53.0, 53.0, 54.0, 100.0] {
                 close(ev(f, vec![n(0.0), n(shift)]), 0.0);
@@ -508,8 +1007,14 @@ mod tests {
         close(ev("CONVERT", vec![n(1.0), t("gal"), t("l")]), 3.785411784);
         close(ev("CONVERT", vec![n(1.0), t("byte"), t("bit")]), 8.0);
         close(ev("CONVERT", vec![n(1.0), t("kibyte"), t("byte")]), 1024.0);
-        close(ev("CONVERT", vec![n(100.0), t("km/h"), t("m/s")]), 100.0 / 3.6);
-        close(ev("CONVERT", vec![n(1.0), t("m2"), t("ft2")]), 10.763910416709722);
+        close(
+            ev("CONVERT", vec![n(100.0), t("km/h"), t("m/s")]),
+            100.0 / 3.6,
+        );
+        close(
+            ev("CONVERT", vec![n(1.0), t("m2"), t("ft2")]),
+            10.763910416709722,
+        );
         close(ev("CONVERT", vec![n(1.0), t("km2"), t("m2")]), 1e6);
         close(ev("CONVERT", vec![n(1.0), t("hr"), t("mn")]), 60.0);
         close(ev("CONVERT", vec![n(1.0), t("atm"), t("Pa")]), 101325.0);
@@ -518,10 +1023,16 @@ mod tests {
         close(ev("CONVERT", vec![n(1.0), t("mm"), t("m")]), 0.001);
         close(ev("CONVERT", vec![n(6.0), t("ft"), t("yd")]), 2.0);
         close(ev("CONVERT", vec![n(1.0), t("cup"), t("tsp")]), 48.0);
-        is_err(ev("CONVERT", vec![n(2.5), t("ft"), t("sec")]), CellError::NA);
+        is_err(
+            ev("CONVERT", vec![n(2.5), t("ft"), t("sec")]),
+            CellError::NA,
+        );
         is_err(ev("CONVERT", vec![n(1.0), t("xyz"), t("m")]), CellError::NA);
         is_err(ev("CONVERT", vec![n(1.0), t("kft"), t("m")]), CellError::NA);
-        is_err(ev("CONVERT", vec![n(1.0), t("LBM"), t("kg")]), CellError::NA);
+        is_err(
+            ev("CONVERT", vec![n(1.0), t("LBM"), t("kg")]),
+            CellError::NA,
+        );
     }
 
     #[test]
@@ -533,10 +1044,22 @@ mod tests {
         close(ev("GESTEP", vec![n(-4.0)]), 0.0);
         close_tol(ev("ERF", vec![n(0.745)]), 0.707_928_920, 1e-9);
         close_tol(ev("ERF", vec![n(1.0)]), 0.842_700_792_949_715, 1e-12);
-        close_tol(ev("ERF", vec![n(0.0), n(1.5)]), 0.966_105_146_475_311, 1e-12);
-        close_tol(ev("ERF.PRECISE", vec![n(1.0)]), 0.842_700_792_949_715, 1e-12);
+        close_tol(
+            ev("ERF", vec![n(0.0), n(1.5)]),
+            0.966_105_146_475_311,
+            1e-12,
+        );
+        close_tol(
+            ev("ERF.PRECISE", vec![n(1.0)]),
+            0.842_700_792_949_715,
+            1e-12,
+        );
         close_tol(ev("ERFC", vec![n(1.0)]), 0.157_299_207_050_285, 1e-12);
-        close_tol(ev("ERFC.PRECISE", vec![n(-1.0)]), 1.842_700_792_949_715, 1e-12);
+        close_tol(
+            ev("ERFC.PRECISE", vec![n(-1.0)]),
+            1.842_700_792_949_715,
+            1e-12,
+        );
     }
 
     #[test]
@@ -548,7 +1071,10 @@ mod tests {
         is_text(ev("COMPLEX", vec![n(1.5), n(-2.0)]), "1.5-2i");
         is_text(ev("COMPLEX", vec![n(3.0), n(0.0)]), "3");
         is_text(ev("COMPLEX", vec![n(0.0), n(0.0)]), "0");
-        is_err(ev("COMPLEX", vec![n(1.0), n(1.0), t("k")]), CellError::Value);
+        is_err(
+            ev("COMPLEX", vec![n(1.0), n(1.0), t("k")]),
+            CellError::Value,
+        );
         close(ev("IMABS", vec![t("5+12i")]), 13.0);
         close(ev("IMREAL", vec![t("6-9i")]), 6.0);
         close(ev("IMAGINARY", vec![t("3+4i")]), 4.0);
@@ -563,16 +1089,42 @@ mod tests {
         is_text(ev("IMPRODUCT", vec![t("3+4i"), t("5-3i")]), "27+11i");
         is_text(ev("IMPRODUCT", vec![t("1+2i"), n(30.0)]), "30+60i");
         is_text(ev("IMSUM", vec![t("3+4i"), t("5-3i")]), "8+i");
-        is_text(ev("IMSUM", vec![rf(arr(vec![vec![tv("1+i"), Value::Empty, tv("2")]]))]), "3+i");
+        is_text(
+            ev(
+                "IMSUM",
+                vec![rf(arr(vec![vec![tv("1+i"), Value::Empty, tv("2")]]))],
+            ),
+            "3+i",
+        );
         is_text(ev("IMSUB", vec![t("13+4i"), t("5+3i")]), "8+i");
         is_err(ev("IMSUM", vec![t("1+i"), t("1+j")]), CellError::Value);
         is_err(ev("IMABS", vec![t("abc")]), CellError::Num);
         is_err(ev("IMABS", vec![b(true)]), CellError::Value);
-        cx(ev("IMEXP", vec![t("1+i")]), 1.468_693_939_915_885_2, 2.287_355_287_178_842);
-        cx(ev("IMLN", vec![t("3+4i")]), 1.609_437_912_434_100_3, 0.927_295_218_001_612_2);
-        cx(ev("IMLOG10", vec![t("3+4i")]), 0.698_970_004_336_018_8, 0.402_719_196_273_373_2);
-        cx(ev("IMLOG2", vec![t("3+4i")]), 2.321_928_094_887_362, 1.337_804_212_450_976_8);
-        cx(ev("IMSQRT", vec![t("1+i")]), 1.098_684_113_467_809_9, 0.455_089_860_562_227_3);
+        cx(
+            ev("IMEXP", vec![t("1+i")]),
+            1.468_693_939_915_885_2,
+            2.287_355_287_178_842,
+        );
+        cx(
+            ev("IMLN", vec![t("3+4i")]),
+            1.609_437_912_434_100_3,
+            0.927_295_218_001_612_2,
+        );
+        cx(
+            ev("IMLOG10", vec![t("3+4i")]),
+            0.698_970_004_336_018_8,
+            0.402_719_196_273_373_2,
+        );
+        cx(
+            ev("IMLOG2", vec![t("3+4i")]),
+            2.321_928_094_887_362,
+            1.337_804_212_450_976_8,
+        );
+        cx(
+            ev("IMSQRT", vec![t("1+i")]),
+            1.098_684_113_467_809_9,
+            0.455_089_860_562_227_3,
+        );
         // Strings read back from Excel (16.0): its stray real part on negative reals included.
         for (input, want) in [
             ("-4", "1.22514845490862E-16+2i"),
@@ -606,28 +1158,81 @@ mod tests {
         is_text(ev("IMSQRT", vec![t("4")]), "2");
         is_text(ev("IMSQRT", vec![t("-2i")]), "1-i");
         is_text(ev("IMPOWER", vec![t("2+3i"), n(3.0)]), "-46+9i");
-        cx(ev("IMPOWER", vec![t("2+3i"), n(0.5)]), 1.674_149_228_035_540_2, 0.895_977_476_129_838);
-        cx(ev("IMSIN", vec![t("3+4i")]), 3.853_738_037_919_377, -27.016_813_258_003_93);
-        cx(ev("IMCOS", vec![t("1+i")]), 0.833_730_025_131_149, -0.988_897_705_762_865);
-        cx(ev("IMSINH", vec![t("4+3i")]), -27.016_813_258_003_93, 3.853_738_037_919_377);
-        cx(ev("IMCOSH", vec![t("4+3i")]), -27.034_945_603_074_224, 3.851_153_334_811_777);
-        cx(ev("IMTAN", vec![t("4+3i")]), 0.004_908_258_067_496_06, 1.000_709_536_067_233);
-        cx(ev("IMCOT", vec![t("4+3i")]), 0.004_901_182_394_304_4, -0.999_266_927_805_902);
-        cx(ev("IMSEC", vec![t("4+3i")]), -0.065_294_027_857_947_1, -0.075_224_960_302_773_2);
-        cx(ev("IMCSC", vec![t("4+3i")]), -0.075_489_832_915_863_7, 0.064_877_471_370_635_5);
+        cx(
+            ev("IMPOWER", vec![t("2+3i"), n(0.5)]),
+            1.674_149_228_035_540_2,
+            0.895_977_476_129_838,
+        );
+        cx(
+            ev("IMSIN", vec![t("3+4i")]),
+            3.853_738_037_919_377,
+            -27.016_813_258_003_93,
+        );
+        cx(
+            ev("IMCOS", vec![t("1+i")]),
+            0.833_730_025_131_149,
+            -0.988_897_705_762_865,
+        );
+        cx(
+            ev("IMSINH", vec![t("4+3i")]),
+            -27.016_813_258_003_93,
+            3.853_738_037_919_377,
+        );
+        cx(
+            ev("IMCOSH", vec![t("4+3i")]),
+            -27.034_945_603_074_224,
+            3.851_153_334_811_777,
+        );
+        cx(
+            ev("IMTAN", vec![t("4+3i")]),
+            0.004_908_258_067_496_06,
+            1.000_709_536_067_233,
+        );
+        cx(
+            ev("IMCOT", vec![t("4+3i")]),
+            0.004_901_182_394_304_4,
+            -0.999_266_927_805_902,
+        );
+        cx(
+            ev("IMSEC", vec![t("4+3i")]),
+            -0.065_294_027_857_947_1,
+            -0.075_224_960_302_773_2,
+        );
+        cx(
+            ev("IMCSC", vec![t("4+3i")]),
+            -0.075_489_832_915_863_7,
+            0.064_877_471_370_635_5,
+        );
         is_text(ev("IMSECH", vec![t("0")]), "1");
         is_err(ev("IMCSCH", vec![t("0")]), CellError::Num);
         // Excel-cached results (Excel for Mac, `formulas` project test.xlsx, ENGINEERING sheet): a
         // part needing more than 21 characters as a decimal is written in scientific notation.
-        is_text(ev("IMCSCH", vec![t("13+5j")]), "1.28233995888454E-06+4.33496947416312E-06j");
-        is_text(ev("IMEXP", vec![t("-13+25j")]), "2.24044486393732E-06-2.99158552811404E-07j");
-        is_text(ev("IMSECH", vec![t("7+25j")]), "0.00180771853884451+0.000241377759972715j");
+        is_text(
+            ev("IMCSCH", vec![t("13+5j")]),
+            "1.28233995888454E-06+4.33496947416312E-06j",
+        );
+        is_text(
+            ev("IMEXP", vec![t("-13+25j")]),
+            "2.24044486393732E-06-2.99158552811404E-07j",
+        );
+        is_text(
+            ev("IMSECH", vec![t("7+25j")]),
+            "0.00180771853884451+0.000241377759972715j",
+        );
         // sech z · cosh z = 1
-        let Value::Text(c) = ev("IMCOSH", vec![t("4+3i")]) else { panic!() };
-        let Value::Text(sc) = ev("IMSECH", vec![t("4+3i")]) else { panic!() };
+        let Value::Text(c) = ev("IMCOSH", vec![t("4+3i")]) else {
+            panic!()
+        };
+        let Value::Text(sc) = ev("IMSECH", vec![t("4+3i")]) else {
+            panic!()
+        };
         cx(ev("IMPRODUCT", vec![t(&c), t(&sc)]), 1.0, 0.0);
-        let Value::Text(sh) = ev("IMSINH", vec![t("4+3i")]) else { panic!() };
-        let Value::Text(csh) = ev("IMCSCH", vec![t("4+3i")]) else { panic!() };
+        let Value::Text(sh) = ev("IMSINH", vec![t("4+3i")]) else {
+            panic!()
+        };
+        let Value::Text(csh) = ev("IMCSCH", vec![t("4+3i")]) else {
+            panic!()
+        };
         cx(ev("IMPRODUCT", vec![t(&sh), t(&csh)]), 1.0, 0.0);
         cx(ev("IMSUM", vec![t("1.5e1+2E-1j")]), 15.0, 0.2);
     }
@@ -638,15 +1243,51 @@ mod tests {
         close_tol(ev("BESSELY", vec![n(2.5), n(1.0)]), 0.145_918_138, 1e-6);
         close_tol(ev("BESSELI", vec![n(1.5), n(1.0)]), 0.981_666_428, 1e-6);
         close_tol(ev("BESSELK", vec![n(1.5), n(1.0)]), 0.277_387_804, 1e-6);
-        close_tol(ev("BESSELJ", vec![n(1.0), n(0.0)]), 0.765_197_686_557_966_6, 1e-12);
-        close_tol(ev("BESSELJ", vec![n(1.0), n(1.0)]), 0.440_050_585_744_933_5, 1e-12);
-        close_tol(ev("BESSELJ", vec![n(-1.0), n(1.0)]), -0.440_050_585_744_933_5, 1e-12);
-        close_tol(ev("BESSELY", vec![n(1.0), n(0.0)]), 0.088_256_964_215_676_96, 1e-11);
-        close_tol(ev("BESSELY", vec![n(1.0), n(1.0)]), -0.781_212_821_300_288_7, 1e-11);
-        close_tol(ev("BESSELI", vec![n(1.0), n(0.0)]), 1.266_065_877_752_008_4, 1e-12);
-        close_tol(ev("BESSELI", vec![n(1.0), n(1.0)]), 0.565_159_103_992_485_1, 1e-12);
-        close_tol(ev("BESSELK", vec![n(1.0), n(0.0)]), 0.421_024_438_240_708_3, 1e-11);
-        close_tol(ev("BESSELK", vec![n(1.0), n(1.0)]), 0.601_907_230_197_234_6, 1e-11);
+        close_tol(
+            ev("BESSELJ", vec![n(1.0), n(0.0)]),
+            0.765_197_686_557_966_6,
+            1e-12,
+        );
+        close_tol(
+            ev("BESSELJ", vec![n(1.0), n(1.0)]),
+            0.440_050_585_744_933_5,
+            1e-12,
+        );
+        close_tol(
+            ev("BESSELJ", vec![n(-1.0), n(1.0)]),
+            -0.440_050_585_744_933_5,
+            1e-12,
+        );
+        close_tol(
+            ev("BESSELY", vec![n(1.0), n(0.0)]),
+            0.088_256_964_215_676_96,
+            1e-11,
+        );
+        close_tol(
+            ev("BESSELY", vec![n(1.0), n(1.0)]),
+            -0.781_212_821_300_288_7,
+            1e-11,
+        );
+        close_tol(
+            ev("BESSELI", vec![n(1.0), n(0.0)]),
+            1.266_065_877_752_008_4,
+            1e-12,
+        );
+        close_tol(
+            ev("BESSELI", vec![n(1.0), n(1.0)]),
+            0.565_159_103_992_485_1,
+            1e-12,
+        );
+        close_tol(
+            ev("BESSELK", vec![n(1.0), n(0.0)]),
+            0.421_024_438_240_708_3,
+            1e-11,
+        );
+        close_tol(
+            ev("BESSELK", vec![n(1.0), n(1.0)]),
+            0.601_907_230_197_234_6,
+            1e-11,
+        );
         is_err(ev("BESSELJ", vec![n(1.0), n(-1.0)]), CellError::Num);
         is_err(ev("BESSELY", vec![n(0.0), n(1.0)]), CellError::Num);
         is_err(ev("BESSELK", vec![n(-1.0), n(1.0)]), CellError::Num);
@@ -671,10 +1312,19 @@ mod tests {
             };
             let w = j1 * y0 - j0 * y1;
             let expect = 2.0 / (std::f64::consts::PI * x);
-            assert!((w - expect).abs() < 1e-9 * expect.max(1.0), "x={x}: {w} vs {expect}");
+            assert!(
+                (w - expect).abs() < 1e-9 * expect.max(1.0),
+                "x={x}: {w} vs {expect}"
+            );
         }
         // Large orders and arguments stay finite.
-        assert!(matches!(ev("BESSELJ", vec![n(50.0), n(3.0)]), Value::Number(_)));
-        assert!(matches!(ev("BESSELK", vec![n(30.0), n(5.0)]), Value::Number(_)));
+        assert!(matches!(
+            ev("BESSELJ", vec![n(50.0), n(3.0)]),
+            Value::Number(_)
+        ));
+        assert!(matches!(
+            ev("BESSELK", vec![n(30.0), n(5.0)]),
+            Value::Number(_)
+        ));
     }
 }

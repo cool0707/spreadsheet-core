@@ -38,6 +38,9 @@ mod tests;
 
 pub use formula::{Parsed, file_formula, kept, parsed, parsed_arc, share};
 pub use grid::{Grid, GridRef, WHOLE, seen, stored_bounds};
-pub use info::{Info, builtin_name, filter_hides, filters, locked, merges, name_formula, names, range_of, style_at, table_info, table_name, table_range, tables};
+pub use info::{
+    Info, builtin_name, filter_hides, filters, locked, merges, name_formula, names, range_of,
+    style_at, table_info, table_name, table_range, tables,
+};
 pub use load::{Kind, Supports, load, read_formula, save_formulas, take, unsupported};
 pub use value::{at_of, coord, error_of, set_raw, value_of};

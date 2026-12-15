@@ -8,7 +8,7 @@ use crate::reader::driver::get_attribute;
 /// it. None where the file does not say (it is then printed and locked).
 #[derive(Clone, Default, Debug)]
 pub struct ClientData {
-    locks_with_sheet:  Option<bool>,
+    locks_with_sheet: Option<bool>,
     prints_with_sheet: Option<bool>,
 }
 

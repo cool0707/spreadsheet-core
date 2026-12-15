@@ -1,5 +1,6 @@
 use super::{
-    Arg, CellError, Ctx, DateSystem, R, Value, datetime_from_serial, days_in_month, is_leap, max_serial, num, num_val, opt_num, serial_from_ymd,
+    Arg, CellError, Ctx, DateSystem, R, Value, datetime_from_serial, days_in_month, is_leap,
+    max_serial, num, num_val, opt_num, serial_from_ymd,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -125,7 +126,12 @@ pub(super) fn year_basis(sys: DateSystem, basis: u32, s: f64) -> R<f64> {
 }
 
 /// Date `months` months before/after an anchor date, keeping end-of-month alignment.
-pub(super) fn shift_months(sys: DateSystem, anchor: (i32, u32, u32), months: i64, eom: bool) -> R<f64> {
+pub(super) fn shift_months(
+    sys: DateSystem,
+    anchor: (i32, u32, u32),
+    months: i64,
+    eom: bool,
+) -> R<f64> {
     let (y, m, d) = anchor;
     let total = y as i64 * 12 + (m as i64 - 1) + months;
     let ny = total.div_euclid(12);
@@ -164,7 +170,11 @@ pub(super) fn coupons(sys: DateSystem, settle: f64, mat: f64, freq: f64) -> R<Co
             return Err(CellError::Num);
         }
     }
-    Ok(Coupon { pcd: shift_months(sys, anchor, -k * step, eom)?, ncd: shift_months(sys, anchor, -(k - 1) * step, eom)?, num: k as f64 })
+    Ok(Coupon {
+        pcd: shift_months(sys, anchor, -k * step, eom)?,
+        ncd: shift_months(sys, anchor, -(k - 1) * step, eom)?,
+        num: k as f64,
+    })
 }
 
 pub(super) fn coup_days(c: &Coupon, freq: f64, basis: u32) -> f64 {
@@ -179,7 +189,13 @@ pub(super) fn coup_daybs(sys: DateSystem, c: &Coupon, settle: f64, basis: u32) -
     day_count(sys, c.pcd, settle, basis)
 }
 
-pub(super) fn coup_daysnc(sys: DateSystem, c: &Coupon, settle: f64, freq: f64, basis: u32) -> R<f64> {
+pub(super) fn coup_daysnc(
+    sys: DateSystem,
+    c: &Coupon,
+    settle: f64,
+    freq: f64,
+    basis: u32,
+) -> R<f64> {
     match basis {
         0 | 4 => Ok(coup_days(c, freq, basis) - coup_daybs(sys, c, settle, basis)?),
         _ => Ok(c.ncd - settle),

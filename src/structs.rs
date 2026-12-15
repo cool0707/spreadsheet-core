@@ -23,23 +23,10 @@ mod control_add;
 mod control_edit;
 mod note_edit;
 mod object_ids;
-pub use control_add::{
-    ActiveXData,
-    NewActiveX,
-    NewFormControl,
-};
-pub use control_edit::{
-    ControlDefaults,
-    ControlEdit,
-    ControlError,
-    ControlFormat,
-    LinkedValue,
-};
+pub use control_add::{ActiveXData, NewActiveX, NewFormControl};
+pub use control_edit::{ControlDefaults, ControlEdit, ControlError, ControlFormat, LinkedValue};
 pub use note_edit::note_rich_text;
-pub use object_ids::{
-    ObjectId,
-    ShapeId,
-};
+pub use object_ids::{ObjectId, ShapeId};
 
 pub_mod_use![
     pub(crate) borders_crate,

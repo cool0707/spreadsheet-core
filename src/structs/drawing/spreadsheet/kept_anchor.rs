@@ -4,29 +4,15 @@
 //! that the model does not write: a chart, the data of a diagram...
 //! ([`AnchorParts`]). See `structs::kept_parts`.
 
-use std::{
-    borrow::Cow,
-    io,
-};
+use std::{borrow::Cow, io};
 
-use quick_xml::{
-    Reader,
-    events::Event,
-};
+use quick_xml::{Reader, events::Event};
 
 use crate::{
     structs::{
-        Relationships,
-        WriterManager,
-        XlsxError,
-        drawing::spreadsheet::{
-            DrawingAnchor,
-            WorksheetDrawing,
-        },
-        kept_parts::{
-            KeptPart,
-            PartStore,
-        },
+        Relationships, WriterManager, XlsxError,
+        drawing::spreadsheet::{DrawingAnchor, WorksheetDrawing},
+        kept_parts::{KeptPart, PartStore},
     },
     tree::Tree,
     writer::relationships::PartRelationships,
@@ -38,11 +24,11 @@ use crate::{
 #[derive(Clone, Debug, Default)]
 struct AnchorRelationship {
     /// Its id in the file read.
-    id:          String,
-    rel_type:    String,
-    target:      String,
-    external:    bool,
-    part:        Option<KeptPart>,
+    id: String,
+    rel_type: String,
+    target: String,
+    external: bool,
+    part: Option<KeptPart>,
     /// A picture the model writes (the anchor is read into the model as
     /// well): the name of its file (`image1.png`).
     model_image: Option<String>,
@@ -136,8 +122,8 @@ pub(crate) fn read_drawing(
 /// What a drawing is read with.
 struct Read<'a> {
     relationships: DrawingRelationships,
-    rels:          Option<&'a Relationships<'a>>,
-    store:         &'a PartStore<'a>,
+    rels: Option<&'a Relationships<'a>>,
+    store: &'a PartStore<'a>,
 }
 
 impl Read<'_> {
@@ -278,11 +264,11 @@ impl AnchorParts {
     pub(crate) fn of_part(id: &str, rel_type: &str, part: KeptPart) -> Self {
         Self {
             relationships: vec![AnchorRelationship {
-                id:          id.to_string(),
-                rel_type:    rel_type.to_string(),
-                target:      String::new(),
-                external:    false,
-                part:        Some(part),
+                id: id.to_string(),
+                rel_type: rel_type.to_string(),
+                target: String::new(),
+                external: false,
+                part: Some(part),
                 model_image: None,
             }],
         }
@@ -494,11 +480,7 @@ impl AnchorParts {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{
-        Cursor,
-        Read,
-        Write,
-    };
+    use std::io::{Cursor, Read, Write};
 
     /// The parts of a workbook written (by name).
     fn parts(data: &[u8]) -> std::collections::HashMap<String, String> {

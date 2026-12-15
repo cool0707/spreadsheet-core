@@ -3,17 +3,9 @@
 //! the model, which is then written from the model, keeps the children of
 //! its `spPr` and `effectLst` the model has nothing for.
 
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{Workbook, reader, writer};
 
 const DRAWING: &str = "xl/drawings/drawing1.xml";
 

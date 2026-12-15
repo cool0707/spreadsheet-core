@@ -7,16 +7,9 @@
 //! sheet `参照`, formulas, a name, a data validation, a conditional format,
 //! sparklines, a chart, a pivot table, a form control and a hyperlink that
 //! refer to it.
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
-use umya_spreadsheet::{
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{Workbook, reader, writer};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

@@ -416,16 +416,16 @@ fn text_is_kept_where_it_fits() {
 #[derive(Default)]
 struct Plain {
     /// `None`: text (and the root, the first).
-    name:       Option<String>,
-    text:       String,
+    name: Option<String>,
+    text: String,
     attributes: Vec<(String, String)>,
-    children:   Vec<usize>,
-    parent:     usize,
-    gone:       bool,
+    children: Vec<usize>,
+    parent: usize,
+    gone: bool,
 }
 
 struct Model {
-    nodes:   Vec<Plain>,
+    nodes: Vec<Plain>,
     /// The node of the tree each one is.
     handles: Vec<Node>,
 }
@@ -639,7 +639,7 @@ fn random_changes() {
         let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let mut tree = Tree::new();
         let mut model = Model {
-            nodes:   vec![Plain::default()],
+            nodes: vec![Plain::default()],
             handles: vec![tree.root()],
         };
         for step in 0..300 {

@@ -14,7 +14,11 @@ enum ReferenceTextSyntax {
 impl<'h> Evaluator<'h> {
     /// Whole rows/columns trimmed for ROW()/COLUMN() arrays.
     pub(super) fn trim_lines(&mut self, a: &Area) -> RangeRef {
-        if a.range.is_full_cols() || a.range.is_full_rows() { self.trim(a) } else { a.range }
+        if a.range.is_full_cols() || a.range.is_full_rows() {
+            self.trim(a)
+        } else {
+            a.range
+        }
     }
 
     pub(super) fn offset(&mut self, args: &[Expr]) -> Ev {
@@ -47,12 +51,26 @@ impl<'h> Evaluator<'h> {
         }
         let r0 = (base.range.start.row as i64).saturating_add(rows);
         let c0 = (base.range.start.col as i64).saturating_add(cols);
-        let (r0, r1) = if h > 0 { (r0, r0.saturating_add(h - 1)) } else { (r0.saturating_add(h + 1), r0) };
-        let (c0, c1) = if w > 0 { (c0, c0.saturating_add(w - 1)) } else { (c0.saturating_add(w + 1), c0) };
+        let (r0, r1) = if h > 0 {
+            (r0, r0.saturating_add(h - 1))
+        } else {
+            (r0.saturating_add(h + 1), r0)
+        };
+        let (c0, c1) = if w > 0 {
+            (c0, c0.saturating_add(w - 1))
+        } else {
+            (c0.saturating_add(w + 1), c0)
+        };
         if r0 < 0 || c0 < 0 || r1 >= MAX_ROWS as i64 || c1 >= MAX_COLS as i64 {
             return err(CellError::Ref);
         }
-        Ev::R(vec![Area { sheet: base.sheet, range: RangeRef::new(CellRef::new(r0 as u32, c0 as u32), CellRef::new(r1 as u32, c1 as u32)) }])
+        Ev::R(vec![Area {
+            sheet: base.sheet,
+            range: RangeRef::new(
+                CellRef::new(r0 as u32, c0 as u32),
+                CellRef::new(r1 as u32, c1 as u32),
+            ),
+        }])
     }
 
     pub(super) fn indirect(&mut self, args: &[Expr]) -> Ev {
@@ -78,7 +96,10 @@ impl<'h> Evaluator<'h> {
             },
             ReferenceTextSyntax::CalcA1 { excel_fallback } => {
                 // xljs: the sheet's name from the book.
-                let Some(sheet_name) = self.pass.book().sheet_name(self.sheet).map(Cow::into_owned) else { return err(CellError::Ref) };
+                let Some(sheet_name) = self.pass.book().sheet_name(self.sheet).map(Cow::into_owned)
+                else {
+                    return err(CellError::Ref);
+                };
                 match calc_a1_to_excel(&text, &sheet_name) {
                     Some(Cow::Borrowed(a1_text)) => self.indirect_reference(a1_text, true),
                     Some(Cow::Owned(a1_text)) => match self.indirect_reference(&text, false) {
@@ -91,7 +112,10 @@ impl<'h> Evaluator<'h> {
         }
     }
 
-    fn indirect_ref_syntax(&mut self, flag: Option<&Expr>) -> Result<ReferenceTextSyntax, CellError> {
+    fn indirect_ref_syntax(
+        &mut self,
+        flag: Option<&Expr>,
+    ) -> Result<ReferenceTextSyntax, CellError> {
         // xljs: the settings from the book.
         let workbook = self.pass.book();
         let date_system = workbook.date_system();
@@ -101,7 +125,11 @@ impl<'h> Evaluator<'h> {
                 None | Some(Expr::Missing) => true,
                 Some(expr) => self.value(expr).scalar().to_bool().unwrap_or(true),
             };
-            return Ok(if a1 { ReferenceTextSyntax::ExcelA1 } else { ReferenceTextSyntax::ExcelR1C1 });
+            return Ok(if a1 {
+                ReferenceTextSyntax::ExcelA1
+            } else {
+                ReferenceTextSyntax::ExcelR1C1
+            });
         };
         // In Calc only a supplied zero overrides the workbook convention. A missing
         // argument slot counts as zero; an entirely omitted argument does not.
@@ -116,8 +144,14 @@ impl<'h> Evaluator<'h> {
         Ok(match syntax {
             IndirectReferenceSyntax::ExcelA1 => ReferenceTextSyntax::ExcelA1,
             IndirectReferenceSyntax::ExcelR1C1 => ReferenceTextSyntax::ExcelR1C1,
-            IndirectReferenceSyntax::CalcA1 | IndirectReferenceSyntax::Unspecified => ReferenceTextSyntax::CalcA1 { excel_fallback: false },
-            IndirectReferenceSyntax::CalcA1ExcelA1 => ReferenceTextSyntax::CalcA1 { excel_fallback: true },
+            IndirectReferenceSyntax::CalcA1 | IndirectReferenceSyntax::Unspecified => {
+                ReferenceTextSyntax::CalcA1 {
+                    excel_fallback: false,
+                }
+            }
+            IndirectReferenceSyntax::CalcA1ExcelA1 => ReferenceTextSyntax::CalcA1 {
+                excel_fallback: true,
+            },
         })
     }
 
@@ -125,10 +159,12 @@ impl<'h> Evaluator<'h> {
         match gridcraft_formula::parse(text) {
             Ok(Expr::Ref(_)) if !a1_ok => err(CellError::Ref),
             // xljs: the text's tree is not the formula's.
-            Ok(e @ (Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_))) => match self.eval_unshifted(&e) {
-                r @ Ev::R(_) => r,
-                _ => err(CellError::Ref),
-            },
+            Ok(e @ (Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_))) => {
+                match self.eval_unshifted(&e) {
+                    r @ Ev::R(_) => r,
+                    _ => err(CellError::Ref),
+                }
+            }
             _ => err(CellError::Ref),
         }
     }
@@ -148,7 +184,11 @@ impl<'h> Evaluator<'h> {
             Err(e) => return err(e),
         };
         let two = args.len() == 2;
-        let num = |v: &Option<Value>| v.as_ref().map_or(Ok(0.0), |v| v.to_number()).map(|n| n.trunc() as i64);
+        let num = |v: &Option<Value>| {
+            v.as_ref()
+                .map_or(Ok(0.0), |v| v.to_number())
+                .map(|n| n.trunc() as i64)
+        };
         // Arrays of positions pick a value for each: INDEX(A1:C10,{1;2},{1,3}) is 2×2.
         if let (Some(Value::Array(_)), _) | (_, Some(Value::Array(_))) = (&rows, &cols) {
             let as_array = |v: &Option<Value>| match v {
@@ -164,12 +204,17 @@ impl<'h> Evaluator<'h> {
             let mut out = Vec::with_capacity(h * w);
             for r in 0..h {
                 for c in 0..w {
-                    let pos = (num(&Some(ra.get_broadcast(r, c))), num(&Some(ca.get_broadcast(r, c))));
+                    let pos = (
+                        num(&Some(ra.get_broadcast(r, c))),
+                        num(&Some(ca.get_broadcast(r, c))),
+                    );
                     let v = match pos {
                         // A position that picks several cells is #CALC!. That is decided from the
                         // shape: reading the block first, for every position, let a short formula
                         // read one large range over and over only to discard it.
-                        (Ok(row), Ok(col)) if index_picks_several_values(&src, row, col, two) => Value::Error(CellError::Calc),
+                        (Ok(row), Ok(col)) if index_picks_several_values(&src, row, col, two) => {
+                            Value::Error(CellError::Calc)
+                        }
                         (Ok(row), Ok(col)) => {
                             let one = self.index_one(src.clone(), row, col, area_n, two);
                             let cells = match &one {
@@ -186,7 +231,9 @@ impl<'h> Evaluator<'h> {
                                 Value::Error(CellError::Calc)
                             } else {
                                 match self.deref(one) {
-                                    Value::Array(a) if a.rows * a.cols > 1 => Value::Error(CellError::Calc),
+                                    Value::Array(a) if a.rows * a.cols > 1 => {
+                                        Value::Error(CellError::Calc)
+                                    }
                                     v => v.scalar(),
                                 }
                             }
@@ -196,7 +243,11 @@ impl<'h> Evaluator<'h> {
                     out.push(v);
                 }
             }
-            return Ev::V(Array::new(h, w, out).map(Value::from).unwrap_or(Value::Error(CellError::Value)));
+            return Ev::V(
+                Array::new(h, w, out)
+                    .map(Value::from)
+                    .unwrap_or(Value::Error(CellError::Value)),
+            );
         }
         let (row, col) = match (num(&rows), num(&cols)) {
             (Ok(r), Ok(c)) => (r, c),
@@ -223,7 +274,9 @@ impl<'h> Evaluator<'h> {
         match src {
             Ev::R(areas) => {
                 let area = usize::try_from((area_n as u64).saturating_sub(1)).ok();
-                let Some(a) = area.and_then(|i| areas.get(i)).copied() else { return err(CellError::Ref) };
+                let Some(a) = area.and_then(|i| areas.get(i)).copied() else {
+                    return err(CellError::Ref);
+                };
                 let r = a.range;
                 // A single row or column with one index picks along it. An area with several rows
                 // and columns needs both: `INDEX(A1:C3,2)` is #REF! in Excel (an empty third
@@ -232,24 +285,61 @@ impl<'h> Evaluator<'h> {
                 if two_args && r.height() > 1 && r.width() > 1 {
                     return err(CellError::Ref);
                 }
-                let (row, col) = if two_args && r.height() == 1 { (1, row) } else { (row, col) };
+                let (row, col) = if two_args && r.height() == 1 {
+                    (1, row)
+                } else {
+                    (row, col)
+                };
                 if row as u64 > r.height() as u64 || col as u64 > r.width() as u64 {
                     return err(CellError::Ref);
                 }
-                let (r0, r1) = if row == 0 { (r.start.row, r.end.row) } else { (r.start.row + row as u32 - 1, r.start.row + row as u32 - 1) };
-                let (c0, c1) = if col == 0 { (r.start.col, r.end.col) } else { (r.start.col + col as u32 - 1, r.start.col + col as u32 - 1) };
-                Ev::R(vec![Area { sheet: a.sheet, range: RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)) }])
+                let (r0, r1) = if row == 0 {
+                    (r.start.row, r.end.row)
+                } else {
+                    (r.start.row + row as u32 - 1, r.start.row + row as u32 - 1)
+                };
+                let (c0, c1) = if col == 0 {
+                    (r.start.col, r.end.col)
+                } else {
+                    (r.start.col + col as u32 - 1, r.start.col + col as u32 - 1)
+                };
+                Ev::R(vec![Area {
+                    sheet: a.sheet,
+                    range: RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)),
+                }])
             }
             Ev::V(Value::Array(arr)) => {
-                let (row, col) = if two_args && arr.rows == 1 { (1, row) } else { (row, col) };
+                let (row, col) = if two_args && arr.rows == 1 {
+                    (1, row)
+                } else {
+                    (row, col)
+                };
                 if row as usize > arr.rows || col as usize > arr.cols {
                     return err(CellError::Ref);
                 }
                 match (row, col) {
                     (0, 0) => Ev::V(Value::Array(arr)),
-                    (0, c) => Ev::V(Array::column((0..arr.rows).map(|r| arr.get(r, c as usize - 1).cloned().unwrap_or_default()).collect()).into()),
-                    (r, 0) => Ev::V(Array::row((0..arr.cols).map(|c| arr.get(r as usize - 1, c).cloned().unwrap_or_default()).collect()).into()),
-                    (r, c) => Ev::V(arr.get(r as usize - 1, c as usize - 1).cloned().unwrap_or(Value::Error(CellError::Ref))),
+                    (0, c) => Ev::V(
+                        Array::column(
+                            (0..arr.rows)
+                                .map(|r| arr.get(r, c as usize - 1).cloned().unwrap_or_default())
+                                .collect(),
+                        )
+                        .into(),
+                    ),
+                    (r, 0) => Ev::V(
+                        Array::row(
+                            (0..arr.cols)
+                                .map(|c| arr.get(r as usize - 1, c).cloned().unwrap_or_default())
+                                .collect(),
+                        )
+                        .into(),
+                    ),
+                    (r, c) => Ev::V(
+                        arr.get(r as usize - 1, c as usize - 1)
+                            .cloned()
+                            .unwrap_or(Value::Error(CellError::Ref)),
+                    ),
                 }
             }
             Ev::V(Value::Error(e)) => err(e),
@@ -277,7 +367,11 @@ impl<'h> Evaluator<'h> {
             let (l, r) = (*l, *r);
             let vertical = l.range.width() == 1 && l.range.height() > 1;
             let horizontal = l.range.height() == 1 && l.range.width() > 1;
-            let same_len = if vertical { r.range.height() == l.range.height() } else { r.range.width() == l.range.width() };
+            let same_len = if vertical {
+                r.range.height() == l.range.height()
+            } else {
+                r.range.width() == l.range.width()
+            };
             if !matches!(key, Value::Array(_)) && (vertical || horizontal) && same_len {
                 // xljs: with the block the host keeps for the lookup range, or as rows of what it
                 // keeps of the range's columns (`Pass::window`).
@@ -285,7 +379,13 @@ impl<'h> Evaluator<'h> {
                     Some(w) => Arg::window(w),
                     None => {
                         let (looked, block) = self.area_read(&l);
-                        Arg { value: looked, from_ref: true, blank_value: false, block, window: None }
+                        Arg {
+                            value: looked,
+                            from_ref: true,
+                            blank_value: false,
+                            block,
+                            window: None,
+                        }
                     }
                 };
                 let mut xargs = vec![Arg::val(key), looked];
@@ -304,11 +404,21 @@ impl<'h> Evaluator<'h> {
                         Some(e) => {
                             let value = self.value(e);
                             let blank_value = value == Value::Empty;
-                            xargs.push(Arg { value, from_ref: false, blank_value, block: None, window: None });
+                            xargs.push(Arg {
+                                value,
+                                from_ref: false,
+                                blank_value,
+                                block: None,
+                                window: None,
+                            });
                         }
                     }
                 }
-                let mut ctx = FnCtx { ev: self, criteria: None, lambda: None };
+                let mut ctx = FnCtx {
+                    ev: self,
+                    criteria: None,
+                    lambda: None,
+                };
                 return match gridcraft_functions::call(spec, &xargs, &mut ctx) {
                     Value::Number(p) if p >= 1.0 => {
                         let k = p as u32 - 1;
@@ -323,9 +433,16 @@ impl<'h> Evaluator<'h> {
                                 CellRef::new(r.range.end.row, r.range.start.col + k),
                             )
                         };
-                        Ev::R(vec![Area { sheet: r.sheet, range }])
+                        Ev::R(vec![Area {
+                            sheet: r.sheet,
+                            range,
+                        }])
                     }
-                    Value::Error(CellError::NA) if args.get(3).is_some_and(|e| !matches!(e, Expr::Missing)) => self.eval(&args[3]),
+                    Value::Error(CellError::NA)
+                        if args.get(3).is_some_and(|e| !matches!(e, Expr::Missing)) =>
+                    {
+                        self.eval(&args[3])
+                    }
                     Value::Error(e) => err(e),
                     _ => err(CellError::Value),
                 };
@@ -356,13 +473,22 @@ impl<'h> Evaluator<'h> {
         let mut out = String::new();
         for c in range.iter() {
             let book = self.pass.book();
-            if book.formula_text(area.sheet, c).is_some() || (!book.has_content(area.sheet, c) && book.spilled(area.sheet, c).is_some()) {
+            if book.formula_text(area.sheet, c).is_some()
+                || (!book.has_content(area.sheet, c) && book.spilled(area.sheet, c).is_some())
+            {
                 continue;
             }
             if let Value::Text(t) = self.pass.cell_value(area.sheet, c) {
                 // As the kind of furigana shows them (full-width katakana when the cell says
                 // nothing). xljs: the furigana of the cell through `Pass::book`.
-                out.push_str(&self.pass.book().phonetic(area.sheet, c).unwrap_or_default().apply(&t));
+                out.push_str(
+                    &self
+                        .pass
+                        .book()
+                        .phonetic(area.sheet, c)
+                        .unwrap_or_default()
+                        .apply(&t),
+                );
             }
         }
         Ev::V(Value::text(out))
@@ -376,15 +502,24 @@ impl<'h> Evaluator<'h> {
         };
         let area = match args.get(1).map(|a| self.eval(a)) {
             Some(Ev::R(a)) => a.first().copied(),
-            None => Some(Area { sheet: self.sheet, range: RangeRef::cell(self.at) }),
+            None => Some(Area {
+                sheet: self.sheet,
+                range: RangeRef::cell(self.at),
+            }),
             _ => return err(CellError::Value),
         };
-        let Some(a) = area else { return err(CellError::Ref) };
+        let Some(a) = area else {
+            return err(CellError::Ref);
+        };
         let c = a.range.start;
         // xljs: each kind asks the book its own question (they read the sheet and its styles).
         let book = self.pass.book();
         match kind.as_str() {
-            "address" => Ev::V(Value::text(format!("${}${}", gridcraft_core::col_to_letters(c.col), c.row + 1))),
+            "address" => Ev::V(Value::text(format!(
+                "${}${}",
+                gridcraft_core::col_to_letters(c.col),
+                c.row + 1
+            ))),
             "row" => Ev::V(Value::number(c.row as f64 + 1.0)),
             "col" => Ev::V(Value::number(c.col as f64 + 1.0)),
             "contents" => Ev::V(self.pass.cell_value(a.sheet, c)),
@@ -403,12 +538,22 @@ impl<'h> Evaluator<'h> {
                 Some(file) => {
                     let name = file.file_name().unwrap_or_default().to_string_lossy();
                     let on = book.sheet_name(a.sheet).unwrap_or_default();
-                    file.parent().unwrap_or(std::path::Path::new("")).join(format!("[{name}]{on}")).to_string_lossy().into_owned()
+                    file.parent()
+                        .unwrap_or(std::path::Path::new(""))
+                        .join(format!("[{name}]{on}"))
+                        .to_string_lossy()
+                        .into_owned()
                 }
                 None => String::new(),
             })),
-            "sheetname" => Ev::V(Value::text(book.sheet_name(a.sheet).unwrap_or_default().into_owned())),
-            "protect" => Ev::V(Value::number(if book.cell_locked(a.sheet, c) { 1.0 } else { 0.0 })),
+            "sheetname" => Ev::V(Value::text(
+                book.sheet_name(a.sheet).unwrap_or_default().into_owned(),
+            )),
+            "protect" => Ev::V(Value::number(if book.cell_locked(a.sheet, c) {
+                1.0
+            } else {
+                0.0
+            })),
             "format" => {
                 let code = book.number_format(a.sheet, c);
                 Ev::V(Value::text(cell_format_code(&code)))
@@ -436,7 +581,11 @@ impl<'h> Evaluator<'h> {
             };
             (code, opt, &args[2..])
         } else {
-            let (f, ignore_hidden) = if code > 100 { (code - 100, true) } else { (code, false) };
+            let (f, ignore_hidden) = if code > 100 {
+                (code - 100, true)
+            } else {
+                (code, false)
+            };
             (f, if ignore_hidden { 5 } else { 0 }, &args[1..])
         };
         if !(1..=19).contains(&func) || (name == "SUBTOTAL" && func > 11) {
@@ -451,7 +600,11 @@ impl<'h> Evaluator<'h> {
         let skip_nested = name == "SUBTOTAL" || options <= 3;
         let mut values = Vec::new();
         let mut k = None;
-        let refs = if name == "AGGREGATE" && func >= 14 { &rest[..1.min(rest.len())] } else { rest };
+        let refs = if name == "AGGREGATE" && func >= 14 {
+            &rest[..1.min(rest.len())]
+        } else {
+            rest
+        };
         if name == "AGGREGATE" && func >= 14 {
             k = rest.get(1).map(|e| self.value(e));
         }
@@ -498,7 +651,11 @@ impl<'h> Evaluator<'h> {
                         let (hidden, nested) = {
                             // xljs: the rows through `Pass::book`.
                             let book = self.pass.book();
-                            let hidden = if skip_hidden { book.row_hidden(sheet, c.row) } else { skip_filtered && book.row_filtered(sheet, c.row) };
+                            let hidden = if skip_hidden {
+                                book.row_hidden(sheet, c.row)
+                            } else {
+                                skip_filtered && book.row_filtered(sheet, c.row)
+                            };
                             // xljs: the formula through `Pass::book`.
                             let nested = skip_nested
                                 && self.pass.book().formula_text(sheet, c).is_some_and(|text| {
@@ -517,7 +674,12 @@ impl<'h> Evaluator<'h> {
                         values.push(v);
                     }
                 }
-                Input::Values(Value::Array(a)) => values.extend(a.data.iter().filter(|v| !(skip_errors && v.is_error())).cloned()),
+                Input::Values(Value::Array(a)) => values.extend(
+                    a.data
+                        .iter()
+                        .filter(|v| !(skip_errors && v.is_error()))
+                        .cloned(),
+                ),
                 Input::Values(v) => values.push(v),
             }
         }
@@ -531,8 +693,14 @@ impl<'h> Evaluator<'h> {
 /// Whether INDEX on an array picks a whole row or column of several values at position
 /// (`row`, `col`), which the array-of-positions form answers with #CALC!.
 fn index_picks_several_values(src: &Ev, row: i64, col: i64, two_args: bool) -> bool {
-    let Ev::V(Value::Array(arr)) = src else { return false };
-    let (row, col) = if two_args && arr.rows == 1 { (1, row) } else { (row, col) };
+    let Ev::V(Value::Array(arr)) = src else {
+        return false;
+    };
+    let (row, col) = if two_args && arr.rows == 1 {
+        (1, row)
+    } else {
+        (row, col)
+    };
     if row < 0 || col < 0 || row as u64 > arr.rows as u64 || col as u64 > arr.cols as u64 {
         return false;
     }
@@ -570,7 +738,10 @@ mod tests {
     }
 
     fn eval(src: &str) -> (Value, usize) {
-        let mut pass = Counting { book: Workbook::default(), cells_read: 0 };
+        let mut pass = Counting {
+            book: Workbook::default(),
+            cells_read: 0,
+        };
         let mut ev = Evaluator::new(&mut pass, 0, CellRef::new(0, 0));
         let v = ev.value(&gridcraft_formula::parser::parse(src).unwrap_or_else(|e| panic!("{e}")));
         (v, pass.cells_read)
@@ -592,6 +763,9 @@ mod tests {
         assert!(all_calc(&v, 2), "{v:?}");
         // Single cells are still read.
         let (v, _) = eval("=INDEX({1,2,3;4,5,6;7,8,9},{1,3},2)");
-        assert!(matches!(&v, Value::Array(a) if a.data == vec![Value::number(2.0), Value::number(8.0)]), "{v:?}");
+        assert!(
+            matches!(&v, Value::Array(a) if a.data == vec![Value::number(2.0), Value::number(8.0)]),
+            "{v:?}"
+        );
     }
 }

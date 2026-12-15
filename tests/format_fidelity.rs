@@ -3,19 +3,9 @@
 //! and RAS did): hyperlinks to a place in another file, the print options and
 //! page setup, the sheet view, the attributes of tables and their columns,
 //! the table styles of the workbook, the Normal style's font and format.
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    EnumTrait,
-    Table,
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{EnumTrait, Table, Workbook, reader, writer};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();
@@ -397,11 +387,7 @@ fn filters_by_what_the_criteria_cannot_say() {
 
 #[test]
 fn panes_frozen_on_columns() {
-    use umya_spreadsheet::structs::{
-        Pane,
-        PaneStateValues,
-        PaneValues,
-    };
+    use umya_spreadsheet::structs::{Pane, PaneStateValues, PaneValues};
     let mut book = umya_spreadsheet::new_file();
     let view = &mut book
         .sheet_mut(0)

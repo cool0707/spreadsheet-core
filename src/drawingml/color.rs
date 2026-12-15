@@ -12,10 +12,7 @@
 
 use std::collections::HashMap;
 
-use crate::{
-    structs::drawing::ColorScheme,
-    tree::Element,
-};
+use crate::{structs::drawing::ColorScheme, tree::Element};
 
 /// The colours of a theme's colour scheme (`a:clrScheme` of a theme part)
 /// by name (accent1, dk1, ...) as RRGGBB.

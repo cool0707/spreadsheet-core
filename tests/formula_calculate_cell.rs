@@ -1,17 +1,8 @@
 //! The calculate cell flag (`ca`) of formulas must survive reading and saving
 //! a workbook.
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    CellFormula,
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{CellFormula, Workbook, reader, writer};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

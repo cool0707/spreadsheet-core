@@ -105,7 +105,12 @@ pub(super) struct BookPass<'a, B: BookRead = Workbook> {
 }
 
 impl<'a, B: BookRead> BookPass<'a, B> {
-    pub(super) fn new(book: &'a B, exprs: &'a HashMap<Key, std::sync::Arc<Expr>>, rng: &'a mut u64, now: f64) -> Self {
+    pub(super) fn new(
+        book: &'a B,
+        exprs: &'a HashMap<Key, std::sync::Arc<Expr>>,
+        rng: &'a mut u64,
+        now: f64,
+    ) -> Self {
         BookPass {
             book,
             exprs,
@@ -138,7 +143,10 @@ impl<'a, B: BookRead> BookPass<'a, B> {
             members: HashSet::default(),
             tainted: HashSet::default(),
             taint: false,
-            precision: book.calc_settings().precision_as_displayed.then(crate::DisplayedPrecision::new),
+            precision: book
+                .calc_settings()
+                .precision_as_displayed
+                .then(crate::DisplayedPrecision::new),
             stack_top: 0,
             out_of_stack: false,
             sums: HashMap::default(),
@@ -167,7 +175,6 @@ impl<'a, B: BookRead> BookPass<'a, B> {
         self.shifts = shifts;
         self
     }
-
 }
 
 /// Most spill areas a range read meets before they are checked for overlapping one another by
@@ -176,7 +183,10 @@ const MAX_UNORDERED_HITS: usize = 16;
 
 /// Whether an array at `anchor` covers `c`.
 fn spill_covers(anchor: CellRef, arr: &Array, c: CellRef) -> bool {
-    c.row >= anchor.row && c.col >= anchor.col && ((c.row - anchor.row) as usize) < arr.rows && ((c.col - anchor.col) as usize) < arr.cols
+    c.row >= anchor.row
+        && c.col >= anchor.col
+        && ((c.row - anchor.row) as usize) < arr.rows
+        && ((c.col - anchor.col) as usize) < arr.cols
 }
 
 /// xljs: rows a cover is made past the end of a range that ends below the used rows.
@@ -185,15 +195,24 @@ const COVER_SLACK: u32 = 65_536;
 /// xljs: the area an array at `anchor` covers.
 fn spill_area(anchor: CellRef, arr: &Array) -> RangeRef {
     let end = CellRef::new(
-        anchor.row.saturating_add((arr.rows as u32).saturating_sub(1)),
-        anchor.col.saturating_add((arr.cols as u32).saturating_sub(1)),
+        anchor
+            .row
+            .saturating_add((arr.rows as u32).saturating_sub(1)),
+        anchor
+            .col
+            .saturating_add((arr.cols as u32).saturating_sub(1)),
     );
     RangeRef::new(anchor, end)
 }
 
 /// Whether two of the spill areas anchored at `hits` share a cell inside `range`.
 fn spill_hits_overlap(index: &SpillIndex, sheet: usize, hits: &[CellRef], range: RangeRef) -> bool {
-    let rects: Vec<RangeRef> = hits.iter().filter_map(|a| index.area(sheet, *a)).filter(|(_, empty)| !empty).map(|(r, _)| r).collect();
+    let rects: Vec<RangeRef> = hits
+        .iter()
+        .filter_map(|a| index.area(sheet, *a))
+        .filter(|(_, empty)| !empty)
+        .map(|(r, _)| r)
+        .collect();
     rects.iter().enumerate().any(|(i, a)| {
         rects.iter().skip(i + 1).any(|b| {
             a.intersects(b)
@@ -215,8 +234,10 @@ fn spill_blocked<B: BookRead>(pass: &BookPass<'_, B>, (sheet, anchor): Key, a: &
     if sheet >= pass.book.sheet_count() {
         return false;
     }
-    let end =
-        CellRef::new(anchor.row.saturating_add((a.rows as u32).saturating_sub(1)), anchor.col.saturating_add((a.cols as u32).saturating_sub(1)));
+    let end = CellRef::new(
+        anchor.row.saturating_add((a.rows as u32).saturating_sub(1)),
+        anchor.col.saturating_add((a.cols as u32).saturating_sub(1)),
+    );
     let range = RangeRef::new(anchor, end);
     // xljs: the cells, the spilled values and the spill areas through `BookRead`.
     let book = pass.book;
@@ -264,13 +285,28 @@ fn occupied<B: BookRead>(book: &B, sheet: usize, range: RangeRef, anchor: CellRe
 
 /// Whether `arr`, anchored at `anchor`, would spill exactly what the sheet already holds over
 /// `range`: the same area, nothing new in the way, and the same values.
-pub(super) fn spills_as_before<B: BookRead>(book: &B, sheet: usize, anchor: CellRef, range: RangeRef, arr: &Array) -> bool {
+pub(super) fn spills_as_before<B: BookRead>(
+    book: &B,
+    sheet: usize,
+    anchor: CellRef,
+    range: RangeRef,
+    arr: &Array,
+) -> bool {
     if sheet >= book.sheet_count() {
         return false;
     }
-    let end =
-        CellRef::new(anchor.row.saturating_add((arr.rows as u32).saturating_sub(1)), anchor.col.saturating_add((arr.cols as u32).saturating_sub(1)));
-    if RangeRef::new(anchor, end) != range || book.merged_in(sheet, range) || (arr.data.len() > 1 && book.in_table(sheet, anchor)) {
+    let end = CellRef::new(
+        anchor
+            .row
+            .saturating_add((arr.rows as u32).saturating_sub(1)),
+        anchor
+            .col
+            .saturating_add((arr.cols as u32).saturating_sub(1)),
+    );
+    if RangeRef::new(anchor, end) != range
+        || book.merged_in(sheet, range)
+        || (arr.data.len() > 1 && book.in_table(sheet, anchor))
+    {
         return false;
     }
     // xljs: through `BookRead`, as two walks instead of two lookups per cell of the range: no cell
@@ -290,7 +326,9 @@ pub(super) fn spills_as_before<B: BookRead>(book: &B, sheet: usize, anchor: Cell
         if c == anchor {
             return true;
         }
-        same = expected.next().is_some_and(|(i, at)| at == c && v == arr.data.get(i).unwrap_or(&Value::Empty));
+        same = expected
+            .next()
+            .is_some_and(|(i, at)| at == c && v == arr.data.get(i).unwrap_or(&Value::Empty));
         same
     });
     same && expected.next().is_none()
@@ -300,12 +338,27 @@ impl<B: BookRead> BookPass<'_, B> {
     /// xljs: the cover of the columns of `range` from the top of the sheet to its last used row,
     /// when they hold constants alone, and the window of `range` in it (`None` inside: not kept).
     /// `None`: the columns hold formulas.
-    fn constant_cover(&mut self, sheet: usize, range: RangeRef) -> Option<Option<gridcraft_functions::Window>> {
+    fn constant_cover(
+        &mut self,
+        sheet: usize,
+        range: RangeRef,
+    ) -> Option<Option<gridcraft_functions::Window>> {
         // From the top of the sheet to its last used row; a range that ends below it, to some
         // way past its end (the ranges after it end lower still).
         let used = self.book.used_range(sheet).map_or(0, |u| u.end.row);
-        let end = if range.end.row <= used { used } else { range.end.row.saturating_add(range.height().max(COVER_SLACK)).min(gridcraft_core::MAX_ROWS - 1) };
-        let cover = RangeRef::new(CellRef::new(0, range.start.col), CellRef::new(end, range.end.col));
+        let end = if range.end.row <= used {
+            used
+        } else {
+            range
+                .end
+                .row
+                .saturating_add(range.height().max(COVER_SLACK))
+                .min(gridcraft_core::MAX_ROWS - 1)
+        };
+        let cover = RangeRef::new(
+            CellRef::new(0, range.start.col),
+            CellRef::new(end, range.end.col),
+        );
         let (h, w) = (cover.height() as usize, cover.width() as usize);
         if cover.count() > MAX_COVER_CELLS || !self.blocks.cover_fits(sheet, range, cover.count()) {
             self.blocks.no_cover(sheet, range);
@@ -319,7 +372,8 @@ impl<B: BookRead> BookPass<'_, B> {
                 plain = false;
                 return false;
             }
-            if let Some(slot) = out.get_mut(c.row as usize * w + (c.col - cover.start.col) as usize) {
+            if let Some(slot) = out.get_mut(c.row as usize * w + (c.col - cover.start.col) as usize)
+            {
                 *slot = cell.value.clone();
             }
             true
@@ -334,14 +388,23 @@ impl<B: BookRead> BookPass<'_, B> {
         });
         let mut arrays = Vec::new();
         self.spill_index.meeting(sheet, cover, &mut arrays);
-        let array = if !spilled && arrays.is_empty() { Array::new(h, w, out) } else { None };
+        let array = if !spilled && arrays.is_empty() {
+            Array::new(h, w, out)
+        } else {
+            None
+        };
         let Some(array) = array else {
             self.blocks.no_cover(sheet, range);
             return Some(None);
         };
-        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(array)));
+        let block =
+            std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(array)));
         self.blocks.keep_cover(sheet, range, &block, 0, false);
-        Some(gridcraft_functions::Window::of(block, range.start.row as usize, range.height() as usize))
+        Some(gridcraft_functions::Window::of(
+            block,
+            range.start.row as usize,
+            range.height() as usize,
+        ))
     }
 
     /// xljs: the values of `range` as a formula's read gives them, when they are the cells' values
@@ -370,7 +433,12 @@ impl<B: BookRead> BookPass<'_, B> {
 
     /// xljs: the spilled values the book stores inside `range` (`BookRead::walk_spilled`), for a
     /// range read: the tests count the values it looks at in `spill_visits`.
-    fn stored_spill_in(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
+    fn stored_spill_in(
+        &mut self,
+        sheet: usize,
+        range: RangeRef,
+        f: &mut dyn FnMut(CellRef, &Value) -> bool,
+    ) {
         #[cfg(test)]
         let before = crate::book::spill_looks();
         self.book.walk_spilled(sheet, range, f);
@@ -453,7 +521,10 @@ impl<B: BookRead> BookPass<'_, B> {
         if self.suspend.is_some() {
             // Unwinding to `calculate`: the value is thrown away. A formula read at the limit is
             // calculated with the suspended one, so the evaluations are not restarted for each.
-            if self.depth >= MAX_NESTED && !self.in_progress.contains(&k) && !self.waiting.contains(&k) {
+            if self.depth >= MAX_NESTED
+                && !self.in_progress.contains(&k)
+                && !self.waiting.contains(&k)
+            {
                 self.also.push(k);
             }
             return Value::Error(CellError::Calc);
@@ -537,14 +608,27 @@ impl<B: BookRead> BookPass<'_, B> {
         // A blank cell shows as 0 in a formula's result, inside an array as well (`=A1:A3`,
         // FILTER or SORT of a range with blanks). GROUPBY and PIVOTBY lay out blank cells
         // of their own, which stay blank.
-        let keep_blanks = matches!(&*expr, Expr::Call(n, _) if matches!(n.as_str(), "GROUPBY" | "PIVOTBY"));
+        let keep_blanks =
+            matches!(&*expr, Expr::Call(n, _) if matches!(n.as_str(), "GROUPBY" | "PIVOTBY"));
         let v = match v {
             Value::Array(a) => {
                 let a = if keep_blanks || !a.data.iter().any(|x| matches!(x, Value::Empty)) {
                     a
                 } else {
-                    let data = a.data.iter().map(|x| if matches!(x, Value::Empty) { Value::Number(0.0) } else { x.clone() }).collect();
-                    Array::new(a.rows, a.cols, data).map(std::sync::Arc::new).unwrap_or(a)
+                    let data = a
+                        .data
+                        .iter()
+                        .map(|x| {
+                            if matches!(x, Value::Empty) {
+                                Value::Number(0.0)
+                            } else {
+                                x.clone()
+                            }
+                        })
+                        .collect();
+                    Array::new(a.rows, a.cols, data)
+                        .map(std::sync::Arc::new)
+                        .unwrap_or(a)
                 };
                 // Precision as displayed: each element takes the format of the cell it lands in.
                 let a = match self.precision.as_mut() {
@@ -555,11 +639,16 @@ impl<B: BookRead> BookPass<'_, B> {
                             .iter()
                             .enumerate()
                             .map(|(i, x)| {
-                                let at = CellRef::new(k.1.row.saturating_add((i / cols) as u32), k.1.col.saturating_add((i % cols) as u32));
+                                let at = CellRef::new(
+                                    k.1.row.saturating_add((i / cols) as u32),
+                                    k.1.col.saturating_add((i % cols) as u32),
+                                );
                                 p.round_value(self.book, k.0, at, x.clone())
                             })
                             .collect();
-                        Array::new(a.rows, a.cols, data).map(std::sync::Arc::new).unwrap_or(a)
+                        Array::new(a.rows, a.cols, data)
+                            .map(std::sync::Arc::new)
+                            .unwrap_or(a)
                     }
                     _ => a,
                 };
@@ -600,7 +689,11 @@ impl<B: BookRead> BookPass<'_, B> {
             Some(v) => v.clone(),
             None => self.book.value(k.0, k.1),
         };
-        if matches!(v, Value::Empty | Value::Error(CellError::Circ)) { Value::Number(0.0) } else { v }
+        if matches!(v, Value::Empty | Value::Error(CellError::Circ)) {
+            Value::Number(0.0)
+        } else {
+            v
+        }
     }
 
     /// Reading `k` while it is being evaluated, with iterative calculation on: its previous value.
@@ -608,7 +701,9 @@ impl<B: BookRead> BookPass<'_, B> {
     fn circular_read(&mut self, k: Key) -> Value {
         self.taint = true;
         match self.stack.iter().rposition(|s| *s == k) {
-            Some(i) => self.members.extend(self.stack.get(i..).unwrap_or_default().iter().copied()),
+            Some(i) => self
+                .members
+                .extend(self.stack.get(i..).unwrap_or_default().iter().copied()),
             // Too deep to follow: the formula itself is watched.
             None => {
                 self.members.insert(k);
@@ -622,16 +717,35 @@ impl<B: BookRead> BookPass<'_, B> {
     /// again in the same order, each pass starting from the last one's values and reading what it
     /// has already produced (Gauss-Seidel), until no formula on a loop changes by `max_change` or
     /// more, or after `max_iterations` passes in all. Returns the number of passes.
-    pub(super) fn iterate_loops(&mut self, order: &[Key], max_iterations: u32, max_change: f64) -> u32 {
-        let again: Vec<Key> = order.iter().copied().filter(|k| self.tainted.contains(k)).collect();
+    pub(super) fn iterate_loops(
+        &mut self,
+        order: &[Key],
+        max_iterations: u32,
+        max_change: f64,
+    ) -> u32 {
+        let again: Vec<Key> = order
+            .iter()
+            .copied()
+            .filter(|k| self.tainted.contains(k))
+            .collect();
         let set: HashSet<Key> = again.iter().copied().collect();
         // Bounds the work whatever Maximum Iterations says.
-        let max_passes = u32::try_from(MAX_ITERATION_WORK / again.len().max(1)).unwrap_or(u32::MAX).max(1);
+        let max_passes = u32::try_from(MAX_ITERATION_WORK / again.len().max(1))
+            .unwrap_or(u32::MAX)
+            .max(1);
         let mut passes = 1u32;
         while passes < max_iterations.min(max_passes) && !self.converged(max_change) {
-            self.prev = again.iter().filter_map(|k| self.results.remove(k).map(|v| (*k, v))).collect();
+            self.prev = again
+                .iter()
+                .filter_map(|k| self.results.remove(k).map(|v| (*k, v)))
+                .collect();
             self.pending = set.clone();
-            let gone: Vec<Key> = self.spills.keys().filter(|a| set.contains(a)).copied().collect();
+            let gone: Vec<Key> = self
+                .spills
+                .keys()
+                .filter(|a| set.contains(a))
+                .copied()
+                .collect();
             for a in gone {
                 self.spills.remove(&a);
                 self.spill_index.remove(a);
@@ -648,7 +762,9 @@ impl<B: BookRead> BookPass<'_, B> {
     /// logical and error values: not at all).
     fn converged(&self, max_change: f64) -> bool {
         self.members.iter().all(|k| {
-            let Some(new) = self.results.get(k) else { return true };
+            let Some(new) = self.results.get(k) else {
+                return true;
+            };
             match (new, &self.previous(*k)) {
                 (Value::Number(a), Value::Number(b)) => {
                     let d = (a - b).abs();
@@ -669,7 +785,13 @@ fn fit_to_range(v: Value, range: RangeRef) -> Value {
     }
     let (h, w) = (range.height() as usize, range.width() as usize);
     let Value::Array(a) = v else {
-        return if h * w == 1 { v } else { Array::new(h, w, vec![v; h * w]).map(Value::from).unwrap_or(Value::Error(CellError::Value)) };
+        return if h * w == 1 {
+            v
+        } else {
+            Array::new(h, w, vec![v; h * w])
+                .map(Value::from)
+                .unwrap_or(Value::Error(CellError::Value))
+        };
     };
     if h * w == 1 {
         return a.data.first().cloned().unwrap_or_default();
@@ -677,11 +799,16 @@ fn fit_to_range(v: Value, range: RangeRef) -> Value {
     let mut data = Vec::with_capacity(h * w);
     for r in 0..h {
         for c in 0..w {
-            let (r, c) = (if a.rows == 1 { 0 } else { r }, if a.cols == 1 { 0 } else { c });
+            let (r, c) = (
+                if a.rows == 1 { 0 } else { r },
+                if a.cols == 1 { 0 } else { c },
+            );
             data.push(a.get(r, c).cloned().unwrap_or(Value::Error(CellError::NA)));
         }
     }
-    Array::new(h, w, data).map(Value::from).unwrap_or(Value::Error(CellError::Value))
+    Array::new(h, w, data)
+        .map(Value::from)
+        .unwrap_or(Value::Error(CellError::Value))
 }
 
 impl<B: BookRead> Pass for BookPass<'_, B> {
@@ -709,8 +836,12 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         self.compute(k);
         let arr = self.spills.get(&k)?;
         let end = CellRef::new(
-            anchor.row.saturating_add((arr.rows as u32).saturating_sub(1)),
-            anchor.col.saturating_add((arr.cols as u32).saturating_sub(1)),
+            anchor
+                .row
+                .saturating_add((arr.rows as u32).saturating_sub(1)),
+            anchor
+                .col
+                .saturating_add((arr.cols as u32).saturating_sub(1)),
         );
         let range = RangeRef::new(anchor, end);
         if sheet >= self.book.sheet_count() {
@@ -732,10 +863,16 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         let covering = match self.spill_index.covering(sheet, c) {
             Covering::None => None,
             Covering::One(a) => self.spills.get_key_value(&(sheet, a)),
-            Covering::Many => self.spills.iter().find(|(a, arr)| a.0 == sheet && spill_covers(a.1, arr, c)),
+            Covering::Many => self
+                .spills
+                .iter()
+                .find(|(a, arr)| a.0 == sheet && spill_covers(a.1, arr, c)),
         };
         if let Some((anchor, arr)) = covering {
-            let (dr, dc) = ((c.row - anchor.1.row) as usize, (c.col - anchor.1.col) as usize);
+            let (dr, dc) = (
+                (c.row - anchor.1.row) as usize,
+                (c.col - anchor.1.col) as usize,
+            );
             if self.iterate && self.tainted.contains(anchor) {
                 self.taint = true;
             }
@@ -790,20 +927,38 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
             }
             // Where areas overlap inside the range, the last in `spills`' iteration order wins,
             // as it always has; otherwise the order doesn't matter.
-            let ordered = hits.len() > MAX_UNORDERED_HITS || spill_hits_overlap(&self.spill_index, sheet, &hits, range);
+            let ordered = hits.len() > MAX_UNORDERED_HITS
+                || spill_hits_overlap(&self.spill_index, sheet, &hits, range);
             let mut put = |anchor: CellRef, arr: &Array| {
                 if arr.rows == 0 || arr.cols == 0 {
                     return;
                 }
-                let (r0, c0) = (range.start.row.max(anchor.row), range.start.col.max(anchor.col));
-                let r1 = range.end.row.min(anchor.row.saturating_add((arr.rows as u32).saturating_sub(1)));
-                let c1 = range.end.col.min(anchor.col.saturating_add((arr.cols as u32).saturating_sub(1)));
+                let (r0, c0) = (
+                    range.start.row.max(anchor.row),
+                    range.start.col.max(anchor.col),
+                );
+                let r1 = range.end.row.min(
+                    anchor
+                        .row
+                        .saturating_add((arr.rows as u32).saturating_sub(1)),
+                );
+                let c1 = range.end.col.min(
+                    anchor
+                        .col
+                        .saturating_add((arr.cols as u32).saturating_sub(1)),
+                );
                 for r in r0..=r1 {
                     for cc in c0..=c1 {
                         if (r, cc) != (anchor.row, anchor.col)
-                            && let Some(slot) = out.get_mut((r - range.start.row) as usize * w + (cc - range.start.col) as usize)
+                            && let Some(slot) = out.get_mut(
+                                (r - range.start.row) as usize * w
+                                    + (cc - range.start.col) as usize,
+                            )
                         {
-                            *slot = arr.get((r - anchor.row) as usize, (cc - anchor.col) as usize).cloned().unwrap_or_default();
+                            *slot = arr
+                                .get((r - anchor.row) as usize, (cc - anchor.col) as usize)
+                                .cloned()
+                                .unwrap_or_default();
                         }
                     }
                 }
@@ -826,7 +981,11 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         out
     }
     // xljs: the array of a range read before in this pass (`blocks.rs`).
-    fn block(&mut self, sheet: usize, range: RangeRef) -> Option<std::sync::Arc<gridcraft_functions::Block>> {
+    fn block(
+        &mut self,
+        sheet: usize,
+        range: RangeRef,
+    ) -> Option<std::sync::Arc<gridcraft_functions::Block>> {
         if self.iterate || range.count() < MIN_CELLS || sheet >= self.book.sheet_count() {
             return None;
         }
@@ -846,7 +1005,8 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         let circular = self.circular_reads;
         let data = self.range_values(sheet, range);
         let array = Array::new(range.height() as usize, range.width() as usize, data)?;
-        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(array)));
+        let block =
+            std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(array)));
         let mut arrays = Vec::new();
         self.spill_index.meeting(sheet, range, &mut arrays);
         if arrays.is_empty() && self.suspend.is_none() && self.circular_reads == circular {
@@ -882,11 +1042,19 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
             return None;
         }
         let data = self.read_whole(sheet, range)?;
-        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(Array::new(h, w, data)?)));
-        self.blocks.keep_cover(sheet, range, &block, range.start.row, true);
+        let block = std::sync::Arc::new(gridcraft_functions::Block::new(std::sync::Arc::new(
+            Array::new(h, w, data)?,
+        )));
+        self.blocks
+            .keep_cover(sheet, range, &block, range.start.row, true);
         gridcraft_functions::Window::of(block, 0, h)
     }
-    fn visit_range(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(&Value) -> bool) -> bool {
+    fn visit_range(
+        &mut self,
+        sheet: usize,
+        range: RangeRef,
+        f: &mut dyn FnMut(&Value) -> bool,
+    ) -> bool {
         if sheet >= self.book.sheet_count() {
             return false;
         }
@@ -905,7 +1073,13 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         if self.range_has_spill(sheet, range) {
             return false;
         }
-        book.walk(sheet, range, &mut |c, cell| if cell.formula.is_some() { f(&self.cell_value(sheet, c)) } else { f(cell.value) });
+        book.walk(sheet, range, &mut |c, cell| {
+            if cell.formula.is_some() {
+                f(&self.cell_value(sheet, c))
+            } else {
+                f(cell.value)
+            }
+        });
         true
     }
     fn range_nonempty_bounds(&mut self, sheet: usize, range: RangeRef) -> Option<Option<RangeRef>> {
@@ -921,7 +1095,13 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         // xljs: through `BookRead`, which does not say how many cells a sheet stores.
         let pass_cells = self.pending.len() + self.results.len();
         let checked_pass = (pass_cells as u64) < range.count();
-        if checked_pass && self.pending.iter().chain(self.results.keys()).any(|&(s, c)| s == sheet && range.contains(c)) {
+        if checked_pass
+            && self
+                .pending
+                .iter()
+                .chain(self.results.keys())
+                .any(|&(s, c)| s == sheet && range.contains(c))
+        {
             return None;
         }
         let mut bounds: Option<RangeRef> = None;
@@ -992,7 +1172,10 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
     }
     fn used_range(&mut self, sheet: usize) -> Option<RangeRef> {
         let book = self.book;
-        *self.used.entry(sheet).or_insert_with(|| book.used_range(sheet))
+        *self
+            .used
+            .entry(sheet)
+            .or_insert_with(|| book.used_range(sheet))
     }
     fn now_serial(&self) -> f64 {
         self.now

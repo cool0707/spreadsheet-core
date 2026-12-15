@@ -2,24 +2,17 @@
 //! struct models, or one it keeps as read (`a:sysClr`, `a:hslClr`,
 //! `a:scrgbClr`).
 
-use super::{
-    PresetColor,
-    RgbColorModelHex,
-    SchemeColor,
-};
-use crate::tree::{
-    Tree,
-    Unknown,
-};
+use super::{PresetColor, RgbColorModelHex, SchemeColor};
+use crate::tree::{Tree, Unknown};
 
 /// The colors an effect's struct keeps as read.
 const KEPT: [&str; 3] = ["a:sysClr", "a:hslClr", "a:scrgbClr"];
 
 /// The color of an effect, to change it.
 pub(crate) struct EffectColor<'a> {
-    pub(crate) preset:  &'a mut Option<Box<PresetColor>>,
-    pub(crate) scheme:  &'a mut Option<Box<SchemeColor>>,
-    pub(crate) rgb:     &'a mut Option<Box<RgbColorModelHex>>,
+    pub(crate) preset: &'a mut Option<Box<PresetColor>>,
+    pub(crate) scheme: &'a mut Option<Box<SchemeColor>>,
+    pub(crate) rgb: &'a mut Option<Box<RgbColorModelHex>>,
     pub(crate) unknown: &'a mut Unknown,
 }
 

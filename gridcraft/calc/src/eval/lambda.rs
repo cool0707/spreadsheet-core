@@ -1,7 +1,10 @@
 use super::MAX_LAMBDA_CALLS;
 use super::array::{broadcast_len, single};
 use super::special::is_special;
-use super::{Array, BinOp, CellError, Ev, Evaluator, Expr, Lambda, MAX_CELLS, MAX_TAIL_CALLS, Tail, Value, err};
+use super::{
+    Array, BinOp, CellError, Ev, Evaluator, Expr, Lambda, MAX_CELLS, MAX_TAIL_CALLS, Tail, Value,
+    err,
+};
 use std::sync::Arc;
 
 impl<'h> Evaluator<'h> {
@@ -53,11 +56,15 @@ impl<'h> Evaluator<'h> {
                     Err(x) => Tail::Done(err(x)),
                 }
             }
-            Expr::Call(name, args) if gridcraft_functions::lookup(name).is_none() && !is_special(name) => match self.name(name) {
-                Ev::L(l) => self.tail_call(l, args),
-                Ev::V(Value::Error(x)) => Tail::Done(err(x)),
-                _ => Tail::Done(err(CellError::Name)),
-            },
+            Expr::Call(name, args)
+                if gridcraft_functions::lookup(name).is_none() && !is_special(name) =>
+            {
+                match self.name(name) {
+                    Ev::L(l) => self.tail_call(l, args),
+                    Ev::V(Value::Error(x)) => Tail::Done(err(x)),
+                    _ => Tail::Done(err(CellError::Name)),
+                }
+            }
             Expr::Invoke(callee, args) => match self.eval(callee) {
                 Ev::L(l) => self.tail_call(l, args),
                 Ev::V(Value::Error(x)) => Tail::Done(err(x)),
@@ -105,7 +112,11 @@ impl<'h> Evaluator<'h> {
         let mut tails = 0;
         // xljs: the body under the shift of the formula it was written in.
         let shift = std::mem::replace(&mut self.shift, l.shift);
-        let mut step = if snap_root(&l.body) { Tail::Done(Ev::V(self.value_root(&l.body))) } else { self.tail_step(&l.body) };
+        let mut step = if snap_root(&l.body) {
+            Tail::Done(Ev::V(self.value_root(&l.body)))
+        } else {
+            self.tail_step(&l.body)
+        };
         let r = loop {
             match step {
                 Tail::Done(v) => break v,
@@ -123,7 +134,11 @@ impl<'h> Evaluator<'h> {
                     self.env.extend(bound);
                     // xljs: the next link runs under its own formula's shift.
                     self.shift = next.shift;
-                    step = if snap_root(&next.body) { Tail::Done(Ev::V(self.value_root(&next.body))) } else { self.tail_step(&next.body) };
+                    step = if snap_root(&next.body) {
+                        Tail::Done(Ev::V(self.value_root(&next.body)))
+                    } else {
+                        self.tail_step(&next.body)
+                    };
                 }
             }
         };
@@ -160,7 +175,12 @@ impl<'h> Evaluator<'h> {
         if let Some(f) = e.and_then(|x| self.function_by_name(x)) {
             let params: Vec<String> = (0..arity).map(|i| format!("_xleta.{i}")).collect();
             let body = Expr::Call(f, params.iter().map(|p| Expr::Name(p.clone())).collect());
-            return Some(Arc::new(Lambda { params, body, env: Vec::new(), shift: gridcraft_formula::Shift::NONE }));
+            return Some(Arc::new(Lambda {
+                params,
+                body,
+                env: Vec::new(),
+                shift: gridcraft_formula::Shift::NONE,
+            }));
         }
         match e.map(|x| self.eval(x)) {
             Some(Ev::L(l)) => Some(l),
@@ -180,11 +200,18 @@ impl<'h> Evaluator<'h> {
                 if args.len() < 2 {
                     return err(CellError::Value);
                 }
-                let Some(l) = self.lambda_arg(args.last(), args.len() - 1) else { return err(CellError::Value) };
-                let arrays: Vec<Arc<Array>> = args[..args.len() - 1].iter().map(|a| as_array(self.value(a))).collect();
+                let Some(l) = self.lambda_arg(args.last(), args.len() - 1) else {
+                    return err(CellError::Value);
+                };
+                let arrays: Vec<Arc<Array>> = args[..args.len() - 1]
+                    .iter()
+                    .map(|a| as_array(self.value(a)))
+                    .collect();
                 let rows = arrays.iter().map(|a| a.rows).max().unwrap_or(1);
                 let cols = arrays.iter().map(|a| a.cols).max().unwrap_or(1);
-                let Some(n) = broadcast_len(rows, cols) else { return err(CellError::Num) };
+                let Some(n) = broadcast_len(rows, cols) else {
+                    return err(CellError::Num);
+                };
                 // The LAMBDA takes one parameter per array.
                 if l.params.len() != arrays.len() {
                     return err(CellError::Value);
@@ -192,13 +219,24 @@ impl<'h> Evaluator<'h> {
                 let mut out = Vec::with_capacity(n);
                 for r in 0..rows {
                     for c in 0..cols {
-                        let bound = l.params.iter().zip(arrays.iter()).map(|(p, a)| (p.clone(), Ev::V(a.get_broadcast(r, c)))).collect();
+                        let bound = l
+                            .params
+                            .iter()
+                            .zip(arrays.iter())
+                            .map(|(p, a)| (p.clone(), Ev::V(a.get_broadcast(r, c))))
+                            .collect();
                         let v = self.call_lambda_values(&l, bound);
-                        let Some(one) = single(self.deref(v)) else { return err(CellError::Calc) };
+                        let Some(one) = single(self.deref(v)) else {
+                            return err(CellError::Calc);
+                        };
                         out.push(one);
                     }
                 }
-                Ev::V(Array::new(rows, cols, out).map(Value::from).unwrap_or(Value::Error(CellError::Calc)))
+                Ev::V(
+                    Array::new(rows, cols, out)
+                        .map(Value::from)
+                        .unwrap_or(Value::Error(CellError::Calc)),
+                )
             }
             "REDUCE" | "SCAN" => {
                 if args.len() != 3 {
@@ -206,22 +244,33 @@ impl<'h> Evaluator<'h> {
                 }
                 let mut acc = self.value(&args[0]);
                 let arr = as_array(self.value(&args[1]));
-                let Some(l) = self.lambda_arg(args.get(2), 2) else { return err(CellError::Value) };
+                let Some(l) = self.lambda_arg(args.get(2), 2) else {
+                    return err(CellError::Value);
+                };
                 if l.params.len() != 2 {
                     return err(CellError::Value);
                 }
                 let mut scan = Vec::with_capacity(arr.data.len());
                 for v in arr.data.iter() {
-                    let bound = vec![(l.params[0].clone(), Ev::V(acc.clone())), (l.params[1].clone(), Ev::V(v.clone()))];
+                    let bound = vec![
+                        (l.params[0].clone(), Ev::V(acc.clone())),
+                        (l.params[1].clone(), Ev::V(v.clone())),
+                    ];
                     let r = self.call_lambda_values(&l, bound);
                     acc = self.deref(r);
                     if name == "SCAN" {
-                        let Some(one) = single(acc.clone()) else { return err(CellError::Calc) };
+                        let Some(one) = single(acc.clone()) else {
+                            return err(CellError::Calc);
+                        };
                         scan.push(one);
                     }
                 }
                 if name == "SCAN" {
-                    Ev::V(Array::new(arr.rows, arr.cols, scan).map(Value::from).unwrap_or(Value::Error(CellError::Calc)))
+                    Ev::V(
+                        Array::new(arr.rows, arr.cols, scan)
+                            .map(Value::from)
+                            .unwrap_or(Value::Error(CellError::Calc)),
+                    )
                 } else {
                     Ev::V(acc)
                 }
@@ -231,8 +280,12 @@ impl<'h> Evaluator<'h> {
                     return err(CellError::Value);
                 }
                 let arr = as_array(self.value(&args[0]));
-                let Some(l) = self.lambda_arg(args.get(1), 1) else { return err(CellError::Value) };
-                let Some(p) = l.params.first().cloned() else { return err(CellError::Value) };
+                let Some(l) = self.lambda_arg(args.get(1), 1) else {
+                    return err(CellError::Value);
+                };
+                let Some(p) = l.params.first().cloned() else {
+                    return err(CellError::Value);
+                };
                 if l.params.len() != 1 {
                     return err(CellError::Value);
                 }
@@ -241,16 +294,30 @@ impl<'h> Evaluator<'h> {
                 let mut out = Vec::with_capacity(n);
                 for i in 0..n {
                     let slice: Vec<Value> = if by_row {
-                        (0..arr.cols).map(|c| arr.get(i, c).cloned().unwrap_or_default()).collect()
+                        (0..arr.cols)
+                            .map(|c| arr.get(i, c).cloned().unwrap_or_default())
+                            .collect()
                     } else {
-                        (0..arr.rows).map(|r| arr.get(r, i).cloned().unwrap_or_default()).collect()
+                        (0..arr.rows)
+                            .map(|r| arr.get(r, i).cloned().unwrap_or_default())
+                            .collect()
                     };
-                    let a = if by_row { Array::row(slice) } else { Array::column(slice) };
+                    let a = if by_row {
+                        Array::row(slice)
+                    } else {
+                        Array::column(slice)
+                    };
                     let r = self.call_lambda_values(&l, vec![(p.clone(), Ev::V(a.into()))]);
-                    let Some(one) = single(self.deref(r)) else { return err(CellError::Calc) };
+                    let Some(one) = single(self.deref(r)) else {
+                        return err(CellError::Calc);
+                    };
                     out.push(one);
                 }
-                let a = if by_row { Array::column(out) } else { Array::row(out) };
+                let a = if by_row {
+                    Array::column(out)
+                } else {
+                    Array::row(out)
+                };
                 Ev::V(a.into())
             }
             "MAKEARRAY" => {
@@ -264,7 +331,9 @@ impl<'h> Evaluator<'h> {
                 if rows < 1.0 || cols < 1.0 || rows * cols > MAX_CELLS as f64 {
                     return err(CellError::Value);
                 }
-                let Some(l) = self.lambda_arg(args.get(2), 2) else { return err(CellError::Value) };
+                let Some(l) = self.lambda_arg(args.get(2), 2) else {
+                    return err(CellError::Value);
+                };
                 if l.params.len() != 2 {
                     return err(CellError::Value);
                 }
@@ -277,11 +346,17 @@ impl<'h> Evaluator<'h> {
                             (l.params[1].clone(), Ev::V(Value::number(c as f64 + 1.0))),
                         ];
                         let v = self.call_lambda_values(&l, bound);
-                        let Some(one) = single(self.deref(v)) else { return err(CellError::Calc) };
+                        let Some(one) = single(self.deref(v)) else {
+                            return err(CellError::Calc);
+                        };
                         out.push(one);
                     }
                 }
-                Ev::V(Array::new(rows, cols, out).map(Value::from).unwrap_or(Value::Error(CellError::Calc)))
+                Ev::V(
+                    Array::new(rows, cols, out)
+                        .map(Value::from)
+                        .unwrap_or(Value::Error(CellError::Calc)),
+                )
             }
             _ => err(CellError::Name),
         }

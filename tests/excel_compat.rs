@@ -11,17 +11,10 @@
 //!   them.
 use std::{
     collections::BTreeMap,
-    io::{
-        Cursor,
-        Read,
-    },
+    io::{Cursor, Read},
 };
 
-use umya_spreadsheet::{
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{Workbook, reader, writer};
 
 fn file(name: &str) -> Vec<u8> {
     std::fs::read(format!("./tests/test_files/{name}")).unwrap()

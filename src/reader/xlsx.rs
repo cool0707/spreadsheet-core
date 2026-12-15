@@ -1,34 +1,15 @@
-use std::{
-    fs::File,
-    io,
-    path::Path,
-};
+use std::{fs::File, io, path::Path};
 
 use super::driver;
 use crate::{
     XlsxError,
     helper::const_str::{
-        CALC_CHAIN_NS,
-        COMMENTS_NS,
-        DRAWINGS_NS,
-        PERSION_NS,
-        PKG_WORKBOOK,
-        SHEET_METADATA_NS,
-        TABLE_NS,
-        THEME_NS,
-        THREADED_COMMENT_NS,
-        VML_DRAWING_NS,
+        CALC_CHAIN_NS, COMMENTS_NS, DRAWINGS_NS, PERSION_NS, PKG_WORKBOOK, SHEET_METADATA_NS,
+        TABLE_NS, THEME_NS, THREADED_COMMENT_NS, VML_DRAWING_NS,
     },
     structs::{
-        CellMetadata,
-        PartStore,
-        ReadRelationship,
-        RichData,
-        SharedStringTable,
-        Stylesheet,
-        Workbook,
-        Worksheet,
-        drawing::Theme,
+        CellMetadata, PartStore, ReadRelationship, RichData, SharedStringTable, Stylesheet,
+        Workbook, Worksheet, drawing::Theme,
     },
 };
 

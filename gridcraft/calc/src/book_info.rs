@@ -73,9 +73,14 @@ impl PhoneticKind {
 
     /// From a file (`Hiragana`). `None`: not one of the four.
     pub fn parse(kind: &str) -> Option<PhoneticKind> {
-        [PhoneticKind::FullwidthKatakana, PhoneticKind::HalfwidthKatakana, PhoneticKind::Hiragana, PhoneticKind::NoConversion]
-            .into_iter()
-            .find(|k| k.as_str() == kind)
+        [
+            PhoneticKind::FullwidthKatakana,
+            PhoneticKind::HalfwidthKatakana,
+            PhoneticKind::Hiragana,
+            PhoneticKind::NoConversion,
+        ]
+        .into_iter()
+        .find(|k| k.as_str() == kind)
     }
 }
 
@@ -105,12 +110,24 @@ impl<'a> PhoneticInfo<'a> {
     /// own are shown in half-width katakana, as Excel 2021 shows them (not as the sheet says).
     pub fn of(p: &'a PhoneticString) -> PhoneticInfo<'a> {
         let kind = match &p.props {
-            Some(props) => props.kind.as_deref().and_then(PhoneticKind::parse).unwrap_or_default(),
+            Some(props) => props
+                .kind
+                .as_deref()
+                .and_then(PhoneticKind::parse)
+                .unwrap_or_default(),
             None if !p.runs.is_empty() => PhoneticKind::HalfwidthKatakana,
             None => PhoneticKind::default(),
         };
         PhoneticInfo {
-            spans: p.runs.iter().map(|r| PhoneticSpan { start: r.start, end: r.end, reading: Cow::Borrowed(r.text.as_str()) }).collect(),
+            spans: p
+                .runs
+                .iter()
+                .map(|r| PhoneticSpan {
+                    start: r.start,
+                    end: r.end,
+                    reading: Cow::Borrowed(r.text.as_str()),
+                })
+                .collect(),
             kind,
         }
     }
@@ -138,7 +155,14 @@ impl<'a> PhoneticInfo<'a> {
 impl TableInfo {
     /// What the engine reads of a table of the model, the `index`th of the sheet `sheet`.
     pub fn of(sheet: usize, index: usize, t: &Table) -> TableInfo {
-        TableInfo { sheet, index, range: t.range, header_row: t.header_row, totals_row: t.totals_row, columns: t.columns.len() }
+        TableInfo {
+            sheet,
+            index,
+            range: t.range,
+            header_row: t.header_row,
+            totals_row: t.totals_row,
+            columns: t.columns.len(),
+        }
     }
 
     /// The rows between the header row and the totals row. `None`: the table has none.
@@ -148,7 +172,10 @@ impl TableInfo {
         if r1 < r0 {
             return None;
         }
-        Some(RangeRef::new(CellRef::new(r0, self.range.start.col), CellRef::new(r1, self.range.end.col)))
+        Some(RangeRef::new(
+            CellRef::new(r0, self.range.start.col),
+            CellRef::new(r1, self.range.end.col),
+        ))
     }
 }
 
@@ -284,7 +311,13 @@ pub trait BookInfo {
     /// the function's result: `#REF!` when there is no report there, no such field or item, or
     /// the report does not show the value (which is what a host without PivotTable reports
     /// answers, as Excel does for a reference that is not in a report).
-    fn pivot_data(&self, _sheet: usize, _range: RangeRef, _data_field: &str, _pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
+    fn pivot_data(
+        &self,
+        _sheet: usize,
+        _range: RangeRef,
+        _data_field: &str,
+        _pairs: &[(String, Value)],
+    ) -> Result<CellRef, CellError> {
         Err(CellError::Ref)
     }
 }
@@ -293,10 +326,18 @@ pub trait BookInfo {
 /// the bare name and its definition, if there is one. `[0]!Name` is the workbook's name, whatever
 /// the sheet defines; `Sheet2!Name` is the name as `Sheet2` sees it (the parser has unquoted the
 /// sheet, so it is used as is and split at the last `!`). `None`: the sheet named does not exist.
-pub fn name_reference<'n, 'o, O: BookInfo + ?Sized>(book: &'o O, sheet: usize, name: &'n str) -> Option<(&'n str, Option<NameInfo<'o>>)> {
+pub fn name_reference<'n, 'o, O: BookInfo + ?Sized>(
+    book: &'o O,
+    sheet: usize,
+    name: &'n str,
+) -> Option<(&'n str, Option<NameInfo<'o>>)> {
     if let Some(bare) = name.strip_prefix(gridcraft_formula::WORKBOOK_NAME_PREFIX) {
         // A sheet that does not exist sees the workbook's names only.
-        return Some((bare, book.name(bare, usize::MAX).filter(|def| def.scope.is_none())));
+        return Some((
+            bare,
+            book.name(bare, usize::MAX)
+                .filter(|def| def.scope.is_none()),
+        ));
     }
     match name.rsplit_once('!') {
         Some((qualifier, bare)) => {
@@ -333,7 +374,10 @@ impl BookInfo for Workbook {
     }
 
     fn name(&self, name: &str, sheet: usize) -> Option<NameInfo<'_>> {
-        Workbook::name(self, name, sheet).map(|n| NameInfo { formula: Cow::Borrowed(n.formula.as_str()), scope: n.scope })
+        Workbook::name(self, name, sheet).map(|n| NameInfo {
+            formula: Cow::Borrowed(n.formula.as_str()),
+            scope: n.scope,
+        })
     }
 
     fn table(&self, name: &str) -> Option<TableInfo> {
@@ -348,17 +392,22 @@ impl BookInfo for Workbook {
     }
 
     fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize> {
-        self.sheet(table.sheet)?.tables.get(table.index)?.column_index(name)
+        self.sheet(table.sheet)?
+            .tables
+            .get(table.index)?
+            .column_index(name)
     }
 
     #[inline]
     fn in_table(&self, sheet: usize, c: CellRef) -> bool {
-        self.sheet(sheet).is_some_and(|s| s.tables.iter().any(|t| t.range.contains(c)))
+        self.sheet(sheet)
+            .is_some_and(|s| s.tables.iter().any(|t| t.range.contains(c)))
     }
 
     #[inline]
     fn merged_in(&self, sheet: usize, range: RangeRef) -> bool {
-        self.sheet(sheet).is_some_and(|s| s.merges.iter().any(|m| m.intersects(&range)))
+        self.sheet(sheet)
+            .is_some_and(|s| s.merges.iter().any(|m| m.intersects(&range)))
     }
 
     #[inline]
@@ -372,7 +421,9 @@ impl BookInfo for Workbook {
     }
 
     fn column_width(&self, sheet: usize, col: u32) -> f64 {
-        self.sheet(sheet).map_or(8.43, |s| gridcraft_model::points_to_chars(s.col_width(col) as f64))
+        self.sheet(sheet).map_or(8.43, |s| {
+            gridcraft_model::points_to_chars(s.col_width(col) as f64)
+        })
     }
 
     fn sheet_protected(&self, sheet: usize) -> bool {
@@ -381,15 +432,20 @@ impl BookInfo for Workbook {
 
     #[inline]
     fn number_format(&self, sheet: usize, c: CellRef) -> Cow<'_, str> {
-        Cow::Borrowed(self.sheet(sheet).map_or("", |s| self.styles.get(s.style_id(c)).num_fmt.as_str()))
+        Cow::Borrowed(
+            self.sheet(sheet)
+                .map_or("", |s| self.styles.get(s.style_id(c)).num_fmt.as_str()),
+        )
     }
 
     fn cell_locked(&self, sheet: usize, c: CellRef) -> bool {
-        self.sheet(sheet).is_some_and(|s| self.styles.get(s.style_id(c)).protection.locked)
+        self.sheet(sheet)
+            .is_some_and(|s| self.styles.get(s.style_id(c)).protection.locked)
     }
 
     fn formula_hidden(&self, sheet: usize, c: CellRef) -> bool {
-        self.sheet(sheet).is_some_and(|s| self.styles.get(s.style_id(c)).protection.hidden)
+        self.sheet(sheet)
+            .is_some_and(|s| self.styles.get(s.style_id(c)).protection.hidden)
     }
 
     fn source_path(&self) -> Option<&Path> {
@@ -401,10 +457,19 @@ impl BookInfo for Workbook {
     }
 
     fn pivot_report(&self, sheet: usize, range: RangeRef) -> Option<RangeRef> {
-        self.sheet(sheet)?.pivots.iter().find_map(|p| p.last_range.filter(|lr| lr.intersects(&range)))
+        self.sheet(sheet)?
+            .pivots
+            .iter()
+            .find_map(|p| p.last_range.filter(|lr| lr.intersects(&range)))
     }
 
-    fn pivot_data(&self, sheet: usize, range: RangeRef, data_field: &str, pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
+    fn pivot_data(
+        &self,
+        sheet: usize,
+        range: RangeRef,
+        data_field: &str,
+        pairs: &[(String, Value)],
+    ) -> Result<CellRef, CellError> {
         crate::pivotdata::workbook_pivot_cell(self, sheet, range, data_field, pairs)
     }
 }

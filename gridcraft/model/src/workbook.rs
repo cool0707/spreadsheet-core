@@ -162,19 +162,29 @@ impl Workbook {
         self.sheets.get_mut(i).map(Arc::make_mut)
     }
     pub fn sheet_index(&self, name: &str) -> Option<usize> {
-        self.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(name))
+        self.sheets
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(name))
     }
     /// Finds a defined name visible from `sheet`: sheet scope first, then workbook scope.
     pub fn name(&self, name: &str, sheet: usize) -> Option<&DefinedName> {
         self.names
             .iter()
             .find(|n| n.scope == Some(sheet) && n.name.eq_ignore_ascii_case(name))
-            .or_else(|| self.names.iter().find(|n| n.scope.is_none() && n.name.eq_ignore_ascii_case(name)))
+            .or_else(|| {
+                self.names
+                    .iter()
+                    .find(|n| n.scope.is_none() && n.name.eq_ignore_ascii_case(name))
+            })
     }
     /// Table by name across sheets: (sheet index, table index).
     pub fn table(&self, name: &str) -> Option<(usize, usize)> {
         for (si, s) in self.sheets.iter().enumerate() {
-            if let Some(ti) = s.tables.iter().position(|t| t.name.eq_ignore_ascii_case(name)) {
+            if let Some(ti) = s
+                .tables
+                .iter()
+                .position(|t| t.name.eq_ignore_ascii_case(name))
+            {
                 return Some((si, ti));
             }
         }
@@ -190,11 +200,23 @@ mod tests {
     fn a_name_of_the_sheet_is_found_before_one_of_the_workbook() {
         let mut book = Workbook::new();
         book.sheets.push(Arc::new(Sheet::new("Data")));
-        let name = |scope, formula: &str| DefinedName { name: "Rate".into(), scope, formula: formula.into(), comment: String::new(), hidden: false };
+        let name = |scope, formula: &str| DefinedName {
+            name: "Rate".into(),
+            scope,
+            formula: formula.into(),
+            comment: String::new(),
+            hidden: false,
+        };
         book.names.push(name(None, "0.1"));
         book.names.push(name(Some(1), "0.2"));
-        assert_eq!(book.name("rate", 0).map(|n| n.formula.as_str()), Some("0.1"));
-        assert_eq!(book.name("RATE", 1).map(|n| n.formula.as_str()), Some("0.2"));
+        assert_eq!(
+            book.name("rate", 0).map(|n| n.formula.as_str()),
+            Some("0.1")
+        );
+        assert_eq!(
+            book.name("RATE", 1).map(|n| n.formula.as_str()),
+            Some("0.2")
+        );
         assert!(book.name("Other", 0).is_none());
         assert_eq!(book.sheet_index("data"), Some(1));
     }
@@ -206,9 +228,22 @@ mod tests {
         b.sheets.push(Arc::new(Sheet::new("Two")));
         let two = b.sheets.get(1).cloned();
         let mut c = b.clone();
-        c.sheet_mut(0).map(|s| s.set_value(gridcraft_core::CellRef::new(0, 0), gridcraft_core::Value::Number(1.0)));
-        assert!(a.sheets.first().zip(c.sheets.first()).is_some_and(|(x, y)| !Arc::ptr_eq(x, y)));
-        assert!(two.zip(c.sheets.get(1)).is_some_and(|(x, y)| Arc::ptr_eq(&x, y)));
+        c.sheet_mut(0).map(|s| {
+            s.set_value(
+                gridcraft_core::CellRef::new(0, 0),
+                gridcraft_core::Value::Number(1.0),
+            )
+        });
+        assert!(
+            a.sheets
+                .first()
+                .zip(c.sheets.first())
+                .is_some_and(|(x, y)| !Arc::ptr_eq(x, y))
+        );
+        assert!(
+            two.zip(c.sheets.get(1))
+                .is_some_and(|(x, y)| Arc::ptr_eq(&x, y))
+        );
         assert_eq!(a.sheet(0).map(|s| s.cells.len()), Some(0));
     }
 }

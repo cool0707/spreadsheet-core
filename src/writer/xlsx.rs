@@ -1,20 +1,10 @@
-use std::{
-    fs,
-    fs::File,
-    io,
-    io::Read,
-    path::Path,
-};
+use std::{fs, fs::File, io, io::Read, path::Path};
 
 use super::driver;
 use crate::{
     XlsxError,
     helper::crypt::encrypt,
-    structs::{
-        Workbook,
-        Worksheet,
-        WriterManager,
-    },
+    structs::{Workbook, Worksheet, WriterManager},
 };
 
 pub(crate) mod comment;
@@ -113,11 +103,11 @@ fn write_package<W: io::Write + io::Seek>(
 /// What the sheets of a workbook are written with.
 pub(crate) struct SheetWriting<'a> {
     pub(crate) shared_string_table: &'a mut crate::structs::SharedStrings,
-    pub(crate) has_macros:          bool,
+    pub(crate) has_macros: bool,
     /// The sizes of the font the workbook is shown in
     /// ([`Workbook::font_metrics`](crate::structs::Workbook::font_metrics)):
     /// for the default height of the rows and width of the columns.
-    pub(crate) font:                crate::metrics::FontMetrics,
+    pub(crate) font: crate::metrics::FontMetrics,
 }
 
 /// Writes the sheet `worksheet` (its number `worksheet_no`, from 1): the

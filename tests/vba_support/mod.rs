@@ -3,20 +3,11 @@
 
 use std::{
     fs,
-    io::{
-        Cursor,
-        Read,
-    },
-    path::{
-        Path,
-        PathBuf,
-    },
+    io::{Cursor, Read},
+    path::{Path, PathBuf},
 };
 
-use umya_spreadsheet::vba::{
-    ModuleKind,
-    VbaModule,
-};
+use umya_spreadsheet::vba::{ModuleKind, VbaModule};
 
 /// Path of a fixture in `tests/test_files/vba` (see the `README.md` there).
 pub fn fixture(name: &str) -> PathBuf {

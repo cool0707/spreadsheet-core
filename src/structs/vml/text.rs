@@ -60,7 +60,7 @@ pub fn line_xml(line: &str) -> String {
 /// `mso-spacerun`), their line breaks (`Break`) and the starts of paragraphs
 /// after the first (`Paragraph`).
 pub(crate) struct Reader {
-    out:   String,
+    out: String,
     space: bool,
 }
 
@@ -75,7 +75,7 @@ pub(crate) enum Piece<'a> {
 impl Reader {
     pub(crate) fn new() -> Self {
         Self {
-            out:   String::new(),
+            out: String::new(),
             space: true,
         }
     }
@@ -133,12 +133,7 @@ mod tests {
 
     #[test]
     fn reads_as_excel_2021() {
-        use Piece::{
-            Break,
-            Paragraph,
-            Spacerun,
-            Text,
-        };
+        use Piece::{Break, Paragraph, Spacerun, Text};
         // What Excel 2021 wrote, and read back from a sheet with the VML only.
         assert_eq!(
             read(&[Text("Check\r\n   A"), Break, Text("\r\n      line 2")]),

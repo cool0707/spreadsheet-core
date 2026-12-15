@@ -1,12 +1,6 @@
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
+use umya_spreadsheet::{reader, writer};
 use zip::ZipArchive;
 
 // Strings in SpreadsheetML are ST_Xstring: characters that XML 1.0 forbids are

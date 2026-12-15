@@ -28,7 +28,10 @@ impl Shift {
 
     /// The shift of a formula at `at` that shares the tree written for `base`.
     pub fn between(base: CellRef, at: CellRef) -> Shift {
-        Shift { rows: at.row as i32 - base.row as i32, cols: at.col as i32 - base.col as i32 }
+        Shift {
+            rows: at.row as i32 - base.row as i32,
+            cols: at.col as i32 - base.col as i32,
+        }
     }
 
     pub fn is_none(self) -> bool {
@@ -45,7 +48,10 @@ fn line(v: u32, abs: bool, d: i32, max: u32) -> Option<u32> {
 }
 
 fn cell(a: &Anchor, s: Shift) -> Option<CellRef> {
-    Some(CellRef::new(line(a.row, a.row_abs, s.rows, MAX_ROWS)?, line(a.col, a.col_abs, s.cols, MAX_COLS)?))
+    Some(CellRef::new(
+        line(a.row, a.row_abs, s.rows, MAX_ROWS)?,
+        line(a.col, a.col_abs, s.cols, MAX_COLS)?,
+    ))
 }
 
 /// The range of `r` in a formula that is `s` away from the cell the tree was written for
@@ -59,11 +65,17 @@ pub fn range(r: &Reference, s: Shift) -> Option<RangeRef> {
         RefKind::Cell(a) => RangeRef::cell(cell(a, s)?),
         RefKind::Range(a, b) => RangeRef::new(cell(a, s)?, cell(b, s)?),
         RefKind::Rows(r0, a0, r1, a1) => {
-            let (r0, r1) = (line(*r0, *a0, s.rows, MAX_ROWS)?, line(*r1, *a1, s.rows, MAX_ROWS)?);
+            let (r0, r1) = (
+                line(*r0, *a0, s.rows, MAX_ROWS)?,
+                line(*r1, *a1, s.rows, MAX_ROWS)?,
+            );
             RangeRef::rows(r0.min(r1), r0.max(r1))
         }
         RefKind::Cols(c0, a0, c1, a1) => {
-            let (c0, c1) = (line(*c0, *a0, s.cols, MAX_COLS)?, line(*c1, *a1, s.cols, MAX_COLS)?);
+            let (c0, c1) = (
+                line(*c0, *a0, s.cols, MAX_COLS)?,
+                line(*c1, *a1, s.cols, MAX_COLS)?,
+            );
             RangeRef::cols(c0.min(c1), c0.max(c1))
         }
     })
@@ -71,18 +83,34 @@ pub fn range(r: &Reference, s: Shift) -> Option<RangeRef> {
 
 /// The tree of the formula itself: `e` with the relative parts of its references moved by `s`.
 pub fn moved(e: &Expr, s: Shift) -> Expr {
-    if s.is_none() { e.clone() } else { crate::adjust::shift_relative(e.clone(), i64::from(s.rows), i64::from(s.cols)) }
+    if s.is_none() {
+        e.clone()
+    } else {
+        crate::adjust::shift_relative(e.clone(), i64::from(s.rows), i64::from(s.cols))
+    }
 }
 
 /// A row or column as a shape holds it: where it is when absolute, how far from the cell when
 /// relative.
 fn relative(v: u32, abs: bool, at: u32) -> (bool, i64) {
-    (abs, if abs { i64::from(v) } else { i64::from(v) - i64::from(at) })
+    (
+        abs,
+        if abs {
+            i64::from(v)
+        } else {
+            i64::from(v) - i64::from(at)
+        },
+    )
 }
 
 /// The reference as a shape holds it.
 fn relative_kind(k: &RefKind, at: CellRef) -> (u8, [(bool, i64); 4]) {
-    let anchor = |a: &Anchor| [relative(a.row, a.row_abs, at.row), relative(a.col, a.col_abs, at.col)];
+    let anchor = |a: &Anchor| {
+        [
+            relative(a.row, a.row_abs, at.row),
+            relative(a.col, a.col_abs, at.col),
+        ]
+    };
     let none = (true, 0);
     match k {
         RefKind::Cell(a) => {
@@ -93,8 +121,24 @@ fn relative_kind(k: &RefKind, at: CellRef) -> (u8, [(bool, i64); 4]) {
             let ([r0, c0], [r1, c1]) = (anchor(a), anchor(b));
             (1, [r0, c0, r1, c1])
         }
-        RefKind::Rows(r0, a0, r1, a1) => (2, [relative(*r0, *a0, at.row), relative(*r1, *a1, at.row), none, none]),
-        RefKind::Cols(c0, a0, c1, a1) => (3, [relative(*c0, *a0, at.col), relative(*c1, *a1, at.col), none, none]),
+        RefKind::Rows(r0, a0, r1, a1) => (
+            2,
+            [
+                relative(*r0, *a0, at.row),
+                relative(*r1, *a1, at.row),
+                none,
+                none,
+            ],
+        ),
+        RefKind::Cols(c0, a0, c1, a1) => (
+            3,
+            [
+                relative(*c0, *a0, at.col),
+                relative(*c1, *a1, at.col),
+                none,
+                none,
+            ],
+        ),
     }
 }
 
@@ -108,8 +152,12 @@ fn same_node(a: &Expr, at_a: CellRef, b: &Expr, at_b: CellRef) -> bool {
         (Expr::Bool(x), Expr::Bool(y)) => x == y,
         (Expr::Error(x), Expr::Error(y)) => x == y,
         (Expr::Missing, Expr::Missing) | (Expr::Paren(_), Expr::Paren(_)) => true,
-        (Expr::Array(x), Expr::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.len() == q.len()),
-        (Expr::Ref(x), Expr::Ref(y)) => x.sheet == y.sheet && relative_kind(&x.kind, at_a) == relative_kind(&y.kind, at_b),
+        (Expr::Array(x), Expr::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.len() == q.len())
+        }
+        (Expr::Ref(x), Expr::Ref(y)) => {
+            x.sheet == y.sheet && relative_kind(&x.kind, at_a) == relative_kind(&y.kind, at_b)
+        }
         (Expr::Name(x), Expr::Name(y)) => x == y,
         (Expr::Struct(x), Expr::Struct(y)) => x == y,
         (Expr::Unary(x, _), Expr::Unary(y, _)) => x == y,
@@ -134,7 +182,14 @@ fn children<'a>(e: &'a Expr, pending: &mut Vec<&'a Expr>) {
             pending.extend(args.iter().rev());
             pending.push(callee);
         }
-        Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Error(_) | Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_) | Expr::Missing => {}
+        Expr::Number(_)
+        | Expr::Text(_)
+        | Expr::Bool(_)
+        | Expr::Error(_)
+        | Expr::Ref(_)
+        | Expr::Name(_)
+        | Expr::Struct(_)
+        | Expr::Missing => {}
     }
 }
 
@@ -212,15 +267,39 @@ mod tests {
             ("D2*E$2", "F2", "D7*E$2", "F7", true),
             ("SUM(A$1:A2)", "B2", "SUM(A$1:A9)", "B9", true),
             ("SUM(A$1:A2)", "B2", "SUM(A$1:A9)", "C9", false),
-            ("VLOOKUP(A2,$H:$K,2,FALSE)", "B2", "VLOOKUP(A40,$H:$K,2,FALSE)", "B40", true),
-            ("VLOOKUP(A2,$H:$K,2,FALSE)", "B2", "VLOOKUP(A40,$H:$K,3,FALSE)", "B40", false),
+            (
+                "VLOOKUP(A2,$H:$K,2,FALSE)",
+                "B2",
+                "VLOOKUP(A40,$H:$K,2,FALSE)",
+                "B40",
+                true,
+            ),
+            (
+                "VLOOKUP(A2,$H:$K,2,FALSE)",
+                "B2",
+                "VLOOKUP(A40,$H:$K,3,FALSE)",
+                "B40",
+                false,
+            ),
             ("SUM(2:2)", "A1", "SUM(5:5)", "A4", true),
             ("SUM(B:B)", "A1", "SUM(C:C)", "B1", true),
             ("SUM(B:B)", "A1", "SUM(B:B)", "B1", false),
             ("Sheet2!A1+1", "A1", "Sheet2!A2+1", "A2", true),
             ("Sheet2!A1+1", "A1", "Sheet3!A2+1", "A2", false),
-            ("IF(A2>0,\"x\",B2&\"-\"&C2)", "D2", "IF(A3>0,\"x\",B3&\"-\"&C3)", "D3", true),
-            ("IF(A2>0,\"x\",B2&\"-\"&C2)", "D2", "IF(A3>0,\"y\",B3&\"-\"&C3)", "D3", false),
+            (
+                "IF(A2>0,\"x\",B2&\"-\"&C2)",
+                "D2",
+                "IF(A3>0,\"x\",B3&\"-\"&C3)",
+                "D3",
+                true,
+            ),
+            (
+                "IF(A2>0,\"x\",B2&\"-\"&C2)",
+                "D2",
+                "IF(A3>0,\"y\",B3&\"-\"&C3)",
+                "D3",
+                false,
+            ),
             ("{1,2;3,4}*A1", "B1", "{1,2;3,4}*A2", "B2", true),
             ("{1,2;3,4}*A1", "B1", "{1,2,3,4}*A2", "B2", false),
             ("LAMBDA(x,x+A1)(2)", "B1", "LAMBDA(x,x+A2)(2)", "B2", true),
@@ -231,9 +310,17 @@ mod tests {
         ];
         for (a, at_a, b, at_b, expected) in cases {
             let (ta, tb) = (tree(a), tree(b));
-            assert_eq!(same(&ta, at(at_a), &tb, at(at_b)), expected, "{a} at {at_a}, {b} at {at_b}");
+            assert_eq!(
+                same(&ta, at(at_a), &tb, at(at_b)),
+                expected,
+                "{a} at {at_a}, {b} at {at_b}"
+            );
             if expected {
-                assert_eq!(hash(&ta, at(at_a)), hash(&tb, at(at_b)), "{a} at {at_a}, {b} at {at_b}");
+                assert_eq!(
+                    hash(&ta, at(at_a)),
+                    hash(&tb, at(at_b)),
+                    "{a} at {at_a}, {b} at {at_b}"
+                );
                 // The second formula is the first one moved.
                 let s = Shift::between(at(at_a), at(at_b));
                 assert_eq!(moved(&ta, s), tb, "{a} moved to {at_b}");
@@ -249,7 +336,10 @@ mod tests {
         let t = tree("A1+$B$2");
         let refs = t.references();
         assert_eq!(range(refs[0], Shift { rows: -1, cols: 0 }), None);
-        assert_eq!(range(refs[1], Shift { rows: -1, cols: -1 }), Some(RangeRef::cell(CellRef::new(1, 1))));
+        assert_eq!(
+            range(refs[1], Shift { rows: -1, cols: -1 }),
+            Some(RangeRef::cell(CellRef::new(1, 1)))
+        );
     }
 
     #[test]

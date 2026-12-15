@@ -1,18 +1,8 @@
 //! The links to other workbooks (`Workbook::external_links`): read, changed,
 //! added, taken away, and written so that they read back the same.
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
-use umya_spreadsheet::{
-    ExternalCell,
-    ExternalLink,
-    ExternalValue,
-    Workbook,
-    reader,
-    writer,
-};
+use umya_spreadsheet::{ExternalCell, ExternalLink, ExternalValue, Workbook, reader, writer};
 
 fn save(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();
@@ -49,8 +39,8 @@ fn the_links_of_a_workbook() {
         l.values,
         [ExternalCell {
             sheet: 0,
-            col:   1,
-            row:   1,
+            col: 1,
+            row: 1,
             value: ExternalValue::Number(42.0),
         }]
     );
@@ -68,20 +58,20 @@ fn links_are_changed_added_and_taken_away() {
     links[0].values = vec![
         ExternalCell {
             sheet: 0,
-            col:   2,
-            row:   3,
+            col: 2,
+            row: 3,
             value: ExternalValue::Text("a & b".into()),
         },
         ExternalCell {
             sheet: 0,
-            col:   1,
-            row:   3,
+            col: 1,
+            row: 3,
             value: ExternalValue::Bool(true),
         },
         ExternalCell {
             sheet: 0,
-            col:   1,
-            row:   1,
+            col: 1,
+            row: 1,
             value: ExternalValue::Error("#N/A".into()),
         },
     ];
@@ -90,8 +80,8 @@ fn links_are_changed_added_and_taken_away() {
     fresh.sheets = vec!["Sheet1".into(), "表".into()];
     fresh.values = vec![ExternalCell {
         sheet: 1,
-        col:   1,
-        row:   2,
+        col: 1,
+        row: 2,
         value: ExternalValue::Number(1.5),
     }];
     let want = vec![fresh, links[0].clone()];

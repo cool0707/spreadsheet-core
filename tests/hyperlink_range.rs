@@ -3,24 +3,11 @@
 //! sheet keeps each link with its range, so every cell of it keeps the link
 //! when the file is saved again.
 
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
 use gridcraft_core::RangeRef;
-use umya_spreadsheet::{
-    Hyperlink,
-    Workbook,
-    reader,
-    writer,
-};
-use zip::{
-    ZipArchive,
-    ZipWriter,
-    write::SimpleFileOptions,
-};
+use umya_spreadsheet::{Hyperlink, Workbook, reader, writer};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

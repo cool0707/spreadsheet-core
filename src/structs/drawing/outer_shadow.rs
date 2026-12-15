@@ -2,47 +2,32 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    EffectColor,
-    PresetColor,
-    RgbColorModelHex,
-    SchemeColor,
-};
+use super::{EffectColor, PresetColor, RgbColorModelHex, SchemeColor};
 use crate::{
     StringValue,
-    reader::driver::{
-        get_attribute,
-        xml_read_loop,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    reader::driver::{get_attribute, xml_read_loop},
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct OuterShadow {
-    blur_radius:         StringValue,
-    alignment:           StringValue,
-    horizontal_ratio:    StringValue,
-    vertical_ratio:      StringValue,
-    direction:           StringValue,
-    distance:            StringValue,
-    rotate_with_shape:   StringValue,
-    preset_color:        Option<Box<PresetColor>>,
-    scheme_color:        Option<Box<SchemeColor>>,
+    blur_radius: StringValue,
+    alignment: StringValue,
+    horizontal_ratio: StringValue,
+    vertical_ratio: StringValue,
+    direction: StringValue,
+    distance: StringValue,
+    rotate_with_shape: StringValue,
+    preset_color: Option<Box<PresetColor>>,
+    scheme_color: Option<Box<SchemeColor>>,
     rgb_color_model_hex: Option<Box<RgbColorModelHex>>,
     /// The attributes (`kx`, `ky`) and colors (`a:sysClr`, …) the struct
     /// does not model, as read.
-    unknown:             crate::tree::Unknown,
+    unknown: crate::tree::Unknown,
 }
 
 impl OuterShadow {
@@ -183,9 +168,9 @@ impl OuterShadow {
     /// Its color, to change it.
     pub(crate) fn color_mut(&mut self) -> EffectColor<'_> {
         EffectColor {
-            preset:  &mut self.preset_color,
-            scheme:  &mut self.scheme_color,
-            rgb:     &mut self.rgb_color_model_hex,
+            preset: &mut self.preset_color,
+            scheme: &mut self.scheme_color,
+            rgb: &mut self.rgb_color_model_hex,
             unknown: &mut self.unknown,
         }
     }

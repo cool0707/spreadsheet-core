@@ -1,21 +1,11 @@
 //! Conditional formatting: icon sets with their kind, data bars with their
 //! settings, several formulas, and the Excel 2010 rules (x14) must be read and
 //! survive an XLSX round trip.
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
 use umya_spreadsheet::{
-    ConditionalFormatValueObjectValues,
-    ConditionalFormatting,
-    ConditionalFormattingRule,
-    Formula,
-    NumberingFormat,
-    Style,
-    Worksheet,
-    reader,
-    writer,
+    ConditionalFormatValueObjectValues, ConditionalFormatting, ConditionalFormattingRule, Formula,
+    NumberingFormat, Style, Worksheet, reader, writer,
 };
 
 fn sheet_xml(bytes: &[u8]) -> String {

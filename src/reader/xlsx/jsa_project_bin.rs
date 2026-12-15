@@ -1,13 +1,7 @@
-use std::{
-    io,
-    io::Read,
-};
+use std::{io, io::Read};
 
 use super::XlsxError;
-use crate::{
-    helper::const_str::PKG_JSA_PROJECT,
-    structs::Workbook,
-};
+use crate::{helper::const_str::PKG_JSA_PROJECT, structs::Workbook};
 
 pub(crate) fn read(
     store: &crate::structs::PartStore<'_>,

@@ -4,22 +4,14 @@ use quick_xml::Writer;
 
 use crate::{
     structs::StringValue,
-    tree::{
-        Node,
-        Tree,
-        Unknown,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-        write_text_node_no_escape,
-    },
+    tree::{Node, Tree, Unknown},
+    writer::driver::{write_end_tag, write_start_tag, write_text_node_no_escape},
 };
 
 #[derive(Clone, Debug)]
 pub struct TextBox {
-    style:   StringValue,
-    innder:  StringValue,
+    style: StringValue,
+    innder: StringValue,
     /// The attributes it does not read.
     unknown: Unknown,
 }
@@ -63,8 +55,8 @@ impl TextBox {
     /// as XML.
     pub(crate) fn read_node(tree: &Tree, node: Node) -> Self {
         let mut obj = Self {
-            style:   StringValue::default(),
-            innder:  StringValue::default(),
+            style: StringValue::default(),
+            innder: StringValue::default(),
             unknown: Unknown::default(),
         };
         if let Some(v) = tree.attribute(node, "style") {

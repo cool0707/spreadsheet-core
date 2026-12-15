@@ -12,27 +12,17 @@
 //!   `'売上'!B1`.
 use std::{
     collections::BTreeMap,
-    io::{
-        Cursor,
-        Read,
-    },
+    io::{Cursor, Read},
 };
 
 use umya_spreadsheet::{
     Workbook,
     drawingml::{
-        chart_spec::{
-            ChartKind,
-            ChartSeries,
-            ChartSpec,
-        },
+        chart_spec::{ChartKind, ChartSeries, ChartSpec},
         sizes::Sizes,
     },
     reader,
-    structs::drawing::spreadsheet::{
-        ObjectName,
-        ObjectPlace,
-    },
+    structs::drawing::spreadsheet::{ObjectName, ObjectPlace},
     writer,
 };
 
@@ -224,9 +214,9 @@ fn charts_the_model_does_not_read_are_kept() {
 /// A line chart of the one series `vals`.
 fn line(vals: &str) -> ChartSpec {
     let series = ChartSeries {
-        name:  None,
-        cats:  None,
-        vals:  vals.to_string(),
+        name: None,
+        cats: None,
+        vals: vals.to_string(),
         sizes: None,
     };
     ChartSpec::new(ChartKind::Line, vec![series])
@@ -280,8 +270,8 @@ fn a_new_chart_beside_kept_ones() {
     let place = ObjectPlace::Cells {
         from_col: 11,
         from_row: 2,
-        to_col:   16,
-        to_row:   12,
+        to_col: 16,
+        to_row: 12,
     };
     let name = ObjectName::Numbered("グラフ".to_string());
     book.add_chart(

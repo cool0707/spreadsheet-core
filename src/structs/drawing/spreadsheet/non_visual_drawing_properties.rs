@@ -2,47 +2,32 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::super::super::{
-    BooleanValue,
-    StringValue,
-    UInt32Value,
-};
+use super::super::super::{BooleanValue, StringValue, UInt32Value};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-        xml_read_loop,
-    },
+    reader::driver::{get_attribute, set_string_from_xml, xml_read_loop},
     structs::ShapeId,
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct NonVisualDrawingProperties {
-    id:            UInt32Value,
-    name:          StringValue,
-    hidden:        BooleanValue,
+    id: UInt32Value,
+    name: StringValue,
+    hidden: BooleanValue,
     /// The alternative text (`descr`) and its title.
-    descr:         StringValue,
-    title:         StringValue,
+    descr: StringValue,
+    title: StringValue,
     /// The number of the VML shape it is the mirror of (`a14:compatExt`): the
     /// shape in the drawing of a form control or an `ActiveX` control.
     control_shape: UInt32Value,
     /// What it has that is not read: links (`a:hlinkClick`,
     /// `a:hlinkHover`), extensions (`a16:creationId`, `adec:decorative`;
     /// the `a14:compatExt` of a control is read too), other attributes.
-    unknown:       crate::tree::Unknown,
+    unknown: crate::tree::Unknown,
 }
 
 impl NonVisualDrawingProperties {

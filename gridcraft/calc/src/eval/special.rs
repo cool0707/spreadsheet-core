@@ -13,7 +13,10 @@ pub(super) fn ev_shape(ev: &Ev) -> Option<(u32, u32)> {
             [a] => Some((a.range.height(), a.range.width())),
             _ => None,
         },
-        Ev::V(Value::Array(a)) => Some((u32::try_from(a.rows).unwrap_or(u32::MAX), u32::try_from(a.cols).unwrap_or(u32::MAX))),
+        Ev::V(Value::Array(a)) => Some((
+            u32::try_from(a.rows).unwrap_or(u32::MAX),
+            u32::try_from(a.cols).unwrap_or(u32::MAX),
+        )),
         Ev::V(_) => Some((1, 1)),
         Ev::L(_) => None,
     }
@@ -22,8 +25,16 @@ pub(super) fn ev_shape(ev: &Ev) -> Option<(u32, u32)> {
 /// The range SUMIF/AVERAGEIF add up: from the sum range's top-left cell, as many rows and columns
 /// as the criteria range (`height` × `width`), cut off at the sheet's edge.
 pub fn resized_sum_range(sum: RangeRef, height: u32, width: u32) -> RangeRef {
-    let row = sum.start.row.saturating_add(height.saturating_sub(1)).min(MAX_ROWS - 1);
-    let col = sum.start.col.saturating_add(width.saturating_sub(1)).min(MAX_COLS - 1);
+    let row = sum
+        .start
+        .row
+        .saturating_add(height.saturating_sub(1))
+        .min(MAX_ROWS - 1);
+    let col = sum
+        .start
+        .col
+        .saturating_add(width.saturating_sub(1))
+        .min(MAX_COLS - 1);
     RangeRef::new(sum.start, CellRef::new(row, col))
 }
 
@@ -44,7 +55,12 @@ pub fn precedents(book: &dyn crate::BookInfo, sheet: usize, e: &Expr) -> (Vec<Ar
 
 /// xljs: [`precedents`] of a formula that is `shift` away from the one the tree was written for
 /// (a tree shared by formulas of one shape).
-pub fn precedents_shifted(book: &dyn crate::BookInfo, sheet: usize, e: &Expr, shift: gridcraft_formula::Shift) -> (Vec<Area>, bool) {
+pub fn precedents_shifted(
+    book: &dyn crate::BookInfo,
+    sheet: usize,
+    e: &Expr,
+    shift: gridcraft_formula::Shift,
+) -> (Vec<Area>, bool) {
     let mut lambdas = false;
     e.walk(&mut |x| {
         if let Expr::Call(n, _) = x
@@ -53,7 +69,15 @@ pub fn precedents_shifted(book: &dyn crate::BookInfo, sheet: usize, e: &Expr, sh
             lambdas = true;
         }
     });
-    let mut c = Precedents { book, sheet, shift, out: Vec::new(), dynamic: false, boxes: Vec::new(), lambdas };
+    let mut c = Precedents {
+        book,
+        sheet,
+        shift,
+        out: Vec::new(),
+        dynamic: false,
+        boxes: Vec::new(),
+        lambdas,
+    };
     c.collect(e);
     (c.out, c.dynamic)
 }
@@ -100,7 +124,13 @@ impl Precedents<'_> {
 
     fn push(&mut self, r: &Reference, range: RangeRef, boxes: Option<usize>) {
         match &r.sheet {
-            SheetSel::Current => self.add(Area { sheet: self.sheet, range }, boxes),
+            SheetSel::Current => self.add(
+                Area {
+                    sheet: self.sheet,
+                    range,
+                },
+                boxes,
+            ),
             SheetSel::Named(n) => {
                 if let Some(i) = self.book.sheet_index(n) {
                     self.add(Area { sheet: i, range }, boxes);
@@ -125,7 +155,11 @@ impl Precedents<'_> {
             let (x, boxes) = match step {
                 PrecedentStep::Visit(x, boxes) => (x, boxes),
                 PrecedentStep::Close { inner, outer } => {
-                    let areas = self.boxes.get_mut(inner).map(std::mem::take).unwrap_or_default();
+                    let areas = self
+                        .boxes
+                        .get_mut(inner)
+                        .map(std::mem::take)
+                        .unwrap_or_default();
                     for area in areas {
                         self.add(area, outer);
                     }
@@ -142,7 +176,12 @@ impl Precedents<'_> {
     }
 
     /// Handles one node for [`Precedents::collect`], queueing the children still to visit.
-    fn visit<'e>(&mut self, x: &'e Expr, boxes: Option<usize>, pending: &mut Vec<PrecedentStep<'e>>) {
+    fn visit<'e>(
+        &mut self,
+        x: &'e Expr,
+        boxes: Option<usize>,
+        pending: &mut Vec<PrecedentStep<'e>>,
+    ) {
         match x {
             // xljs: moved by the shift (a reference moved off the sheet reads nothing).
             Expr::Ref(r) => {
@@ -152,15 +191,34 @@ impl Precedents<'_> {
             }
             // The cells SUMIF/AVERAGEIF really read from the sum range (see `resized_sum_range`); when
             // the criteria range's size isn't known statically, recalculate the formula every time.
-            Expr::Call(n, args) if resizes_sum_range(n, args.len()) => match (args.first(), args.get(2)) {
-                (Some(Expr::Ref(c)), Some(Expr::Ref(s))) => {
-                    if let (Some(crit), Some(sum)) = (gridcraft_formula::shape::range(c, self.shift), gridcraft_formula::shape::range(s, self.shift)) {
-                        self.push(s, resized_sum_range(sum, crit.height(), crit.width()), boxes);
+            Expr::Call(n, args) if resizes_sum_range(n, args.len()) => {
+                match (args.first(), args.get(2)) {
+                    (Some(Expr::Ref(c)), Some(Expr::Ref(s))) => {
+                        if let (Some(crit), Some(sum)) = (
+                            gridcraft_formula::shape::range(c, self.shift),
+                            gridcraft_formula::shape::range(s, self.shift),
+                        ) {
+                            self.push(
+                                s,
+                                resized_sum_range(sum, crit.height(), crit.width()),
+                                boxes,
+                            );
+                        }
                     }
+                    (
+                        _,
+                        Some(
+                            Expr::Number(_)
+                            | Expr::Text(_)
+                            | Expr::Bool(_)
+                            | Expr::Error(_)
+                            | Expr::Array(_)
+                            | Expr::Missing,
+                        ),
+                    ) => {}
+                    _ => self.dynamic = true,
                 }
-                (_, Some(Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Error(_) | Expr::Array(_) | Expr::Missing)) => {}
-                _ => self.dynamic = true,
-            },
+            }
             // GETPIVOTDATA reads the report cells, so it depends on the whole report its reference
             // points into (pivot commands recalculate everything). Any other reference is dynamic.
             Expr::Call(n, args) if n == "GETPIVOTDATA" => match args.get(1) {
@@ -171,7 +229,9 @@ impl Precedents<'_> {
                         SheetSel::Span(..) => None,
                     };
                     // xljs: the report from the book; under the formula's shift.
-                    let report = si.zip(gridcraft_formula::shape::range(r, self.shift)).and_then(|(i, range)| self.book.pivot_report(i, range));
+                    let report = si
+                        .zip(gridcraft_formula::shape::range(r, self.shift))
+                        .and_then(|(i, range)| self.book.pivot_report(i, range));
                     match report {
                         Some(lr) => self.push(r, lr, boxes),
                         None => self.dynamic = true,
@@ -180,7 +240,18 @@ impl Precedents<'_> {
                 _ => self.dynamic = true,
             },
             Expr::Call(n, _)
-                if matches!(n.as_str(), "INDIRECT" | "OFFSET" | "NOW" | "TODAY" | "RAND" | "RANDBETWEEN" | "RANDARRAY" | "CELL" | "INFO") =>
+                if matches!(
+                    n.as_str(),
+                    "INDIRECT"
+                        | "OFFSET"
+                        | "NOW"
+                        | "TODAY"
+                        | "RAND"
+                        | "RANDBETWEEN"
+                        | "RANDARRAY"
+                        | "CELL"
+                        | "INFO"
+                ) =>
             {
                 self.dynamic = true
             }
@@ -203,7 +274,10 @@ impl Precedents<'_> {
             Expr::Binary(BinOp::Range, a, b) => {
                 let inner = self.boxes.len();
                 self.boxes.push(Vec::new());
-                pending.push(PrecedentStep::Close { inner, outer: boxes });
+                pending.push(PrecedentStep::Close {
+                    inner,
+                    outer: boxes,
+                });
                 pending.push(PrecedentStep::Visit(b, Some(inner)));
                 pending.push(PrecedentStep::Visit(a, Some(inner)));
                 return;

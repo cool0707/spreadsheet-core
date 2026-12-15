@@ -11,9 +11,9 @@ use crate::tree::Element;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Anchor {
     pub from: Option<(u32, i64, u32, i64)>,
-    pub to:   Option<(u32, i64, u32, i64)>,
-    pub ext:  Option<(i64, i64)>,
-    pub pos:  Option<(i64, i64)>,
+    pub to: Option<(u32, i64, u32, i64)>,
+    pub ext: Option<(i64, i64)>,
+    pub pos: Option<(i64, i64)>,
 }
 
 /// The anchor of a drawing object (the anchor element around it).
@@ -41,9 +41,9 @@ pub fn anchor_of(a: Element<'_>) -> Anchor {
     };
     Anchor {
         from: marker("from"),
-        to:   marker("to"),
-        ext:  pair("ext", "cx", "cy"),
-        pos:  pair("pos", "x", "y"),
+        to: marker("to"),
+        ext: pair("ext", "cx", "cy"),
+        pos: pair("pos", "x", "y"),
     }
 }
 
@@ -69,11 +69,11 @@ pub fn anchor_cells(a: Element<'_>) -> Option<((u32, u32), Option<(u32, u32)>)> 
 /// rotation (degrees, clockwise) and flips.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Xfrm {
-    pub off:    (f64, f64),
-    pub ext:    (f64, f64),
+    pub off: (f64, f64),
+    pub ext: (f64, f64),
     pub ch_off: (f64, f64),
     pub ch_ext: (f64, f64),
-    pub rot:    f64,
+    pub rot: f64,
     pub flip_h: bool,
     pub flip_v: bool,
 }
@@ -94,11 +94,11 @@ pub fn xfrm(obj: Element<'_>) -> Option<Xfrm> {
     };
     let flag = |k: &str| matches!(x.attr(k), Some("1" | "true"));
     Some(Xfrm {
-        off:    pair("off", "x", "y"),
-        ext:    pair("ext", "cx", "cy"),
+        off: pair("off", "x", "y"),
+        ext: pair("ext", "cx", "cy"),
         ch_off: pair("chOff", "x", "y"),
         ch_ext: pair("chExt", "cx", "cy"),
-        rot:    x
+        rot: x
             .attr("rot")
             .and_then(|v| v.parse::<f64>().ok())
             .unwrap_or(0.0)
@@ -120,9 +120,9 @@ mod tests {
             anchor_of(a),
             Anchor {
                 from: Some((4, 12700, 1, 0)),
-                to:   Some((11, 0, 17, -5)),
-                ext:  None,
-                pos:  None,
+                to: Some((11, 0, 17, -5)),
+                ext: None,
+                pos: None,
             }
         );
         assert_eq!(anchor_cells(a), Some(((5, 2), Some((12, 18)))));
@@ -152,11 +152,11 @@ mod tests {
         assert_eq!(
             x,
             Xfrm {
-                off:    (1.0, 2.0),
-                ext:    (10.0, 5.0),
+                off: (1.0, 2.0),
+                ext: (10.0, 5.0),
                 ch_off: (0.0, 0.0),
                 ch_ext: (20.0, 10.0),
-                rot:    90.0,
+                rot: 90.0,
                 flip_h: true,
                 flip_v: false,
             }

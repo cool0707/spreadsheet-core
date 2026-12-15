@@ -10,19 +10,12 @@
 
 use std::{
     collections::BTreeMap,
-    io::{
-        Cursor,
-        Read,
-        Write,
-    },
+    io::{Cursor, Read, Write},
 };
 
 use umya_spreadsheet::{
     reader,
-    tree::{
-        Node,
-        Tree,
-    },
+    tree::{Node, Tree},
     writer,
 };
 
@@ -96,13 +89,13 @@ fn shapes(xml: &[u8]) -> Vec<Vec<String>> {
 #[derive(Default)]
 struct Gaps {
     anchors: usize,
-    same:    usize,
+    same: usize,
     /// The lines read that were not written, and those written that were
     /// not read, by their paths.
     missing: BTreeMap<String, usize>,
-    added:   BTreeMap<String, usize>,
+    added: BTreeMap<String, usize>,
     /// Some of them in full.
-    shown:   Vec<String>,
+    shown: Vec<String>,
 }
 
 impl Gaps {

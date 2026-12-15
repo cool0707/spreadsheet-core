@@ -2,10 +2,7 @@
 //! sheet, or to follow rows and columns inserted and removed) and the XML of
 //! the parts kept as they were read.
 
-use crate::helper::coordinate::{
-    index_from_coordinate,
-    string_from_column_index,
-};
+use crate::helper::coordinate::{index_from_coordinate, string_from_column_index};
 
 /// The attributes of the parts kept that hold a formula: those of form
 /// controls (`ctrlProps`).
@@ -194,7 +191,7 @@ pub(crate) fn remove_emptied_tree(tree: &mut crate::tree::Tree) -> bool {
 /// sheet name referring to `host`.
 pub(crate) struct FormulaXml<'a, 'b> {
     pub(crate) host: Option<&'a str>,
-    pub(crate) f:    &'a mut crate::helper::formula::Rewriter<'b>,
+    pub(crate) f: &'a mut crate::helper::formula::Rewriter<'b>,
 }
 
 impl XmlRewrite for FormulaXml<'_, '_> {
@@ -233,12 +230,12 @@ pub enum LineAxis {
 /// Rows or columns inserted into or removed from a sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineEdit {
-    pub axis:         LineAxis,
+    pub axis: LineAxis,
     /// The first row or column (1-based) inserted (the ones there move
     /// down or right) or removed.
-    pub at:           u32,
-    pub count:        u32,
-    pub insert:       bool,
+    pub at: u32,
+    pub count: u32,
+    pub insert: bool,
     /// The names columns inserted into a table get: this and a number
     /// (`Column1`, `Column2`...).
     pub table_column: String,
@@ -247,7 +244,7 @@ pub struct LineEdit {
     /// with the ones below or to the right of them moving only there, as
     /// Excel's "shift cells down" and the like do. `None`: whole rows or
     /// columns.
-    pub band:         Option<(u32, u32)>,
+    pub band: Option<(u32, u32)>,
 }
 
 pub(crate) const MAX_ROWS: u32 = 1_048_576;
@@ -505,11 +502,11 @@ fn parse_point(s: &str) -> Option<(Option<u32>, Option<u32>)> {
 /// The areas of the sheet edited rewritten in XML.
 pub(crate) struct AreaXml<'a> {
     pub(crate) sheet: &'a str,
-    pub(crate) edit:  &'a LineEdit,
+    pub(crate) edit: &'a LineEdit,
     /// Whether the XML is the sheet's (its `sqref` and the `location` of its
     /// pivot tables are on it); otherwise only the sources of pivot caches
     /// that name the sheet move.
-    pub(crate) own:   bool,
+    pub(crate) own: bool,
 }
 
 impl XmlRewrite for AreaXml<'_> {
@@ -539,9 +536,9 @@ impl XmlRewrite for AreaXml<'_> {
 pub(crate) struct KeptAreaXml<'a> {
     pub(crate) edit: &'a LineEdit,
     /// The autoFilter being read: its first column before and after.
-    filter:          Option<(u32, Option<u32>)>,
+    filter: Option<(u32, Option<u32>)>,
     /// The page breaks being read are of rows (`true`) or columns.
-    breaks:          Option<bool>,
+    breaks: Option<bool>,
 }
 
 impl<'a> KeptAreaXml<'a> {
@@ -672,8 +669,8 @@ mod tests {
         let edit = LineEdit::insert_rows(2, 1);
         let mut rw = AreaXml {
             sheet: "元",
-            edit:  &edit,
-            own:   true,
+            edit: &edit,
+            own: true,
         };
         let rewrite = |xml: &str, rw: &mut AreaXml| {
             let mut tree = crate::tree::Tree::parse(xml.as_bytes()).unwrap();

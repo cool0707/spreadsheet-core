@@ -1,4 +1,7 @@
-use super::{Arg, CellError, Ctx, MAX_CELLS, R, Value, array_val, as_array, check_size, num, num_val, to_sig_digits};
+use super::{
+    Arg, CellError, Ctx, MAX_CELLS, R, Value, array_val, as_array, check_size, num, num_val,
+    to_sig_digits,
+};
 
 // ---------------------------------------------------------------------------------------------
 // Matrices
@@ -18,7 +21,16 @@ fn matrix(v: &Value) -> R<(usize, usize, Vec<f64>)> {
 }
 
 fn to_value_array(rows: usize, cols: usize, data: Vec<f64>) -> R<Value> {
-    let vals = data.into_iter().map(|x| if x.is_finite() { Value::Number(x) } else { Value::Error(CellError::Num) }).collect();
+    let vals = data
+        .into_iter()
+        .map(|x| {
+            if x.is_finite() {
+                Value::Number(x)
+            } else {
+                Value::Error(CellError::Num)
+            }
+        })
+        .collect();
     array_val(rows, cols, vals)
 }
 
@@ -28,7 +40,8 @@ pub(super) fn mmult(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if ac != br {
         return Err(CellError::Value);
     }
-    if ar.saturating_mul(bc) > MAX_CELLS || ar.saturating_mul(bc).saturating_mul(ac) > 2_000_000_000 {
+    if ar.saturating_mul(bc) > MAX_CELLS || ar.saturating_mul(bc).saturating_mul(ac) > 2_000_000_000
+    {
         return Err(CellError::Num);
     }
     let mut out = vec![0.0; ar * bc];
@@ -103,7 +116,11 @@ pub(super) fn mdeterm(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (n, m) = square(a)?;
     let d = determinant(n, m);
     // Tidy results that should be integers (e.g. 0.9999999999999998 → 1).
-    num_val(if d.abs() > 1e-300 { to_sig_digits(d, 15) } else { d })
+    num_val(if d.abs() > 1e-300 {
+        to_sig_digits(d, 15)
+    } else {
+        d
+    })
 }
 
 /// LU decomposition with partial pivoting, then one forward and one back substitution per column
@@ -224,7 +241,13 @@ impl Factors {
         for (i, row) in m.chunks_exact(n.max(1)).enumerate() {
             start.push(entries.len());
             let right = row.get(i + 1..).unwrap_or_default();
-            entries.extend(right.iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(k, &v)| (i + 1 + k, v)));
+            entries.extend(
+                right
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, v)| **v != 0.0)
+                    .map(|(k, &v)| (i + 1 + k, v)),
+            );
         }
         start.push(entries.len());
         Self { start, entries }
@@ -263,7 +286,8 @@ impl Factors {
     }
 
     fn line(&self, line: usize) -> &[(usize, f64)] {
-        let range = self.start.get(line).copied().unwrap_or(0)..self.start.get(line + 1).copied().unwrap_or(0);
+        let range = self.start.get(line).copied().unwrap_or(0)
+            ..self.start.get(line + 1).copied().unwrap_or(0);
         let entries = self.entries.get(range).unwrap_or_default();
         #[cfg(test)]
         FACTOR_VISITS.with(|visits| {
@@ -278,7 +302,10 @@ impl Factors {
 fn swap_rows(data: &mut [f64], n: usize, a: usize, b: usize, from: usize) {
     let (lo, hi) = (a.min(b), a.max(b));
     if let Some((top, bottom)) = data.split_at_mut_checked(hi * n)
-        && let (Some(x), Some(y)) = (top.get_mut(lo * n + from..(lo + 1) * n), bottom.get_mut(from..n))
+        && let (Some(x), Some(y)) = (
+            top.get_mut(lo * n + from..(lo + 1) * n),
+            bottom.get_mut(from..n),
+        )
     {
         x.swap_with_slice(y);
     }
@@ -287,11 +314,21 @@ fn swap_rows(data: &mut [f64], n: usize, a: usize, b: usize, from: usize) {
 /// `row -= f * src` over columns `from..n` of the row-major `n`-wide matrix `data` (`row != src`).
 fn sub_row(data: &mut [f64], n: usize, row: usize, src: usize, from: usize, f: f64) {
     let (dst, src) = if row < src {
-        let Some((top, bottom)) = data.split_at_mut_checked(src * n) else { return };
-        (top.get_mut(row * n + from..(row + 1) * n), bottom.get(from..n))
+        let Some((top, bottom)) = data.split_at_mut_checked(src * n) else {
+            return;
+        };
+        (
+            top.get_mut(row * n + from..(row + 1) * n),
+            bottom.get(from..n),
+        )
     } else {
-        let Some((top, bottom)) = data.split_at_mut_checked(row * n) else { return };
-        (bottom.get_mut(from..n), top.get(src * n + from..(src + 1) * n))
+        let Some((top, bottom)) = data.split_at_mut_checked(row * n) else {
+            return;
+        };
+        (
+            bottom.get_mut(from..n),
+            top.get(src * n + from..(src + 1) * n),
+        )
     };
     if let (Some(dst), Some(src)) = (dst, src) {
         for (x, v) in dst.iter_mut().zip(src) {

@@ -2,49 +2,40 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
 use crate::{
-    Coordinate,
-    DateTimeValue,
-    StringValue,
+    Coordinate, DateTimeValue, StringValue,
     office2019::threaded_comment_text::ThreadedCommentText,
     reader::driver::get_attribute,
     set_string_from_xml,
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    writer::driver::{write_end_tag, write_start_tag},
     xml_read_loop,
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct ThreadedComment {
-    coordinate:            Coordinate,
-    d_t:                   DateTimeValue,
+    coordinate: Coordinate,
+    d_t: DateTimeValue,
     threaded_comment_text: ThreadedCommentText,
-    id:                    StringValue,
-    person_id:             Box<str>,
-    parent_id:             Box<str>,
-    done:                  bool,
-    mentions:              Vec<Mention>,
+    id: StringValue,
+    person_id: Box<str>,
+    parent_id: Box<str>,
+    done: bool,
+    mentions: Vec<Mention>,
 }
 
 /// A mention of a person in the text of a threaded comment (`@name`).
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct Mention {
     /// The person (`Person::id`) mentioned.
-    pub person_id:   String,
-    pub id:          String,
+    pub person_id: String,
+    pub id: String,
     /// Where the mention is in the text, in UTF-16 code units.
     pub start_index: u32,
-    pub length:      u32,
+    pub length: u32,
 }
 
 impl ThreadedComment {

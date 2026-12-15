@@ -1,23 +1,8 @@
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use quick_xml::{
-    Reader,
-    Writer,
-    events::Event,
-};
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
-use zip::{
-    ZipArchive,
-    ZipWriter,
-    write::SimpleFileOptions,
-};
+use quick_xml::{Reader, Writer, events::Event};
+use umya_spreadsheet::{reader, writer};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 fn workbook_with_worksheet_prefix(prefix: &str) -> Vec<u8> {
     let mut book = umya_spreadsheet::new_file();

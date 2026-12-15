@@ -31,7 +31,11 @@ pub fn parse_file_name(text: &str) -> Result<Expr, ParseError> {
 /// The text of a canonical tree for a file. Most formulas have nothing the file spells
 /// differently: those are printed without copying the tree.
 pub fn print_file(e: &Expr) -> String {
-    if needs_file_spelling(e) { expr_to_file(e.clone()) } else { crate::printer::print_with(e, &Xlsx) }
+    if needs_file_spelling(e) {
+        expr_to_file(e.clone())
+    } else {
+        crate::printer::print_with(e, &Xlsx)
+    }
 }
 
 /// Whether [`expr_to_file`] would change anything in `e`: a LET or LAMBDA (parameter prefixes),
@@ -40,7 +44,9 @@ pub fn needs_file_spelling(e: &Expr) -> bool {
     let mut found = false;
     e.walk(&mut |x| {
         found |= match x {
-            Expr::Call(name, _) => name == "LET" || name == "LAMBDA" || file_function_name(name).is_some(),
+            Expr::Call(name, _) => {
+                name == "LET" || name == "LAMBDA" || file_function_name(name).is_some()
+            }
             Expr::Unary(UnOp::Spill | UnOp::At | UnOp::Trim(_), _) => true,
             Expr::Struct(_) => true,
             _ => false,
@@ -64,10 +70,14 @@ const PARAM_PREFIX: &str = "_xlpm.";
 fn prefix_params(e: Expr, scope: &[String]) -> Expr {
     let sub = |x: Box<Expr>, sc: &[String]| Box::new(prefix_params(*x, sc));
     match e {
-        Expr::Name(n) if scope.iter().any(|s| s.eq_ignore_ascii_case(&n)) => Expr::Name(format!("{PARAM_PREFIX}{n}")),
+        Expr::Name(n) if scope.iter().any(|s| s.eq_ignore_ascii_case(&n)) => {
+            Expr::Name(format!("{PARAM_PREFIX}{n}"))
+        }
         Expr::Unary(op, x) => Expr::Unary(op, sub(x, scope)),
         Expr::Paren(x) => Expr::Paren(sub(x, scope)),
-        Expr::Binary(op, a, b) if !matches!(*a, Expr::Binary(..)) => Expr::Binary(op, sub(a, scope), sub(b, scope)),
+        Expr::Binary(op, a, b) if !matches!(*a, Expr::Binary(..)) => {
+            Expr::Binary(op, sub(a, scope), sub(b, scope))
+        }
         Expr::Binary(op, a, b) => {
             // A long chain such as A1+A2+… nests on its left: follow it in a loop, not one
             // level of recursion per operand.
@@ -83,7 +93,10 @@ fn prefix_params(e: Expr, scope: &[String]) -> Expr {
             }
             acc
         }
-        Expr::Invoke(c, args) => Expr::Invoke(sub(c, scope), args.into_iter().map(|a| prefix_params(a, scope)).collect()),
+        Expr::Invoke(c, args) => Expr::Invoke(
+            sub(c, scope),
+            args.into_iter().map(|a| prefix_params(a, scope)).collect(),
+        ),
         Expr::Call(name, args) if name == "LET" || name == "LAMBDA" => {
             let last = args.len().saturating_sub(1);
             let is_let = name == "LET";
@@ -114,9 +127,15 @@ fn prefix_params(e: Expr, scope: &[String]) -> Expr {
         }
         // A LET-bound LAMBDA called by name, e.g. `f(3)`.
         Expr::Call(name, args) if scope.iter().any(|s| s.eq_ignore_ascii_case(&name)) => {
-            Expr::Call(format!("{PARAM_PREFIX}{name}"), args.into_iter().map(|a| prefix_params(a, scope)).collect())
+            Expr::Call(
+                format!("{PARAM_PREFIX}{name}"),
+                args.into_iter().map(|a| prefix_params(a, scope)).collect(),
+            )
         }
-        Expr::Call(name, args) => Expr::Call(name, args.into_iter().map(|a| prefix_params(a, scope)).collect()),
+        Expr::Call(name, args) => Expr::Call(
+            name,
+            args.into_iter().map(|a| prefix_params(a, scope)).collect(),
+        ),
         other => other,
     }
 }
@@ -162,7 +181,8 @@ pub fn expr_to_file(e: Expr) -> String {
 /// parser): a binary operation other than a union, and a prefix or postfix operator.
 fn rewrapped_by_single(e: &Expr) -> bool {
     use crate::{BinOp, UnOp};
-    matches!(e, Expr::Binary(op, ..) if *op != BinOp::Union) || matches!(e, Expr::Unary(UnOp::Neg | UnOp::Plus | UnOp::Percent, _))
+    matches!(e, Expr::Binary(op, ..) if *op != BinOp::Union)
+        || matches!(e, Expr::Unary(UnOp::Neg | UnOp::Plus | UnOp::Percent, _))
 }
 
 /// `_xlpm.x` → `x` (any case, as the parser upper-cases function names).
@@ -182,6 +202,29 @@ pub fn from_file(text: &str) -> String {
     }
 }
 
+/// The tree of formula text read from a file: that of the text [`from_file`] gives, `None` when
+/// the text does not parse. Parsed once where parsing `from_file(text)` parses it three times (to
+/// check it, to strip its prefixes, and its model text again): most of what reading a sheet of
+/// formulas takes. A formula with `_xlpm.` names is read the long way (its names are other
+/// tokens once stripped).
+pub fn expr_from_file(text: &str) -> Option<Expr> {
+    let body = text.strip_prefix('=').unwrap_or(text);
+    let e = crate::parse(body).ok()?;
+    let mut prefixed = false;
+    e.walk(&mut |x| {
+        if let Expr::Name(n) | Expr::Call(n, _) = x {
+            prefixed |= n
+                .get(..PARAM_PREFIX.len())
+                .is_some_and(|p| p.eq_ignore_ascii_case(PARAM_PREFIX));
+        }
+    });
+    if prefixed {
+        crate::parse(&crate::print(&strip_param_prefixes(e))).ok()
+    } else {
+        Some(e)
+    }
+}
+
 fn strip_param_prefixes(e: Expr) -> Expr {
     e.map(&mut |x| match x {
         Expr::Name(n) => Expr::Name(strip_param_prefix(n)),
@@ -189,4 +232,3 @@ fn strip_param_prefixes(e: Expr) -> Expr {
         other => other,
     })
 }
-

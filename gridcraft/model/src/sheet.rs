@@ -38,7 +38,11 @@ pub const DEFAULT_COL_WIDTH: f32 = 64.0;
 /// Column width (points) → characters of the default font's digit width (7 px), without the
 /// cell padding: the value the Column Width dialog shows.
 pub fn points_to_chars(px: f64) -> f64 {
-    if px <= 12.0 { (px / 12.0 * 100.0).round() / 100.0 } else { ((px - 5.0) / 7.0 * 100.0 + 0.5).trunc() / 100.0 }
+    if px <= 12.0 {
+        (px / 12.0 * 100.0).round() / 100.0
+    } else {
+        ((px - 5.0) / 7.0 * 100.0 + 0.5).trunc() / 100.0
+    }
 }
 
 impl Sheet {
@@ -65,7 +69,8 @@ impl Sheet {
     pub fn phonetic(&self, c: CellRef) -> Option<&PhoneticString> {
         let p = self.phonetics.get(&c)?;
         let cell = self.cells.get(c)?;
-        (cell.formula.is_none() && matches!(&cell.value, Value::Text(t) if **t == *p.text)).then_some(p)
+        (cell.formula.is_none() && matches!(&cell.value, Value::Text(t) if **t == *p.text))
+            .then_some(p)
     }
 
     pub fn cell(&self, c: CellRef) -> Option<&Cell> {
@@ -97,11 +102,21 @@ impl Sheet {
         if let Some(s) = self.rows.get(&c.row).and_then(|r| r.style) {
             return s;
         }
-        self.cols.get(&c.col).and_then(|r| r.style).unwrap_or_default()
+        self.cols
+            .get(&c.col)
+            .and_then(|r| r.style)
+            .unwrap_or_default()
     }
     pub fn set_value(&mut self, c: CellRef, v: Value) {
         let style = self.style_id(c);
-        self.set_cell(c, Cell { value: v, formula: None, style });
+        self.set_cell(
+            c,
+            Cell {
+                value: v,
+                formula: None,
+                style,
+            },
+        );
     }
     pub fn set_cell(&mut self, c: CellRef, cell: Cell) {
         self.cells.set(c, cell);
@@ -125,13 +140,26 @@ impl Sheet {
     /// sheet AutoFilter while it has criteria, or a hidden data row of a filtered table.
     /// Other hidden rows were hidden by hand.
     pub fn is_row_filtered(&self, row: u32) -> bool {
-        self.is_row_hidden(row) && self.filter_row_spans().iter().any(|&(first, last)| row >= first && row <= last)
+        self.is_row_hidden(row)
+            && self
+                .filter_row_spans()
+                .iter()
+                .any(|&(first, last)| row >= first && row <= last)
     }
     /// The row spans (first, last) an applied filter can hide: the data rows of the sheet
     /// AutoFilter while it has criteria, and of each filtered table.
     pub fn filter_row_spans(&self) -> Vec<(u32, u32)> {
-        let sheet = self.autofilter.as_ref().filter(|af| !af.criteria.is_empty()).map(|af| (af.range.start.row.saturating_add(1), af.range.end.row));
-        let tables = self.tables.iter().filter(|t| !t.filter.is_empty()).filter_map(|t| t.data_range()).map(|r| (r.start.row, r.end.row));
+        let sheet = self
+            .autofilter
+            .as_ref()
+            .filter(|af| !af.criteria.is_empty())
+            .map(|af| (af.range.start.row.saturating_add(1), af.range.end.row));
+        let tables = self
+            .tables
+            .iter()
+            .filter(|t| !t.filter.is_empty())
+            .filter_map(|t| t.data_range())
+            .map(|r| (r.start.row, r.end.row));
         sheet.into_iter().chain(tables).collect()
     }
     pub fn table_at(&self, c: CellRef) -> Option<&Table> {
@@ -169,28 +197,71 @@ mod tests {
     #[test]
     fn a_cell_without_a_style_takes_its_rows_then_its_columns() {
         let mut s = Sheet::new("S");
-        s.cols.insert(0, LineInfo { style: Some(StyleId(2)), ..Default::default() });
+        s.cols.insert(
+            0,
+            LineInfo {
+                style: Some(StyleId(2)),
+                ..Default::default()
+            },
+        );
         assert_eq!(s.style_id(CellRef::new(3, 0)), StyleId(2));
-        s.rows.insert(3, LineInfo { style: Some(StyleId(5)), ..Default::default() });
+        s.rows.insert(
+            3,
+            LineInfo {
+                style: Some(StyleId(5)),
+                ..Default::default()
+            },
+        );
         assert_eq!(s.style_id(CellRef::new(3, 0)), StyleId(5));
         s.set_style(CellRef::new(3, 0), StyleId(7));
         assert_eq!(s.style_id(CellRef::new(3, 0)), StyleId(7));
         s.set_value(CellRef::new(3, 0), Value::Number(1.0));
-        assert_eq!(s.style_id(CellRef::new(3, 0)), StyleId(7), "a value keeps the cell's style");
+        assert_eq!(
+            s.style_id(CellRef::new(3, 0)),
+            StyleId(7),
+            "a value keeps the cell's style"
+        );
     }
 
     #[test]
     fn hidden_rows_and_columns() {
         let mut s = Sheet::new("S");
-        s.cols.insert(1, LineInfo { size: Some(40.0), ..Default::default() });
-        s.cols.insert(2, LineInfo { hidden: true, ..Default::default() });
-        assert_eq!((s.col_width(0), s.col_width(1), s.col_width(2)), (DEFAULT_COL_WIDTH, 40.0, 0.0));
-        s.rows.insert(2, LineInfo { hidden: true, ..Default::default() });
-        assert!(s.is_row_hidden(2) && !s.is_row_filtered(2), "hidden by hand");
+        s.cols.insert(
+            1,
+            LineInfo {
+                size: Some(40.0),
+                ..Default::default()
+            },
+        );
+        s.cols.insert(
+            2,
+            LineInfo {
+                hidden: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            (s.col_width(0), s.col_width(1), s.col_width(2)),
+            (DEFAULT_COL_WIDTH, 40.0, 0.0)
+        );
+        s.rows.insert(
+            2,
+            LineInfo {
+                hidden: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            s.is_row_hidden(2) && !s.is_row_filtered(2),
+            "hidden by hand"
+        );
         s.autofilter = Some(AutoFilter {
             range: RangeRef::new(CellRef::new(0, 0), CellRef::new(5, 0)),
             criteria: vec![(0, crate::FilterCriterion::AboveAverage(true))],
         });
-        assert!(s.is_row_filtered(2), "hidden below the header of a filter with criteria");
+        assert!(
+            s.is_row_filtered(2),
+            "hidden below the header of a filter with criteria"
+        );
     }
 }

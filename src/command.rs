@@ -17,38 +17,13 @@
 //! first).
 
 use crate::structs::{
-    AutoFilter,
-    Cell,
-    ColumnBreaks,
-    Comment,
-    ConditionalFormatting,
-    DataValidations,
-    DefinedName,
-    HeaderFooter,
-    Hyperlink,
-    KeptContent,
-    MergeCells,
-    OleObjects,
-    PageMargins,
-    PageSetup,
-    PrintOptions,
-    RowBreaks,
-    SheetControls,
-    SheetFormatProperties,
-    SheetProtection,
-    SheetViews,
-    Table,
-    Workbook,
-    WorkbookProtection,
-    WorkbookView,
-    Worksheet,
-    XlsxError,
+    AutoFilter, Cell, ColumnBreaks, Comment, ConditionalFormatting, DataValidations, DefinedName,
+    HeaderFooter, Hyperlink, KeptContent, MergeCells, OleObjects, PageMargins, PageSetup,
+    PrintOptions, RowBreaks, SheetControls, SheetFormatProperties, SheetProtection, SheetViews,
+    Table, Workbook, WorkbookProtection, WorkbookView, Worksheet, XlsxError,
     drawing::spreadsheet::WorksheetDrawing,
     office2010::excel::DataValidations as DataValidations2010,
-    office2019::{
-        person::Person,
-        threaded_comment::ThreadedComment,
-    },
+    office2019::{person::Person, threaded_comment::ThreadedComment},
     vml::VmlControlShape,
 };
 
@@ -120,35 +95,35 @@ impl SheetPart {
 /// The drawing of a sheet with its objects and controls.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DrawingParts {
-    pub(crate) drawing:  WorksheetDrawing,
-    pub(crate) ole:      OleObjects,
-    pub(crate) vml:      Vec<VmlControlShape>,
+    pub(crate) drawing: WorksheetDrawing,
+    pub(crate) ole: OleObjects,
+    pub(crate) vml: Vec<VmlControlShape>,
     pub(crate) controls: SheetControls,
 }
 
 /// The page setup of a sheet.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PageParts {
-    pub(crate) setup:         PageSetup,
-    pub(crate) margins:       PageMargins,
+    pub(crate) setup: PageSetup,
+    pub(crate) margins: PageMargins,
     pub(crate) header_footer: HeaderFooter,
-    pub(crate) options:       PrintOptions,
+    pub(crate) options: PrintOptions,
     pub(crate) column_breaks: ColumnBreaks,
-    pub(crate) row_breaks:    RowBreaks,
+    pub(crate) row_breaks: RowBreaks,
 }
 
 /// How a sheet is shown besides its windows.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LookParts {
-    pub(crate) tab_color:      Option<crate::structs::Color>,
-    pub(crate) state:          crate::structs::EnumValue<crate::structs::SheetStateValues>,
-    pub(crate) code_name:      crate::StringValue,
-    pub(crate) outline:        Option<crate::structs::OutlineProperties>,
-    pub(crate) format:         SheetFormatProperties,
-    pub(crate) pr_attributes:  Vec<(Box<str>, Box<str>)>,
-    pub(crate) phonetic:       Option<crate::structs::PhoneticProperties>,
+    pub(crate) tab_color: Option<crate::structs::Color>,
+    pub(crate) state: crate::structs::EnumValue<crate::structs::SheetStateValues>,
+    pub(crate) code_name: crate::StringValue,
+    pub(crate) outline: Option<crate::structs::OutlineProperties>,
+    pub(crate) format: SheetFormatProperties,
+    pub(crate) pr_attributes: Vec<(Box<str>, Box<str>)>,
+    pub(crate) phonetic: Option<crate::structs::PhoneticProperties>,
     pub(crate) ignored_errors: Vec<crate::structs::IgnoredError>,
-    pub(crate) full_calc:      Option<bool>,
+    pub(crate) full_calc: Option<bool>,
 }
 
 /// Parts of a sheet besides its cells, rows and columns, as they were taken
@@ -158,19 +133,19 @@ pub(crate) struct LookParts {
 #[allow(clippy::option_option)]
 #[derive(Clone, Debug, Default)]
 pub struct SheetParts {
-    pub(crate) drawing:     Option<Box<DrawingParts>>,
-    pub(crate) comments:    Option<(Vec<Comment>, Vec<ThreadedComment>)>,
+    pub(crate) drawing: Option<Box<DrawingParts>>,
+    pub(crate) comments: Option<(Vec<Comment>, Vec<ThreadedComment>)>,
     pub(crate) conditional: Option<(Vec<ConditionalFormatting>, Vec<ConditionalFormatting>)>,
     pub(crate) validations: Option<(Option<DataValidations>, Option<DataValidations2010>)>,
-    pub(crate) hyperlinks:  Option<Vec<Hyperlink>>,
-    pub(crate) tables:      Option<Vec<Table>>,
-    pub(crate) filter:      Option<Option<AutoFilter>>,
-    pub(crate) merges:      Option<MergeCells>,
-    pub(crate) page:        Option<Box<PageParts>>,
-    pub(crate) views:       Option<SheetViews>,
-    pub(crate) protection:  Option<Option<SheetProtection>>,
-    pub(crate) look:        Option<Box<LookParts>>,
-    pub(crate) kept:        Option<KeptContent>,
+    pub(crate) hyperlinks: Option<Vec<Hyperlink>>,
+    pub(crate) tables: Option<Vec<Table>>,
+    pub(crate) filter: Option<Option<AutoFilter>>,
+    pub(crate) merges: Option<MergeCells>,
+    pub(crate) page: Option<Box<PageParts>>,
+    pub(crate) views: Option<SheetViews>,
+    pub(crate) protection: Option<Option<SheetProtection>>,
+    pub(crate) look: Option<Box<LookParts>>,
+    pub(crate) kept: Option<KeptContent>,
 }
 
 impl SheetParts {
@@ -217,20 +192,20 @@ pub enum BookPart {
 #[allow(clippy::option_option)]
 #[derive(Clone, Debug, Default)]
 pub struct BookParts {
-    pub(crate) names:      Option<Vec<DefinedName>>,
+    pub(crate) names: Option<Vec<DefinedName>>,
     pub(crate) protection: Option<Option<Box<WorkbookProtection>>>,
-    pub(crate) views:      Option<WorkbookView>,
-    pub(crate) kept:       Option<KeptContent>,
-    pub(crate) macros:     Option<Box<MacroParts>>,
-    pub(crate) persons:    Option<Vec<Person>>,
+    pub(crate) views: Option<WorkbookView>,
+    pub(crate) kept: Option<KeptContent>,
+    pub(crate) macros: Option<Box<MacroParts>>,
+    pub(crate) persons: Option<Vec<Person>>,
 }
 
 /// The VBA project of a workbook.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MacroParts {
-    pub(crate) code:       Option<Vec<u8>>,
+    pub(crate) code: Option<Vec<u8>>,
     pub(crate) signatures: Vec<(String, crate::structs::KeptPart)>,
-    pub(crate) code_name:  crate::StringValue,
+    pub(crate) code_name: crate::StringValue,
 }
 
 /// A cell at its place (column, row, from 1), or none there.
@@ -257,7 +232,7 @@ pub enum Command {
     /// are then `names`; none given, those local to the sheets from `at` on
     /// keep their sheets.
     InsertSheet {
-        at:    usize,
+        at: usize,
         sheet: Box<Worksheet>,
         names: Option<Vec<DefinedName>>,
     },
@@ -266,7 +241,7 @@ pub enum Command {
     /// are then `names`; none given, the sheet's go with it and those local to
     /// the sheets after it keep their sheets.
     TakeSheet {
-        at:    usize,
+        at: usize,
         names: Option<Vec<DefinedName>>,
     },
     /// Commands run in their order (undone from the last).
@@ -488,7 +463,7 @@ impl Workbook {
         }
         let name = self.sheet(index)?.name().to_lowercase();
         let mut back = vec![Command::InsertSheet {
-            at:    index,
+            at: index,
             sheet: Box::new(self.sheet(index)?.clone()),
             names: None,
         }];

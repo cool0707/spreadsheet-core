@@ -26,7 +26,11 @@ const INDEX_SPILLS_FROM: usize = 16;
 /// Whether a sheet's spill areas are indexed for a batch of `batch` changed cells of which
 /// `on_sheet` are on that sheet: the batch must be a paste, and registering the areas must cost
 /// less than walking them once for each of the sheet's own changed cells.
-fn index_spills<'a>(batch: usize, on_sheet: usize, areas: impl ExactSizeIterator<Item = &'a RangeRef>) -> bool {
+fn index_spills<'a>(
+    batch: usize,
+    on_sheet: usize,
+    areas: impl ExactSizeIterator<Item = &'a RangeRef>,
+) -> bool {
     batch > INDEX_SPILLS_FROM && areas.len() > 0 && indexing_pays(areas, on_sheet)
 }
 
@@ -117,13 +121,27 @@ impl Standing {
     /// Whether `k`'s spill held `cell` before this calculation; `now` is the area the sheet
     /// shows for `k`.
     fn held_cell(&self, k: Key, now: Option<RangeRef>, cell: CellRef) -> bool {
-        self.had_spill(k) && self.areas.get(&k).copied().or(now).is_some_and(|r| r.contains(cell))
+        self.had_spill(k)
+            && self
+                .areas
+                .get(&k)
+                .copied()
+                .or(now)
+                .is_some_and(|r| r.contains(cell))
     }
 
     /// Whether `a` takes `cell` from `b` when both want it (rule 1, then [`Self::outranks`]). Each
     /// anchor comes with the area the sheet shows for it.
-    fn outranks_at(&self, (a, a_now): (Key, Option<RangeRef>), (b, b_now): (Key, Option<RangeRef>), cell: CellRef) -> bool {
-        match (self.held_cell(a, a_now, cell), self.held_cell(b, b_now, cell)) {
+    fn outranks_at(
+        &self,
+        (a, a_now): (Key, Option<RangeRef>),
+        (b, b_now): (Key, Option<RangeRef>),
+        cell: CellRef,
+    ) -> bool {
+        match (
+            self.held_cell(a, a_now, cell),
+            self.held_cell(b, b_now, cell),
+        ) {
             (true, false) => true,
             (false, true) => false,
             _ => self.outranks(a, b),
@@ -162,10 +180,18 @@ impl SpillErrors {
     }
 
     /// The cells of `sheet` in `rows` x `cols` (both inclusive), in row-major order.
-    fn range(&self, sheet: usize, rows: (u32, u32), cols: (u32, u32)) -> impl Iterator<Item = CellRef> + '_ {
+    fn range(
+        &self,
+        sheet: usize,
+        rows: (u32, u32),
+        cols: (u32, u32),
+    ) -> impl Iterator<Item = CellRef> + '_ {
         self.rows
             .range((sheet, rows.0)..=(sheet, rows.1))
-            .flat_map(move |(&(_, row), set)| set.range(cols.0..=cols.1).map(move |&col| CellRef::new(row, col)))
+            .flat_map(move |(&(_, row), set)| {
+                set.range(cols.0..=cols.1)
+                    .map(move |&col| CellRef::new(row, col))
+            })
     }
 }
 
@@ -189,7 +215,13 @@ impl Default for Calc {
 
 /// Pops one finished component off Tarjan's stack, labelling its nodes with `comp_index`. The
 /// component is everything up to and including `root`.
-fn pop_component(stack: &mut Vec<usize>, on_stack: &mut [bool], comp: &mut [usize], comp_index: usize, root: usize) {
+fn pop_component(
+    stack: &mut Vec<usize>,
+    on_stack: &mut [bool],
+    comp: &mut [usize],
+    comp_index: usize,
+    root: usize,
+) {
     while let Some(w) = stack.pop() {
         on_stack[w] = false;
         comp[w] = comp_index;
@@ -267,7 +299,11 @@ impl Calc {
     /// same state, so each run of a program would draw the same numbers).
     pub fn seed(&mut self, seed: u64) {
         // xorshift never leaves zero.
-        self.rng = if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed };
+        self.rng = if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        };
     }
 
     /// Rebuilds the graph from scratch.
@@ -293,7 +329,11 @@ impl Calc {
             });
         }
         self.graph.settle();
-        self.circular = if book.calc_settings().iterative { Vec::new() } else { self.loops_among(&circ) };
+        self.circular = if book.calc_settings().iterative {
+            Vec::new()
+        } else {
+            self.loops_among(&circ)
+        };
     }
 
     /// The circular references of a workbook just read, whose formulas hold the values its file
@@ -353,11 +393,28 @@ impl Calc {
         }
         // Loop members: nodes in a component of more than one, or with an edge to themselves.
         let (comp, size) = components(&edges);
-        let on_loop = |i: usize| comp.get(i).and_then(|c| size.get(*c)).is_some_and(|s| *s > 1) || edges.get(i).is_some_and(|e| e.contains(&i));
+        let on_loop = |i: usize| {
+            comp.get(i)
+                .and_then(|c| size.get(*c))
+                .is_some_and(|s| *s > 1)
+                || edges.get(i).is_some_and(|e| e.contains(&i))
+        };
         // A formula with dynamic references (INDIRECT, OFFSET) may close a loop the graph can't see.
-        let mut out: Vec<Key> =
-            self.circular.iter().copied().filter(|k| index.get(k).is_some_and(|&i| on_loop(i) || self.graph.dynamic.contains(k))).collect();
-        let mut covered: HashSet<usize> = out.iter().filter_map(|k| index.get(k)).filter_map(|&i| comp.get(i).copied()).collect();
+        let mut out: Vec<Key> = self
+            .circular
+            .iter()
+            .copied()
+            .filter(|k| {
+                index
+                    .get(k)
+                    .is_some_and(|&i| on_loop(i) || self.graph.dynamic.contains(k))
+            })
+            .collect();
+        let mut covered: HashSet<usize> = out
+            .iter()
+            .filter_map(|k| index.get(k))
+            .filter_map(|&i| comp.get(i).copied())
+            .collect();
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by_key(|&i| circ.get(i).map(|(s, c)| (*s, c.row, c.col)));
         for i in order {
@@ -373,16 +430,29 @@ impl Calc {
 
     /// The cells of `sheet` in `rows` x `cols` (inclusive, `cols` a lower and an upper column) that
     /// show `#SPILL!`, in row-major order.
-    fn spill_errors_in<B: BookRead>(&self, book: &B, sheet: usize, rows: (u32, u32), cols: (u32, u32)) -> Vec<CellRef> {
+    fn spill_errors_in<B: BookRead>(
+        &self,
+        book: &B,
+        sheet: usize,
+        rows: (u32, u32),
+        cols: (u32, u32),
+    ) -> Vec<CellRef> {
         // xljs: through `BookRead`.
-        self.spill_errors.range(sheet, rows, cols).filter(|c| shows_spill_error(book, sheet, *c)).collect()
+        self.spill_errors
+            .range(sheet, rows, cols)
+            .filter(|c| shows_spill_error(book, sheet, *c))
+            .collect()
     }
 
     /// The formulas showing `#SPILL!` on `sheet` at or above and to the left of `end`: what a
     /// cell emptied or a spill area freed there may unblock.
     fn unblock_candidates<B: BookRead>(&self, book: &B, sheet: usize, end: CellRef) -> Vec<Key> {
         let cells = self.spill_errors_in(book, sheet, (0, end.row), (0, end.col));
-        cells.into_iter().filter(|c| self.graph.nodes.contains_key(&(sheet, *c))).map(|c| (sheet, c)).collect()
+        cells
+            .into_iter()
+            .filter(|c| self.graph.nodes.contains_key(&(sheet, *c)))
+            .map(|c| (sheet, c))
+            .collect()
     }
 
     /// Recalculates every formula (F9 / Ctrl+Alt+F9, and after loading).
@@ -394,7 +464,8 @@ impl Calc {
             let book = &*book;
             for i in 0..book.sheet_count() {
                 book.walk_spill_areas(i, &mut |a, r| {
-                    if crate::book::with_cell(book, i, a, |c| c.formula.is_some()).unwrap_or(false) {
+                    if crate::book::with_cell(book, i, a, |c| c.formula.is_some()).unwrap_or(false)
+                    {
                         areas.insert((i, a), r);
                     }
                     true
@@ -408,7 +479,11 @@ impl Calc {
             book.clear_spills(i);
         }
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
-        self.standing = Standing { held: true, keys: held, areas };
+        self.standing = Standing {
+            held: true,
+            keys: held,
+            areas,
+        };
         self.run(book, all, true);
         self.standing = Standing::default();
     }
@@ -433,7 +508,11 @@ impl Calc {
         for &k in changed {
             // xljs: what the cell holds now, in one visit.
             let (spill_error, expr, formula) = crate::book::with_cell(book, k.0, k.1, |cell| {
-                (*cell.value == Value::Error(CellError::Spill), cell.formula.and_then(|f| f.shared()), cell.formula.is_some())
+                (
+                    *cell.value == Value::Error(CellError::Spill),
+                    cell.formula.and_then(|f| f.shared()),
+                    cell.formula.is_some(),
+                )
             })
             .unwrap_or_default();
             if spill_error {
@@ -467,7 +546,11 @@ impl Calc {
         }
         if manual {
             // Only the edited formulas themselves are evaluated.
-            let own: Vec<Key> = changed.iter().copied().filter(|k| self.graph.nodes.contains_key(k)).collect();
+            let own: Vec<Key> = changed
+                .iter()
+                .copied()
+                .filter(|k| self.graph.nodes.contains_key(k))
+                .collect();
             self.run(book, own, false);
             return;
         }
@@ -496,7 +579,8 @@ impl Calc {
                         all.push((anchor, r));
                         true
                     });
-                    let indexed = index_spills(changed.len(), per_sheet[&k.0], all.iter().map(|(_, r)| r));
+                    let indexed =
+                        index_spills(changed.len(), per_sheet[&k.0], all.iter().map(|(_, r)| r));
                     if indexed {
                         for (anchor, r) in &all {
                             areas.insert_rect((k.0, *anchor), *r, false);
@@ -518,7 +602,12 @@ impl Calc {
                 }
                 if !self.spill_errors.is_empty() {
                     let (r0, c0) = (k.1.row.saturating_sub(64), k.1.col.saturating_sub(64));
-                    seeds.extend(self.spill_errors_in(book, k.0, (r0, k.1.row), (c0, k.1.col)).into_iter().filter(|c| *c != k.1).map(|c| (k.0, c)));
+                    seeds.extend(
+                        self.spill_errors_in(book, k.0, (r0, k.1.row), (c0, k.1.col))
+                            .into_iter()
+                            .filter(|c| *c != k.1)
+                            .map(|c| (k.0, c)),
+                    );
                 }
                 if !book.has_content(k.0, k.1) {
                     match emptied.iter_mut().find(|x| x.0 == k.0) {
@@ -553,7 +642,12 @@ impl Calc {
 
     /// The formulas to recalculate after `seeds` and every cell of `areas` changed: the seeds
     /// that are formulas, and everything that reads them, directly or through other formulas.
-    fn dirty_closure<B: BookRead>(&self, book: &B, seeds: &[Key], areas: &[(usize, RangeRef)]) -> Vec<Key> {
+    fn dirty_closure<B: BookRead>(
+        &self,
+        book: &B,
+        seeds: &[Key],
+        areas: &[(usize, RangeRef)],
+    ) -> Vec<Key> {
         let mut seen: HashSet<Key> = HashSet::default();
         let mut queue: VecDeque<Key> = VecDeque::new();
         // Each range-index entry is listed once in the whole walk: many changed cells under one
@@ -566,7 +660,8 @@ impl Calc {
                 queue.push_back(*k);
             }
             deps.clear();
-            self.graph.dependents_untaken(k.0, k.1, &mut taken, &mut deps);
+            self.graph
+                .dependents_untaken(k.0, k.1, &mut taken, &mut deps);
             for d in deps.drain(..) {
                 if seen.insert(d) {
                     queue.push_back(d);
@@ -596,7 +691,8 @@ impl Calc {
         }
         while let Some(k) = queue.pop_front() {
             deps.clear();
-            self.graph.dependents_untaken(k.0, k.1, &mut taken, &mut deps);
+            self.graph
+                .dependents_untaken(k.0, k.1, &mut taken, &mut deps);
             for d in deps.drain(..) {
                 if seen.insert(d) {
                     queue.push_back(d);
@@ -638,11 +734,15 @@ impl Calc {
             }
             // Row-major order is a good topological guess; on-demand evaluation fixes the rest.
             dirty.sort_by_key(|(s, c)| (*s, c.row, c.col));
-            let mut exprs: HashMap<Key, std::sync::Arc<Expr>> = HashMap::with_capacity_and_hasher(dirty.len(), Default::default());
+            let mut exprs: HashMap<Key, std::sync::Arc<Expr>> =
+                HashMap::with_capacity_and_hasher(dirty.len(), Default::default());
             let mut shifts: HashMap<Key, gridcraft_formula::Shift> = HashMap::default();
             // xljs: the formulas through `BookRead`.
             for k in &dirty {
-                let expr = crate::book::with_cell(&*book, k.0, k.1, |cell| cell.formula.and_then(|f| f.shared())).flatten();
+                let expr = crate::book::with_cell(&*book, k.0, k.1, |cell| {
+                    cell.formula.and_then(|f| f.shared())
+                })
+                .flatten();
                 if let Some((e, shift)) = expr {
                     exprs.insert(*k, e);
                     // xljs: a tree shared by formulas of one shape, with this formula's shift.
@@ -654,7 +754,10 @@ impl Calc {
             let now = self.now();
             let mut rng = self.rng;
             let (results, spills, cycles) = {
-                let mut pass = BookPass::new(&*book, &exprs, &mut rng, now).with_user(self.user_functions.clone()).with_shifts(shifts).with_dbcs(self.dbcs);
+                let mut pass = BookPass::new(&*book, &exprs, &mut rng, now)
+                    .with_user(self.user_functions.clone())
+                    .with_shifts(shifts)
+                    .with_dbcs(self.dbcs);
                 pass.standing = Some(&self.standing);
                 let calc = book.calc_settings();
                 pass.iterate = calc.iterative;
@@ -744,7 +847,10 @@ impl Calc {
             }
             let mut changed_range = old;
             if let Some(array) = new {
-                let end = CellRef::new(key.1.row.saturating_add(array.rows as u32 - 1), key.1.col.saturating_add(array.cols as u32 - 1));
+                let end = CellRef::new(
+                    key.1.row.saturating_add(array.rows as u32 - 1),
+                    key.1.col.saturating_add(array.cols as u32 - 1),
+                );
                 let range = RangeRef::new(key.1, end);
                 // Two arrays that want the same cells (see [`Standing`]): a spill already laid out
                 // that this anchor outranks on every cell they share is taken over, and recalculated.
@@ -764,19 +870,26 @@ impl Calc {
                     OWNER_SCANS.with(|n| n.set(n.get() + 1));
                     book.walk_spill_areas(key.0, &mut |o, r| {
                         if o != key.1
-                            && r.intersection(&range)
-                                .is_some_and(|shared| shared.iter().all(|cell| standing.outranks_at((*key, old), ((key.0, o), Some(r)), cell)))
+                            && r.intersection(&range).is_some_and(|shared| {
+                                shared.iter().all(|cell| {
+                                    standing.outranks_at((*key, old), ((key.0, o), Some(r)), cell)
+                                })
+                            })
                         {
                             outranked.push((o, r));
                         }
                         true
                     });
                 }
-                let blocked = spill_is_blocked(&*book, (*key, old), range, end, standing, array.data.len());
+                let blocked =
+                    spill_is_blocked(&*book, (*key, old), range, end, standing, array.data.len());
                 if !blocked {
                     for (o, r) in outranked {
                         book.remove_spill(key.0, o);
-                        if book.set_value(key.0, o, Value::Error(CellError::Spill)).is_some() {
+                        if book
+                            .set_value(key.0, o, Value::Error(CellError::Spill))
+                            .is_some()
+                        {
                             self.spill_errors.insert((key.0, o));
                         }
                         // xljs: see `changes`.
@@ -789,7 +902,10 @@ impl Calc {
                     }
                 }
                 if blocked {
-                    if book.set_value(key.0, key.1, Value::Error(CellError::Spill)).is_some() {
+                    if book
+                        .set_value(key.0, key.1, Value::Error(CellError::Spill))
+                        .is_some()
+                    {
                         self.spill_errors.insert(*key);
                     }
                     // xljs: see `changes`.
@@ -797,11 +913,17 @@ impl Calc {
                         log.push((key.0, RangeRef::new(key.1, key.1)));
                     }
                     let mut blocked_dependents = Vec::new();
-                    self.graph.dependents_of_range(key.0, range, &mut blocked_dependents);
-                    spill_changes.extend(blocked_dependents.into_iter().filter(|dependent| dependent != key));
+                    self.graph
+                        .dependents_of_range(key.0, range, &mut blocked_dependents);
+                    spill_changes.extend(
+                        blocked_dependents
+                            .into_iter()
+                            .filter(|dependent| dependent != key),
+                    );
                 } else {
                     book.set_spill(key.0, key.1, range, array);
-                    changed_range = Some(changed_range.map_or(range, |previous| previous.union(&range)));
+                    changed_range =
+                        Some(changed_range.map_or(range, |previous| previous.union(&range)));
                 }
             }
             if let Some(range) = changed_range {
@@ -810,16 +932,25 @@ impl Calc {
                     log.push((key.0, range));
                 }
                 let mut dependents = Vec::new();
-                self.graph.dependents_of_range(key.0, range, &mut dependents);
+                self.graph
+                    .dependents_of_range(key.0, range, &mut dependents);
                 let freed_old_range = match (old, book.spill_area(key.0, key.1)) {
-                    (Some(previous), Some(current)) => !(current.contains(previous.start) && current.contains(previous.end)),
+                    (Some(previous), Some(current)) => {
+                        !(current.contains(previous.start) && current.contains(previous.end))
+                    }
                     (_, None) => true,
                     (None, Some(_)) => false,
                 };
-                spill_changes.extend(dependents.into_iter().filter(|dependent| dependent != key || freed_old_range));
+                spill_changes.extend(
+                    dependents
+                        .into_iter()
+                        .filter(|dependent| dependent != key || freed_old_range),
+                );
             }
             if let Some(previous) = old
-                && !book.spill_area(key.0, key.1).is_some_and(|current| current.contains(previous.start) && current.contains(previous.end))
+                && !book.spill_area(key.0, key.1).is_some_and(|current| {
+                    current.contains(previous.start) && current.contains(previous.end)
+                })
             {
                 freed.push((key.0, previous));
             }
@@ -833,7 +964,10 @@ impl Calc {
 
 /// xljs: whether the cell stored at `c` shows `#SPILL!`.
 fn shows_spill_error<B: BookRead>(book: &B, sheet: usize, c: CellRef) -> bool {
-    crate::book::with_cell(book, sheet, c, |cell| *cell.value == Value::Error(CellError::Spill)).unwrap_or(false)
+    crate::book::with_cell(book, sheet, c, |cell| {
+        *cell.value == Value::Error(CellError::Spill)
+    })
+    .unwrap_or(false)
 }
 
 // Owner scans done by `write_back`, to check that disjoint spills never walk every owner.
@@ -862,7 +996,9 @@ fn spill_is_blocked<B: BookRead>(
     let outranked = |cell: CellRef| {
         let mut found = false;
         book.walk_spill_areas(sheet, &mut |o, r| {
-            found = o != anchor.1 && r.contains(cell) && standing.outranks_at((anchor, now), ((sheet, o), Some(r)), cell);
+            found = o != anchor.1
+                && r.contains(cell)
+                && standing.outranks_at((anchor, now), ((sheet, o), Some(r)), cell);
             !found
         });
         found
@@ -915,36 +1051,74 @@ impl Calc {
     /// Evaluates a formula in the context of a cell (conditional formats, data validation,
     /// Evaluate Formula, Name Manager previews, the CLI `eval`). A text that does not parse is
     /// `#NAME?`.
-    pub fn evaluate<B: BookRead>(&self, book: &B, sheet: usize, at: CellRef, formula: &str) -> Value {
+    pub fn evaluate<B: BookRead>(
+        &self,
+        book: &B,
+        sheet: usize,
+        at: CellRef,
+        formula: &str,
+    ) -> Value {
         let body = formula.strip_prefix('=').unwrap_or(formula);
-        let Ok(expr) = gridcraft_formula::parse(body) else { return Value::Error(CellError::Name) };
+        let Ok(expr) = gridcraft_formula::parse(body) else {
+            return Value::Error(CellError::Name);
+        };
         self.evaluate_expr(book, sheet, at, &expr)
     }
 
     /// [`Calc::evaluate`] for a parsed formula.
-    pub fn evaluate_expr<B: BookRead>(&self, book: &B, sheet: usize, at: CellRef, expr: &Expr) -> Value {
-        self.side_pass(book, |pass| Evaluator::new(pass, sheet, at).value_root(expr))
+    pub fn evaluate_expr<B: BookRead>(
+        &self,
+        book: &B,
+        sheet: usize,
+        at: CellRef,
+        expr: &Expr,
+    ) -> Value {
+        self.side_pass(book, |pass| {
+            Evaluator::new(pass, sheet, at).value_root(expr)
+        })
     }
 
     /// Like [`Calc::evaluate_expr`] for a sub-expression of a larger formula (Evaluate Formula's
     /// steps): Excel's snap to zero applies at a formula's root only, so an inner `A1-B1` keeps
     /// its IEEE residue.
-    pub fn evaluate_inner_expr<B: BookRead>(&self, book: &B, sheet: usize, at: CellRef, expr: &Expr) -> Value {
+    pub fn evaluate_inner_expr<B: BookRead>(
+        &self,
+        book: &B,
+        sheet: usize,
+        at: CellRef,
+        expr: &Expr,
+    ) -> Value {
         self.side_pass(book, |pass| Evaluator::new(pass, sheet, at).value(expr))
     }
 
     /// Evaluates a formula in the context of a cell with at most `work` units of work (one per
     /// expression evaluated, per cell read, …), keeping a reference result as its areas so the
     /// caller can read as much of them as it needs (a validation list's search source).
-    pub fn evaluate_bounded<B: BookRead>(&self, book: &B, sheet: usize, at: CellRef, formula: &str, work: u64) -> Bounded {
+    pub fn evaluate_bounded<B: BookRead>(
+        &self,
+        book: &B,
+        sheet: usize,
+        at: CellRef,
+        formula: &str,
+        work: u64,
+    ) -> Bounded {
         let body = formula.strip_prefix('=').unwrap_or(formula);
-        let Ok(expr) = gridcraft_formula::parse(body) else { return Bounded::Value(Value::Error(CellError::Name)) };
+        let Ok(expr) = gridcraft_formula::parse(body) else {
+            return Bounded::Value(Value::Error(CellError::Name));
+        };
         self.evaluate_expr_bounded(book, sheet, at, &expr, work)
     }
 
     /// [`Calc::evaluate_bounded`] for a parsed formula. No formula gets more work than a cell of
     /// a recalculation does, so `u64::MAX` asks for that much (a print area given as a formula).
-    pub fn evaluate_expr_bounded<B: BookRead>(&self, book: &B, sheet: usize, at: CellRef, expr: &Expr, work: u64) -> Bounded {
+    pub fn evaluate_expr_bounded<B: BookRead>(
+        &self,
+        book: &B,
+        sheet: usize,
+        at: CellRef,
+        expr: &Expr,
+        work: u64,
+    ) -> Bounded {
         self.side_pass(book, |pass| {
             let mut ev = Evaluator::new(pass, sheet, at).with_work(work);
             let r = ev.eval(expr);
@@ -964,7 +1138,9 @@ impl Calc {
     fn side_pass<B: BookRead, R>(&self, book: &B, f: impl FnOnce(&mut BookPass<'_, B>) -> R) -> R {
         let exprs = HashMap::default();
         let mut rng = self.rng;
-        let mut pass = BookPass::new(book, &exprs, &mut rng, self.now()).with_user(self.user_functions.clone()).with_dbcs(self.dbcs);
+        let mut pass = BookPass::new(book, &exprs, &mut rng, self.now())
+            .with_user(self.user_functions.clone())
+            .with_dbcs(self.dbcs);
         f(&mut pass)
     }
 }
@@ -976,7 +1152,7 @@ pub(crate) mod tests {
     use gridcraft_core::{CellRef, RangeRef, Value};
     use gridcraft_model::{Cell, Formula, Workbook};
 
-    use super::{Calc, HashMap, Pass, Intervals, Key, BookPass, index_spills};
+    use super::{BookPass, Calc, HashMap, Intervals, Key, Pass, index_spills};
 
     /// xorshift64 for repeatable pseudo-random cases.
     fn rng(state: &mut u64) -> u64 {
@@ -997,7 +1173,9 @@ pub(crate) mod tests {
     /// batch (mostly on another sheet) is large; the sheet's own share of the batch decides.
     #[test]
     fn the_spill_index_is_chosen_from_the_sheets_own_changed_cells() {
-        let small: Vec<RangeRef> = (0..1_000).map(|i| RangeRef::new(CellRef::new(i * 3, 0), CellRef::new(i * 3 + 2, 0))).collect();
+        let small: Vec<RangeRef> = (0..1_000)
+            .map(|i| RangeRef::new(CellRef::new(i * 3, 0), CellRef::new(i * 3 + 2, 0)))
+            .collect();
         // Same areas, same batch of 5000: indexed when 5000 of them are on the sheet, walked when 1 is.
         assert!(index_spills(5_000, 5_000, small.iter()));
         assert!(!index_spills(5_000, 1, small.iter()));
@@ -1028,15 +1206,30 @@ pub(crate) mod tests {
         let mut rng = 1u64;
         let mut pass = BookPass::new(&book, &exprs, &mut rng, 0.0);
         let mut ev = Evaluator::new(&mut pass, 0, at("S1"));
-        for (src, expected) in [("B2.:.Q40001", "C3:N39999"), ("TRIMRANGE(B2:Q40001,1,2)", "B3:N40001")] {
+        for (src, expected) in [
+            ("B2.:.Q40001", "C3:N39999"),
+            ("TRIMRANGE(B2:Q40001,1,2)", "B3:N40001"),
+        ] {
             let expr = gridcraft_formula::parse(src).unwrap();
             let result = ev.eval(&expr);
-            let area = Area { sheet: 0, range: RangeRef::parse(expected).unwrap() };
-            assert!(matches!(&result, Ev::R(areas) if areas.as_slice() == [area]), "{src}: {result:?}");
+            let area = Area {
+                sheet: 0,
+                range: RangeRef::parse(expected).unwrap(),
+            };
+            assert!(
+                matches!(&result, Ev::R(areas) if areas.as_slice() == [area]),
+                "{src}: {result:?}"
+            );
         }
         let blank = gridcraft_formula::parse("TRIMRANGE(O2:Q40001)").unwrap();
-        assert!(matches!(ev.eval(&blank), Ev::V(Value::Error(CellError::Calc))));
-        assert_eq!(pass.materialized_range_cells, 0, "bounds reads must not allocate a dense grid");
+        assert!(matches!(
+            ev.eval(&blank),
+            Ev::V(Value::Error(CellError::Calc))
+        ));
+        assert_eq!(
+            pass.materialized_range_cells, 0,
+            "bounds reads must not allocate a dense grid"
+        );
     }
 
     #[test]
@@ -1050,7 +1243,12 @@ pub(crate) mod tests {
         let target = at("I1");
         let source = Formula::new("SEQUENCE(2,5)");
         let consumer = Formula::new("COLUMNS(TRIMRANGE(C2:G4))");
-        let exprs = [(anchor, source.expr_arc().unwrap()), ((0, target), consumer.expr_arc().unwrap())].into_iter().collect();
+        let exprs = [
+            (anchor, source.expr_arc().unwrap()),
+            ((0, target), consumer.expr_arc().unwrap()),
+        ]
+        .into_iter()
+        .collect();
         sh.set_cell(anchor.1, Cell::formula(source));
         sh.set_cell(target, Cell::formula(consumer));
         // Extend the read area before the new spill has been committed to the sheet.
@@ -1060,27 +1258,47 @@ pub(crate) mod tests {
         let mut pass = BookPass::new(&book, &exprs, &mut rng, 0.0);
         pass.calculate(anchor);
         pass.calculate((0, target));
-        assert_eq!(pass.results.get(&(0, target)), Some(&Value::Number(5.0)), "new spill in the current pass");
+        assert_eq!(
+            pass.results.get(&(0, target)),
+            Some(&Value::Number(5.0)),
+            "new spill in the current pass"
+        );
 
         Calc::new().recalc_all(&mut book);
         let exprs = HashMap::default();
         let mut pass = BookPass::new(&book, &exprs, &mut rng, 0.0);
         let consumer = gridcraft_formula::parse("COLUMNS(TRIMRANGE(C2:G4))").unwrap();
         let result = Evaluator::new(&mut pass, 0, target).value(&consumer);
-        assert_eq!(result, Value::Number(5.0), "stored spill from a completed recalculation");
+        assert_eq!(
+            result,
+            Value::Number(5.0),
+            "stored spill from a completed recalculation"
+        );
     }
 
     /// A 1,000 x 1,000 array laid out from A1 in a pass, with the same values already spilled on
     /// the sheet from the last calculation, as a full recalculation finds them.
-    fn big_spill() -> (Workbook, HashMap<Key, std::sync::Arc<gridcraft_formula::Expr>>) {
+    fn big_spill() -> (
+        Workbook,
+        HashMap<Key, std::sync::Arc<gridcraft_formula::Expr>>,
+    ) {
         let n = 1_000usize;
         let data: Vec<Value> = (0..n * n).map(|i| Value::Number(i as f64)).collect();
         let mut book = Workbook::new();
         let sh = book.sheet_mut(0).unwrap();
         let anchor = CellRef::new(0, 0);
         let formula = Formula::new("SEQUENCE(1000,1000,0)");
-        let exprs = [((0, anchor), formula.expr_arc().unwrap())].into_iter().collect();
-        sh.set_cell(anchor, Cell { value: Value::Number(0.0), formula: Some(std::sync::Arc::new(formula)), ..Cell::default() });
+        let exprs = [((0, anchor), formula.expr_arc().unwrap())]
+            .into_iter()
+            .collect();
+        sh.set_cell(
+            anchor,
+            Cell {
+                value: Value::Number(0.0),
+                formula: Some(std::sync::Arc::new(formula)),
+                ..Cell::default()
+            },
+        );
         let area = RangeRef::new(anchor, CellRef::new(n as u32 - 1, n as u32 - 1));
         sh.spill_ranges.insert(anchor, area);
         for (i, c) in area.iter().enumerate().skip(1) {
@@ -1099,14 +1317,25 @@ pub(crate) mod tests {
         let beside = RangeRef::parse("ALM1:ALM1000").unwrap();
         pass.spill_visits = 0;
         assert!(pass.range_values(0, beside).iter().all(Value::is_empty));
-        assert!(pass.visit_range(0, beside, &mut |_| true), "a disjoint read takes the fast path");
+        assert!(
+            pass.visit_range(0, beside, &mut |_| true),
+            "a disjoint read takes the fast path"
+        );
         assert_eq!(pass.spill_visits, 0, "nothing of the spill is walked");
         // A read inside it still sees the spilled values, walking only the cells it reads.
         let inside = RangeRef::parse("B2:C3").unwrap();
         pass.spill_visits = 0;
-        assert_eq!(pass.range_values(0, inside), [1_001.0, 1_002.0, 2_001.0, 2_002.0].map(Value::Number).to_vec());
+        assert_eq!(
+            pass.range_values(0, inside),
+            [1_001.0, 1_002.0, 2_001.0, 2_002.0]
+                .map(Value::Number)
+                .to_vec()
+        );
         assert!(pass.spill_visits <= 8, "{}", pass.spill_visits);
-        assert!(!pass.visit_range(0, inside, &mut |_| true), "an overlapping read leaves the block to range_values");
+        assert!(
+            !pass.visit_range(0, inside, &mut |_| true),
+            "an overlapping read leaves the block to range_values"
+        );
     }
 
     /// An array laid out in this pass is seen by the indexed readers, whether the sheet has no
@@ -1118,11 +1347,21 @@ pub(crate) mod tests {
             let sh = book.sheet_mut(0).unwrap();
             let anchor = CellRef::new(0, 0);
             let formula = Formula::new("SEQUENCE(3,3)");
-            let exprs: HashMap<Key, _> = [((0, anchor), formula.expr_arc().unwrap())].into_iter().collect();
-            sh.set_cell(anchor, Cell { value: Value::Number(0.0), formula: Some(std::sync::Arc::new(formula)), ..Cell::default() });
+            let exprs: HashMap<Key, _> = [((0, anchor), formula.expr_arc().unwrap())]
+                .into_iter()
+                .collect();
+            sh.set_cell(
+                anchor,
+                Cell {
+                    value: Value::Number(0.0),
+                    formula: Some(std::sync::Arc::new(formula)),
+                    ..Cell::default()
+                },
+            );
             if stale {
                 // The last calculation spilled a 2 x 2 block of 100s.
-                sh.spill_ranges.insert(anchor, RangeRef::new(anchor, CellRef::new(1, 1)));
+                sh.spill_ranges
+                    .insert(anchor, RangeRef::new(anchor, CellRef::new(1, 1)));
                 for c in RangeRef::new(anchor, CellRef::new(1, 1)).iter().skip(1) {
                     sh.spill.insert(c, Value::Number(100.0));
                 }
@@ -1131,10 +1370,24 @@ pub(crate) mod tests {
             let mut pass = BookPass::new(&book, &exprs, &mut rng, 0.0);
             assert_eq!(pass.cell_value(0, anchor), Value::Number(1.0));
             let all = RangeRef::parse("A1:C3").unwrap();
-            let sum: f64 = pass.range_values(0, all).iter().map(|v| if let Value::Number(n) = v { *n } else { 0.0 }).sum();
-            assert_eq!(sum, 45.0, "stale={stale}: a SUM over the new 3 x 3 spill reads all of it");
-            assert_eq!(pass.cell_value(0, CellRef::new(2, 2)), Value::Number(9.0), "stale={stale}");
-            assert!(!pass.visit_range(0, all, &mut |_| true), "stale={stale}: the new spill leaves the block to range_values");
+            let sum: f64 = pass
+                .range_values(0, all)
+                .iter()
+                .map(|v| if let Value::Number(n) = v { *n } else { 0.0 })
+                .sum();
+            assert_eq!(
+                sum, 45.0,
+                "stale={stale}: a SUM over the new 3 x 3 spill reads all of it"
+            );
+            assert_eq!(
+                pass.cell_value(0, CellRef::new(2, 2)),
+                Value::Number(9.0),
+                "stale={stale}"
+            );
+            assert!(
+                !pass.visit_range(0, all, &mut |_| true),
+                "stale={stale}: the new spill leaves the block to range_values"
+            );
         }
     }
 
@@ -1168,14 +1421,22 @@ pub(crate) mod tests {
             if step.is_multiple_of(97) {
                 let a = (rng(&mut s) % 560) as u32;
                 let b = a + (rng(&mut s) % 30) as u32;
-                let mut want: Vec<u32> = model.iter().filter(|(r0, r1, _)| *r0 <= b && *r1 >= a).map(|(_, _, t)| *t).collect();
+                let mut want: Vec<u32> = model
+                    .iter()
+                    .filter(|(r0, r1, _)| *r0 <= b && *r1 >= a)
+                    .map(|(_, _, t)| *t)
+                    .collect();
                 want.sort_unstable();
                 assert_eq!(found(&iv, a, b), want, "rows {a}..={b} at step {step}");
             }
         }
         iv.settle();
         for row in 0..560 {
-            let mut want: Vec<u32> = model.iter().filter(|(r0, r1, _)| *r0 <= row && row <= *r1).map(|(_, _, t)| *t).collect();
+            let mut want: Vec<u32> = model
+                .iter()
+                .filter(|(r0, r1, _)| *r0 <= row && row <= *r1)
+                .map(|(_, _, t)| *t)
+                .collect();
             want.sort_unstable();
             assert_eq!(found(&iv, row, row), want, "row {row}");
         }
@@ -1273,15 +1534,29 @@ pub(crate) mod tests {
                     let start = CellRef::new(pick(&mut s, 120), pick(&mut s, 150));
                     let end = match pick(&mut s, 3) {
                         0 => start,
-                        1 => CellRef::new(start.row + pick(&mut s, 40), start.col + pick(&mut s, 5)),
-                        _ => CellRef::new(start.row + pick(&mut s, 20), start.col + 65 + pick(&mut s, 30)),
+                        1 => {
+                            CellRef::new(start.row + pick(&mut s, 40), start.col + pick(&mut s, 5))
+                        }
+                        _ => CellRef::new(
+                            start.row + pick(&mut s, 20),
+                            start.col + 65 + pick(&mut s, 30),
+                        ),
                     };
-                    areas.push(Area { sheet: 0, range: RangeRef::new(start, end) });
+                    areas.push(Area {
+                        sheet: 0,
+                        range: RangeRef::new(start, end),
+                    });
                 }
                 if let Some(sh) = book.sheet_mut(0) {
                     sh.cells.set(k.1, Cell::formula(Formula::new("=1")));
                 }
-                calc.graph.insert(k, Node { areas, dynamic: false });
+                calc.graph.insert(
+                    k,
+                    Node {
+                        areas,
+                        dynamic: false,
+                    },
+                );
                 keys.push(k);
                 if rng(&mut s).is_multiple_of(7) {
                     calc.graph.settle();
@@ -1297,14 +1572,28 @@ pub(crate) mod tests {
             if case % 2 == 0 {
                 calc.graph.settle();
             }
-            let seeds: Vec<Key> = (0..1 + pick(&mut s, 25)).map(|_| (0, CellRef::new(pick(&mut s, 140), pick(&mut s, 220)))).collect();
+            let seeds: Vec<Key> = (0..1 + pick(&mut s, 25))
+                .map(|_| (0, CellRef::new(pick(&mut s, 140), pick(&mut s, 220))))
+                .collect();
             let areas: Vec<(usize, RangeRef)> = (0..pick(&mut s, 3))
                 .map(|_| {
                     let start = CellRef::new(pick(&mut s, 120), pick(&mut s, 150));
-                    (0, RangeRef::new(start, CellRef::new(start.row + pick(&mut s, 30), start.col + pick(&mut s, 80))))
+                    (
+                        0,
+                        RangeRef::new(
+                            start,
+                            CellRef::new(
+                                start.row + pick(&mut s, 30),
+                                start.col + pick(&mut s, 80),
+                            ),
+                        ),
+                    )
                 })
                 .collect();
-            let got: HashSet<Key> = calc.dirty_closure(&book, &seeds, &areas).into_iter().collect();
+            let got: HashSet<Key> = calc
+                .dirty_closure(&book, &seeds, &areas)
+                .into_iter()
+                .collect();
             // The walk before: every area cell is a seed, and every cell lists all its dependents.
             let mut all = seeds.clone();
             for (si, r) in &areas {
@@ -1350,10 +1639,17 @@ pub(crate) mod tests {
         for r in 0..300 {
             set(&mut book, &mut calc, CellRef::new(r, 2), "=COUNT(A1:A2000)");
         }
-        assert_eq!(book.sheet(0).map(|s| s.value(CellRef::new(299, 2))), Some(Value::Number(2000.0)));
+        assert_eq!(
+            book.sheet(0).map(|s| s.value(CellRef::new(299, 2))),
+            Some(Value::Number(2000.0))
+        );
         set(&mut book, &mut calc, CellRef::new(0, 0), "");
         for r in 0..300 {
-            assert_eq!(book.sheet(0).map(|s| s.value(CellRef::new(r, 2))), Some(Value::Number(0.0)), "row {r}");
+            assert_eq!(
+                book.sheet(0).map(|s| s.value(CellRef::new(r, 2))),
+                Some(Value::Number(0.0)),
+                "row {r}"
+            );
         }
     }
 
@@ -1363,9 +1659,15 @@ pub(crate) mod tests {
         if let Some(sh) = book.sheet_mut(0) {
             for r in 0..rows {
                 for c in 4..10 {
-                    sh.cells.set(CellRef::new(r, c), Cell::value(Value::Number(f64::from(r % 97 + c))));
+                    sh.cells.set(
+                        CellRef::new(r, c),
+                        Cell::value(Value::Number(f64::from(r % 97 + c))),
+                    );
                 }
-                sh.cells.set(CellRef::new(r, 10), Cell::formula(Formula::new(&format!("=SUM(E{0}:J{0})", r + 1))));
+                sh.cells.set(
+                    CellRef::new(r, 10),
+                    Cell::formula(Formula::new(&format!("=SUM(E{0}:J{0})", r + 1))),
+                );
             }
         }
         book
@@ -1390,7 +1692,12 @@ pub(crate) mod tests {
         let elapsed = Duration::from_secs_f64((ended - started).max(0.0) / 1000.0);
         let last = book.sheet(0).map(|s| s.value(CellRef::new(rows - 1, 10)));
         let r = rows - 1;
-        assert_eq!(last, Some(Value::Number(f64::from(1 + (5..10).map(|c| r % 97 + c).sum::<u32>()))));
+        assert_eq!(
+            last,
+            Some(Value::Number(f64::from(
+                1 + (5..10).map(|c| r % 97 + c).sum::<u32>()
+            )))
+        );
         elapsed
     }
 
@@ -1406,10 +1713,18 @@ pub(crate) mod tests {
         // Each row's SUM reads a range in the same columns. Recalculating on open used to walk
         // every row per range read (the used range), and finding a cell's dependents scanned
         // every range in its column: 4x the rows took 16x the time. Linear is 4x; allow 8x.
-        let best = |rows| (0..3).map(|_| open_and_bulk_edit(rows)).min().unwrap_or_default();
+        let best = |rows| {
+            (0..3)
+                .map(|_| open_and_bulk_edit(rows))
+                .min()
+                .unwrap_or_default()
+        };
         let small = best(5_000);
         let large = best(20_000);
-        assert!(large < small * 8 + Duration::from_millis(100), "5k rows {small:?}, 20k rows {large:?}");
+        assert!(
+            large < small * 8 + Duration::from_millis(100),
+            "5k rows {small:?}, 20k rows {large:?}"
+        );
     }
 
     #[test]
@@ -1419,7 +1734,11 @@ pub(crate) mod tests {
         let mut calc = Calc::new();
         let set = |book: &mut Workbook, calc: &mut Calc, at: &str, input: &str| {
             let c = CellRef::parse(at).unwrap();
-            let cell = if input.starts_with('=') { Cell::formula(Formula::new(input)) } else { Cell::value(Value::Number(input.parse().unwrap())) };
+            let cell = if input.starts_with('=') {
+                Cell::formula(Formula::new(input))
+            } else {
+                Cell::value(Value::Number(input.parse().unwrap()))
+            };
             book.sheet_mut(0).unwrap().cells.set(c, cell);
             calc.cells_changed(book, &[(0, c)]);
         };
@@ -1434,34 +1753,65 @@ pub(crate) mod tests {
         set(&mut book, &mut calc, "DA6", "=SUM(A1:CZ3)");
         set(&mut book, &mut calc, "DA7", "=SUM(B:B)");
         set(&mut book, &mut calc, "DA8", "=SUM(2:2)");
-        assert_eq!((num(&book, "DA5"), num(&book, "DA6"), num(&book, "DA7"), num(&book, "DA8")), (3.0, 6.0, 2.0, 2.0));
+        assert_eq!(
+            (
+                num(&book, "DA5"),
+                num(&book, "DA6"),
+                num(&book, "DA7"),
+                num(&book, "DA8")
+            ),
+            (3.0, 6.0, 2.0, 2.0)
+        );
         set(&mut book, &mut calc, "B2", "20");
-        assert_eq!((num(&book, "DA5"), num(&book, "DA6"), num(&book, "DA7"), num(&book, "DA8")), (21.0, 24.0, 20.0, 20.0));
+        assert_eq!(
+            (
+                num(&book, "DA5"),
+                num(&book, "DA6"),
+                num(&book, "DA7"),
+                num(&book, "DA8")
+            ),
+            (21.0, 24.0, 20.0, 20.0)
+        );
         // Re-entering a formula with another range drops the old one.
         set(&mut book, &mut calc, "DA5", "=SUM(A1:A2)");
         set(&mut book, &mut calc, "B2", "5");
         assert_eq!(num(&book, "DA5"), 1.0);
         let mut deps = Vec::new();
-        calc.graph.dependents(0, CellRef::parse("B2").unwrap(), &mut deps);
+        calc.graph
+            .dependents(0, CellRef::parse("B2").unwrap(), &mut deps);
         deps.sort_unstable();
         let at = |s: &str| (0, CellRef::parse(s).unwrap());
         assert_eq!(deps, vec![at("DA6"), at("DA7"), at("DA8")]);
         deps.clear();
-        calc.graph.dependents_of_range(0, RangeRef::new(CellRef::parse("A1").unwrap(), CellRef::parse("A9").unwrap()), &mut deps);
+        calc.graph.dependents_of_range(
+            0,
+            RangeRef::new(CellRef::parse("A1").unwrap(), CellRef::parse("A9").unwrap()),
+            &mut deps,
+        );
         deps.sort_unstable();
         deps.dedup();
         assert_eq!(deps, vec![at("DA5"), at("DA6"), at("DA8")]);
         set(&mut book, &mut calc, "CZ3", "30");
         assert_eq!(num(&book, "DA6"), 36.0);
         // Ranges on another sheet.
-        book.sheets.push(std::sync::Arc::new(gridcraft_model::Sheet::new("Data")));
-        set(&mut book, &mut calc, "DA9", "=SUM(Data!A1:A3)+SUM(Data!A:CZ)");
+        book.sheets
+            .push(std::sync::Arc::new(gridcraft_model::Sheet::new("Data")));
+        set(
+            &mut book,
+            &mut calc,
+            "DA9",
+            "=SUM(Data!A1:A3)+SUM(Data!A:CZ)",
+        );
         assert_eq!(num(&book, "DA9"), 0.0);
-        book.sheet_mut(1).unwrap().cells.set(CellRef::parse("A2").unwrap(), Cell::value(Value::Number(4.0)));
+        book.sheet_mut(1).unwrap().cells.set(
+            CellRef::parse("A2").unwrap(),
+            Cell::value(Value::Number(4.0)),
+        );
         calc.cells_changed(&mut book, &[(1, CellRef::parse("A2").unwrap())]);
         assert_eq!(num(&book, "DA9"), 8.0);
         deps.clear();
-        calc.graph.dependents(1, CellRef::parse("A2").unwrap(), &mut deps);
+        calc.graph
+            .dependents(1, CellRef::parse("A2").unwrap(), &mut deps);
         assert_eq!(deps, vec![at("DA9"), at("DA9")]);
     }
 
@@ -1474,8 +1824,14 @@ pub(crate) mod tests {
         let mut exprs = HashMap::default();
         let mut put = |book: &mut Workbook, at: String, text: String| {
             let at = CellRef::parse(&at).unwrap();
-            book.sheet_mut(0).unwrap().cells.set(at, Cell::formula(Formula::new(&text)));
-            exprs.insert((0, at), std::sync::Arc::new(gridcraft_formula::parse(&text[1..]).unwrap()));
+            book.sheet_mut(0)
+                .unwrap()
+                .cells
+                .set(at, Cell::formula(Formula::new(&text)));
+            exprs.insert(
+                (0, at),
+                std::sync::Arc::new(gridcraft_formula::parse(&text[1..]).unwrap()),
+            );
         };
         // A1 reads A2, ..., A64 (the 64th formula deep) reads a wide range of formulas.
         for r in 1..64 {
@@ -1489,7 +1845,10 @@ pub(crate) mod tests {
         let mut pass = BookPass::new(&book, &exprs, &mut rng, 0.0);
         pass.calculate((0, CellRef::parse("A1").unwrap()));
         let total = (WIDTH * (WIDTH + 1)) as f64;
-        assert_eq!(pass.results.get(&(0, CellRef::parse("A1").unwrap())), Some(&Value::Number(total + 63.0)));
+        assert_eq!(
+            pass.results.get(&(0, CellRef::parse("A1").unwrap())),
+            Some(&Value::Number(total + 63.0))
+        );
         assert!(pass.cycles.is_empty());
         assert!(pass.suspensions <= 3, "{} suspensions", pass.suspensions);
     }
@@ -1497,10 +1856,15 @@ pub(crate) mod tests {
     /// For tests of `BookPass::visit_range`, which can't be reached from outside this module: the
     /// values it hands over for `range` while the formulas in `pending` (cell, formula) have not been
     /// calculated yet, or `None` when it declines the block.
-    pub(crate) fn probe_visit_range(book: &Workbook, pending: &[(&str, &str)], range: RangeRef) -> Option<Vec<Value>> {
+    pub(crate) fn probe_visit_range(
+        book: &Workbook,
+        pending: &[(&str, &str)],
+        range: RangeRef,
+    ) -> Option<Vec<Value>> {
         let mut exprs = HashMap::default();
         for (at, formula) in pending {
-            let expr = gridcraft_formula::parse(formula.strip_prefix('=').unwrap_or(formula)).ok()?;
+            let expr =
+                gridcraft_formula::parse(formula.strip_prefix('=').unwrap_or(formula)).ok()?;
             exprs.insert((0, CellRef::parse(at)?), std::sync::Arc::new(expr));
         }
 

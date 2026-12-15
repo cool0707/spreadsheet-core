@@ -15,7 +15,7 @@ pub(crate) const NAMES: [&str; 8] = [
 pub(crate) struct Transforms {
     /// The transforms the model reads, as places in [`NAMES`], in the order
     /// read.
-    order:              Vec<u8>,
+    order: Vec<u8>,
     /// The others.
     pub(crate) unknown: crate::tree::Unknown,
 }

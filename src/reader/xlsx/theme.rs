@@ -1,15 +1,9 @@
 use std::io;
 
-use quick_xml::{
-    Reader,
-    events::Event,
-};
+use quick_xml::{Reader, events::Event};
 
 use super::XlsxError;
-use crate::{
-    structs::drawing::Theme,
-    xml_read_loop,
-};
+use crate::{structs::drawing::Theme, xml_read_loop};
 
 pub(crate) fn read(store: &crate::structs::PartStore<'_>, path: &str) -> Result<Theme, XlsxError> {
     let mut data = Vec::new();

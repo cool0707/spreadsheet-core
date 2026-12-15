@@ -8,15 +8,25 @@
 use std::sync::Arc;
 
 use gridcraft_core::{CellRef, RangeRef, Value};
-use gridcraft_model::{Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticProps, PhoneticRun, PhoneticString, Sheet, StyleId, Table, TableColumn, Workbook};
+use gridcraft_model::{
+    Cell, DefinedName, FilterCriterion, Formula, NumFmt, PhoneticProps, PhoneticRun,
+    PhoneticString, Sheet, StyleId, Table, TableColumn, Workbook,
+};
 
 use crate::book::{BookRead, BookWrite};
 use crate::{Calc, Key};
 
 /// The table of the story, as the model has it. The engine reads its range, its header and
 /// totals rows and its columns.
-fn sales(name: &str, range: RangeRef, columns: &[&str], filter: Vec<(u32, FilterCriterion)>) -> Table {
-    let column = |name: &&str| TableColumn { name: name.to_string() };
+fn sales(
+    name: &str,
+    range: RangeRef,
+    columns: &[&str],
+    filter: Vec<(u32, FilterCriterion)>,
+) -> Table {
+    let column = |name: &&str| TableColumn {
+        name: name.to_string(),
+    };
     Table {
         name: name.to_string(),
         range,
@@ -55,23 +65,56 @@ pub fn range(s: &str) -> RangeRef {
 fn two_sheets() -> Workbook {
     let mut book = Workbook::new();
     book.sheets.push(Arc::new(Sheet::new("Data")));
-    let name = |name: &str, scope, formula: &str| DefinedName { name: name.into(), scope, formula: formula.into(), comment: String::new(), hidden: false };
-    book.names = vec![name("Rate", None, "0.5"), name("First", None, "$A$1"), name("Top", Some(1), "$A$2")];
+    let name = |name: &str, scope, formula: &str| DefinedName {
+        name: name.into(),
+        scope,
+        formula: formula.into(),
+        comment: String::new(),
+        hidden: false,
+    };
+    book.names = vec![
+        name("Rate", None, "0.5"),
+        name("First", None, "$A$1"),
+        name("Top", Some(1), "$A$2"),
+    ];
     book.calc.precision_as_displayed = true;
     book.source_path = Some(FILE.into());
-    let format = |book: &mut Workbook, code: &str| book.styles.derive(StyleId::DEFAULT, |s| s.num_fmt = NumFmt::new(code));
-    let (fixed, date, tenths) = (format(&mut book, "0.00"), format(&mut book, "yyyy/mm/dd"), format(&mut book, "0.0"));
-    let unlocked = book.styles.derive(StyleId::DEFAULT, |s| s.protection.locked = false);
-    let concealed = book.styles.derive(StyleId::DEFAULT, |s| s.protection.hidden = true);
+    let format = |book: &mut Workbook, code: &str| {
+        book.styles
+            .derive(StyleId::DEFAULT, |s| s.num_fmt = NumFmt::new(code))
+    };
+    let (fixed, date, tenths) = (
+        format(&mut book, "0.00"),
+        format(&mut book, "yyyy/mm/dd"),
+        format(&mut book, "0.0"),
+    );
+    let unlocked = book
+        .styles
+        .derive(StyleId::DEFAULT, |s| s.protection.locked = false);
+    let concealed = book
+        .styles
+        .derive(StyleId::DEFAULT, |s| s.protection.hidden = true);
     if let Some(sh) = book.sheet_mut(0) {
-        let filter = vec![(0, FilterCriterion::Values { values: vec!["a".into()], blanks: false })];
-        sh.tables.push(sales("Sales", range("O1:R5"), SALES, filter));
+        let filter = vec![(
+            0,
+            FilterCriterion::Values {
+                values: vec!["a".into()],
+                blanks: false,
+            },
+        )];
+        sh.tables
+            .push(sales("Sales", range("O1:R5"), SALES, filter));
         sh.merges.push(range("U1:V2"));
         sh.rows.entry(2).or_default().hidden = true;
         sh.rows.entry(7).or_default().hidden = true;
         sh.cols.entry(1).or_default().hidden = true;
         sh.cols.entry(2).or_default().size = Some(100.0);
-        for (c, style) in [("A1", fixed), ("B1", date), ("N1", tenths), ("A2", unlocked)] {
+        for (c, style) in [
+            ("A1", fixed),
+            ("B1", date),
+            ("N1", tenths),
+            ("A2", unlocked),
+        ] {
             sh.set_style(at(c), style);
         }
     }
@@ -87,24 +130,63 @@ impl Edit for Workbook {
         two_sheets()
     }
     fn put(&mut self, sheet: usize, at: CellRef, input: &str, array: Option<RangeRef>) {
-        let Some(sh) = self.sheet_mut(sheet) else { return };
+        let Some(sh) = self.sheet_mut(sheet) else {
+            return;
+        };
         // A cell keeps its format when its content is replaced.
         let style = sh.style_id(at);
         if input.is_empty() {
             sh.cells.remove(at);
         } else if input.starts_with('=') {
-            sh.cells.set(at, Cell { style, ..Cell::formula(Formula { array, ..Formula::new(input) }) });
+            sh.cells.set(
+                at,
+                Cell {
+                    style,
+                    ..Cell::formula(Formula {
+                        array,
+                        ..Formula::new(input)
+                    })
+                },
+            );
         } else {
-            sh.cells.set(at, Cell { style, ..Cell::value(input.parse().map_or_else(|_| Value::text(input), Value::Number)) });
+            sh.cells.set(
+                at,
+                Cell {
+                    style,
+                    ..Cell::value(
+                        input
+                            .parse()
+                            .map_or_else(|_| Value::text(input), Value::Number),
+                    )
+                },
+            );
         }
     }
     fn furigana(&mut self, sheet: usize, at: CellRef, reading: &str, hiragana: bool) {
-        let Some(sh) = self.sheet_mut(sheet) else { return };
-        let Some(Value::Text(text)) = sh.cell(at).map(|c| c.value.clone()) else { return };
-        let runs = vec![PhoneticRun { start: 0, end: text.encode_utf16().count() as u32, text: reading.into() }];
+        let Some(sh) = self.sheet_mut(sheet) else {
+            return;
+        };
+        let Some(Value::Text(text)) = sh.cell(at).map(|c| c.value.clone()) else {
+            return;
+        };
+        let runs = vec![PhoneticRun {
+            start: 0,
+            end: text.encode_utf16().count() as u32,
+            text: reading.into(),
+        }];
         // (With its phoneticPr, as Excel writes furigana.)
-        let props = Some(PhoneticProps { kind: hiragana.then(|| "Hiragana".into()), ..PhoneticProps::default() });
-        sh.phonetics.insert(at, PhoneticString { text: text.to_string(), runs, props });
+        let props = Some(PhoneticProps {
+            kind: hiragana.then(|| "Hiragana".into()),
+            ..PhoneticProps::default()
+        });
+        sh.phonetics.insert(
+            at,
+            PhoneticString {
+                text: text.to_string(),
+                runs,
+                props,
+            },
+        );
     }
 }
 
@@ -139,12 +221,26 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
         changes.dedup();
         let mut circular = calc.circular.clone();
         circular.sort();
-        steps.push((name, shown(book), format!("{changes:?} {circular:?} {}", calc.last_recalc_cells)));
+        steps.push((
+            name,
+            shown(book),
+            format!("{changes:?} {circular:?} {}", calc.last_recalc_cells),
+        ));
     };
     for r in 0..10u32 {
-        book.put(0, CellRef::new(r, 0), &format!("{}", (r * 7) % 10 + 1), None);
+        book.put(
+            0,
+            CellRef::new(r, 0),
+            &format!("{}", (r * 7) % 10 + 1),
+            None,
+        );
         book.put(0, CellRef::new(r, 1), &format!("{}", r + 1), None);
-        book.put(0, CellRef::new(r, 2), ["pear", "apple", "fig"][r as usize % 3], None);
+        book.put(
+            0,
+            CellRef::new(r, 2),
+            ["pear", "apple", "fig"][r as usize % 3],
+            None,
+        );
         book.put(1, CellRef::new(r, 0), &format!("{}", r * 100), None);
     }
     let formulas = [
@@ -159,7 +255,10 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
         ("D4", "=COUNTIF(A1:B10,\">3\")"),
         ("D5", "=SUM(Data!A:A)+MAX(Data!1:1)"),
         ("D6", "=SUBTOTAL(9,D1:D5)"),
-        ("D7", "=SUBTOTAL(9,D1:D6)&FORMULATEXT(D1)&ISFORMULA(D1)&ISFORMULA(A1)"),
+        (
+            "D7",
+            "=SUBTOTAL(9,D1:D6)&FORMULATEXT(D1)&ISFORMULA(D1)&ISFORMULA(A1)",
+        ),
         ("D8", "=VLOOKUP(\"fig\",C1:D10,2,FALSE)+MATCH(10,B1:B10,0)"),
         // Spills, and formulas that read them.
         ("F1", "=SEQUENCE(4,2)"),
@@ -198,9 +297,15 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
         ("D17", "=CELL(\"format\",A1)"),
         ("D18", "=CELL(\"format\",B1)&CELL(\"format\",C1)"),
         ("D19", "=CELL(\"protect\",A2)&CELL(\"protect\",A3)"),
-        ("D20", "=CELL(\"width\",B1)&\"/\"&CELL(\"width\",C1)&\"/\"&CELL(\"width\",D1)"),
+        (
+            "D20",
+            "=CELL(\"width\",B1)&\"/\"&CELL(\"width\",C1)&\"/\"&CELL(\"width\",D1)",
+        ),
         ("E17", "=CELL(\"filename\",Data!A1)"),
-        ("E18", "=IFERROR(FORMULATEXT(Data!C1),\"hidden\")&FORMULATEXT(D1)"),
+        (
+            "E18",
+            "=IFERROR(FORMULATEXT(Data!C1),\"hidden\")&FORMULATEXT(D1)",
+        ),
         ("E19", "=SHEETS()&SHEET(\"data\")&SHEET(Data!A1)"),
         // Two cells with the same text and furigana of their own, and a cell without.
         ("E20", "=PHONETIC(C21:C22)&PHONETIC(C1)"),
@@ -213,7 +318,16 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
     ];
     for (r, item) in ["Item", "a", "b", "c", "d"].into_iter().enumerate() {
         book.put(0, CellRef::new(r as u32, 14), item, None);
-        book.put(0, CellRef::new(r as u32, 15), &if r == 0 { "Price".to_string() } else { format!("{}", r * 10) }, None);
+        book.put(
+            0,
+            CellRef::new(r as u32, 15),
+            &if r == 0 {
+                "Price".to_string()
+            } else {
+                format!("{}", r * 10)
+            },
+            None,
+        );
     }
     book.put(0, at("Q1"), "Double", None);
     book.put(0, at("R1"), "Note", None);
@@ -226,11 +340,21 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
         book.put(0, at(c), f, None);
     }
     book.put(0, at("J2"), "50", None);
-    book.put(0, at("M1"), "=A1:A3*2", Some(RangeRef::new(at("M1"), at("M4"))));
+    book.put(
+        0,
+        at("M1"),
+        "=A1:A3*2",
+        Some(RangeRef::new(at("M1"), at("M4"))),
+    );
     book.put(1, at("C1"), "=SUM(Sheet1!F1#)", None);
     book.put(1, at("C3"), "=TRANSPOSE(Sheet1!F1:G2)", None);
     // An array with blank cells in it (they are spilled too), and one that would spill over it.
-    book.put(1, at("F8"), "=PIVOTBY(Sheet1!C1:C10,Sheet1!B1:B10,Sheet1!A1:A10,SUM)", None);
+    book.put(
+        1,
+        at("F8"),
+        "=PIVOTBY(Sheet1!C1:C10,Sheet1!B1:B10,Sheet1!A1:A10,SUM)",
+        None,
+    );
     book.put(1, at("E9"), "=SEQUENCE(1,3)", None);
     calc.changes = Some(Vec::new());
     calc.recalc_all(&mut book);
@@ -246,7 +370,10 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
     calc.cells_changed(&mut book, &[(0, at("F1")), (0, at("J2")), (0, at("K1"))]);
     snap("spills", &book, &mut calc);
     // A paste of more cells than the spill areas are walked for, one of them into a spill.
-    let pasted: Vec<Key> = (0..20u32).map(|i| (0, CellRef::new(12 + i / 10, i % 10))).chain([(0, at("I4"))]).collect();
+    let pasted: Vec<Key> = (0..20u32)
+        .map(|i| (0, CellRef::new(12 + i / 10, i % 10)))
+        .chain([(0, at("I4"))])
+        .collect();
     for k in &pasted {
         book.put(k.0, k.1, "3", None);
     }
@@ -257,7 +384,10 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
     book.put(0, at("I4"), "", None);
     book.put(0, at("L2"), "5", None);
     book.put(1, at("A3"), "1", None);
-    calc.cells_changed(&mut book, &[(0, at("I1")), (0, at("I4")), (0, at("L2")), (1, at("A3"))]);
+    calc.cells_changed(
+        &mut book,
+        &[(0, at("I1")), (0, at("I4")), (0, at("L2")), (1, at("A3"))],
+    );
     snap("constants", &book, &mut calc);
     // A value entered again as it was: the arrays that read it are laid out as before, blanks
     // and all, so nothing is reported as changed.
@@ -267,8 +397,16 @@ pub fn story<B: Edit>() -> Vec<(&'static str, Vec<(usize, String, Value)>, Strin
     // Everything again, from the spills laid out so far.
     calc.recalc_all(&mut book);
     snap("all again", &book, &mut calc);
-    let probe = Calc::new().evaluate(&book, 1, at("E5"), "=SUM(Sheet1!F1#)+Sheet1!D1+A3+ROWS(C3#)");
-    steps.push(("evaluate", vec![(1, "E5".to_string(), probe)], String::new()));
+    let probe = Calc::new().evaluate(
+        &book,
+        1,
+        at("E5"),
+        "=SUM(Sheet1!F1#)+Sheet1!D1+A3+ROWS(C3#)",
+    );
+    steps.push((
+        "evaluate",
+        vec![(1, "E5".to_string(), probe)],
+        String::new(),
+    ));
     steps
 }
-

@@ -94,7 +94,11 @@ pub trait BookRead: crate::BookInfo {
 
     /// Calls `f` with each stored cell of the sheet, until it returns `false`.
     fn walk_sheet(&self, sheet: usize, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) {
-        self.walk(sheet, RangeRef::new(CellRef::new(0, 0), CellRef::new(MAX_ROWS - 1, MAX_COLS - 1)), f);
+        self.walk(
+            sheet,
+            RangeRef::new(CellRef::new(0, 0), CellRef::new(MAX_ROWS - 1, MAX_COLS - 1)),
+            f,
+        );
     }
 
     /// The smallest range that holds every stored cell and every spill area of the sheet. `None`:
@@ -107,7 +111,12 @@ pub trait BookRead: crate::BookInfo {
 
     /// Calls `f` with each spilled value inside `range`, the empty ones too, until it returns
     /// `false`. The cost should follow the values inside the range, not all the sheet has.
-    fn walk_spilled(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool);
+    fn walk_spilled(
+        &self,
+        sheet: usize,
+        range: RangeRef,
+        f: &mut dyn FnMut(CellRef, &Value) -> bool,
+    );
 
     /// The spill area of the formula at `anchor`. `None`: it spills nothing.
     fn spill_area(&self, sheet: usize, anchor: CellRef) -> Option<RangeRef>;
@@ -121,7 +130,10 @@ pub trait BookRead: crate::BookInfo {
 
     /// What the cell shows: the value stored there, or else the one spilled into it.
     fn value(&self, sheet: usize, c: CellRef) -> Value {
-        let own = with_cell(self, sheet, c, |v| (!v.value.is_empty() || v.formula.is_some()).then(|| v.value.clone())).flatten();
+        let own = with_cell(self, sheet, c, |v| {
+            (!v.value.is_empty() || v.formula.is_some()).then(|| v.value.clone())
+        })
+        .flatten();
         own.or_else(|| self.spilled(sheet, c)).unwrap_or_default()
     }
 
@@ -178,7 +190,12 @@ pub trait BookWrite: BookRead {
 
 /// Runs `f` on the cell stored at `c` ([`BookRead::cell`], with a result). `None`: no cell is
 /// stored there.
-pub fn with_cell<B: BookRead + ?Sized, R>(book: &B, sheet: usize, c: CellRef, f: impl FnOnce(CellView<'_>) -> R) -> Option<R> {
+pub fn with_cell<B: BookRead + ?Sized, R>(
+    book: &B,
+    sheet: usize,
+    c: CellRef,
+    f: impl FnOnce(CellView<'_>) -> R,
+) -> Option<R> {
     let (mut f, mut out) = (Some(f), None);
     book.cell(sheet, c, &mut |view| {
         if let Some(f) = f.take() {
@@ -201,7 +218,10 @@ pub(crate) fn spill_looks() -> usize {
 }
 
 fn view(cell: &Cell) -> CellView<'_> {
-    CellView { value: &cell.value, formula: cell.formula.as_deref().map(|f| f as &dyn FormulaData) }
+    CellView {
+        value: &cell.value,
+        formula: cell.formula.as_deref().map(|f| f as &dyn FormulaData),
+    }
 }
 
 /// The model's own workbook holds the cells in its sheets: a cell store, a map of the spilled
@@ -215,7 +235,12 @@ impl BookRead for Workbook {
     }
 
     #[inline]
-    fn walk(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) {
+    fn walk(
+        &self,
+        sheet: usize,
+        range: RangeRef,
+        f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool,
+    ) {
         let Some(sh) = self.sheet(sheet) else { return };
         for (c, cell) in sh.cells.iter_range(range) {
             if !f(c, view(cell)) {
@@ -246,7 +271,12 @@ impl BookRead for Workbook {
     /// each row is looked up on its own; otherwise one ordered scan visits each spilled value at
     /// most once.
     #[inline]
-    fn walk_spilled(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
+    fn walk_spilled(
+        &self,
+        sheet: usize,
+        range: RangeRef,
+        f: &mut dyn FnMut(CellRef, &Value) -> bool,
+    ) {
         let Some(sh) = self.sheet(sheet) else { return };
         if sh.spill.is_empty() {
             return;
@@ -257,7 +287,9 @@ impl BookRead for Workbook {
             // Nothing between the first and the last cell of the range: no row has any.
             if range.height() == 1 || sh.spill.range(range.start..=range.end).next().is_some() {
                 'rows: for row in range.start.row..=range.end.row {
-                    for (c, v) in sh.spill.range(CellRef::new(row, range.start.col)..=CellRef::new(row, range.end.col)) {
+                    for (c, v) in sh.spill.range(
+                        CellRef::new(row, range.start.col)..=CellRef::new(row, range.end.col),
+                    ) {
                         _seen += 1;
                         if !f(*c, v) {
                             break 'rows;
@@ -310,16 +342,21 @@ impl BookWrite for Workbook {
     }
 
     fn set_formula(&mut self, sheet: usize, c: CellRef, formula: Formula) -> bool {
-        let Some(cell) = self.sheet_mut(sheet).and_then(|s| s.cells.get_mut(c)) else { return false };
+        let Some(cell) = self.sheet_mut(sheet).and_then(|s| s.cells.get_mut(c)) else {
+            return false;
+        };
         cell.formula = Some(Arc::new(formula));
         true
     }
 
     fn set_spill(&mut self, sheet: usize, anchor: CellRef, area: RangeRef, values: &Array) {
-        let Some(sh) = self.sheet_mut(sheet) else { return };
+        let Some(sh) = self.sheet_mut(sheet) else {
+            return;
+        };
         for (index, cell) in area.iter().enumerate() {
             if cell != anchor {
-                sh.spill.insert(cell, values.data.get(index).cloned().unwrap_or_default());
+                sh.spill
+                    .insert(cell, values.data.get(index).cloned().unwrap_or_default());
             }
         }
         sh.spill_ranges.insert(anchor, area);
@@ -334,7 +371,9 @@ impl BookWrite for Workbook {
 
     fn clear_spills(&mut self, sheet: usize) {
         // Not through `sheet_mut` when there is nothing to remove: it copies a shared sheet.
-        if self.sheet(sheet).is_some_and(|s| !s.spill_ranges.is_empty() || !s.spill.is_empty())
+        if self
+            .sheet(sheet)
+            .is_some_and(|s| !s.spill_ranges.is_empty() || !s.spill.is_empty())
             && let Some(sh) = self.sheet_mut(sheet)
         {
             sh.spill.clear();

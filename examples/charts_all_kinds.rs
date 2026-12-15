@@ -7,17 +7,10 @@
 use gridcraft_core::RangeRef;
 use umya_spreadsheet::{
     drawingml::{
-        chart_spec::{
-            ChartKind,
-            ChartSpec,
-            ChartTitle,
-        },
+        chart_spec::{ChartKind, ChartSpec, ChartTitle},
         sizes::Sizes,
     },
-    structs::drawing::spreadsheet::{
-        ObjectName,
-        ObjectPlace,
-    },
+    structs::drawing::spreadsheet::{ObjectName, ObjectPlace},
 };
 
 fn main() {
@@ -58,8 +51,8 @@ fn main() {
         let place = ObjectPlace::Cells {
             from_col: col,
             from_row: row,
-            to_col:   col + 7,
-            to_row:   row + 15,
+            to_col: col + 7,
+            to_row: row + 15,
         };
         let name = ObjectName::Given(kind.name().to_string());
         book.add_chart(0, &sizes, &spec, Some(place), name, "ja-JP")

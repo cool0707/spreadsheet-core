@@ -15,18 +15,12 @@
 
 use std::{
     collections::BTreeMap,
-    io::{
-        Cursor,
-        Read,
-    },
+    io::{Cursor, Read},
 };
 
 use umya_spreadsheet::{
     reader,
-    tree::{
-        ReadOptions,
-        Tree,
-    },
+    tree::{ReadOptions, Tree},
     writer,
 };
 

@@ -5,15 +5,9 @@
 use std::io::Cursor;
 
 use umya_spreadsheet::{
-    DefinedName,
-    Workbook,
-    command::{
-        BookPart,
-        Command,
-        SheetPart,
-    },
-    reader,
-    writer,
+    DefinedName, Workbook,
+    command::{BookPart, Command, SheetPart},
+    reader, writer,
 };
 
 fn write(book: &Workbook) -> Vec<u8> {
@@ -122,14 +116,8 @@ fn a_group_that_fails_leaves_the_workbook_as_it_was() {
     let before = write(&book);
     let cmd = Command::Group(vec![
         book.cells_now(0, &[(5, 5)]).unwrap(),
-        Command::TakeSheet {
-            at:    0,
-            names: None,
-        },
-        Command::TakeSheet {
-            at:    9,
-            names: None,
-        },
+        Command::TakeSheet { at: 0, names: None },
+        Command::TakeSheet { at: 9, names: None },
     ]);
     book.sheet_mut(0).unwrap().cell_mut("E5").set_value("x");
     let made = write(&book);

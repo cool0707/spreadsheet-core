@@ -2,41 +2,25 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    super::super::Int64Value,
-    EffectColor,
-    PresetColor,
-    RgbColorModelHex,
-    SchemeColor,
-};
+use super::{super::super::Int64Value, EffectColor, PresetColor, RgbColorModelHex, SchemeColor};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        xml_read_loop,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    reader::driver::{get_attribute, xml_read_loop},
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Glow {
-    radius:              Int64Value,
-    preset_color:        Option<Box<PresetColor>>,
-    scheme_color:        Option<Box<SchemeColor>>,
+    radius: Int64Value,
+    preset_color: Option<Box<PresetColor>>,
+    scheme_color: Option<Box<SchemeColor>>,
     rgb_color_model_hex: Option<Box<RgbColorModelHex>>,
     /// The attributes and colors (`a:sysClr`, …) the struct does not
     /// model, as read.
-    unknown:             crate::tree::Unknown,
+    unknown: crate::tree::Unknown,
 }
 
 impl Glow {
@@ -88,9 +72,9 @@ impl Glow {
     /// Its color, to change it.
     pub(crate) fn color_mut(&mut self) -> EffectColor<'_> {
         EffectColor {
-            preset:  &mut self.preset_color,
-            scheme:  &mut self.scheme_color,
-            rgb:     &mut self.rgb_color_model_hex,
+            preset: &mut self.preset_color,
+            scheme: &mut self.scheme_color,
+            rgb: &mut self.rgb_color_model_hex,
             unknown: &mut self.unknown,
         }
     }

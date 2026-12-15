@@ -47,7 +47,8 @@ impl Shapes {
         }
         list.push((Arc::downgrade(tree), at));
         if self.known.len() > 2 * self.swept + 1024 {
-            self.known.retain(|_, l| l.iter().any(|(t, _)| t.strong_count() > 0));
+            self.known
+                .retain(|_, l| l.iter().any(|(t, _)| t.strong_count() > 0));
             self.swept = self.known.len();
         }
     }
@@ -73,7 +74,9 @@ mod tests {
     #[test]
     fn formulas_of_one_shape_share_a_tree_and_read_as_their_own() {
         let mut shapes = Shapes::default();
-        let mut column: Vec<Formula> = (2..=50).map(|r| Formula::new(&format!("=IF(D{r}>$A$1,D{r}*E{r},SUM(D$2:D{r}))"))).collect();
+        let mut column: Vec<Formula> = (2..=50)
+            .map(|r| Formula::new(&format!("=IF(D{r}>$A$1,D{r}*E{r},SUM(D$2:D{r}))")))
+            .collect();
         for (i, f) in column.iter_mut().enumerate() {
             shapes.share(f, CellRef::new(i as u32 + 1, 5));
         }
@@ -82,7 +85,13 @@ mod tests {
         for (i, f) in column.iter().enumerate() {
             let r = i + 2;
             assert!(Arc::ptr_eq(f.expr.as_ref().unwrap(), &first));
-            assert_eq!(f.shift, Shift { rows: i as i32, cols: 0 });
+            assert_eq!(
+                f.shift,
+                Shift {
+                    rows: i as i32,
+                    cols: 0
+                }
+            );
             // The formula reads as before: its text, and its tree for those who ask for it.
             let own = Formula::new(&format!("=IF(D{r}>$A$1,D{r}*E{r},SUM(D$2:D{r}))"));
             assert_eq!(f.text, own.text);

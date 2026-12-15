@@ -2,23 +2,13 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    super::EnumValue,
-    PresetLineDashValues,
-};
+use super::{super::EnumValue, PresetLineDashValues};
 use crate::{
-    reader::driver::{
-        get_attribute,
-        xml_read_loop,
-    },
+    reader::driver::{get_attribute, xml_read_loop},
     writer::driver::write_start_tag,
 };
 

@@ -3,35 +3,18 @@
 //! charts gives them (which Excel insists on), reads back as the same spec,
 //! holds the values of the model's cells, and survives the file.
 
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
 use gridcraft_core::RangeRef;
 use umya_spreadsheet::{
     Workbook,
     drawingml::{
-        chart_spec::{
-            Categories,
-            ChartKind,
-            ChartSeries,
-            ChartSpec,
-            ChartTitle,
-            SeriesName,
-        },
+        chart_spec::{Categories, ChartKind, ChartSeries, ChartSpec, ChartTitle, SeriesName},
         sizes::Sizes,
     },
-    new_file,
-    reader,
-    structs::drawing::spreadsheet::{
-        ObjectName,
-        ObjectPlace,
-    },
-    tree::{
-        Element,
-        Tree,
-    },
+    new_file, reader,
+    structs::drawing::spreadsheet::{ObjectName, ObjectPlace},
+    tree::{Element, Tree},
     writer,
 };
 
@@ -506,9 +489,9 @@ fn the_series_of_a_source() {
     assert_eq!(
         spec.series[0],
         ChartSeries {
-            name:  Some(SeriesName::Cells("Sheet1!$B$1".to_string())),
-            cats:  Some(Categories::Cells("Sheet1!$A$2:$A$5".to_string())),
-            vals:  "Sheet1!$B$2:$B$5".to_string(),
+            name: Some(SeriesName::Cells("Sheet1!$B$1".to_string())),
+            cats: Some(Categories::Cells("Sheet1!$A$2:$A$5".to_string())),
+            vals: "Sheet1!$B$2:$B$5".to_string(),
             sizes: None,
         }
     );
@@ -517,9 +500,9 @@ fn the_series_of_a_source() {
     assert_eq!(
         spec.series[1],
         ChartSeries {
-            name:  Some(SeriesName::Cells("Sheet1!$A$3".to_string())),
-            cats:  Some(Categories::Cells("Sheet1!$B$1:$E$1".to_string())),
-            vals:  "Sheet1!$B$3:$E$3".to_string(),
+            name: Some(SeriesName::Cells("Sheet1!$A$3".to_string())),
+            cats: Some(Categories::Cells("Sheet1!$B$1:$E$1".to_string())),
+            vals: "Sheet1!$B$3:$E$3".to_string(),
             sizes: None,
         }
     );
@@ -535,15 +518,15 @@ fn the_series_of_a_source() {
         spec.series,
         vec![
             ChartSeries {
-                name:  None,
-                cats:  Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
-                vals:  "Sheet1!$C$2:$C$5".to_string(),
+                name: None,
+                cats: Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
+                vals: "Sheet1!$C$2:$C$5".to_string(),
                 sizes: Some("Sheet1!$D$2:$D$5".to_string()),
             },
             ChartSeries {
-                name:  None,
-                cats:  Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
-                vals:  "Sheet1!$E$2:$E$5".to_string(),
+                name: None,
+                cats: Some(Categories::Cells("Sheet1!$B$2:$B$5".to_string())),
+                vals: "Sheet1!$E$2:$E$5".to_string(),
                 sizes: None,
             },
         ]
@@ -609,8 +592,8 @@ fn a_chart_put_on_a_sheet_is_in_the_file_and_changed() {
     let place = ObjectPlace::Cells {
         from_col: 6,
         from_row: 1,
-        to_col:   12,
-        to_row:   14,
+        to_col: 12,
+        to_row: 14,
     };
     let id = book
         .add_chart(

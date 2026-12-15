@@ -1,14 +1,7 @@
 //! Explicit zero print margins must survive an XLSX round trip.
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
+use umya_spreadsheet::{reader, writer};
 
 #[test]
 fn explicit_zero_margins_survive_round_trip() {

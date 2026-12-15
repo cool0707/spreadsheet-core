@@ -2,16 +2,9 @@
 //! prefixes than Office's (and the drawing's namespace as the default one)
 //! are read into the model as they are with Office's, and written alike.
 
-use std::io::{
-    Cursor,
-    Read,
-    Write,
-};
+use std::io::{Cursor, Read, Write};
 
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
+use umya_spreadsheet::{reader, writer};
 
 /// The file with each part passed through `edit` (the binary parts as they
 /// are).

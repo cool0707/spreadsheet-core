@@ -58,7 +58,12 @@ enum Cover {
     Seen { range: RangeRef, formulas: bool },
     /// The rows from `top` that `block` holds; `grows` when the rows below are added as ranges
     /// read them (columns with formulas).
-    Kept { block: Arc<Block>, top: u32, grows: bool, grown: u8 },
+    Kept {
+        block: Arc<Block>,
+        top: u32,
+        grows: bool,
+        grown: u8,
+    },
     /// Not kept in this pass.
     No,
 }
@@ -147,7 +152,11 @@ impl Blocks {
         if self.seen.len() >= MAX_SEEN {
             self.seen.clear();
         }
-        if self.seen.insert(key) { Known::First } else { Known::Again }
+        if self.seen.insert(key) {
+            Known::First
+        } else {
+            Known::Again
+        }
     }
 
     pub(super) fn keep(&mut self, sheet: usize, range: RangeRef, block: &Arc<Block>) {
@@ -159,7 +168,11 @@ impl Blocks {
             self.kept.clear();
             self.cells = 0;
         }
-        if self.kept.insert((sheet, range), Arc::clone(block)).is_none() {
+        if self
+            .kept
+            .insert((sheet, range), Arc::clone(block))
+            .is_none()
+        {
             self.cells += cells;
             #[cfg(test)]
             KEPT.with(|k| k.set(k.get() + 1));
@@ -176,21 +189,46 @@ impl Blocks {
         match self.covers.get(&strip) {
             None => {
                 if self.covers.len() < MAX_SEEN {
-                    self.covers.insert(strip, Cover::Seen { range, formulas: false });
+                    self.covers.insert(
+                        strip,
+                        Cover::Seen {
+                            range,
+                            formulas: false,
+                        },
+                    );
                 }
                 Covered::No
             }
             // The same range again is a kept block (`known`).
             Some(Cover::Seen { range: r, .. }) if *r == range => Covered::No,
-            Some(Cover::Seen { formulas, .. }) => Covered::Build { formulas: *formulas },
+            Some(Cover::Seen { formulas, .. }) => Covered::Build {
+                formulas: *formulas,
+            },
             Some(Cover::No) => Covered::No,
-            Some(Cover::Kept { block, top, grows, grown }) => {
+            Some(Cover::Kept {
+                block,
+                top,
+                grows,
+                grown,
+            }) => {
                 let end = *top as usize + block.array().rows;
-                let window =
-                    (range.start.row >= *top).then(|| Window::of(Arc::clone(block), (range.start.row - top) as usize, range.height() as usize)).flatten();
+                let window = (range.start.row >= *top)
+                    .then(|| {
+                        Window::of(
+                            Arc::clone(block),
+                            (range.start.row - top) as usize,
+                            range.height() as usize,
+                        )
+                    })
+                    .flatten();
                 match window {
                     Some(w) => Covered::Window(w),
-                    None if *grows && range.start.row >= *top && range.start.row as usize <= end => Covered::Extend { end: end as u32 },
+                    None if *grows
+                        && range.start.row >= *top
+                        && range.start.row as usize <= end =>
+                    {
+                        Covered::Extend { end: end as u32 }
+                    }
                     None if *grown < MAX_GROWN => Covered::Build { formulas: *grows },
                     None => Covered::No,
                 }
@@ -209,12 +247,37 @@ impl Blocks {
 
     /// Keeps `block`, the rows from `top`, as the cover of the columns of `range`; the rows below
     /// are added to it as ranges read them when `grows`.
-    pub(super) fn keep_cover(&mut self, sheet: usize, range: RangeRef, block: &Arc<Block>, top: u32, grows: bool) {
+    pub(super) fn keep_cover(
+        &mut self,
+        sheet: usize,
+        range: RangeRef,
+        block: &Arc<Block>,
+        top: u32,
+        grows: bool,
+    ) {
         let cells = block.array().data.len() as u64;
-        let old = self.covers.insert((sheet, range.start.col, range.end.col), Cover::Kept { block: Arc::clone(block), top, grows, grown: 0 });
-        if let Some(Cover::Kept { block: before, grown, .. }) = old {
-            self.cover_cells = self.cover_cells.saturating_sub(before.array().data.len() as u64);
-            if let Some(Cover::Kept { grown: g, .. }) = self.covers.get_mut(&(sheet, range.start.col, range.end.col)) {
+        let old = self.covers.insert(
+            (sheet, range.start.col, range.end.col),
+            Cover::Kept {
+                block: Arc::clone(block),
+                top,
+                grows,
+                grown: 0,
+            },
+        );
+        if let Some(Cover::Kept {
+            block: before,
+            grown,
+            ..
+        }) = old
+        {
+            self.cover_cells = self
+                .cover_cells
+                .saturating_sub(before.array().data.len() as u64);
+            if let Some(Cover::Kept { grown: g, .. }) =
+                self.covers
+                    .get_mut(&(sheet, range.start.col, range.end.col))
+            {
                 *g = grown + 1;
             }
         }
@@ -226,8 +289,22 @@ impl Blocks {
     /// Adds the rows `from..` (`data`, row by row) to the cover of the columns of `range`, which
     /// grows, and gives the window of `range`. `None`: the cover is gone or doesn't reach `from`
     /// (the rows read on the way may have done something to it).
-    pub(super) fn extend_cover(&mut self, sheet: usize, range: RangeRef, from: u32, data: Vec<Value>) -> Option<Window> {
-        let Some(Cover::Kept { block, top, grows: true, .. }) = self.covers.get_mut(&(sheet, range.start.col, range.end.col)) else {
+    pub(super) fn extend_cover(
+        &mut self,
+        sheet: usize,
+        range: RangeRef,
+        from: u32,
+        data: Vec<Value>,
+    ) -> Option<Window> {
+        let Some(Cover::Kept {
+            block,
+            top,
+            grows: true,
+            ..
+        }) = self
+            .covers
+            .get_mut(&(sheet, range.start.col, range.end.col))
+        else {
             return None;
         };
         let (top, cols) = (*top, block.array().cols.max(1));
@@ -253,12 +330,19 @@ impl Blocks {
             #[cfg(test)]
             EXTENDED.with(|k| k.set(k.get() + 1));
         }
-        Window::of(Arc::clone(block), range.start.row.checked_sub(top)? as usize, range.height() as usize)
+        Window::of(
+            Arc::clone(block),
+            range.start.row.checked_sub(top)? as usize,
+            range.height() as usize,
+        )
     }
 
     /// The columns of `range` hold formulas: a cover of them is of the rows ranges read.
     pub(super) fn has_formulas(&mut self, sheet: usize, range: RangeRef) {
-        if let Some(Cover::Seen { formulas, .. }) = self.covers.get_mut(&(sheet, range.start.col, range.end.col)) {
+        if let Some(Cover::Seen { formulas, .. }) =
+            self.covers
+                .get_mut(&(sheet, range.start.col, range.end.col))
+        {
             *formulas = true;
         }
     }

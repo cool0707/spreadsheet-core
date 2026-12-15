@@ -18,25 +18,46 @@ pub struct Parsed {
 /// stays text. A leading apostrophe forces text.
 pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
     if s.is_empty() {
-        return Parsed { value: Value::Empty, format: None };
+        return Parsed {
+            value: Value::Empty,
+            format: None,
+        };
     }
     if let Some(rest) = s.strip_prefix('\'') {
-        return Parsed { value: Value::text(rest), format: None };
+        return Parsed {
+            value: Value::text(rest),
+            format: None,
+        };
     }
     let t = s.trim();
     if t.eq_ignore_ascii_case("TRUE") {
-        return Parsed { value: Value::Bool(true), format: None };
+        return Parsed {
+            value: Value::Bool(true),
+            format: None,
+        };
     }
     if t.eq_ignore_ascii_case("FALSE") {
-        return Parsed { value: Value::Bool(false), format: None };
+        return Parsed {
+            value: Value::Bool(false),
+            format: None,
+        };
     }
     if let Some(e) = CellError::parse(t) {
-        return Parsed { value: Value::Error(e), format: None };
+        return Parsed {
+            value: Value::Error(e),
+            format: None,
+        };
     }
     if let Some((n, f)) = parse_numeric(t, sys) {
-        return Parsed { value: Value::number(n), format: f };
+        return Parsed {
+            value: Value::number(n),
+            format: f,
+        };
     }
-    Parsed { value: Value::text(s), format: None }
+    Parsed {
+        value: Value::text(s),
+        format: None,
+    }
 }
 
 /// Numeric text as arithmetic coerces it ("1,000", "50%", "$3", "1/2/2020", "10:00").
@@ -59,7 +80,9 @@ pub fn starts_formula(input: &str) -> bool {
         || (input.len() > 1
             && input.starts_with(['+', '-'])
             && parse_number_text(input).is_none()
-            && !input.strip_prefix('+').is_some_and(|time| time.contains(':') && parse_number_text(time).is_some()))
+            && !input
+                .strip_prefix('+')
+                .is_some_and(|time| time.contains(':') && parse_number_text(time).is_some()))
 }
 
 /// Text that Excel's "Number Stored as Text" check flags: it would be a number if typed (signs,
@@ -69,7 +92,14 @@ pub fn number_stored_as_text(s: &str) -> Option<f64> {
     let t = s.trim();
     // The same parentheses typed entry reads, accounting forms included: `$(5)`, `(5)%`.
     match parenthesized(t) {
-        Some(inner) if inner.strip_prefix('$').map_or(inner.as_str(), str::trim_start).starts_with(['-', '+', '(']) => None,
+        Some(inner)
+            if inner
+                .strip_prefix('$')
+                .map_or(inner.as_str(), str::trim_start)
+                .starts_with(['-', '+', '(']) =>
+        {
+            None
+        }
         Some(inner) => parse_plain(&inner).map(|(n, _)| -n),
         None => parse_plain(t).map(|(n, _)| n),
     }
@@ -79,7 +109,11 @@ fn parse_numeric(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)
     // Parenthesised negatives: (100) = -100, and the accounting forms `$(100)` and `(5)%`.
     if let Some(inner) = parenthesized(t) {
         // Excel reads no sign and no nested parentheses inside: `(-5)`, `($-5)`, `((5))`.
-        if inner.strip_prefix('$').map_or(inner.as_str(), str::trim_start).starts_with(['-', '+', '(']) {
+        if inner
+            .strip_prefix('$')
+            .map_or(inner.as_str(), str::trim_start)
+            .starts_with(['-', '+', '('])
+        {
             return None;
         }
         let r = parse_plain(&inner).or_else(|| parse_fraction(&inner).map(|n| (n, Some("# ?/?"))));
@@ -167,7 +201,10 @@ fn parse_plain(t: &str) -> Option<(f64, Option<&'static str>)> {
         s.to_string()
     };
     let b = digits.as_bytes();
-    if !b.iter().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-')) {
+    if !b
+        .iter()
+        .all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-'))
+    {
         return None;
     }
     if !b.first().is_some_and(|c| c.is_ascii_digit() || *c == b'.') {
@@ -185,13 +222,21 @@ fn parse_plain(t: &str) -> Option<(f64, Option<&'static str>)> {
         n = -n;
     }
     let fmt = if currency {
-        Some(if digits.contains('.') { "\"$\"#,##0.00" } else { "\"$\"#,##0" })
+        Some(if digits.contains('.') {
+            "\"$\"#,##0.00"
+        } else {
+            "\"$\"#,##0"
+        })
     } else if percent {
         Some(if digits.contains('.') { "0.00%" } else { "0%" })
     } else if sci {
         Some("0.00E+00")
     } else if has_sep {
-        Some(if digits.contains('.') { "#,##0.00" } else { "#,##0" })
+        Some(if digits.contains('.') {
+            "#,##0.00"
+        } else {
+            "#,##0"
+        })
     } else {
         None
     };
@@ -236,7 +281,10 @@ fn month_from_name(s: &str) -> Option<u32> {
     if l.len() < 3 {
         return None;
     }
-    MONTHS.iter().position(|m| m.to_ascii_lowercase().starts_with(&l)).map(|i| i as u32 + 1)
+    MONTHS
+        .iter()
+        .position(|m| m.to_ascii_lowercase().starts_with(&l))
+        .map(|i| i as u32 + 1)
 }
 
 /// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM.
@@ -244,8 +292,12 @@ fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     let t = t.trim();
     let lower = t.to_ascii_lowercase();
     // AM/PM only after a space, as Excel reads it (`7 a` is 7:00 AM, `7a` and `7:00am` text).
-    let spaced = |b: &str| b.ends_with(char::is_whitespace).then(|| b.trim().to_string());
-    let (body, ampm) = if let Some(b) = lower.strip_suffix("am").or_else(|| lower.strip_suffix('a')) {
+    let spaced = |b: &str| {
+        b.ends_with(char::is_whitespace)
+            .then(|| b.trim().to_string())
+    };
+    let (body, ampm) = if let Some(b) = lower.strip_suffix("am").or_else(|| lower.strip_suffix('a'))
+    {
         (spaced(b)?, Some(false))
     } else if let Some(b) = lower.strip_suffix("pm").or_else(|| lower.strip_suffix('p')) {
         (spaced(b)?, Some(true))
@@ -301,12 +353,20 @@ fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
             return valid_ymd(sys, y, m, d).map(|s| (s, "yyyy-mm-dd"));
         }
         if let (Some(m), Some(d), Some(y)) = (num(a), num(b), num(c)) {
-            let y = if c.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
+            let y = if c.len() <= 2 {
+                if y < 30 { 2000 + y } else { 1900 + y }
+            } else {
+                y
+            };
             return valid_ymd(sys, y, m, d).map(|s| (s, "m/d/yyyy"));
         }
         // 4-Mar-2026
         if let (Some(d), Some(m), Some(y)) = (num(a), month_from_name(b), num(c)) {
-            let y = if c.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
+            let y = if c.len() <= 2 {
+                if y < 30 { 2000 + y } else { 1900 + y }
+            } else {
+                y
+            };
             return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
         }
     }
@@ -328,7 +388,11 @@ fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
             return valid_ymd(sys, current_year(), m as i64, d).map(|s| (s, "d-mmm"));
         }
         if let (Some(m), Some(y)) = (month_from_name(a), num(b)) {
-            let y = if b.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
+            let y = if b.len() <= 2 {
+                if y < 30 { 2000 + y } else { 1900 + y }
+            } else {
+                y
+            };
             return valid_ymd(sys, y, m as i64, 1).map(|s| (s, "mmm-yy"));
         }
     }
@@ -336,12 +400,22 @@ fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
     let words: Vec<&str> = t.split([' ', ',']).filter(|w| !w.is_empty()).collect();
     if words.len() == 3 {
         // Two-digit years follow the same 2029 rule as the dashed forms above.
-        let expand = |w: &str, y: i64| if w.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
-        if let (Some(m), Some(d), Some(y)) = (month_from_name(words[0]), num(words[1]), num(words[2])) {
+        let expand = |w: &str, y: i64| {
+            if w.len() <= 2 {
+                if y < 30 { 2000 + y } else { 1900 + y }
+            } else {
+                y
+            }
+        };
+        if let (Some(m), Some(d), Some(y)) =
+            (month_from_name(words[0]), num(words[1]), num(words[2]))
+        {
             let y = expand(words[2], y);
             return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
         }
-        if let (Some(d), Some(m), Some(y)) = (num(words[0]), month_from_name(words[1]), num(words[2])) {
+        if let (Some(d), Some(m), Some(y)) =
+            (num(words[0]), month_from_name(words[1]), num(words[2]))
+        {
             let y = expand(words[2], y);
             return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
         }
@@ -395,7 +469,9 @@ fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>
         if b.len() > 36 || !bytes.first().is_some_and(u8::is_ascii_digit) || !b.contains(':') {
             continue;
         }
-        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys)), parse_time(b)) {
+        if let (Some((d, _)), Some((tf, _, _))) =
+            (t.get(..i).and_then(|a| parse_date(a, sys)), parse_time(b))
+        {
             return Some((d + tf, Some("m/d/yyyy h:mm")));
         }
     }
@@ -414,7 +490,13 @@ mod tests {
     #[test]
     fn overlong_digits_stay_text() {
         let big = "9".repeat(400);
-        for s in [format!("1 {big}/{big}"), format!("1 {big}/2"), format!("1 1/{big}0"), format!("{big}:00"), format!("1:00:{big}.5")] {
+        for s in [
+            format!("1 {big}/{big}"),
+            format!("1 {big}/2"),
+            format!("1 1/{big}0"),
+            format!("{big}:00"),
+            format!("1:00:{big}.5"),
+        ] {
             assert_eq!(p(&s).value, Value::text(s.as_str()), "{s}");
             assert_eq!(parse_number_text(&s), None, "{s}");
         }
@@ -426,18 +508,29 @@ mod tests {
         // #2168: all-digit field lengths are gated before allocation/derivation,
         // so hostile strings never spin the time-derivation machinery.
         let big = "9".repeat(500);
-        for s in [format!("{big}:00"), format!("1:00:{big}"), format!("{big}:{big}:{big}"), format!("1:0{big}"), format!("00:00:{big}.1")] {
+        for s in [
+            format!("{big}:00"),
+            format!("1:00:{big}"),
+            format!("{big}:{big}:{big}"),
+            format!("1:0{big}"),
+            format!("00:00:{big}.1"),
+        ] {
             assert_eq!(p(&s).value, Value::text(s.as_str()), "{s}");
             assert_eq!(parse_number_text(&s), None, "{s}");
         }
         // Within the gate, times still work.
-        assert_eq!(p("01:02:03").value, Value::number(3.0 / 86_400.0 + 1.0 / 24.0 + 2.0 / 1440.0));
+        assert_eq!(
+            p("01:02:03").value,
+            Value::number(3.0 / 86_400.0 + 1.0 / 24.0 + 2.0 / 1440.0)
+        );
         assert_eq!(parse_number_text("13:14:15"), Some(0.5515625));
     }
 
     #[test]
     fn non_digit_time_and_fraction_parts_stay_text() {
-        for s in ["1:nan", "nan:30", "1:30:NaN", "1 nan/2", "1 1/nan", "inf:00", "1e1:00", "+5:00"] {
+        for s in [
+            "1:nan", "nan:30", "1:30:NaN", "1 nan/2", "1 1/nan", "inf:00", "1e1:00", "+5:00",
+        ] {
             assert_eq!(p(s).value, Value::text(s), "{s}");
         }
     }
@@ -452,7 +545,13 @@ mod tests {
 
     #[test]
     fn month_name_short_year() {
-        for s in ["Mar 4, 26", "Mar 4 26", "March 4 26", "4 March 26", "Mar 4, 2026"] {
+        for s in [
+            "Mar 4, 26",
+            "Mar 4 26",
+            "March 4 26",
+            "4 March 26",
+            "Mar 4, 2026",
+        ] {
             assert_eq!(p(s).value, Value::Number(46085.0), "{s}");
         }
         assert_eq!(p("Mar 4, 99").value, p("Mar 4, 1999").value);
@@ -504,7 +603,14 @@ mod tests {
             ("(1 1/2)", -1.5, Some("# ?/?")),
         ];
         for (s, n, f) in accepted {
-            assert_eq!(p(s), Parsed { value: Value::Number(n), format: f }, "{s}");
+            assert_eq!(
+                p(s),
+                Parsed {
+                    value: Value::Number(n),
+                    format: f
+                },
+                "{s}"
+            );
             assert_eq!(parse_number_text(s), Some(n), "{s}");
         }
         for s in [
@@ -595,12 +701,32 @@ mod tests {
     #[test]
     fn a_leading_sign_starts_a_formula_unless_the_entry_is_a_number() {
         // #2023: Excel reads `+5+4` as `=+5+4`, as Lotus 1-2-3 did.
-        for s in ["=1", "=", "+5+4", "-5+4", "--5", "+-5", "-.5*2", "-3/4", "+A1", "-SUM(1,2)", "+(5+4)", "-abc", "--", "-1:30", "+1/30", "-1/30"] {
+        for s in [
+            "=1",
+            "=",
+            "+5+4",
+            "-5+4",
+            "--5",
+            "+-5",
+            "-.5*2",
+            "-3/4",
+            "+A1",
+            "-SUM(1,2)",
+            "+(5+4)",
+            "-abc",
+            "--",
+            "-1:30",
+            "+1/30",
+            "-1/30",
+        ] {
             assert!(starts_formula(s), "{s}");
         }
         // Signed numbers, percentages and currency stay numbers; a lone sign, a leading space or
         // apostrophe, `+` before a time and other text stay text.
-        for s in ["+5", "-5", "+5%", "-$5", "-1e3", "+.5", "-1,234.5", "+", "-", " +5+4", "'+5+4", "5+4", "", "a-b", "+1:30", "+0:30:15"] {
+        for s in [
+            "+5", "-5", "+5%", "-$5", "-1e3", "+.5", "-1,234.5", "+", "-", " +5+4", "'+5+4", "5+4",
+            "", "a-b", "+1:30", "+0:30:15",
+        ] {
             assert!(!starts_formula(s), "{s}");
         }
     }
@@ -642,8 +768,14 @@ mod tests {
         assert_eq!(p("2/29/1901").value, Value::text("2/29/1901"));
         assert_eq!(p("2/30/1900").value, Value::text("2/30/1900"));
         // The 1904 system starts after it.
-        assert_eq!(parse_input("2/29/1900", DateSystem::D1904).value, Value::text("2/29/1900"));
-        assert_eq!(parse_input("2/29/1904", DateSystem::D1904).value, Value::Number(59.0));
+        assert_eq!(
+            parse_input("2/29/1900", DateSystem::D1904).value,
+            Value::text("2/29/1900")
+        );
+        assert_eq!(
+            parse_input("2/29/1904", DateSystem::D1904).value,
+            Value::Number(59.0)
+        );
     }
 
     #[test]
@@ -662,7 +794,10 @@ mod tests {
             assert_eq!(number_stored_as_text(text), Some(n), "{text}");
         }
         // Dates, times, fractions, words and blanks are not flagged.
-        for text in ["3/4/2026", "10:30", "1 1/2", "abc", "12abc", "", "  ", "TRUE", "#N/A", "((1))", "(-5)", "$(5)%", "(1/2)"] {
+        for text in [
+            "3/4/2026", "10:30", "1 1/2", "abc", "12abc", "", "  ", "TRUE", "#N/A", "((1))",
+            "(-5)", "$(5)%", "(1/2)",
+        ] {
             assert_eq!(number_stored_as_text(text), None, "{text}");
         }
     }

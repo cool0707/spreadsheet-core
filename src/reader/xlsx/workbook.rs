@@ -1,20 +1,12 @@
 use std::io;
 
-use quick_xml::{
-    Reader,
-    events::Event,
-};
+use quick_xml::{Reader, events::Event};
 
 use super::XlsxError;
 use crate::{
     helper::const_str::PKG_WORKBOOK,
     structs::{
-        CalculationProperties,
-        DefinedName,
-        Workbook,
-        WorkbookProtection,
-        WorkbookView,
-        Worksheet,
+        CalculationProperties, DefinedName, Workbook, WorkbookProtection, WorkbookView, Worksheet,
     },
     xml_read_loop,
 };

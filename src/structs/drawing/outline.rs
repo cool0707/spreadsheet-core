@@ -2,63 +2,41 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
 use super::{
-    Bevel,
-    GradientFill,
-    Miter,
-    NoFill,
-    PenAlignmentValues,
-    PresetDash,
-    Round,
-    SolidFill,
-    TailEnd,
+    Bevel, GradientFill, Miter, NoFill, PenAlignmentValues, PresetDash, Round, SolidFill, TailEnd,
 };
 use crate::{
     StringValue,
     drawing::SystemColor,
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-        xml_read_loop,
-    },
-    structs::{
-        EnumValue,
-        UInt32Value,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    reader::driver::{get_attribute, set_string_from_xml, xml_read_loop},
+    structs::{EnumValue, UInt32Value},
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Outline {
-    width:              UInt32Value,
-    cap_type:           StringValue,
+    width: UInt32Value,
+    cap_type: StringValue,
     compound_line_type: StringValue,
-    solid_fill:         Option<Box<SolidFill>>,
-    gradient_fill:      Option<Box<GradientFill>>,
-    tail_end:           Option<Box<TailEnd>>,
+    solid_fill: Option<Box<SolidFill>>,
+    gradient_fill: Option<Box<GradientFill>>,
+    tail_end: Option<Box<TailEnd>>,
     /// The end at the start of the line (`a:headEnd`: an arrow, an oval...).
-    head_end:           Option<Box<TailEnd>>,
-    no_fill:            Option<NoFill>,
-    bevel:              Option<Box<Bevel>>,
-    preset_dash:        Option<PresetDash>,
-    miter:              Option<Miter>,
-    round:              Option<Round>,
-    alignment:          EnumValue<PenAlignmentValues>,
-    system_color:       Option<Box<SystemColor>>,
+    head_end: Option<Box<TailEnd>>,
+    no_fill: Option<NoFill>,
+    bevel: Option<Box<Bevel>>,
+    preset_dash: Option<PresetDash>,
+    miter: Option<Miter>,
+    round: Option<Round>,
+    alignment: EnumValue<PenAlignmentValues>,
+    system_color: Option<Box<SystemColor>>,
     /// What it has that is not read (`a:pattFill`, `a:custDash`,
     /// `a:extLst`, other attributes).
-    unknown:            crate::tree::Unknown,
+    unknown: crate::tree::Unknown,
 }
 
 const ORDER: [&str; 12] = [

@@ -1,20 +1,7 @@
-use quick_xml::{
-    Reader,
-    events::Event,
-};
+use quick_xml::{Reader, events::Event};
 
-use super::{
-    XlsxError,
-    driver::get_attribute_value,
-};
-use crate::structs::{
-    ShowColumn,
-    ShowStripes,
-    Table,
-    TableColumn,
-    TableStyleInfo,
-    Worksheet,
-};
+use super::{XlsxError, driver::get_attribute_value};
+use crate::structs::{ShowColumn, ShowStripes, Table, TableColumn, TableStyleInfo, Worksheet};
 
 pub(crate) fn read(worksheet: &mut Worksheet, table_file: &[u8]) -> Result<(), XlsxError> {
     let data = std::io::Cursor::new(table_file);

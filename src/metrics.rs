@@ -31,7 +31,7 @@ pub struct FontMetrics {
     pub digit_width: f64,
     /// The height of a row of the font in points (游ゴシック 11: 18.75,
     /// Calibri 11: 15).
-    pub row_height:  f64,
+    pub row_height: f64,
 }
 
 /// The sizes (points) the fonts were measured at.
@@ -191,12 +191,12 @@ impl FontMetrics {
     /// Calibri 11, Excel's Normal font in English (2007 to 2021).
     pub const CALIBRI_11: Self = Self {
         digit_width: 7.0,
-        row_height:  15.0,
+        row_height: 15.0,
     };
     /// 游ゴシック 11, Excel's Normal font in Japanese.
     pub const YU_GOTHIC_11: Self = Self {
         digit_width: 8.0,
-        row_height:  18.75,
+        row_height: 18.75,
     };
 
     /// The sizes of the font `name` at `size` points, as Excel 2021 shows
@@ -218,7 +218,7 @@ impl FontMetrics {
         let (digit, px) = at_size(digits, rows, size);
         Self {
             digit_width: digit.round().max(1.0),
-            row_height:  px.round().max(1.0) * 0.75,
+            row_height: px.round().max(1.0) * 0.75,
         }
     }
 
@@ -343,13 +343,13 @@ fn at_size(digits: &[u8; 21], rows: &[u8; 21], size: f64) -> (f64, f64) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShownFonts {
     /// The body font and the headings font of the theme, as shown.
-    minor:  Option<String>,
-    major:  Option<String>,
+    minor: Option<String>,
+    major: Option<String>,
     /// The font of the Normal style as shown: its name and size.
     normal: (String, f64),
     /// Its sizes, when given (`From<FontMetrics>`) rather than worked out of
     /// its name.
-    given:  Option<FontMetrics>,
+    given: Option<FontMetrics>,
 }
 
 impl From<FontMetrics> for ShownFonts {
@@ -358,10 +358,10 @@ impl From<FontMetrics> for ShownFonts {
     /// is as high as `normal` says).
     fn from(normal: FontMetrics) -> Self {
         Self {
-            minor:  None,
-            major:  None,
+            minor: None,
+            major: None,
             normal: (String::new(), 11.0),
-            given:  Some(normal),
+            given: Some(normal),
         }
     }
 }
@@ -436,10 +436,10 @@ impl ShownFonts {
             name.filter(|n| !n.is_empty())
         };
         let mut shown = Self {
-            minor:  theme(false),
-            major:  theme(true),
+            minor: theme(false),
+            major: theme(true),
             normal: (String::new(), normal.2),
-            given:  None,
+            given: None,
         };
         shown.normal.0 = shown.name(normal.0, normal.1).to_string();
         shown
@@ -450,10 +450,10 @@ impl ShownFonts {
     #[must_use]
     pub fn plain(name: &str, size: f64) -> Self {
         Self {
-            minor:  None,
-            major:  None,
+            minor: None,
+            major: None,
             normal: (name.to_string(), size),
-            given:  None,
+            given: None,
         }
     }
 
@@ -640,10 +640,7 @@ mod tests {
 
     #[test]
     fn fonts_of_the_theme_are_those_of_the_language() {
-        use crate::structs::drawing::{
-            FontScheme,
-            SupplementalFont,
-        };
+        use crate::structs::drawing::{FontScheme, SupplementalFont};
         let mut fonts = FontScheme::default();
         fonts
             .minor_font_mut()

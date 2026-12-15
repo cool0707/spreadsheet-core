@@ -2,46 +2,27 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader,
-    Writer,
-    events::{
-        BytesStart,
-        Event,
-    },
+    Reader, Writer,
+    events::{BytesStart, Event},
 };
 
-use super::{
-    super::EnumValue,
-    LineSpacing,
-    RunProperties,
-    TextAlignmentTypeValues,
-};
+use super::{super::EnumValue, LineSpacing, RunProperties, TextAlignmentTypeValues};
 use crate::{
     StringValue,
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-        xml_read_loop,
-    },
-    tree::{
-        Unknown,
-        UnknownReader,
-    },
-    writer::driver::{
-        write_end_tag,
-        write_start_tag,
-    },
+    reader::driver::{get_attribute, set_string_from_xml, xml_read_loop},
+    tree::{Unknown, UnknownReader},
+    writer::driver::{write_end_tag, write_start_tag},
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct ParagraphProperties {
-    right_to_left:          StringValue,
-    alignment:              EnumValue<TextAlignmentTypeValues>,
+    right_to_left: StringValue,
+    alignment: EnumValue<TextAlignmentTypeValues>,
     default_run_properties: Option<Box<RunProperties>>,
-    line_spacing:           Option<LineSpacing>,
+    line_spacing: Option<LineSpacing>,
     /// What it has that is not read: the other attributes (`marL`,
     /// `indent`...) and children (spacing before and after, bullets, tabs).
-    unknown:                Unknown,
+    unknown: Unknown,
 }
 
 /// The children of `a:pPr`, in the order of the schema.

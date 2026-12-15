@@ -84,8 +84,14 @@ fn sections_and_colors() {
     assert_eq!(f("0_);(0)", -5.0), "(5)");
     assert_eq!(f(";;;", 5.0), "");
     assert_eq!(t(";;;", "x"), "");
-    assert_eq!(full("[Color10]0", Value::Number(1.0)).color, Some(FormatColor::Indexed(10)));
-    assert_eq!(full("[blue]0", Value::Number(1.0)).color, Some(FormatColor::Blue));
+    assert_eq!(
+        full("[Color10]0", Value::Number(1.0)).color,
+        Some(FormatColor::Indexed(10))
+    );
+    assert_eq!(
+        full("[blue]0", Value::Number(1.0)).color,
+        Some(FormatColor::Blue)
+    );
     assert_eq!(full("[Color99]0", Value::Number(1.0)).color, None);
 }
 
@@ -104,7 +110,10 @@ fn conditions() {
     let phone = "[<=9999999]###-####;(###) ###-####";
     assert_eq!(f(phone, 5551234.0), "555-1234");
     assert_eq!(f(phone, 2125551234.0), "(212) 555-1234");
-    assert_eq!(full("[Red][<=100]0;[Blue][>100]0", Value::Number(150.0)).color, Some(FormatColor::Blue));
+    assert_eq!(
+        full("[Red][<=100]0;[Blue][>100]0", Value::Number(150.0)).color,
+        Some(FormatColor::Blue)
+    );
 }
 
 #[test]
@@ -276,7 +285,10 @@ fn literals_and_fill() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn dates_and_times() {
     assert_eq!(f("m/d/yyyy", 46302.0), "10/7/2026");
-    assert_eq!(f("dddd, mmmm d, yyyy", 46302.0), "Wednesday, October 7, 2026");
+    assert_eq!(
+        f("dddd, mmmm d, yyyy", 46302.0),
+        "Wednesday, October 7, 2026"
+    );
     assert_eq!(f("ddd mmm yy", 46302.0), "Wed Oct 26");
     assert_eq!(f("mmmmm", 46302.0), "O");
     assert_eq!(f("dd/mm/yyyy", 46302.0), "07/10/2026");
@@ -314,12 +326,32 @@ fn date_serial_boundaries() {
     assert_eq!(f("h:mm", 0.5 + 40.0 / 86400.0), "12:00");
     assert_eq!(f("m/d/yyyy", 60.0), "2/29/1900");
     assert_eq!(f("m/d/yyyy", 0.0), "1/0/1900");
-    assert_eq!(format_value(&Value::Number(0.0), &NumberFormat::parse("m/d/yyyy"), DateSystem::D1904).text, "1/1/1904");
+    assert_eq!(
+        format_value(
+            &Value::Number(0.0),
+            &NumberFormat::parse("m/d/yyyy"),
+            DateSystem::D1904
+        )
+        .text,
+        "1/1/1904"
+    );
     let fmt = NumberFormat::parse("m/d/yyyy");
-    assert_eq!(format_value(&Value::Number(2957003.5), &fmt, DateSystem::D1904).text, "12/31/9999");
-    assert_eq!(format_value(&Value::Number(2957004.0), &fmt, DateSystem::D1904).text, "########");
-    assert_eq!(format_value(&Value::Number(2958465.0), &fmt, DateSystem::D1900).text, "12/31/9999");
-    assert_eq!(format_value(&Value::Number(2958466.0), &fmt, DateSystem::D1900).text, "########");
+    assert_eq!(
+        format_value(&Value::Number(2957003.5), &fmt, DateSystem::D1904).text,
+        "12/31/9999"
+    );
+    assert_eq!(
+        format_value(&Value::Number(2957004.0), &fmt, DateSystem::D1904).text,
+        "########"
+    );
+    assert_eq!(
+        format_value(&Value::Number(2958465.0), &fmt, DateSystem::D1900).text,
+        "12/31/9999"
+    );
+    assert_eq!(
+        format_value(&Value::Number(2958466.0), &fmt, DateSystem::D1900).text,
+        "########"
+    );
     assert_eq!(f("m/d/yyyy", -1.0), "########");
     assert_eq!(f("m/d/yyyy", 3e6), "########");
     assert_eq!(f("[$-409]m/d/yyyy", 46302.0), "10/7/2026");
@@ -339,8 +371,14 @@ fn text_and_other_values() {
     assert!(!NumberFormat::parse("0;@").is_text());
     let g = NumberFormat::general();
     assert_eq!(format_value(&Value::Bool(true), &g, S).text, "TRUE");
-    assert_eq!(format_value(&Value::Bool(false), &NumberFormat::parse("0.00"), S).text, "FALSE");
-    assert_eq!(format_value(&Value::Error(CellError::Div0), &g, S).text, "#DIV/0!");
+    assert_eq!(
+        format_value(&Value::Bool(false), &NumberFormat::parse("0.00"), S).text,
+        "FALSE"
+    );
+    assert_eq!(
+        format_value(&Value::Error(CellError::Div0), &g, S).text,
+        "#DIV/0!"
+    );
     assert_eq!(format_value(&Value::Empty, &g, S), Formatted::default());
     let r = format_value(&Value::from("x"), &g, S);
     assert!(!r.numeric);
@@ -365,14 +403,26 @@ fn general() {
 fn kinds() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(NumberFormat::general().kind(), FormatKind::General);
     assert_eq!(NumberFormat::parse("0.00").kind(), FormatKind::Number);
-    assert_eq!(NumberFormat::parse("#,##0.00;[Red](#,##0.00)").kind(), FormatKind::Number);
-    assert_eq!(NumberFormat::parse("\"$\"#,##0.00").kind(), FormatKind::Currency);
-    assert_eq!(NumberFormat::parse(ACCOUNTING_2DP).kind(), FormatKind::Accounting);
+    assert_eq!(
+        NumberFormat::parse("#,##0.00;[Red](#,##0.00)").kind(),
+        FormatKind::Number
+    );
+    assert_eq!(
+        NumberFormat::parse("\"$\"#,##0.00").kind(),
+        FormatKind::Currency
+    );
+    assert_eq!(
+        NumberFormat::parse(ACCOUNTING_2DP).kind(),
+        FormatKind::Accounting
+    );
     assert_eq!(NumberFormat::parse("m/d/yyyy").kind(), FormatKind::Date);
     assert_eq!(NumberFormat::parse("h:mm AM/PM").kind(), FormatKind::Time);
     assert_eq!(NumberFormat::parse("0%").kind(), FormatKind::Percentage);
     assert_eq!(NumberFormat::parse("# ?/?").kind(), FormatKind::Fraction);
-    assert_eq!(NumberFormat::parse("0.00E+00").kind(), FormatKind::Scientific);
+    assert_eq!(
+        NumberFormat::parse("0.00E+00").kind(),
+        FormatKind::Scientific
+    );
     assert_eq!(NumberFormat::parse("@").kind(), FormatKind::Text);
     assert_eq!(NumberFormat::parse("00000").kind(), FormatKind::Special);
     assert_eq!(NumberFormat::parse("\"hello\"").kind(), FormatKind::Custom);
@@ -389,27 +439,73 @@ fn builtin_codes_render() {
 
 #[test]
 fn text_fn() {
-    assert_eq!(text_function(&Value::Number(1234.5), "$#,##0.00", S), Ok("$1,234.50".into()));
-    assert_eq!(text_function(&Value::from("5"), "0.00", S), Ok("5.00".into()));
-    assert_eq!(text_function(&Value::from("abc"), "0.00", S), Ok("abc".into()));
+    assert_eq!(
+        text_function(&Value::Number(1234.5), "$#,##0.00", S),
+        Ok("$1,234.50".into())
+    );
+    assert_eq!(
+        text_function(&Value::from("5"), "0.00", S),
+        Ok("5.00".into())
+    );
+    assert_eq!(
+        text_function(&Value::from("abc"), "0.00", S),
+        Ok("abc".into())
+    );
     // Each `@` repeats the text: up to a cell's 32,767 characters, then #VALUE!.
     let at = "@".repeat(255);
-    assert_eq!(text_function(&Value::from("x".repeat(128).as_str()), &at, S).map(|s| s.len()), Ok(128 * 255));
-    assert_eq!(text_function(&Value::from("x".repeat(32_000).as_str()), &at, S), Err(CellError::Value));
+    assert_eq!(
+        text_function(&Value::from("x".repeat(128).as_str()), &at, S).map(|s| s.len()),
+        Ok(128 * 255)
+    );
+    assert_eq!(
+        text_function(&Value::from("x".repeat(32_000).as_str()), &at, S),
+        Err(CellError::Value)
+    );
     // The limit counts UTF-16 units: 16,384 emoji are 32,768 of them, one too many.
-    assert_eq!(text_function(&Value::from("\u{1F600}".repeat(16_383).as_str()), "@", S).map(|s| s.chars().count()), Ok(16_383));
-    assert_eq!(text_function(&Value::from("\u{1F600}".repeat(16_384).as_str()), "@", S), Err(CellError::Value));
-    assert_eq!(text_function(&Value::Error(CellError::NA), "0", S), Err(CellError::NA));
-    assert_eq!(text_function(&Value::Number(46302.0), "yyyy", S), Ok("2026".into()));
-    assert_eq!(text_function(&Value::Number(0.5), "General", S), Ok("0.5".into()));
-    assert_eq!(text_function(&Value::Number(1.0 / 3.0), "0.000", S), Ok("0.333".into()));
+    assert_eq!(
+        text_function(&Value::from("\u{1F600}".repeat(16_383).as_str()), "@", S)
+            .map(|s| s.chars().count()),
+        Ok(16_383)
+    );
+    assert_eq!(
+        text_function(&Value::from("\u{1F600}".repeat(16_384).as_str()), "@", S),
+        Err(CellError::Value)
+    );
+    assert_eq!(
+        text_function(&Value::Error(CellError::NA), "0", S),
+        Err(CellError::NA)
+    );
+    assert_eq!(
+        text_function(&Value::Number(46302.0), "yyyy", S),
+        Ok("2026".into())
+    );
+    assert_eq!(
+        text_function(&Value::Number(0.5), "General", S),
+        Ok("0.5".into())
+    );
+    assert_eq!(
+        text_function(&Value::Number(1.0 / 3.0), "0.000", S),
+        Ok("0.333".into())
+    );
     assert_eq!(text_function(&Value::Empty, "0.00", S), Ok("0.00".into()));
     assert_eq!(text_function(&Value::Number(5.0), "", S), Ok("".into()));
-    assert_eq!(text_function(&Value::Number(-1.0), "m/d/yyyy", S), Err(CellError::Value));
-    assert_eq!(text_function(&Value::Number(2957003.0), "m/d/yyyy", DateSystem::D1904), Ok("12/31/9999".into()));
-    assert_eq!(text_function(&Value::Number(2957004.0), "m/d/yyyy", DateSystem::D1904), Err(CellError::Value));
+    assert_eq!(
+        text_function(&Value::Number(-1.0), "m/d/yyyy", S),
+        Err(CellError::Value)
+    );
+    assert_eq!(
+        text_function(&Value::Number(2957003.0), "m/d/yyyy", DateSystem::D1904),
+        Ok("12/31/9999".into())
+    );
+    assert_eq!(
+        text_function(&Value::Number(2957004.0), "m/d/yyyy", DateSystem::D1904),
+        Err(CellError::Value)
+    );
     assert_eq!(text_function(&Value::Bool(true), "0", S), Ok("TRUE".into()));
-    assert_eq!(text_function(&Value::Number(-0.0033), "0", S), Ok("0".into()));
+    assert_eq!(
+        text_function(&Value::Number(-0.0033), "0", S),
+        Ok("0".into())
+    );
     assert_eq!(text_function(&Value::Number(-0.4), "0", S), Ok("0".into()));
     // Booleans go through the text section as TRUE/FALSE (observed Excel results).
     let cases: &[(bool, &str, &str)] = &[
@@ -424,7 +520,11 @@ fn text_fn() {
         (true, "0.00", "TRUE"),
     ];
     for &(b, code, want) in cases {
-        assert_eq!(text_function(&Value::Bool(b), code, S), Ok(want.into()), "{code} with {b}");
+        assert_eq!(
+            text_function(&Value::Bool(b), code, S),
+            Ok(want.into()),
+            "{code} with {b}"
+        );
     }
 }
 
@@ -553,7 +653,13 @@ fn fuzz_no_panic() {
             code.push_str(rng.pick(&pieces));
         }
         let fmt = NumberFormat::parse(&code);
-        let _ = (fmt.kind(), fmt.is_date(), fmt.is_percent(), fmt.is_text(), fmt.code());
+        let _ = (
+            fmt.kind(),
+            fmt.is_date(),
+            fmt.is_percent(),
+            fmt.is_text(),
+            fmt.code(),
+        );
         for &v in &values {
             let r = format_value(&Value::Number(v), &fmt, S);
             if let Some((_, pos)) = r.fill {
@@ -568,7 +674,9 @@ fn fuzz_no_panic() {
     // Random bytes as codes.
     for _ in 0..500 {
         let len = (rng.next() % 24) as usize;
-        let code: String = (0..len).map(|_| char::from_u32((rng.next() % 0x3000) as u32).unwrap_or('x')).collect();
+        let code: String = (0..len)
+            .map(|_| char::from_u32((rng.next() % 0x3000) as u32).unwrap_or('x'))
+            .collect();
         let fmt = NumberFormat::parse(&code);
         for _ in 0..5 {
             let v = f64::from_bits(rng.next());
@@ -677,7 +785,11 @@ fn text_uncached(v: &Value, code: &str, sys: DateSystem) -> Result<String, CellE
         return Err(CellError::Num);
     }
     let (f, overflow) = fmt.format_number(n, sys, false);
-    if overflow { Err(CellError::Value) } else { Ok(f.text) }
+    if overflow {
+        Err(CellError::Value)
+    } else {
+        Ok(f.text)
+    }
 }
 
 const CACHE_CODES: &[&str] = &[
@@ -759,15 +871,33 @@ fn parse_cached_gives_the_same_results_cold_and_warm() {
             let cached = NumberFormat::parse_cached(code);
             assert_eq!(cached.code(), direct.code(), "{code:?}");
             assert_eq!(
-                (cached.kind(), cached.is_date(), cached.is_text(), cached.is_general()),
-                (direct.kind(), direct.is_date(), direct.is_text(), direct.is_general())
+                (
+                    cached.kind(),
+                    cached.is_date(),
+                    cached.is_text(),
+                    cached.is_general()
+                ),
+                (
+                    direct.kind(),
+                    direct.is_date(),
+                    direct.is_text(),
+                    direct.is_general()
+                )
             );
             for v in &values {
                 let want = text_uncached(v, code, sys);
                 assert_eq!(text_function(v, code, sys), want, "TEXT({v:?}, {code:?})");
                 // Again, now certainly warm.
-                assert_eq!(text_function(v, code, sys), want, "warm TEXT({v:?}, {code:?})");
-                assert_eq!(format_value(v, &cached, sys), format_value(v, &direct, sys), "{v:?} {code:?}");
+                assert_eq!(
+                    text_function(v, code, sys),
+                    want,
+                    "warm TEXT({v:?}, {code:?})"
+                );
+                assert_eq!(
+                    format_value(v, &cached, sys),
+                    format_value(v, &direct, sys),
+                    "{v:?} {code:?}"
+                );
             }
         }
     }
@@ -806,7 +936,10 @@ fn parse_cache_is_bounded() {
     let n = parse_cache::CAPACITY + 10;
     for i in 0..n {
         let c = format!("0.00\"{i}\"");
-        assert_eq!(text_function(&Value::Number(1.0), &c, S), Ok(format!("1.00{i}")));
+        assert_eq!(
+            text_function(&Value::Number(1.0), &c, S),
+            Ok(format!("1.00{i}"))
+        );
     }
     // ...the first ones were evicted (parsed again), the newest is still cached.
     let before = parse_cache::parses();
@@ -844,17 +977,26 @@ fn format_codes_are_capped_at_255_characters() {
     let long = format!("0{}", "0".repeat(255));
     assert_eq!(ok.chars().count(), MAX_FORMAT_CODE_CHARS);
     assert!(text_function(&Value::Number(1.0), &ok, S).is_ok());
-    assert_eq!(text_function(&Value::Number(1.0), &long, S), Err(CellError::Value));
+    assert_eq!(
+        text_function(&Value::Number(1.0), &long, S),
+        Err(CellError::Value)
+    );
     // Capped codes display as General.
     assert_eq!(f(&long, 0.5), "0.5");
     // Characters are counted, not bytes: 255 two-byte characters are fine, 256 are not.
     let multi_ok = "é".repeat(255);
     assert!(multi_ok.len() > 255);
     assert!(text_function(&Value::Number(1.0), &multi_ok, S).is_ok());
-    assert_eq!(text_function(&Value::Number(1.0), &"é".repeat(256), S), Err(CellError::Value));
+    assert_eq!(
+        text_function(&Value::Number(1.0), &"é".repeat(256), S),
+        Err(CellError::Value)
+    );
     // 65536 zeros through the public API: no panic, TEXT is #VALUE!.
     let huge = format!("# ?/{}", "0".repeat(65_536));
-    assert_eq!(text_function(&Value::Number(0.5), &huge, S), Err(CellError::Value));
+    assert_eq!(
+        text_function(&Value::Number(0.5), &huge, S),
+        Err(CellError::Value)
+    );
     assert_eq!(f(&huge, 0.5), "0.5");
 }
 
@@ -865,7 +1007,14 @@ fn finishes_in_time(code: String) -> Result<String, std::sync::mpsc::RecvTimeout
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         // Uncapped: `parse` turns a code past 255 characters into General before the parser sees it.
-        let _ = tx.send(format_value(&Value::Number(1234.5), &NumberFormat::parse_uncapped(&code), S).text);
+        let _ = tx.send(
+            format_value(
+                &Value::Number(1234.5),
+                &NumberFormat::parse_uncapped(&code),
+                S,
+            )
+            .text,
+        );
     });
     rx.recv_timeout(std::time::Duration::from_secs(20))
 }
@@ -910,7 +1059,10 @@ const JAN_1_2001: f64 = 36892.0;
 #[test]
 fn b1_prefix_is_hidden_and_gregorian() {
     assert_eq!(f("B1dd/mm/yyyy", 46314.0), "19/10/2026");
-    assert_eq!(f("b1dddd, mmmm d, yyyy", 46314.0), "Monday, October 19, 2026");
+    assert_eq!(
+        f("b1dddd, mmmm d, yyyy", 46314.0),
+        "Monday, October 19, 2026"
+    );
     assert_eq!(f("B1yyyy-mm-dd hh:mm", 46314.5), "2026-10-19 12:00");
 }
 
@@ -918,8 +1070,14 @@ fn b1_prefix_is_hidden_and_gregorian() {
 fn b2_prefix_renders_hijri_date() {
     assert_eq!(f("B2dd/mm/yyyy", JAN_1_2001), "06/10/1421");
     assert_eq!(f("b2d/m/yy", JAN_1_2001), "6/10/21");
-    assert_eq!(f("B2dddd dd/mm/yyyy hh:mm", JAN_1_2001 + 0.75), "الإثنين 06/10/1421 18:00");
-    assert_eq!(text_function(&Value::Number(46314.0), "B2dd/mm/yyyy", S).as_deref(), Ok("08/05/1448"));
+    assert_eq!(
+        f("B2dddd dd/mm/yyyy hh:mm", JAN_1_2001 + 0.75),
+        "الإثنين 06/10/1421 18:00"
+    );
+    assert_eq!(
+        text_function(&Value::Number(46314.0), "B2dd/mm/yyyy", S).as_deref(),
+        Ok("08/05/1448")
+    );
     assert_eq!(f("B2e", 46314.0), "1448");
     assert_eq!(f("B2ee", 46314.0), "1448");
     assert_eq!(f("B2d/m/yyyy;@", 46314.0), "8/5/1448");
@@ -981,7 +1139,15 @@ fn b2_names_match_excel() {
         assert_eq!(f("B2mmmmmm", serial), name, "{serial}");
     }
     // Sunday 18 to Saturday 24 October 2026.
-    let days = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    let days = [
+        "الأحد",
+        "الإثنين",
+        "الثلاثاء",
+        "الأربعاء",
+        "الخميس",
+        "الجمعة",
+        "السبت",
+    ];
     for (k, name) in days.iter().enumerate() {
         let serial = 46313.0 + k as f64;
         assert_eq!(f("B2dddd", serial), *name, "{serial}");
@@ -1034,9 +1200,18 @@ fn calendar_prefix_and_bracket_tags() {
     assert_eq!(f("[Red]B2dd/mm/yyyy", 46314.0), "08/05/1448");
     assert_eq!(f("[<0]0;B2dd/mm/yyyy", JAN_1_2001), "06/10/1421");
     assert_eq!(f("B2[$-401]dd/mm/yyyy", 46314.0), "08/05/1448");
-    for code in ["[$-401]B2dd/mm/yyyy", "[$-409]B2dd/mm/yyyy", "[$-1010401]B2dd/mm/yyyy", "[$-ar-SA]B2dd/mm/yyyy"] {
+    for code in [
+        "[$-401]B2dd/mm/yyyy",
+        "[$-409]B2dd/mm/yyyy",
+        "[$-1010401]B2dd/mm/yyyy",
+        "[$-ar-SA]B2dd/mm/yyyy",
+    ] {
         assert_eq!(f(code, 46314.0), "19/10/2026", "{code}");
-        assert_eq!(text_function(&Value::Number(46314.0), code, S).as_deref(), Ok("19/10/2026"), "{code}");
+        assert_eq!(
+            text_function(&Value::Number(46314.0), code, S).as_deref(),
+            Ok("19/10/2026"),
+            "{code}"
+        );
     }
     assert_eq!(f("[Red][$-401]B1dd/mm/yyyy", JAN_1_2001), "01/01/2001");
     // Checked in Excel 16.0 (build 20527, en-US): a currency tag cancels `B2` like a locale tag,
@@ -1045,7 +1220,12 @@ fn calendar_prefix_and_bracket_tags() {
     assert_eq!(f("[$$-409]B2dd/mm/yyyy", 46314.0), "$19/10/2026");
     assert_eq!(f("[$-401][Red]B2dd/mm/yyyy", 46314.0), "19/10/2026");
     assert_eq!(f("B2[Red]dd/mm/yyyy", 46314.0), "08/05/1448");
-    for code in ["B2B2dd/mm/yyyy", "B2B2B2dd/mm/yyyy", "B2b2dd/mm/yyyy", "[Red]B2B2dd/mm/yyyy"] {
+    for code in [
+        "B2B2dd/mm/yyyy",
+        "B2B2B2dd/mm/yyyy",
+        "B2b2dd/mm/yyyy",
+        "[Red]B2B2dd/mm/yyyy",
+    ] {
         assert_eq!(f(code, 46314.0), "08/05/1448", "{code}");
     }
     assert_eq!(f("B1B1dd/mm/yyyy", 46314.0), "19/10/2026");
@@ -1090,7 +1270,11 @@ fn misplaced_calendar_prefix_is_rejected() {
         "B1#,##0",
         "0;B3dd",
     ] {
-        assert_eq!(text_function(&Value::Number(46314.0), code, S), Err(CellError::Value), "{code}");
+        assert_eq!(
+            text_function(&Value::Number(46314.0), code, S),
+            Err(CellError::Value),
+            "{code}"
+        );
         assert_eq!(f(code, 46314.0), "46314", "{code}");
         assert!(NumberFormat::parse(code).is_general(), "{code}");
     }
@@ -1099,16 +1283,35 @@ fn misplaced_calendar_prefix_is_rejected() {
 #[test]
 fn b2_edges_of_the_date_range() {
     // Serial 60 is the 1900 system's fictitious 29 February: Excel has no Hijri date for it.
-    assert_eq!(text_function(&Value::Number(60.0), "B2dd/mm/yyyy", S), Err(CellError::Value));
+    assert_eq!(
+        text_function(&Value::Number(60.0), "B2dd/mm/yyyy", S),
+        Err(CellError::Value)
+    );
     assert_eq!(f("B2dd/mm/yyyy", 60.0), "########");
     assert_eq!(f("B1dd/mm/yyyy", 60.0), "29/02/1900");
     assert_eq!(f("B2dd/mm/yyyy", 59.0), "28/10/1317");
     assert_eq!(f("B2dd/mm/yyyy", 61.0), "29/10/1317");
     // So does any clock part (Excel 16.0, build 20527, en-US), but not an elapsed `[h]`, a literal,
     // or a locale tag that cancels `B2`.
-    for code in ["B2hh:mm", "B2hh", "B2ss", "B2am/pm", "B2hh:mm AM/PM", "B2[$-401]hh:mm", "B2dd/mm/yyyy;\"x\""] {
-        assert_eq!(text_function(&Value::Number(60.0), code, S), Err(CellError::Value), "{code}");
-        assert_eq!(text_function(&Value::Number(60.5), code, S), Err(CellError::Value), "{code}");
+    for code in [
+        "B2hh:mm",
+        "B2hh",
+        "B2ss",
+        "B2am/pm",
+        "B2hh:mm AM/PM",
+        "B2[$-401]hh:mm",
+        "B2dd/mm/yyyy;\"x\"",
+    ] {
+        assert_eq!(
+            text_function(&Value::Number(60.0), code, S),
+            Err(CellError::Value),
+            "{code}"
+        );
+        assert_eq!(
+            text_function(&Value::Number(60.5), code, S),
+            Err(CellError::Value),
+            "{code}"
+        );
     }
     assert_eq!(f("B2[h]", 60.0), "1440");
     assert_eq!(f("B2\"x\"", 60.0), "x");
@@ -1123,7 +1326,15 @@ fn b2_edges_of_the_date_range() {
     assert_eq!(f("B2dd/mm/yyyy", 64971.0), "02/01/1501");
     assert_eq!(f("B2dd/mm/yyyy", 2958465.0), "03/04/9666");
     // In the 1904 system, serial 60 is a real day.
-    assert_ne!(format_value(&Value::Number(60.0), &NumberFormat::parse("B2dd/mm/yyyy"), DateSystem::D1904).text, "########");
+    assert_ne!(
+        format_value(
+            &Value::Number(60.0),
+            &NumberFormat::parse("B2dd/mm/yyyy"),
+            DateSystem::D1904
+        )
+        .text,
+        "########"
+    );
 }
 
 #[test]
@@ -1135,7 +1346,12 @@ fn b2_out_of_range_does_not_panic() {
     assert_eq!(f("B2dd/mm/yyyy", -1.0), f("dd/mm/yyyy", -1.0));
     assert_eq!(f("B2dd/mm/yyyy", 2958466.0), f("dd/mm/yyyy", 2958466.0));
     // Before 1 Muharram 1 AH there is no Hijri date (no serial reaches it).
-    let before_epoch = gridcraft_core::date::DateTime { year: 600, month: 3, day: 9, ..Default::default() };
+    let before_epoch = gridcraft_core::date::DateTime {
+        year: 600,
+        month: 3,
+        day: 9,
+        ..Default::default()
+    };
     assert!(calendar::Calendar::Hijri.date(&before_epoch).is_none());
 }
 
@@ -1250,7 +1466,10 @@ fn round_as_displayed_matches_excel() {
     assert_eq!(r("0.00", f64::INFINITY), f64::INFINITY);
     assert_eq!(r("0", 1e300 * 10.0), 1e301);
     assert_eq!(r("0.0,,,,,,,,,,", 1.234e35), 1.234e35);
-    assert_eq!(r("0.000000000000000000000000000000", 1.0 / 3.0), 0.333333333333333);
+    assert_eq!(
+        r("0.000000000000000000000000000000", 1.0 / 3.0),
+        0.333333333333333
+    );
     assert_eq!(r("0%%%%%%%%%%%%%%%%%%%%%%%%", f64::MAX), f64::MAX);
     assert_eq!(r("0", f64::MAX), f64::MAX);
     assert_eq!(r("0.0E+0", f64::MIN_POSITIVE), 2.2e-308);
@@ -1263,19 +1482,37 @@ fn kanji_numbers() {
     assert_eq!(f("[DBNum1]G/標準", 1234.0), "千二百三十四");
     assert_eq!(f("[DBNum1]General", 12345.0), "一万二千三百四十五");
     assert_eq!(f("[DBNum1]", 123456.0), "十二万三千四百五十六");
-    assert_eq!(f("[DBNum1][$-411]G/標準", 987654321.0), "九億八千七百六十五万四千三百二十一");
-    assert_eq!(f("[$-ja-JP][DBNum2]G/標準", 123456.0), "壱拾弐萬参阡四百伍拾六");
-    assert_eq!(f("[DBNum2]G/標準", 987654321.0), "九億八阡七百六拾伍萬四阡参百弐拾壱");
+    assert_eq!(
+        f("[DBNum1][$-411]G/標準", 987654321.0),
+        "九億八千七百六十五万四千三百二十一"
+    );
+    assert_eq!(
+        f("[$-ja-JP][DBNum2]G/標準", 123456.0),
+        "壱拾弐萬参阡四百伍拾六"
+    );
+    assert_eq!(
+        f("[DBNum2]G/標準", 987654321.0),
+        "九億八阡七百六拾伍萬四阡参百弐拾壱"
+    );
     assert_eq!(f("[DBNum2]", 1234.0), "壱阡弐百参拾四");
-    assert_eq!(f("[DBNum3]G/標準", 987654321.0), "９億８千７百６十５万４千３百２十１");
-    assert_eq!(f("[dbnum3]g/標準", 123456789.0), "１億２千３百４十５万６千７百８十９");
+    assert_eq!(
+        f("[DBNum3]G/標準", 987654321.0),
+        "９億８千７百６十５万４千３百２十１"
+    );
+    assert_eq!(
+        f("[dbnum3]g/標準", 123456789.0),
+        "１億２千３百４十５万６千７百８十９"
+    );
     assert_eq!(f("[DBNum1]G/標準", 0.0), "〇");
     assert_eq!(f("[DBNum3]G/標準", 0.0), "０");
     assert_eq!(f("[DBNum1]G/標準", -1234.0), "-千二百三十四");
     assert_eq!(f("[DBNum1]G/標準", 1234.5), "千二百三十四.五");
     assert_eq!(f("[DBNum1]G/標準", 0.25), "〇.二五");
     // General would abbreviate twelve digits; in kanji they are written out.
-    assert_eq!(f("[DBNum1]G/標準", 123456789012.0), "千二百三十四億五千六百七十八万九千十二");
+    assert_eq!(
+        f("[DBNum1]G/標準", 123456789012.0),
+        "千二百三十四億五千六百七十八万九千十二"
+    );
     assert_eq!(f("[DBNum1]G/標準", 1e12), "一兆");
     assert_eq!(f("[DBNum1]G/標準\"円\"", 1500.0), "千五百円");
     assert_eq!(f("\"金\"[DBNum2]G/標準\"円也\"", 10800.0), "金壱萬八百円也");
@@ -1300,30 +1537,72 @@ fn kanji_numbers() {
     // `G/標準` is General without a tag too.
     assert_eq!(f("G/標準", 1234.5), "1234.5");
     assert_eq!(f("G/標準\"個\"", 3.0), "3個");
-    assert_eq!(text_function(&Value::Number(1234.0), "[DBNum1]G/標準", S), Ok("千二百三十四".into()));
-    assert_eq!(text_function(&Value::from("1234"), "[DBNum2]", S), Ok("壱阡弐百参拾四".into()));
-    assert_eq!(text_function(&Value::Number(1234.0), "[DBNum1]0", S), Ok("一二三四".into()));
+    assert_eq!(
+        text_function(&Value::Number(1234.0), "[DBNum1]G/標準", S),
+        Ok("千二百三十四".into())
+    );
+    assert_eq!(
+        text_function(&Value::from("1234"), "[DBNum2]", S),
+        Ok("壱阡弐百参拾四".into())
+    );
+    assert_eq!(
+        text_function(&Value::Number(1234.0), "[DBNum1]0", S),
+        Ok("一二三四".into())
+    );
 }
 
 // xljs: dates with `[DBNum1]`: a four-digit year and zero-padded numbers digit by digit, the
 // others with 十; `[DBNum3]` keeps full-width digits.
 #[test]
 fn kanji_dates() {
-    assert_eq!(f("[DBNum1]yyyy\"年\"m\"月\"d\"日\"", 46302.0), "二〇二六年十月七日");
-    assert_eq!(f("[DBNum1]ggge\"年\"m\"月\"d\"日\"", 43585.0), "平成三十一年四月三十日");
-    assert_eq!(f("[DBNum1][$-411]ggge\"年\"m\"月\"d\"日\"", 46378.0), "令和八年十二月二十二日");
-    assert_eq!(f("[DBNum1][$-ja-JP-x-gannen]ggge\"年\"m\"月\"d\"日\"", 43586.0), "令和元年五月一日");
+    assert_eq!(
+        f("[DBNum1]yyyy\"年\"m\"月\"d\"日\"", 46302.0),
+        "二〇二六年十月七日"
+    );
+    assert_eq!(
+        f("[DBNum1]ggge\"年\"m\"月\"d\"日\"", 43585.0),
+        "平成三十一年四月三十日"
+    );
+    assert_eq!(
+        f("[DBNum1][$-411]ggge\"年\"m\"月\"d\"日\"", 46378.0),
+        "令和八年十二月二十二日"
+    );
+    assert_eq!(
+        f(
+            "[DBNum1][$-ja-JP-x-gannen]ggge\"年\"m\"月\"d\"日\"",
+            43586.0
+        ),
+        "令和元年五月一日"
+    );
     assert_eq!(f("[DBNum1]ggge\"年\"", 43586.0), "令和一年");
     assert_eq!(f("[DBNum1]yyyy/mm/dd", 46302.0), "二〇二六/十/〇七");
     assert_eq!(f("[DBNum1]yy\"年\"", 46302.0), "二十六年");
     assert_eq!(f("[DBNum1]m\"月\"d\"日\"(aaa)", 46302.0), "十月七日(水)");
     assert_eq!(f("[DBNum1]d-mmm", 46302.0), "七-Oct");
-    assert_eq!(f("[DBNum2]ggge\"年\"m\"月\"d\"日\"", 43585.0), "平成参拾壱年四月参拾日");
+    assert_eq!(
+        f("[DBNum2]ggge\"年\"m\"月\"d\"日\"", 43585.0),
+        "平成参拾壱年四月参拾日"
+    );
     assert_eq!(f("[DBNum2]yyyy\"年\"", 43585.0), "弐〇壱九年");
-    assert_eq!(f("[DBNum3]yyyy\"年\"m\"月\"d\"日\"", 46378.0), "２０２６年１２月２２日");
-    assert_eq!(f("[DBNum3]ggge\"年\"mm\"月\"dd\"日\"", 46302.0), "令和８年１０月０７日");
-    assert_eq!(f("[DBNum1]h\"時\"mm\"分\"", 0.5 + 5.0 / 1440.0), "十二時〇五分");
-    assert_eq!(f("[DBNum1]h\"時\"m\"分\"s\"秒\"", 0.75 + 30.0 / 1440.0 + 45.0 / 86400.0), "十八時三十分四十五秒");
+    assert_eq!(
+        f("[DBNum3]yyyy\"年\"m\"月\"d\"日\"", 46378.0),
+        "２０２６年１２月２２日"
+    );
+    assert_eq!(
+        f("[DBNum3]ggge\"年\"mm\"月\"dd\"日\"", 46302.0),
+        "令和８年１０月０７日"
+    );
+    assert_eq!(
+        f("[DBNum1]h\"時\"mm\"分\"", 0.5 + 5.0 / 1440.0),
+        "十二時〇五分"
+    );
+    assert_eq!(
+        f(
+            "[DBNum1]h\"時\"m\"分\"s\"秒\"",
+            0.75 + 30.0 / 1440.0 + 45.0 / 86400.0
+        ),
+        "十八時三十分四十五秒"
+    );
     assert_eq!(f("[DBNum1]AM/PM h\"時\"", 0.75), "PM 六時");
     assert_eq!(f("[DBNum1]s.00", 1.25 / 86400.0), "一.二五");
     assert_eq!(f("[DBNum1][h]\"時間\"", 1.5), "三十六時間");

@@ -1,12 +1,6 @@
-use std::io::{
-    Cursor,
-    Read,
-};
+use std::io::{Cursor, Read};
 
-use umya_spreadsheet::{
-    reader,
-    writer,
-};
+use umya_spreadsheet::{reader, writer};
 use zip::ZipArchive;
 
 fn workbook_xml(bytes: &[u8]) -> String {
