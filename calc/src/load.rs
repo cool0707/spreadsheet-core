@@ -38,10 +38,8 @@ pub fn read_formula(c: &Cell, at: CellRef) -> Option<(Formula, Kind)> {
         return None;
     }
     let body = text.strip_prefix('=').unwrap_or(text);
-    if gridcraft_formula::parse(body).is_err() {
-        return None;
-    }
-    let mut formula = Formula::new(&fmla::from_file(body));
+    // (Parsed once: as `Formula::new(&fmla::from_file(body))` gives it.)
+    let mut formula = Formula::from_expr(fmla::expr_from_file(body)?);
     let dynamic = f.dynamic_array();
     let kind = if *f.formula_type() == CellFormulaValues::Array {
         let area = RangeRef::parse(f.reference()).filter(|r| r.start == at).unwrap_or(RangeRef::cell(at));

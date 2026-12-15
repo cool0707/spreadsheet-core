@@ -182,6 +182,29 @@ pub fn from_file(text: &str) -> String {
     }
 }
 
+/// The tree of formula text read from a file: that of the text [`from_file`] gives, `None` when
+/// the text does not parse. Parsed once where parsing `from_file(text)` parses it three times (to
+/// check it, to strip its prefixes, and its model text again): most of what reading a sheet of
+/// formulas takes. A formula with `_xlpm.` names is read the long way (its names are other
+/// tokens once stripped).
+pub fn expr_from_file(text: &str) -> Option<Expr> {
+    let body = text.strip_prefix('=').unwrap_or(text);
+    let e = crate::parse(body).ok()?;
+    let mut prefixed = false;
+    e.walk(&mut |x| {
+        if let Expr::Name(n) | Expr::Call(n, _) = x {
+            prefixed |= n
+                .get(..PARAM_PREFIX.len())
+                .is_some_and(|p| p.eq_ignore_ascii_case(PARAM_PREFIX));
+        }
+    });
+    if prefixed {
+        crate::parse(&crate::print(&strip_param_prefixes(e))).ok()
+    } else {
+        Some(e)
+    }
+}
+
 fn strip_param_prefixes(e: Expr) -> Expr {
     e.map(&mut |x| match x {
         Expr::Name(n) => Expr::Name(strip_param_prefix(n)),

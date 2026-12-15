@@ -4,7 +4,7 @@
 
 use gridcraft_model::Formula;
 
-pub use gridcraft_formula::file::{from_file, text_to_file};
+pub use gridcraft_formula::file::{expr_from_file, from_file, text_to_file};
 
 /// Formula text for a file.
 pub fn to_file(f: &Formula) -> String {
@@ -184,5 +184,38 @@ mod tests {
         // A LET-bound LAMBDA called by name.
         assert_eq!(to_file(&Formula::new("LET(f,LAMBDA(x,x*2),f(3))")), "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.F(3))");
         assert_eq!(from_file("_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))"), "LET(f,LAMBDA(x,x*2),F(3))");
+    }
+
+    /// A formula read from a file in one parse ([`expr_from_file`]) is the formula of its model
+    /// text: the tree and its text, as parsing `from_file` of it gives them.
+    #[test]
+    fn a_formula_read_in_one_parse_is_that_of_its_model_text() {
+        for file in [
+            "D2*E2",
+            "F2-G2",
+            "SUM($A$1:A10)/COUNT(A:A)",
+            "IF(AND(A1>0,B1<>\"x\"),-A1%,(B1+1)^2)",
+            "Sheet2!A1+'My Sheet'!$B$2:$C$3",
+            "{1,2;3,4}*A1:B2",
+            "_xlfn.XLOOKUP(1,A:A,B:B)",
+            "_xlfn.NETWORKDAYS.INTL(A1,B1,1)+_xlfn.WORKDAY.INTL(A1,3,1)",
+            "SUM(_xlfn.ANCHORARRAY(Sheet1!$D$1))+_xlfn.ANCHORARRAY(B2)",
+            "_xlfn.SINGLE(A1:A3)*2",
+            "SUM(_xlfn.SINGLE(A1:A3)*B1:B3)",
+            "SUM(_xlfn._TRO_TRAILING(A1:E10))+_xlfn._TRO_ALL($A:$B)",
+            "Sales[[#This Row],Units]*[[#This Row],Price]",
+            "SUM(Table1[Done!])",
+            "_xlfn.LET(_xlpm.x,1,_xlpm.x+1)",
+            "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*2)(3)",
+            "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))",
+            "MyName+#REF!",
+        ] {
+            let slow = gridcraft_formula::parse(&from_file(file)).ok();
+            let fast = expr_from_file(file);
+            assert_eq!(fast, slow, "{file}");
+            let (fast, slow) = (fast.map(Formula::from_expr), Formula::new(&from_file(file)));
+            assert_eq!(fast.map(|f| f.text), Some(slow.text), "{file}");
+        }
+        assert_eq!(expr_from_file("SUM("), None);
     }
 }
