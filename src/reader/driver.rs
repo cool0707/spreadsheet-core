@@ -1,6 +1,10 @@
 use std::{
     io,
-    path::{Component, Path, PathBuf},
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
     string::FromUtf8Error,
 };
 

@@ -10,17 +10,13 @@
 use gridcraft_core::kanji::Kanji;
 use gridcraft_core::{CellError, Value};
 
-use super::{chars, check_len, count_arg, find, left, len, mid, replace, right, search};
+use super::{check_len, chars, count_arg, find, left, len, mid, replace, right, search};
 use crate::util::{R, num, num_val, opt_num, round_half_away, text, text_val};
 use crate::{Arg, Ctx};
 
 /// Bytes of a character in the Japanese code page: ASCII and half-width katakana take one.
 fn width(c: char) -> usize {
-    if c.is_ascii() || ('\u{FF61}'..='\u{FF9F}').contains(&c) {
-        1
-    } else {
-        2
-    }
+    if c.is_ascii() || ('\u{FF61}'..='\u{FF9F}').contains(&c) { 1 } else { 2 }
 }
 
 /// The bytes `from..to` (0-based, `to` exclusive) of `s`. Half of a two-byte character is a space.
@@ -37,11 +33,7 @@ fn slice(s: &[char], from: usize, to: usize) -> String {
         if start >= to {
             break;
         }
-        if start >= from && end <= to {
-            out.push(c)
-        } else {
-            out.push(' ')
-        }
+        if start >= from && end <= to { out.push(c) } else { out.push(' ') }
     }
     out
 }
@@ -86,11 +78,7 @@ pub(super) fn midb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         return Err(CellError::Value);
     }
     let n = count_arg(a, 2, 0.0)?;
-    let start = if start > 1e9 {
-        1_000_000_000
-    } else {
-        start as usize
-    } - 1;
+    let start = if start > 1e9 { 1_000_000_000 } else { start as usize } - 1;
     text_val(slice(&s, start, start.saturating_add(n)))
 }
 
@@ -106,12 +94,7 @@ pub(super) fn replaceb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let n = count_arg(a, 2, 0.0)?;
     let new = text(a, 3)?;
     let total = bytes(&s);
-    let start = (if start > 1e9 {
-        1_000_000_000
-    } else {
-        start as usize
-    } - 1)
-        .min(total);
+    let start = (if start > 1e9 { 1_000_000_000 } else { start as usize } - 1).min(total);
     let end = start.saturating_add(n).min(total);
     let mut out = slice(&s, 0, start);
     out.push_str(&new);
@@ -120,11 +103,7 @@ pub(super) fn replaceb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 }
 
 /// FINDB and SEARCHB: the start and the result are byte positions.
-fn findb_impl(
-    a: &[Arg],
-    c: &mut dyn Ctx,
-    by_chars: fn(&[Arg], &mut dyn Ctx) -> R<Value>,
-) -> R<Value> {
+fn findb_impl(a: &[Arg], c: &mut dyn Ctx, by_chars: fn(&[Arg], &mut dyn Ctx) -> R<Value>) -> R<Value> {
     if !c.dbcs() {
         return by_chars(a, c);
     }
@@ -144,9 +123,7 @@ fn findb_impl(
     let mut args: Vec<Arg> = a.iter().take(2).cloned().collect();
     args.push(Arg::val(first.unwrap_or(hay.len()) as f64 + 1.0));
     match by_chars(&args, c)? {
-        Value::Number(pos) => {
-            num_val(bytes(&hay[..(pos as usize).saturating_sub(1).min(hay.len())]) as f64 + 1.0)
-        }
+        Value::Number(pos) => num_val(bytes(&hay[..(pos as usize).saturating_sub(1).min(hay.len())]) as f64 + 1.0),
         v => Ok(v),
     }
 }
@@ -164,94 +141,23 @@ pub(super) fn searchb(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 /// Full-width katakana and marks with their half-width forms (a voiced one is two characters).
 const KANA: &[(char, &str)] = &[
-    ('。', "｡"),
-    ('「', "｢"),
-    ('」', "｣"),
-    ('、', "､"),
-    ('・', "･"),
-    ('ー', "ｰ"),
-    ('゛', "ﾞ"),
-    ('゜', "ﾟ"),
-    ('ヲ', "ｦ"),
-    ('ァ', "ｧ"),
-    ('ィ', "ｨ"),
-    ('ゥ', "ｩ"),
-    ('ェ', "ｪ"),
-    ('ォ', "ｫ"),
-    ('ャ', "ｬ"),
-    ('ュ', "ｭ"),
-    ('ョ', "ｮ"),
-    ('ッ', "ｯ"),
-    ('ア', "ｱ"),
-    ('イ', "ｲ"),
-    ('ウ', "ｳ"),
-    ('エ', "ｴ"),
-    ('オ', "ｵ"),
-    ('カ', "ｶ"),
-    ('キ', "ｷ"),
-    ('ク', "ｸ"),
-    ('ケ', "ｹ"),
-    ('コ', "ｺ"),
-    ('サ', "ｻ"),
-    ('シ', "ｼ"),
-    ('ス', "ｽ"),
-    ('セ', "ｾ"),
-    ('ソ', "ｿ"),
-    ('タ', "ﾀ"),
-    ('チ', "ﾁ"),
-    ('ツ', "ﾂ"),
-    ('テ', "ﾃ"),
-    ('ト', "ﾄ"),
-    ('ナ', "ﾅ"),
-    ('ニ', "ﾆ"),
-    ('ヌ', "ﾇ"),
-    ('ネ', "ﾈ"),
-    ('ノ', "ﾉ"),
-    ('ハ', "ﾊ"),
-    ('ヒ', "ﾋ"),
-    ('フ', "ﾌ"),
-    ('ヘ', "ﾍ"),
-    ('ホ', "ﾎ"),
-    ('マ', "ﾏ"),
-    ('ミ', "ﾐ"),
-    ('ム', "ﾑ"),
-    ('メ', "ﾒ"),
-    ('モ', "ﾓ"),
-    ('ヤ', "ﾔ"),
-    ('ユ', "ﾕ"),
-    ('ヨ', "ﾖ"),
-    ('ラ', "ﾗ"),
-    ('リ', "ﾘ"),
-    ('ル', "ﾙ"),
-    ('レ', "ﾚ"),
-    ('ロ', "ﾛ"),
-    ('ワ', "ﾜ"),
-    ('ン', "ﾝ"),
-    ('ガ', "ｶﾞ"),
-    ('ギ', "ｷﾞ"),
-    ('グ', "ｸﾞ"),
-    ('ゲ', "ｹﾞ"),
-    ('ゴ', "ｺﾞ"),
-    ('ザ', "ｻﾞ"),
-    ('ジ', "ｼﾞ"),
-    ('ズ', "ｽﾞ"),
-    ('ゼ', "ｾﾞ"),
-    ('ゾ', "ｿﾞ"),
-    ('ダ', "ﾀﾞ"),
-    ('ヂ', "ﾁﾞ"),
-    ('ヅ', "ﾂﾞ"),
-    ('デ', "ﾃﾞ"),
-    ('ド', "ﾄﾞ"),
-    ('バ', "ﾊﾞ"),
-    ('ビ', "ﾋﾞ"),
-    ('ブ', "ﾌﾞ"),
-    ('ベ', "ﾍﾞ"),
-    ('ボ', "ﾎﾞ"),
-    ('パ', "ﾊﾟ"),
-    ('ピ', "ﾋﾟ"),
-    ('プ', "ﾌﾟ"),
-    ('ペ', "ﾍﾟ"),
-    ('ポ', "ﾎﾟ"),
+    ('。', "｡"), ('「', "｢"), ('」', "｣"), ('、', "､"), ('・', "･"), ('ー', "ｰ"), ('゛', "ﾞ"), ('゜', "ﾟ"),
+    ('ヲ', "ｦ"), ('ァ', "ｧ"), ('ィ', "ｨ"), ('ゥ', "ｩ"), ('ェ', "ｪ"), ('ォ', "ｫ"), ('ャ', "ｬ"), ('ュ', "ｭ"), ('ョ', "ｮ"), ('ッ', "ｯ"),
+    ('ア', "ｱ"), ('イ', "ｲ"), ('ウ', "ｳ"), ('エ', "ｴ"), ('オ', "ｵ"),
+    ('カ', "ｶ"), ('キ', "ｷ"), ('ク', "ｸ"), ('ケ', "ｹ"), ('コ', "ｺ"),
+    ('サ', "ｻ"), ('シ', "ｼ"), ('ス', "ｽ"), ('セ', "ｾ"), ('ソ', "ｿ"),
+    ('タ', "ﾀ"), ('チ', "ﾁ"), ('ツ', "ﾂ"), ('テ', "ﾃ"), ('ト', "ﾄ"),
+    ('ナ', "ﾅ"), ('ニ', "ﾆ"), ('ヌ', "ﾇ"), ('ネ', "ﾈ"), ('ノ', "ﾉ"),
+    ('ハ', "ﾊ"), ('ヒ', "ﾋ"), ('フ', "ﾌ"), ('ヘ', "ﾍ"), ('ホ', "ﾎ"),
+    ('マ', "ﾏ"), ('ミ', "ﾐ"), ('ム', "ﾑ"), ('メ', "ﾒ"), ('モ', "ﾓ"),
+    ('ヤ', "ﾔ"), ('ユ', "ﾕ"), ('ヨ', "ﾖ"),
+    ('ラ', "ﾗ"), ('リ', "ﾘ"), ('ル', "ﾙ"), ('レ', "ﾚ"), ('ロ', "ﾛ"),
+    ('ワ', "ﾜ"), ('ン', "ﾝ"),
+    ('ガ', "ｶﾞ"), ('ギ', "ｷﾞ"), ('グ', "ｸﾞ"), ('ゲ', "ｹﾞ"), ('ゴ', "ｺﾞ"),
+    ('ザ', "ｻﾞ"), ('ジ', "ｼﾞ"), ('ズ', "ｽﾞ"), ('ゼ', "ｾﾞ"), ('ゾ', "ｿﾞ"),
+    ('ダ', "ﾀﾞ"), ('ヂ', "ﾁﾞ"), ('ヅ', "ﾂﾞ"), ('デ', "ﾃﾞ"), ('ド', "ﾄﾞ"),
+    ('バ', "ﾊﾞ"), ('ビ', "ﾋﾞ"), ('ブ', "ﾌﾞ"), ('ベ', "ﾍﾞ"), ('ボ', "ﾎﾞ"),
+    ('パ', "ﾊﾟ"), ('ピ', "ﾋﾟ"), ('プ', "ﾌﾟ"), ('ペ', "ﾍﾟ"), ('ポ', "ﾎﾟ"),
     ('ヴ', "ｳﾞ"),
 ];
 
@@ -296,11 +202,7 @@ fn to_full(s: &str) -> String {
                     out.push(*full);
                     i += 1;
                 }
-                None => out.push(
-                    KANA.iter()
-                        .find(|(_, half)| half.chars().eq([c]))
-                        .map_or(c, |(full, _)| *full),
-                ),
+                None => out.push(KANA.iter().find(|(_, half)| half.chars().eq([c])).map_or(c, |(full, _)| *full)),
             }
         } else {
             out.push(c);
@@ -326,11 +228,7 @@ pub(super) fn yen(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (r, d) = super::rounded(a, 0.0)?;
     let negative = r < 0.0;
     let body = super::format_fixed(r, d, true);
-    let out = if negative {
-        format!("-¥{body}")
-    } else {
-        format!("¥{body}")
-    };
+    let out = if negative { format!("-¥{body}") } else { format!("¥{body}") };
     if out.len() > 254 {
         return Err(CellError::Value);
     }
@@ -340,27 +238,11 @@ pub(super) fn yen(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 /// `DATESTRING(serial)`: the date in the Japanese era, 令和08年04月01日.
 pub(super) fn datestring(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let serial = num(a, 0)?;
-    let dt = gridcraft_core::date::datetime_from_serial(c.date_system(), serial.floor())
-        .ok_or(CellError::Num)?;
+    let dt = gridcraft_core::date::datetime_from_serial(c.date_system(), serial.floor()).ok_or(CellError::Num)?;
     let day = (dt.year, dt.month, dt.day);
-    const ERAS: [((i32, u32, u32), &str); 5] = [
-        ((1868, 9, 8), "明治"),
-        ((1912, 7, 30), "大正"),
-        ((1926, 12, 25), "昭和"),
-        ((1989, 1, 8), "平成"),
-        ((2019, 5, 1), "令和"),
-    ];
-    let (start, name) = ERAS
-        .iter()
-        .rev()
-        .find(|(start, _)| day >= *start)
-        .unwrap_or(&ERAS[0]);
-    text_val(format!(
-        "{name}{:02}年{:02}月{:02}日",
-        dt.year - start.0 + 1,
-        dt.month,
-        dt.day
-    ))
+    const ERAS: [((i32, u32, u32), &str); 5] = [((1868, 9, 8), "明治"), ((1912, 7, 30), "大正"), ((1926, 12, 25), "昭和"), ((1989, 1, 8), "平成"), ((2019, 5, 1), "令和")];
+    let (start, name) = ERAS.iter().rev().find(|(start, _)| day >= *start).unwrap_or(&ERAS[0]);
+    text_val(format!("{name}{:02}年{:02}月{:02}日", dt.year - start.0 + 1, dt.month, dt.day))
 }
 
 /// `NUMBERSTRING(number, type)`: the number, rounded to a whole one, in kanji. Type 1 writes it
@@ -391,12 +273,8 @@ fn whole_digits(n: f64) -> String {
         return format!("{n:.0}");
     }
     let s = format!("{n:.14e}");
-    let Some((mantissa, exp)) = s.split_once('e') else {
-        return format!("{n:.0}");
-    };
-    let Ok(exp) = exp.parse::<usize>() else {
-        return format!("{n:.0}");
-    };
+    let Some((mantissa, exp)) = s.split_once('e') else { return format!("{n:.0}") };
+    let Ok(exp) = exp.parse::<usize>() else { return format!("{n:.0}") };
     let mut out: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     // A double is below 1E+309: the text stays short.
     let len = (exp + 1).min(400);
@@ -421,10 +299,7 @@ mod tests {
         assert_eq!(phonetic_form("abcＡＢＣ", None), "abcＡＢＣ");
         assert_eq!(phonetic_form("東京", None), "東京");
         assert_eq!(phonetic_form("タナカ", None), "タナカ");
-        assert_eq!(
-            phonetic_form("さとうはなこ", Some("Hiragana")),
-            "さとうはなこ"
-        );
+        assert_eq!(phonetic_form("さとうはなこ", Some("Hiragana")), "さとうはなこ");
         assert_eq!(phonetic_form("ヤマダヴ", Some("Hiragana")), "やまだゔ");
         assert_eq!(phonetic_form("やまだ", Some("halfwidthKatakana")), "ﾔﾏﾀﾞ");
         assert_eq!(phonetic_form("ｽｽﾞｷ", Some("noConversion")), "ｽｽﾞｷ");
@@ -433,14 +308,7 @@ mod tests {
     /// Calls a function as an Excel that is (or is not) a double-byte one does.
     fn evb(dbcs: bool, name: &str, args: Vec<Arg>) -> Value {
         let spec = crate::lookup(name).unwrap_or_else(|| panic!("function {name} not registered"));
-        crate::call(
-            spec,
-            &args,
-            &mut TestCtx {
-                dbcs,
-                ..TestCtx::default()
-            },
-        )
+        crate::call(spec, &args, &mut TestCtx { dbcs, ..TestCtx::default() })
     }
 
     #[test]
@@ -453,15 +321,9 @@ mod tests {
         is_text(ev("LEFTB", vec![t("東京都"), n(3.0)]), "東 ");
         is_text(ev("RIGHTB", vec![t("東京都"), n(3.0)]), " 都");
         is_text(ev("RIGHTB", vec![t("abc東京"), n(5.0)]), "c東京");
-        is_text(
-            ev("MIDB", vec![t("東京都千代田区"), n(7.0), n(6.0)]),
-            "千代田",
-        );
+        is_text(ev("MIDB", vec![t("東京都千代田区"), n(7.0), n(6.0)]), "千代田");
         is_text(ev("MIDB", vec![t("a東京"), n(3.0), n(2.0)]), "  ");
-        is_text(
-            ev("REPLACEB", vec![t("東京都港区"), n(7.0), n(2.0), t("中央")]),
-            "東京都中央区",
-        );
+        is_text(ev("REPLACEB", vec![t("東京都港区"), n(7.0), n(2.0), t("中央")]), "東京都中央区");
         close(ev("FINDB", vec![t("都"), t("東京都")]), 5.0);
         close(ev("FINDB", vec![t("b"), t("あab")]), 4.0);
         close(ev("FINDB", vec![t("京"), t("京都東京"), n(2.0)]), 7.0);
@@ -484,10 +346,7 @@ mod tests {
         is_text(ev("ASC", vec![t("￥１，２００（税込）")]), "\\1,200(税込)");
         is_text(ev("ASC", vec![t("ひらがな漢字")]), "ひらがな漢字");
         is_text(ev("JIS", vec![t("ABC123 ｱｲｳ")]), "ＡＢＣ１２３　アイウ");
-        is_text(
-            ev("JIS", vec![t("ｶﾞｷﾞｸﾞﾊﾟ･ｳﾞｰ｢｣｡､ﾞ")]),
-            "ガギグパ・ヴー「」。、゛",
-        );
+        is_text(ev("JIS", vec![t("ｶﾞｷﾞｸﾞﾊﾟ･ｳﾞｰ｢｣｡､ﾞ")]), "ガギグパ・ヴー「」。、゛");
         is_text(ev("JIS", vec![t("\\1,200")]), "￥１，２００");
         is_text(ev("DBCS", vec![t("a")]), "ａ");
         is_text(ev("JIS", vec![t("ﾊﾞﾅﾅ")]), "バナナ");
@@ -506,22 +365,13 @@ mod tests {
 
     #[test]
     fn numberstring_writes_kanji() {
-        is_text(
-            ev("NUMBERSTRING", vec![n(12345.0), n(1.0)]),
-            "一万二千三百四十五",
-        );
-        is_text(
-            ev("NUMBERSTRING", vec![n(12345.0), n(2.0)]),
-            "壱萬弐阡参百四拾伍",
-        );
+        is_text(ev("NUMBERSTRING", vec![n(12345.0), n(1.0)]), "一万二千三百四十五");
+        is_text(ev("NUMBERSTRING", vec![n(12345.0), n(2.0)]), "壱萬弐阡参百四拾伍");
         is_text(ev("NUMBERSTRING", vec![n(12345.0), n(3.0)]), "一二三四五");
         is_text(ev("NUMBERSTRING", vec![n(123.0), n(1.0)]), "百二十三");
         is_text(ev("NUMBERSTRING", vec![n(123.0), n(2.0)]), "壱百弐拾参");
         is_text(ev("NUMBERSTRING", vec![n(123.0), n(3.0)]), "一二三");
-        is_text(
-            ev("NUMBERSTRING", vec![n(1234567890.0), n(1.0)]),
-            "十二億三千四百五十六万七千八百九十",
-        );
+        is_text(ev("NUMBERSTRING", vec![n(1234567890.0), n(1.0)]), "十二億三千四百五十六万七千八百九十");
         is_text(ev("NUMBERSTRING", vec![n(1000.0), n(1.0)]), "千");
         is_text(ev("NUMBERSTRING", vec![n(1000.0), n(2.0)]), "壱阡");
         is_text(ev("NUMBERSTRING", vec![n(1000.0), n(3.0)]), "一〇〇〇");
@@ -532,10 +382,7 @@ mod tests {
         is_text(ev("NUMBERSTRING", vec![n(0.4), n(1.0)]), "〇");
         is_text(ev("NUMBERSTRING", vec![t("10800"), n(2.0)]), "壱萬八百");
         is_text(ev("NUMBERSTRING", vec![n(1e15), n(1.0)]), "千兆");
-        is_text(
-            ev("NUMBERSTRING", vec![n(123456789012345678.0), n(3.0)]),
-            "一二三四五六七八九〇一二三四六〇〇〇",
-        );
+        is_text(ev("NUMBERSTRING", vec![n(123456789012345678.0), n(3.0)]), "一二三四五六七八九〇一二三四六〇〇〇");
         is_err(ev("NUMBERSTRING", vec![n(-1.0), n(1.0)]), CellError::Num);
         is_err(ev("NUMBERSTRING", vec![n(1.0), n(4.0)]), CellError::Num);
         is_err(ev("NUMBERSTRING", vec![n(1.0), n(0.0)]), CellError::Num);
@@ -571,34 +418,20 @@ pub fn phonetic_form(s: &str, kind: Option<&str>) -> String {
                     full.push(*f);
                     i += 1;
                 }
-                None => full.push(
-                    KANA.iter()
-                        .find(|(_, half)| half.chars().eq([c]))
-                        .map_or(c, |(f, _)| *f),
-                ),
+                None => full.push(KANA.iter().find(|(_, half)| half.chars().eq([c])).map_or(c, |(f, _)| *f)),
             }
         } else {
             full.push(c);
         }
     }
     let shift = |c: char, from: std::ops::RangeInclusive<char>, by: i32| {
-        if from.contains(&c) {
-            char::from_u32((c as i32 + by) as u32).unwrap_or(c)
-        } else {
-            c
-        }
+        if from.contains(&c) { char::from_u32((c as i32 + by) as u32).unwrap_or(c) } else { c }
     };
     match kind.unwrap_or("fullwidthKatakana") {
         // ァ..ヶ (and ヽヾ) are ぁ..ゖ (ゝゞ) moved by 0x60.
-        "Hiragana" => full
-            .chars()
-            .map(|c| shift(shift(c, 'ァ'..='ヶ', -0x60), 'ヽ'..='ヾ', -0x60))
-            .collect(),
+        "Hiragana" => full.chars().map(|c| shift(shift(c, 'ァ'..='ヶ', -0x60), 'ヽ'..='ヾ', -0x60)).collect(),
         "halfwidthKatakana" => {
-            let katakana: String = full
-                .chars()
-                .map(|c| shift(shift(c, 'ぁ'..='ゖ', 0x60), 'ゝ'..='ゞ', 0x60))
-                .collect();
+            let katakana: String = full.chars().map(|c| shift(shift(c, 'ぁ'..='ゖ', 0x60), 'ゝ'..='ゞ', 0x60)).collect();
             let mut out = String::with_capacity(katakana.len());
             for c in katakana.chars() {
                 match KANA.iter().find(|(f, _)| *f == c) {
@@ -608,9 +441,6 @@ pub fn phonetic_form(s: &str, kind: Option<&str>) -> String {
             }
             out
         }
-        _ => full
-            .chars()
-            .map(|c| shift(shift(c, 'ぁ'..='ゖ', 0x60), 'ゝ'..='ゞ', 0x60))
-            .collect(),
+        _ => full.chars().map(|c| shift(shift(c, 'ぁ'..='ゖ', 0x60), 'ゝ'..='ゞ', 0x60)).collect(),
     }
 }

@@ -1,23 +1,40 @@
 //! Assert referenced OOXML components, independently of the workbook reader.
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Read, Write},
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+    io::{
+        Cursor,
+        Read,
+        Write,
+    },
 };
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesEnd, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesEnd,
+        Event,
+    },
 };
 use umya_spreadsheet::{
-    self as umya, Border, Color, ConditionalFormatValues, ConditionalFormatting,
-    ConditionalFormattingRule, Formula, Style,
+    self as umya,
+    Border,
+    Color,
+    ConditionalFormatValues,
+    ConditionalFormatting,
+    ConditionalFormattingRule,
+    Formula,
+    Style,
 };
 
 type Attributes = BTreeMap<String, String>;
 #[derive(Default, Debug)]
 struct Element {
-    name: String,
-    attrs: Attributes,
+    name:     String,
+    attrs:    Attributes,
     children: Vec<Element>,
 }
 impl Element {
@@ -41,8 +58,8 @@ fn xml(source: &str) -> Element {
         match event {
             Event::Start(e) | Event::Empty(e) => {
                 let node = Element {
-                    name: String::from_utf8(e.name().as_ref().to_vec()).unwrap(),
-                    attrs: e
+                    name:     String::from_utf8(e.name().as_ref().to_vec()).unwrap(),
+                    attrs:    e
                         .attributes()
                         .map(|a| {
                             let a = a.unwrap();

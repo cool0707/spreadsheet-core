@@ -3,7 +3,10 @@
 
 use super::{
     codepage,
-    error::{VbaError, format_err},
+    error::{
+        VbaError,
+        format_err,
+    },
 };
 
 /// PROJECTSYSKIND value for 32-bit Windows.
@@ -21,26 +24,26 @@ const ID_TYPE_OBJECT: u16 = 0x0022;
 pub(crate) enum ReferencePart {
     /// REFERENCENAME (0x0016, optional unicode half 0x003E).
     Name {
-        name: Vec<u8>,
+        name:    Vec<u8>,
         unicode: Option<Vec<u8>>,
     },
     /// REFERENCEORIGINAL (0x0033).
     Original { libid: Vec<u8> },
     /// REFERENCECONTROL (0x002F ... 0x0030 ...).
     Control {
-        twiddled: Vec<u8>,
-        reserved1: u32,
-        reserved2: u16,
-        name_extended: Option<(Vec<u8>, Option<Vec<u8>>)>,
-        extended: Vec<u8>,
-        reserved4: u32,
-        reserved5: u16,
+        twiddled:          Vec<u8>,
+        reserved1:         u32,
+        reserved2:         u16,
+        name_extended:     Option<(Vec<u8>, Option<Vec<u8>>)>,
+        extended:          Vec<u8>,
+        reserved4:         u32,
+        reserved5:         u16,
         original_type_lib: [u8; 16],
-        cookie: u32,
+        cookie:            u32,
     },
     /// REFERENCEREGISTERED (0x000D).
     Registered {
-        libid: Vec<u8>,
+        libid:     Vec<u8>,
         reserved1: u32,
         reserved2: u16,
     },
@@ -48,54 +51,54 @@ pub(crate) enum ReferencePart {
     Project {
         absolute: Vec<u8>,
         relative: Vec<u8>,
-        major: u32,
-        minor: u16,
+        major:    u32,
+        minor:    u16,
     },
 }
 
 /// A MODULE record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DirModule {
-    pub name: String,
-    pub stream_name: String,
+    pub name:             String,
+    pub stream_name:      String,
     /// Stream name decoded from the MBCS field (may differ from
     /// `stream_name`, which prefers the Unicode field).
     pub stream_name_mbcs: String,
-    pub docstring: String,
-    pub offset: u32,
-    pub help_context: u32,
+    pub docstring:        String,
+    pub offset:           u32,
+    pub help_context:     u32,
     /// `true` for MODULETYPE 0x0021 (procedural module).
-    pub procedural: bool,
-    pub readonly: bool,
-    pub private: bool,
+    pub procedural:       bool,
+    pub readonly:         bool,
+    pub private:          bool,
 }
 
 /// Parsed `dir` stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DirStream {
-    pub syskind: u32,
+    pub syskind:        u32,
     pub compat_version: Option<u32>,
-    pub lcid: u32,
-    pub lcid_invoke: u32,
-    pub codepage: u16,
-    pub name: String,
-    pub docstring: String,
-    pub help_file: String,
-    pub help_context: u32,
-    pub lib_flags: u32,
-    pub version_major: u32,
-    pub version_minor: u16,
+    pub lcid:           u32,
+    pub lcid_invoke:    u32,
+    pub codepage:       u16,
+    pub name:           String,
+    pub docstring:      String,
+    pub help_file:      String,
+    pub help_context:   u32,
+    pub lib_flags:      u32,
+    pub version_major:  u32,
+    pub version_minor:  u16,
     /// `None` when the (optional) PROJECTCONSTANTS record is absent.
-    pub constants: Option<String>,
+    pub constants:      Option<String>,
     /// The PROJECTREFERENCES bytes exactly as stored.
     pub references_raw: Vec<u8>,
-    pub references: Vec<ReferencePart>,
-    pub modules: Vec<DirModule>,
+    pub references:     Vec<ReferencePart>,
+    pub modules:        Vec<DirModule>,
 }
 
 struct Reader<'a> {
     data: &'a [u8],
-    pos: usize,
+    pos:  usize,
 }
 
 impl<'a> Reader<'a> {
@@ -669,11 +672,11 @@ pub(crate) fn default_references() -> Vec<ReferencePart> {
     let registered = |name: &str, libid: &str| {
         [
             ReferencePart::Name {
-                name: name.as_bytes().to_vec(),
+                name:    name.as_bytes().to_vec(),
                 unicode: Some(codepage::utf16le(name)),
             },
             ReferencePart::Registered {
-                libid: libid.as_bytes().to_vec(),
+                libid:     libid.as_bytes().to_vec(),
                 reserved1: 0,
                 reserved2: 0,
             },
@@ -718,26 +721,26 @@ mod tests {
             references,
             modules: vec![
                 DirModule {
-                    name: "ThisWorkbook".into(),
-                    stream_name: "ThisWorkbook".into(),
+                    name:             "ThisWorkbook".into(),
+                    stream_name:      "ThisWorkbook".into(),
                     stream_name_mbcs: "ThisWorkbook".into(),
-                    docstring: String::new(),
-                    offset: 0,
-                    help_context: 0,
-                    procedural: false,
-                    readonly: false,
-                    private: false,
+                    docstring:        String::new(),
+                    offset:           0,
+                    help_context:     0,
+                    procedural:       false,
+                    readonly:         false,
+                    private:          false,
                 },
                 DirModule {
-                    name: "標準モジュール".into(),
-                    stream_name: "標準モジュール".into(),
+                    name:             "標準モジュール".into(),
+                    stream_name:      "標準モジュール".into(),
                     stream_name_mbcs: "標準モジュール".into(),
-                    docstring: "メモ".into(),
-                    offset: 0,
-                    help_context: 3,
-                    procedural: true,
-                    readonly: true,
-                    private: true,
+                    docstring:        "メモ".into(),
+                    offset:           0,
+                    help_context:     3,
+                    procedural:       true,
+                    readonly:         true,
+                    private:          true,
                 },
             ],
         }

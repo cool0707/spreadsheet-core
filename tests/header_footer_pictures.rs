@@ -2,10 +2,18 @@
 //! written, read back, changed and taken away.
 use std::{
     collections::HashMap,
-    io::{Cursor, Read},
+    io::{
+        Cursor,
+        Read,
+    },
 };
 
-use umya_spreadsheet::{HeaderFooterPicture, Workbook, reader, writer};
+use umya_spreadsheet::{
+    HeaderFooterPicture,
+    Workbook,
+    reader,
+    writer,
+};
 
 /// A picture of 3 × 2 pixels.
 const PNG: &[u8] = &[
@@ -47,18 +55,18 @@ fn the_pictures_of_the_headers_and_footers() {
     ws.header_footer_mut().odd_header_mut().set_value("&L&G");
     let pictures = vec![
         HeaderFooterPicture {
-            at: "LH".into(),
-            title: "logo".into(),
-            width: 45.0,
+            at:     "LH".into(),
+            title:  "logo".into(),
+            width:  45.0,
             height: 30.0,
-            data: PNG.to_vec(),
+            data:   PNG.to_vec(),
         },
         HeaderFooterPicture {
-            at: "CFFIRST".into(),
-            title: "a & b".into(),
-            width: 2.25,
+            at:     "CFFIRST".into(),
+            title:  "a & b".into(),
+            width:  2.25,
             height: 1.5,
-            data: PNG.to_vec(),
+            data:   PNG.to_vec(),
         },
     ];
     ws.set_header_footer_pictures(&pictures);

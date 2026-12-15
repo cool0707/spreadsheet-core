@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 
 use super::EMU_PX;
 use crate::{
-    metrics::{FontMetrics, ShownFonts},
+    metrics::{
+        FontMetrics,
+        ShownFonts,
+    },
     structs::Worksheet,
 };
 
@@ -20,8 +23,8 @@ pub struct Sizes {
     default_w: f64,
     default_h: f64,
     /// Those not of the default size (0-based).
-    widths: BTreeMap<u32, f64>,
-    heights: BTreeMap<u32, f64>,
+    widths:    BTreeMap<u32, f64>,
+    heights:   BTreeMap<u32, f64>,
 }
 
 impl Sizes {

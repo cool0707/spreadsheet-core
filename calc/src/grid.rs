@@ -14,10 +14,7 @@ use crate::value::{coord, set_raw, value_of};
 /// Every cell of a sheet.
 pub const WHOLE: RangeRef = RangeRef {
     start: CellRef { row: 0, col: 0 },
-    end: CellRef {
-        row: gridcraft_core::MAX_ROWS - 1,
-        col: gridcraft_core::MAX_COLS - 1,
-    },
+    end: CellRef { row: gridcraft_core::MAX_ROWS - 1, col: gridcraft_core::MAX_COLS - 1 },
 };
 
 /// Calls `f` with a cell of the workbook as the engine sees it, when it is a stored cell: one
@@ -29,10 +26,7 @@ pub fn seen<R>(c: &Cell, f: impl FnOnce(CellView<'_>) -> R) -> Option<R> {
     if formula.is_none() && value.is_empty() {
         return None;
     }
-    Some(f(CellView {
-        value: &value,
-        formula: formula.map(|f| f as &dyn FormulaData),
-    }))
+    Some(f(CellView { value: &value, formula: formula.map(|f| f as &dyn FormulaData) }))
 }
 
 /// The workbook for the engine, to read and to write. What the engine keeps of a workbook is
@@ -69,32 +63,18 @@ impl<'a> GridRef<'a> {
 
     #[inline]
     fn cell(&self, sheet: usize, c: CellRef, f: &mut dyn FnMut(CellView<'_>)) {
-        if let Some(cell) = self
-            .ws(sheet)
-            .and_then(|ws| ws.cell_collection().get(coord(c)))
-        {
+        if let Some(cell) = self.ws(sheet).and_then(|ws| ws.cell_collection().get(coord(c))) {
             seen(cell, f);
         }
     }
 
     #[inline]
-    fn walk(
-        &self,
-        sheet: usize,
-        range: RangeRef,
-        f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool,
-    ) {
+    fn walk(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) {
         let Some(ws) = self.ws(sheet) else { return };
-        ws.cell_collection().visit_block(
-            range.start.row + 1,
-            range.end.row.saturating_add(1),
-            range.start.col + 1,
-            range.end.col.saturating_add(1),
-            |col, row, cell| {
-                let at = CellRef::new(row - 1, col - 1);
-                seen(cell, |v| f(at, v)).unwrap_or(true)
-            },
-        );
+        ws.cell_collection().visit_block(range.start.row + 1, range.end.row.saturating_add(1), range.start.col + 1, range.end.col.saturating_add(1), |col, row, cell| {
+            let at = CellRef::new(row - 1, col - 1);
+            seen(cell, |v| f(at, v)).unwrap_or(true)
+        });
     }
 
     fn used_range(&self, sheet: usize) -> Option<RangeRef> {
@@ -109,12 +89,7 @@ impl<'a> GridRef<'a> {
         self.spills(sheet)?.value(c).cloned()
     }
 
-    fn walk_spilled(
-        &self,
-        sheet: usize,
-        range: RangeRef,
-        f: &mut dyn FnMut(CellRef, &Value) -> bool,
-    ) {
+    fn walk_spilled(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
         if let Some(sh) = self.spills(sheet) {
             sh.walk(range, f);
         }
@@ -135,9 +110,7 @@ impl<'a> GridRef<'a> {
 
     /// What the cell shows: its own value, or what a formula spilled into it.
     fn value(&self, sheet: usize, at: CellRef) -> Value {
-        let Some(ws) = self.ws(sheet) else {
-            return Value::Empty;
-        };
+        let Some(ws) = self.ws(sheet) else { return Value::Empty };
         if let Some(c) = ws.cell_collection().get(coord(at)) {
             let v = value_of(c);
             if !v.is_empty() || parsed(c).is_some() {
@@ -152,9 +125,7 @@ impl<'a> GridRef<'a> {
 pub fn stored_bounds(cells: &umya_spreadsheet::structs::Cells) -> Option<RangeRef> {
     cells
         .bounds_where(|c| !c.raw_value().is_empty() || parsed(c).is_some())
-        .map(|(c0, r0, c1, r1)| {
-            RangeRef::new(CellRef::new(r0 - 1, c0 - 1), CellRef::new(r1 - 1, c1 - 1))
-        })
+        .map(|(c0, r0, c1, r1)| RangeRef::new(CellRef::new(r0 - 1, c0 - 1), CellRef::new(r1 - 1, c1 - 1)))
 }
 
 impl Grid<'_> {
@@ -191,12 +162,7 @@ macro_rules! book_read {
             self.view().cell(sheet, c, f);
         }
         #[inline]
-        fn walk(
-            &self,
-            sheet: usize,
-            range: RangeRef,
-            f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool,
-        ) {
+        fn walk(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, CellView<'_>) -> bool) {
             self.view().walk(sheet, range, f);
         }
         fn used_range(&self, sheet: usize) -> Option<RangeRef> {
@@ -207,12 +173,7 @@ macro_rules! book_read {
             self.view().spilled(sheet, c)
         }
         #[inline]
-        fn walk_spilled(
-            &self,
-            sheet: usize,
-            range: RangeRef,
-            f: &mut dyn FnMut(CellRef, &Value) -> bool,
-        ) {
+        fn walk_spilled(&self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
             self.view().walk_spilled(sheet, range, f);
         }
         #[inline]
@@ -240,11 +201,7 @@ impl BookRead for Grid<'_> {
 
 impl BookWrite for Grid<'_> {
     fn set_value(&mut self, sheet: usize, c: CellRef, value: Value) -> Option<bool> {
-        let cell = self
-            .0
-            .sheet_collection_mut()
-            .get_mut(sheet)?
-            .existing_cell_mut(coord(c))?;
+        let cell = self.0.sheet_collection_mut().get_mut(sheet)?.existing_cell_mut(coord(c))?;
         let value = match value {
             Value::Array(_) => value.scalar(),
             v => v,
@@ -257,19 +214,13 @@ impl BookWrite for Grid<'_> {
     }
 
     fn set_formula(&mut self, sheet: usize, c: CellRef, formula: Formula) -> bool {
-        let Some(cell) = self
-            .0
-            .sheet_collection_mut()
-            .get_mut(sheet)
-            .and_then(|ws| ws.existing_cell_mut(coord(c)))
-        else {
+        let Some(cell) = self.0.sheet_collection_mut().get_mut(sheet).and_then(|ws| ws.existing_cell_mut(coord(c))) else {
             return false;
         };
         if parsed(cell).is_none() && cell.raw_value().is_empty() {
             return false;
         }
-        cell.cell_value_mut()
-            .set_formula_obj(file_formula(&Arc::new(formula)));
+        cell.cell_value_mut().set_formula_obj(file_formula(&Arc::new(formula)));
         true
     }
 

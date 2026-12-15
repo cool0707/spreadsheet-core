@@ -3,9 +3,15 @@
 //! parts the file does not have is left out rather than written with ids
 //! that name other relationships.
 
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
-use umya_spreadsheet::{reader, writer};
+use umya_spreadsheet::{
+    reader,
+    writer,
+};
 
 /// The parts of a file, by name.
 fn parts(file: &[u8]) -> Vec<(String, String)> {

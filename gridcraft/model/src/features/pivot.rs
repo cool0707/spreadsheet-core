@@ -114,34 +114,20 @@ impl PivotLookup {
         let keys = self.0.keys.get_or_init(|| {
             let mut m = std::collections::HashMap::with_capacity(cells.len());
             for (i, c) in cells.iter().enumerate() {
-                let items: Vec<(&str, &str, bool)> = c
-                    .items
-                    .iter()
-                    .map(|it| {
-                        (
-                            it.field.as_str(),
-                            it.label.as_str(),
-                            matches!(it.value, Value::Bool(_)),
-                        )
-                    })
-                    .collect();
+                let items: Vec<(&str, &str, bool)> =
+                    c.items.iter().map(|it| (it.field.as_str(), it.label.as_str(), matches!(it.value, Value::Bool(_)))).collect();
                 m.entry(pivot_key(&c.data_field, &items)).or_insert(i);
                 m.entry(pivot_key(&c.source_col, &items)).or_insert(i);
             }
             m
         });
-        keys.get(&pivot_key(data_field, items))
-            .and_then(|i| cells.get(*i))
+        keys.get(&pivot_key(data_field, items)).and_then(|i| cells.get(*i))
     }
 }
 
 impl std::fmt::Debug for PivotLookup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "PivotLookup({} cells)",
-            self.cells().map_or(0, <[PivotDataCell]>::len)
-        )
+        write!(f, "PivotLookup({} cells)", self.cells().map_or(0, <[PivotDataCell]>::len))
     }
 }
 
@@ -168,11 +154,7 @@ mod pivot_lookup_tests {
         PivotDataCell {
             data_field: "Sum of Sales".into(),
             source_col: "Sales".into(),
-            items: vec![PivotItemRef {
-                field: field.into(),
-                label: label.into(),
-                value,
-            }],
+            items: vec![PivotItemRef { field: field.into(), label: label.into(), value }],
             row,
             col: 1,
         }
@@ -182,26 +164,17 @@ mod pivot_lookup_tests {
     fn labels_with_separator_characters_do_not_collide() {
         let l = PivotLookup::default();
         // Two different (field, label) pairs that a separator-joined key would make identical.
-        l.set_cells(vec![
-            cell("A\u{2}B", "C", Value::Text("C".into()), 1),
-            cell("A", "B\u{2}C", Value::Text("B\u{2}C".into()), 2),
-        ]);
+        l.set_cells(vec![cell("A\u{2}B", "C", Value::Text("C".into()), 1), cell("A", "B\u{2}C", Value::Text("B\u{2}C".into()), 2)]);
         assert_eq!(l.find("Sales", &[("A\u{2}B", "C", false)]).unwrap().row, 1);
         assert_eq!(l.find("Sales", &[("A", "B\u{2}C", false)]).unwrap().row, 2);
         // A label carrying the old pair separator cannot stand for two items.
-        assert!(
-            l.find("Sales", &[("A", "B", false), ("C", "D", false)])
-                .is_none()
-        );
+        assert!(l.find("Sales", &[("A", "B", false), ("C", "D", false)]).is_none());
     }
 
     #[test]
     fn boolean_and_text_items_with_one_label_are_different_items() {
         let l = PivotLookup::default();
-        l.set_cells(vec![
-            cell("Flag", "TRUE", Value::Text("TRUE".into()), 1),
-            cell("Flag", "TRUE", Value::Bool(true), 2),
-        ]);
+        l.set_cells(vec![cell("Flag", "TRUE", Value::Text("TRUE".into()), 1), cell("Flag", "TRUE", Value::Bool(true), 2)]);
         assert_eq!(l.find("Sales", &[("Flag", "TRUE", true)]).unwrap().row, 2);
         assert_eq!(l.find("Sales", &[("Flag", "TRUE", false)]).unwrap().row, 1);
     }

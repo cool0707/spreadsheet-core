@@ -12,17 +12,43 @@ use quick_xml::escape::escape;
 use crate::{
     drawingml::sizes::Sizes,
     helper::const_str::{
-        DRAWING_MAIN_NS, DRAWINGML_MAIN_NS, EXCEL_NS, MC_NS, OFFICE_NS, REL_OFC_NS,
-        SHEET_DRAWING_NS, SHEET_MAIN_NS, SHEET_MS_MAIN_NS, VML_NS,
+        DRAWING_MAIN_NS,
+        DRAWINGML_MAIN_NS,
+        EXCEL_NS,
+        MC_NS,
+        OFFICE_NS,
+        REL_OFC_NS,
+        SHEET_DRAWING_NS,
+        SHEET_MAIN_NS,
+        SHEET_MS_MAIN_NS,
+        VML_NS,
     },
     structs::{
-        KeptPart, ShapeId, Workbook, Worksheet,
-        control_edit::{ControlError, FORM_KINDS, vml_anchor, vml_style},
+        KeptPart,
+        ShapeId,
+        Workbook,
+        Worksheet,
+        control_edit::{
+            ControlError,
+            FORM_KINDS,
+            vml_anchor,
+            vml_style,
+        },
         drawing::spreadsheet::{
-            AlternateContent, Bx, ObjectPlace, WorksheetDrawing, box_of, emu, marker_at,
+            AlternateContent,
+            Bx,
+            ObjectPlace,
+            WorksheetDrawing,
+            box_of,
+            emu,
+            marker_at,
         },
         sheet_controls::{
-            ActiveXPart, ControlPart, FormControlProperties, SheetControl, SheetControls,
+            ActiveXPart,
+            ControlPart,
+            FormControlProperties,
+            SheetControl,
+            SheetControls,
         },
         vml::VmlControlShape,
     },
@@ -46,8 +72,8 @@ const ACTIVEX_BINARY: &str =
 /// size when it is put with a click (px, as Excel 2021 puts it on a sheet of
 /// 游ゴシック 11), and whether it shows a text.
 struct Kind {
-    key: &'static str,
-    vml: &'static str,
+    key:  &'static str,
+    vml:  &'static str,
     prop: &'static str,
     name: &'static str,
     size: (f64, f64),
@@ -56,72 +82,72 @@ struct Kind {
 
 const KINDS: [Kind; 9] = [
     Kind {
-        key: "button",
-        vml: "Button",
+        key:  "button",
+        vml:  "Button",
         prop: "Button",
         name: "ボタン",
         size: (62.0, 30.0),
         text: true,
     },
     Kind {
-        key: "checkBox",
-        vml: "Checkbox",
+        key:  "checkBox",
+        vml:  "Checkbox",
         prop: "CheckBox",
         name: "チェック",
         size: (65.0, 25.0),
         text: true,
     },
     Kind {
-        key: "optionButton",
-        vml: "Radio",
+        key:  "optionButton",
+        vml:  "Radio",
         prop: "Radio",
         name: "オプション",
         size: (77.0, 25.0),
         text: true,
     },
     Kind {
-        key: "label",
-        vml: "Label",
+        key:  "label",
+        vml:  "Label",
         prop: "Label",
         name: "ラベル",
         size: (42.0, 19.0),
         text: true,
     },
     Kind {
-        key: "groupBox",
-        vml: "GBox",
+        key:  "groupBox",
+        vml:  "GBox",
         prop: "GBox",
         name: "グループ",
         size: (98.0, 96.0),
         text: true,
     },
     Kind {
-        key: "listBox",
-        vml: "List",
+        key:  "listBox",
+        vml:  "List",
         prop: "List",
         name: "リスト",
         size: (96.0, 94.0),
         text: false,
     },
     Kind {
-        key: "comboBox",
-        vml: "Drop",
+        key:  "comboBox",
+        vml:  "Drop",
         prop: "Drop",
         name: "ドロップ",
         size: (96.0, 96.0),
         text: false,
     },
     Kind {
-        key: "spinner",
-        vml: "Spin",
+        key:  "spinner",
+        vml:  "Spin",
         prop: "Spin",
         name: "スピン",
         size: (20.0, 40.0),
         text: false,
     },
     Kind {
-        key: "scrollBar",
-        vml: "Scroll",
+        key:  "scrollBar",
+        vml:  "Scroll",
         prop: "Scroll",
         name: "スクロール",
         size: (96.0, 288.0),
@@ -134,34 +160,34 @@ const KINDS: [Kind; 9] = [
 pub struct NewFormControl {
     /// `button`, `checkBox`, `optionButton`, `label`, `groupBox`, `listBox`,
     /// `comboBox`, `spinner`, `scrollBar`.
-    pub kind: String,
+    pub kind:       String,
     /// Where (`None`: at the top left of the sheet, of its own size).
-    pub place: Option<ObjectPlace>,
+    pub place:      Option<ObjectPlace>,
     /// What it shows (a button, a check box...; its name when `None`).
-    pub text: Option<String>,
+    pub text:       Option<String>,
     /// The macro it runs (`Module1.run`).
     pub macro_name: Option<String>,
     /// The cell it is linked to (`$B$2`), and (a list or combo box) the
     /// cells of its items.
-    pub link: Option<String>,
-    pub range: Option<String>,
+    pub link:       Option<String>,
+    pub range:      Option<String>,
     /// A check box or an option button checked.
-    pub checked: bool,
+    pub checked:    bool,
     /// A spin button's or a scroll bar's value, least and greatest, step and
     /// page.
-    pub value: Option<i64>,
-    pub min: Option<i64>,
-    pub max: Option<i64>,
-    pub step: Option<i64>,
-    pub page: Option<i64>,
+    pub value:      Option<i64>,
+    pub min:        Option<i64>,
+    pub max:        Option<i64>,
+    pub step:       Option<i64>,
+    pub page:       Option<i64>,
     /// A scroll bar across.
     pub horizontal: bool,
     /// The face and size (pt) of its text.
-    pub font: (String, f64),
+    pub font:       (String, f64),
     /// Its name and the number of its shape (`None`: as Excel names and
     /// numbers a new one; the number where the sheet has it already too).
-    pub name: Option<String>,
-    pub shape: Option<ShapeId>,
+    pub name:       Option<String>,
+    pub shape:      Option<ShapeId>,
 }
 
 /// The data of a new `ActiveX` control: given its name and its size
@@ -174,24 +200,24 @@ pub type ActiveXData<'a> = dyn Fn(&str, (i32, i32)) -> Option<Vec<u8>> + 'a;
 pub struct NewActiveX {
     /// Its Microsoft Forms type (`CommandButton`): the name Excel gives a
     /// new one, followed by its number.
-    pub forms: String,
+    pub forms:    String,
     /// Its class (`8BD21D40-EC42-11CE-9E0D-00AA006002F3`).
     pub class_id: String,
     /// Its size when it is put with a click (px).
-    pub size: (f64, f64),
-    pub place: Option<ObjectPlace>,
+    pub size:     (f64, f64),
+    pub place:    Option<ObjectPlace>,
     /// Its name (`None`: its type and the first number no object of the
     /// sheet has).
-    pub name: Option<String>,
+    pub name:     Option<String>,
 }
 
 /// The number of a new control's shape and the first of its block, the
 /// numbers taken, its `z-index`.
 struct NewShape {
     shape_id: u32,
-    low: u32,
-    used: HashSet<u32>,
-    z: usize,
+    low:      u32,
+    used:     HashSet<u32>,
+    z:        usize,
 }
 
 /// A marker of an anchor (`from`, `to`) at a point, its children prefixed
@@ -207,11 +233,11 @@ pub(crate) fn marker_xml(tag: &str, sizes: &Sizes, x: f64, y: f64) -> String {
 /// The box a new control is put in: `place`, of its own size `own`.
 fn new_box(sizes: &Sizes, place: Option<&ObjectPlace>, own: (f64, f64)) -> Bx {
     let at = ObjectPlace::At {
-        col: 0,
-        row: 0,
-        dx: 0.0,
-        dy: 0.0,
-        width: None,
+        col:    0,
+        row:    0,
+        dx:     0.0,
+        dy:     0.0,
+        width:  None,
         height: None,
     };
     let b = box_of(sizes, place.unwrap_or(&at), own);

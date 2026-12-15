@@ -9,14 +9,7 @@
 //! Special forms that need references, laziness or hidden-row information (ROW, OFFSET,
 //! INDIRECT, LET, LAMBDA, SUBTOTAL, AGGREGATE, TEXT…) are evaluated by the host; this crate
 //! exports [`aggregate_values`] for SUBTOTAL/AGGREGATE.
-#![deny(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unimplemented,
-    clippy::todo,
-    clippy::unreachable
-)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
@@ -70,8 +63,8 @@ pub(crate) mod util;
 pub use block::{Block, Window, reads_window};
 pub use ets::Timeline;
 // xljs: whether the byte functions (LENB…) count as a double-byte Excel does.
-pub use stat::{aggregate_values, aggregate_values_k};
 pub use text::phonetic_form;
+pub use stat::{aggregate_values, aggregate_values_k};
 
 /// The numbers `SUM` adds from `args`, in order, with its coercion and error rules: numbers in a
 /// reference or array count, text and booleans there are skipped, a typed scalar is coerced.
@@ -99,43 +92,19 @@ pub struct Arg {
 impl Arg {
     /// A literal (non-reference) argument.
     pub fn val(value: impl Into<Value>) -> Arg {
-        Arg {
-            value: value.into(),
-            from_ref: false,
-            blank_value: false,
-            block: None,
-            window: None,
-        }
+        Arg { value: value.into(), from_ref: false, blank_value: false, block: None, window: None }
     }
     /// An argument that came from a cell or range reference.
     pub fn reference(value: impl Into<Value>) -> Arg {
-        Arg {
-            value: value.into(),
-            from_ref: true,
-            blank_value: false,
-            block: None,
-            window: None,
-        }
+        Arg { value: value.into(), from_ref: true, blank_value: false, block: None, window: None }
     }
     /// xljs: an argument that is a range whose values the engine keeps.
     pub fn kept(block: std::sync::Arc<Block>) -> Arg {
-        Arg {
-            value: Value::Array(std::sync::Arc::clone(block.array())),
-            from_ref: true,
-            blank_value: false,
-            block: Some(block),
-            window: None,
-        }
+        Arg { value: Value::Array(std::sync::Arc::clone(block.array())), from_ref: true, blank_value: false, block: Some(block), window: None }
     }
     /// xljs: an argument that is rows of a kept block.
     pub fn window(window: Window) -> Arg {
-        Arg {
-            value: Value::Empty,
-            from_ref: true,
-            blank_value: false,
-            block: None,
-            window: Some(window),
-        }
+        Arg { value: Value::Empty, from_ref: true, blank_value: false, block: None, window: Some(window) }
     }
     /// xljs: the rows and columns of an argument that is an array or a window.
     pub fn dims(&self) -> Option<(usize, usize)> {
@@ -148,8 +117,7 @@ impl Arg {
     /// xljs: the block of the argument, while `value` is still its array.
     pub(crate) fn block(&self) -> Option<&Block> {
         let block = self.block.as_deref()?;
-        matches!(&self.value, Value::Array(a) if std::sync::Arc::ptr_eq(a, block.array()))
-            .then_some(block)
+        matches!(&self.value, Value::Array(a) if std::sync::Arc::ptr_eq(a, block.array())).then_some(block)
     }
 }
 
@@ -169,13 +137,7 @@ pub trait Ctx {
     /// For the database functions: whether the formula in the criteria cell at (`row`, `col`) holds
     /// for `record` (a row of `db` below its labels). `None` when that cell holds no formula or the
     /// criteria didn't come from a reference.
-    fn computed_criterion(
-        &mut self,
-        _row: usize,
-        _col: usize,
-        _db: &Array,
-        _record: usize,
-    ) -> Option<bool> {
+    fn computed_criterion(&mut self, _row: usize, _col: usize, _db: &Array, _record: usize) -> Option<bool> {
         None
     }
     /// Whether the cell's work budget has run out: the database functions stop asking for computed
@@ -239,11 +201,7 @@ pub struct FnSpec {
 
 impl std::fmt::Debug for FnSpec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FnSpec")
-            .field("name", &self.name)
-            .field("min_args", &self.min_args)
-            .field("max_args", &self.max_args)
-            .finish()
+        f.debug_struct("FnSpec").field("name", &self.name).field("min_args", &self.min_args).field("max_args", &self.max_args).finish()
     }
 }
 
@@ -342,28 +300,16 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for s in all() {
             assert!(seen.insert(s.name), "duplicate function {}", s.name);
-            assert_eq!(
-                s.name,
-                s.name.to_ascii_uppercase(),
-                "{} not upper-case",
-                s.name
-            );
+            assert_eq!(s.name, s.name.to_ascii_uppercase(), "{} not upper-case", s.name);
             assert!(s.min_args <= s.max_args, "{} arity", s.name);
-            assert!(
-                !s.description.is_empty() && !s.signature.is_empty(),
-                "{} docs",
-                s.name
-            );
+            assert!(!s.description.is_empty() && !s.signature.is_empty(), "{} docs", s.name);
         }
         println!("registered functions: {}", all().len());
         assert!(all().len() >= 400);
         assert!(lookup("_xlfn._xlws.sort").is_some_and(|s| s.name == "SORT"));
         assert!(lookup("nosuchfn").is_none());
         for s in all() {
-            assert!(
-                lookup(&format!("_xlfn.{}", s.name.to_ascii_lowercase()))
-                    .is_some_and(|x| x.name == s.name)
-            );
+            assert!(lookup(&format!("_xlfn.{}", s.name.to_ascii_lowercase())).is_some_and(|x| x.name == s.name));
         }
     }
 
@@ -372,27 +318,12 @@ mod tests {
     fn nan_index_is_a_value_error() {
         use crate::util::testutil::*;
         use gridcraft_core::CellError;
-        let table = rf(arr(vec![
-            vec![tv("Field"), tv("Other")],
-            vec![nv(1.0), nv(2.0)],
-        ]));
+        let table = rf(arr(vec![vec![tv("Field"), tv("Other")], vec![nv(1.0), nv(2.0)]]));
         let nan = || av(Value::Number(f64::NAN));
-        assert_eq!(
-            ev("VLOOKUP", vec![n(1.0), table.clone(), nan()]),
-            Value::Error(CellError::Value)
-        );
-        assert_eq!(
-            ev("HLOOKUP", vec![t("Field"), table.clone(), nan()]),
-            Value::Error(CellError::Value)
-        );
-        assert_eq!(
-            ev("DSUM", vec![table.clone(), nan(), table.clone()]),
-            Value::Error(CellError::Value)
-        );
-        assert_eq!(
-            ev("VLOOKUP", vec![n(1.0), table, n(2.0)]),
-            Value::Number(2.0)
-        );
+        assert_eq!(ev("VLOOKUP", vec![n(1.0), table.clone(), nan()]), Value::Error(CellError::Value));
+        assert_eq!(ev("HLOOKUP", vec![t("Field"), table.clone(), nan()]), Value::Error(CellError::Value));
+        assert_eq!(ev("DSUM", vec![table.clone(), nan(), table.clone()]), Value::Error(CellError::Value));
+        assert_eq!(ev("VLOOKUP", vec![n(1.0), table, n(2.0)]), Value::Number(2.0));
     }
 
     /// #2162: REGEXREPLACE gives up on a too-long result while building it, and otherwise replaces
@@ -402,69 +333,21 @@ mod tests {
         use crate::util::testutil::*;
         use gridcraft_core::CellError;
         let many = "a".repeat(32_767);
-        assert_eq!(
-            ev(
-                "REGEXREPLACE",
-                vec![t(&many), t("."), t(&"b".repeat(32_767))]
-            ),
-            Value::Error(CellError::Value)
-        );
-        assert_eq!(
-            ev("REGEXREPLACE", vec![t(&many), t("a"), t("b")]),
-            Value::text("b".repeat(32_767))
-        );
-        assert_eq!(
-            ev("REGEXREPLACE", vec![t("a1b22c"), t("[0-9]+"), t("#")]),
-            Value::text("a#b#c")
-        );
-        assert_eq!(
-            ev(
-                "REGEXREPLACE",
-                vec![t("2026-10-22"), t("(\\d+)-(\\d+)-(\\d+)"), t("$3/$2/$1")]
-            ),
-            Value::text("22/10/2026")
-        );
-        assert_eq!(
-            ev("REGEXREPLACE", vec![t("abc"), t("x*"), t("-")]),
-            Value::text("-a-b-c-")
-        );
-        assert_eq!(
-            ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(2.0)]),
-            Value::text("a1b#")
-        );
-        assert_eq!(
-            ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(-2.0)]),
-            Value::text("a#b2")
-        );
-        assert_eq!(
-            ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(-3.0)]),
-            Value::text("a1b2")
-        );
+        assert_eq!(ev("REGEXREPLACE", vec![t(&many), t("."), t(&"b".repeat(32_767))]), Value::Error(CellError::Value));
+        assert_eq!(ev("REGEXREPLACE", vec![t(&many), t("a"), t("b")]), Value::text("b".repeat(32_767)));
+        assert_eq!(ev("REGEXREPLACE", vec![t("a1b22c"), t("[0-9]+"), t("#")]), Value::text("a#b#c"));
+        assert_eq!(ev("REGEXREPLACE", vec![t("2026-10-22"), t("(\\d+)-(\\d+)-(\\d+)"), t("$3/$2/$1")]), Value::text("22/10/2026"));
+        assert_eq!(ev("REGEXREPLACE", vec![t("abc"), t("x*"), t("-")]), Value::text("-a-b-c-"));
+        assert_eq!(ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(2.0)]), Value::text("a1b#"));
+        assert_eq!(ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(-2.0)]), Value::text("a#b2"));
+        assert_eq!(ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(-3.0)]), Value::text("a1b2"));
         // 2^32 is no occurrence the text has (and on 32-bit targets it must not wrap to 0).
         for occurrence in [4_294_967_296.0, -4_294_967_296.0] {
-            assert_eq!(
-                ev(
-                    "REGEXREPLACE",
-                    vec![t("a1b2"), t("[0-9]"), t("#"), n(occurrence)]
-                ),
-                Value::text("a1b2")
-            );
+            assert_eq!(ev("REGEXREPLACE", vec![t("a1b2"), t("[0-9]"), t("#"), n(occurrence)]), Value::text("a1b2"));
         }
         // One match whose replacement repeats it 10,000 times: refused before it is built.
-        assert_eq!(
-            ev(
-                "REGEXREPLACE",
-                vec![t(&many), t("^.*$"), t(&"$0".repeat(10_000))]
-            ),
-            Value::Error(CellError::Value)
-        );
-        assert_eq!(
-            ev(
-                "REGEXREPLACE",
-                vec![t(&many), t("^.*$"), t(&"$0".repeat(10_000)), n(1.0)]
-            ),
-            Value::Error(CellError::Value)
-        );
+        assert_eq!(ev("REGEXREPLACE", vec![t(&many), t("^.*$"), t(&"$0".repeat(10_000))]), Value::Error(CellError::Value));
+        assert_eq!(ev("REGEXREPLACE", vec![t(&many), t("^.*$"), t(&"$0".repeat(10_000)), n(1.0)]), Value::Error(CellError::Value));
     }
 
     #[test]
@@ -472,19 +355,8 @@ mod tests {
         use crate::util::testutil::*;
         use gridcraft_core::{Array, CellError};
         let mixed = Value::from(
-            Array::new(
-                2,
-                3,
-                vec![
-                    Value::Number(1.0),
-                    Value::from("x"),
-                    Value::Empty,
-                    Value::Bool(true),
-                    Value::Number(-1e300),
-                    Value::Number(0.5),
-                ],
-            )
-            .unwrap(),
+            Array::new(2, 3, vec![Value::Number(1.0), Value::from("x"), Value::Empty, Value::Bool(true), Value::Number(-1e300), Value::Number(0.5)])
+                .unwrap(),
         );
         let patterns: Vec<Arg> = vec![
             n(0.0),
@@ -514,9 +386,7 @@ mod tests {
                     let _ = call(spec, &args, &mut TestCtx::default());
                 }
                 // Mixed: cycle through patterns.
-                let args: Vec<Arg> = (0..count)
-                    .map(|i| patterns[(i * 7 + count) % patterns.len()].clone())
-                    .collect();
+                let args: Vec<Arg> = (0..count).map(|i| patterns[(i * 7 + count) % patterns.len()].clone()).collect();
                 let _ = call(spec, &args, &mut TestCtx::default());
             }
         }

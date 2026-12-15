@@ -1,9 +1,18 @@
 //! Defined names edited through the model: their attributes (the comment,
 //! a macro registered as a name), and adding, finding and removing them in a
 //! scope (the workbook, or a sheet), also when sheets are removed.
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
-use umya_spreadsheet::{Workbook, XlsxError, is_valid_defined_name, reader, writer};
+use umya_spreadsheet::{
+    Workbook,
+    XlsxError,
+    is_valid_defined_name,
+    reader,
+    writer,
+};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

@@ -1,7 +1,10 @@
 //! Module source text helpers: line terminators and the leading
 //! `Attribute VB_...` header of a module.
 
-use super::{DocumentKind, ModuleKind};
+use super::{
+    DocumentKind,
+    ModuleKind,
+};
 
 /// `VB_Base` of the workbook document module (`ThisWorkbook`).
 pub(crate) const VB_BASE_WORKBOOK: &str = "\"0{00020819-0000-0000-C000-000000000046}\"";

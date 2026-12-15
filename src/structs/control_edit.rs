@@ -16,16 +16,42 @@ use std::fmt;
 use crate::{
     drawingml::sizes::Sizes,
     structs::{
-        ShapeId, Worksheet,
+        ShapeId,
+        Worksheet,
         activex_stream::{
-            AUTO_SIZE, BACK_STYLE, BOLD, ENABLED, ITALIC, STRIKE, Stream, UNDERLINE, WORD_WRAP,
-            default_colors, forms_type, ole_of,
+            AUTO_SIZE,
+            BACK_STYLE,
+            BOLD,
+            ENABLED,
+            ITALIC,
+            STRIKE,
+            Stream,
+            UNDERLINE,
+            WORD_WRAP,
+            default_colors,
+            forms_type,
+            ole_of,
         },
         drawing::spreadsheet::{
-            Bx, EditAsValues, ListedObject, MirrorFormat, MirrorSettings, ObjectPlace, Order,
-            WorksheetDrawing, box_of, marker_at, marker_point, on_sheet,
+            Bx,
+            EditAsValues,
+            ListedObject,
+            MirrorFormat,
+            MirrorSettings,
+            ObjectPlace,
+            Order,
+            WorksheetDrawing,
+            box_of,
+            marker_at,
+            marker_point,
+            on_sheet,
         },
-        sheet_controls::{ControlMarker, ControlPart, SheetControl, SheetControls},
+        sheet_controls::{
+            ControlMarker,
+            ControlPart,
+            SheetControl,
+            SheetControls,
+        },
         vml::VmlControlShape,
     },
 };
@@ -45,62 +71,62 @@ pub(crate) fn macro_value(name: &str) -> String {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControlEdit {
     /// Moved and sized.
-    pub place: Option<ObjectPlace>,
+    pub place:       Option<ObjectPlace>,
     /// Deleted, with its parts (the rest is not changed).
-    pub delete: bool,
+    pub delete:      bool,
     /// Its text (a button's, a check box's...: one paragraph a line); an
     /// `ActiveX` control's caption, or the value of a text, list or combo
     /// box.
-    pub text: Option<String>,
+    pub text:        Option<String>,
     /// The cell it is linked to (`$B$2`, `Sheet2!$B$2`; `Some(None)`: none).
-    pub link: Option<Option<String>>,
+    pub link:        Option<Option<String>>,
     /// The cells of the items of a list or combo box.
-    pub items: Option<Option<String>>,
+    pub items:       Option<Option<String>>,
     /// A check box or option button checked.
-    pub checked: Option<bool>,
+    pub checked:     Option<bool>,
     /// The item selected in a list or combo box (1 for the first; 0: none).
-    pub selected: Option<i64>,
+    pub selected:    Option<i64>,
     /// A spin button's or scroll bar's value, least and greatest, step and
     /// page (0 to 30000).
-    pub value: Option<i64>,
-    pub min: Option<i64>,
-    pub max: Option<i64>,
-    pub step: Option<i64>,
-    pub page: Option<i64>,
+    pub value:       Option<i64>,
+    pub min:         Option<i64>,
+    pub max:         Option<i64>,
+    pub step:        Option<i64>,
+    pub page:        Option<i64>,
     /// オブジェクトの位置関係: how it moves and sizes with the cells.
-    pub placement: Option<EditAsValues>,
+    pub placement:   Option<EditAsValues>,
     /// オブジェクトを印刷する.
-    pub print: Option<bool>,
+    pub print:       Option<bool>,
     /// ロック.
-    pub locked: Option<bool>,
+    pub locked:      Option<bool>,
     /// 文字列のロック (of a control with a text).
-    pub lock_text: Option<bool>,
+    pub lock_text:   Option<bool>,
     /// 代替テキスト (empty: none).
-    pub alt_text: Option<String>,
+    pub alt_text:    Option<String>,
     /// Its new name: one no other object of the sheet has (an `ActiveX`
     /// control's is the name VBA knows it by, so an identifier).
-    pub rename: Option<String>,
-    pub hidden: Option<bool>,
+    pub rename:      Option<String>,
+    pub hidden:      Option<bool>,
     /// The macro it runs when clicked (a form control's, `Module1.run`;
     /// `Some(None)`: none). Written as Excel writes it (`[0]!Module1.run`).
-    pub macro_name: Option<Option<String>>,
+    pub macro_name:  Option<Option<String>>,
     /// Its place among the objects drawn over one another (its mirror's).
-    pub order: Option<Order>,
+    pub order:       Option<Order>,
     /// 文字の配置 of a form button: across (`left`, `center`, `right`,
     /// `justify`, `distributed`) and down (`top`, `center`, `bottom`,
     /// `justify`, `distributed`).
-    pub text_align: Option<String>,
+    pub text_align:  Option<String>,
     pub text_valign: Option<String>,
     /// 余白 of a form button (pt: left, top, right, bottom; `None`: as it
     /// is), and 自動 (the margins Excel gives).
-    pub inset: Option<[Option<f64>; 4]>,
-    pub inset_auto: Option<bool>,
+    pub inset:       Option<[Option<f64>; 4]>,
+    pub inset_auto:  Option<bool>,
     /// コントロールの書式設定: a form button's font, an `ActiveX` control's
     /// font, colors and properties.
-    pub format: Option<ControlFormat>,
+    pub format:      Option<ControlFormat>,
     /// What is written where a control has nothing (by the language of the
     /// workbook).
-    pub defaults: ControlDefaults,
+    pub defaults:    ControlDefaults,
 }
 
 /// The font of a control's text, and the properties of an `ActiveX`
@@ -108,21 +134,21 @@ pub struct ControlEdit {
 /// own).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControlFormat {
-    pub font_name: Option<String>,
+    pub font_name:  Option<String>,
     /// Points.
-    pub font_size: Option<f64>,
-    pub bold: Option<bool>,
-    pub italic: Option<bool>,
-    pub underline: Option<bool>,
-    pub strike: Option<bool>,
+    pub font_size:  Option<f64>,
+    pub bold:       Option<bool>,
+    pub italic:     Option<bool>,
+    pub underline:  Option<bool>,
+    pub strike:     Option<bool>,
     pub fore_color: Option<Option<String>>,
     /// `BackColor`, `BackStyle` (opaque), `Enabled`, `WordWrap`, `AutoSize`
     /// of an `ActiveX` control.
     pub back_color: Option<Option<String>>,
-    pub opaque: Option<bool>,
-    pub enabled: Option<bool>,
-    pub word_wrap: Option<bool>,
-    pub auto_size: Option<bool>,
+    pub opaque:     Option<bool>,
+    pub enabled:    Option<bool>,
+    pub word_wrap:  Option<bool>,
+    pub auto_size:  Option<bool>,
 }
 
 impl ControlFormat {
@@ -151,10 +177,10 @@ impl ControlFormat {
 pub struct ControlDefaults {
     /// The face a form control's text is shown in when its text box names
     /// none (Excel's: ＭＳ Ｐゴシック in Japanese, Calibri; 11pt).
-    pub text_face: String,
+    pub text_face:   String,
     /// The font of a text box put on a form control that has none (face,
     /// points: the system UI font at 10pt).
-    pub ui_font: (String, f64),
+    pub ui_font:     (String, f64),
     /// The font an `ActiveX` control without one is given when its font is
     /// changed, as the VBA editor stores it (face, height in twips,
     /// character set, pitch and family).
@@ -192,15 +218,15 @@ impl ControlDefaults {
 /// is).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BoxStyle {
-    pub(crate) face: Option<String>,
-    pub(crate) size: Option<f64>,
+    pub(crate) face:      Option<String>,
+    pub(crate) size:      Option<f64>,
     #[allow(clippy::option_option)]
-    pub(crate) color: Option<Option<String>>,
-    pub(crate) bold: Option<bool>,
-    pub(crate) italic: Option<bool>,
+    pub(crate) color:     Option<Option<String>>,
+    pub(crate) bold:      Option<bool>,
+    pub(crate) italic:    Option<bool>,
     pub(crate) underline: Option<bool>,
-    pub(crate) strike: Option<bool>,
-    pub(crate) align: Option<String>,
+    pub(crate) strike:    Option<bool>,
+    pub(crate) align:     Option<String>,
 }
 
 impl BoxStyle {
@@ -478,9 +504,9 @@ fn styled_visibility(style: &str, hidden: bool) -> String {
 /// The controls of a sheet as an edit changes them (written back to the
 /// sheet when it is made whole).
 struct Controls {
-    list: SheetControls,
-    vml: Vec<VmlControlShape>,
-    drawing: WorksheetDrawing,
+    list:     SheetControls,
+    vml:      Vec<VmlControlShape>,
+    drawing:  WorksheetDrawing,
     /// The relationships of the pictures of the controls deleted.
     pictures: Vec<String>,
 }
@@ -765,14 +791,14 @@ impl Controls {
             props_extra.push(("lockText", on.then(|| "1".to_string())));
         }
         let styled = BoxStyle {
-            face: fmt.font_name.clone(),
-            size: fmt.font_size,
-            color: fmt.fore_color.clone(),
-            bold: fmt.bold,
-            italic: fmt.italic,
+            face:      fmt.font_name.clone(),
+            size:      fmt.font_size,
+            color:     fmt.fore_color.clone(),
+            bold:      fmt.bold,
+            italic:    fmt.italic,
             underline: fmt.underline,
-            strike: fmt.strike,
-            align: edit.text_align.clone(),
+            strike:    fmt.strike,
+            align:     edit.text_align.clone(),
         };
         let link = edit
             .link
@@ -850,9 +876,9 @@ impl Controls {
             || edit.inset_auto.is_some()
         {
             let f = MirrorFormat {
-                style: Some(&styled),
-                valign: edit.text_valign.as_deref(),
-                inset: edit.inset,
+                style:      Some(&styled),
+                valign:     edit.text_valign.as_deref(),
+                inset:      edit.inset,
                 inset_auto: edit.inset_auto,
             };
             self.drawing.mirror_format(self.mirror(id), id, &f);
@@ -1181,8 +1207,8 @@ impl Controls {
                 id,
                 MirrorSettings {
                     placement: edit.placement.as_ref(),
-                    print: edit.print,
-                    locked: edit.locked,
+                    print:     edit.print,
+                    locked:    edit.locked,
                     lock_text: edit.lock_text,
                 },
             );
@@ -1344,9 +1370,9 @@ impl Worksheet {
         edit: &ControlEdit,
     ) -> Result<Option<LinkedValue>, ControlError> {
         let mut c = Controls {
-            list: self.sheet_controls().clone(),
-            vml: self.vml_controls().to_vec(),
-            drawing: self.worksheet_drawing().clone(),
+            list:     self.sheet_controls().clone(),
+            vml:      self.vml_controls().to_vec(),
+            drawing:  self.worksheet_drawing().clone(),
             pictures: Vec::new(),
         };
         let in_sheet = c.list.get(id).is_some();

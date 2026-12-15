@@ -117,7 +117,11 @@ fn join_rgb(r: i32, g: i32, b: i32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{EXCEL_TINT_SHORT_MAX, calc_tint, normalize_excel_tint};
+    use super::{
+        EXCEL_TINT_SHORT_MAX,
+        calc_tint,
+        normalize_excel_tint,
+    };
 
     #[test]
     fn excel_theme_tints_use_the_native_hls_quantization() {

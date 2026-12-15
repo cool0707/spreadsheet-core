@@ -1,7 +1,13 @@
 //! The `PROJECT` stream (\[MS-OVBA\] 2.3.1) and the `PROJECTwm` stream
 //! (\[MS-OVBA\] 2.3.3).
 
-use super::{ModuleKind, codepage, crypto, error::VbaError, source::split_lines};
+use super::{
+    ModuleKind,
+    codepage,
+    crypto,
+    error::VbaError,
+    source::split_lines,
+};
 
 const HOST_EXTENDER_SECTION: &str = "[Host Extender Info]";
 const HOST_EXTENDER_VBE: &str = "&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000";
@@ -11,14 +17,14 @@ const WORKSPACE_SECTION: &str = "[Workspace]";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ProjectProperties {
     /// `ID="{...}"` without the quotes.
-    pub id: Option<String>,
+    pub id:      Option<String>,
     /// `(kind, module name)` of every `Module=` / `Class=` / `Document=` /
     /// `BaseClass=` line, in stream order.
     pub modules: Vec<(ModuleKind, String)>,
-    pub name: Option<String>,
-    pub cmg: Option<String>,
-    pub dpb: Option<String>,
-    pub gc: Option<String>,
+    pub name:    Option<String>,
+    pub cmg:     Option<String>,
+    pub dpb:     Option<String>,
+    pub gc:      Option<String>,
 }
 
 fn unquote(value: &str) -> String {

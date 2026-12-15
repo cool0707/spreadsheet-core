@@ -1,14 +1,33 @@
-use std::{collections::HashMap, io};
+use std::{
+    collections::HashMap,
+    io,
+};
 
-use quick_xml::{Reader, escape, events::Event};
+use quick_xml::{
+    Reader,
+    escape,
+    events::Event,
+};
 
-use super::driver::{get_attribute, xml_read_loop};
+use super::driver::{
+    get_attribute,
+    xml_read_loop,
+};
 use crate::{
     AutoFilter,
     helper::formula::SharedMaster,
     structs::{
-        Columns, ConditionalFormatting, DataValidations, Hyperlink, OleObjects, Relationships, Row,
-        SharedStringTable, SheetProtection, Stylesheet, Worksheet,
+        Columns,
+        ConditionalFormatting,
+        DataValidations,
+        Hyperlink,
+        OleObjects,
+        Relationships,
+        Row,
+        SharedStringTable,
+        SheetProtection,
+        Stylesheet,
+        Worksheet,
         office2010::excel::DataValidations as DataValidations2010,
     },
 };

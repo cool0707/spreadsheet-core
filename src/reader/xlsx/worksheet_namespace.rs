@@ -1,9 +1,20 @@
-use std::io::{self, BufRead, Read};
+use std::io::{
+    self,
+    BufRead,
+    Read,
+};
 
 use quick_xml::{
-    NsReader, Writer,
-    events::{BytesEnd, Event},
-    name::{Namespace, ResolveResult},
+    NsReader,
+    Writer,
+    events::{
+        BytesEnd,
+        Event,
+    },
+    name::{
+        Namespace,
+        ResolveResult,
+    },
 };
 
 use crate::helper::const_str::SHEET_MAIN_NS;
@@ -15,14 +26,14 @@ use crate::helper::const_str::SHEET_MAIN_NS;
 /// cannot confuse their local names with worksheet elements. This view is only
 /// used for parsing; the stored source XML is unchanged.
 pub(super) struct WorksheetNamespaceReader<R> {
-    reader: NsReader<R>,
-    input: Vec<u8>,
-    output: Vec<u8>,
+    reader:   NsReader<R>,
+    input:    Vec<u8>,
+    output:   Vec<u8>,
     position: usize,
     finished: bool,
     /// The source is read as it is: its names are already those the
     /// sub-readers know ([`names_are_plain`]).
-    plain: bool,
+    plain:    bool,
 }
 
 /// Whether the worksheet XML `source` already has the names

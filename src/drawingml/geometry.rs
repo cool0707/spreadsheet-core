@@ -14,12 +14,19 @@ use std::{
     collections::HashMap,
     f64::consts::PI,
     fmt::Write as _,
-    io::{Cursor, Read},
+    io::{
+        Cursor,
+        Read,
+    },
     sync::OnceLock,
 };
 
 use super::EMU_PT;
-use crate::tree::{Element, Node, Tree};
+use crate::tree::{
+    Element,
+    Node,
+    Tree,
+};
 
 /// How a path is filled: as the shape, not at all, or shaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,11 +42,11 @@ pub enum Fill {
 /// One path of a shape (SVG path data in pt).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GPath {
-    pub d: String,
-    pub fill: Fill,
+    pub d:      String,
+    pub fill:   Fill,
     pub stroke: bool,
     /// Whether the path ends open (arrowheads go on open paths).
-    pub open: bool,
+    pub open:   bool,
     /// The path as points (pt; curves and arcs sampled), for text warps.
     pub points: Vec<(f64, f64)>,
 }
@@ -49,7 +56,7 @@ pub struct GPath {
 pub struct Geom {
     pub paths: Vec<GPath>,
     /// The text box (left, top, right, bottom in pt from the shape's box).
-    pub text: Option<(f64, f64, f64, f64)>,
+    pub text:  Option<(f64, f64, f64, f64)>,
 }
 
 static PRESETS: &[u8] = include_bytes!("presets.zip");
@@ -57,7 +64,7 @@ static PRESETS: &[u8] = include_bytes!("presets.zip");
 /// The definitions of a file of `presets.zip`, by name.
 #[derive(Default)]
 struct Definitions {
-    tree: Tree,
+    tree:    Tree,
     by_name: HashMap<String, Node>,
 }
 

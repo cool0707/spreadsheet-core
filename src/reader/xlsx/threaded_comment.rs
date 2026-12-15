@@ -1,6 +1,13 @@
-use quick_xml::{Reader, events::Event};
+use quick_xml::{
+    Reader,
+    events::Event,
+};
 
-use crate::{office2019::threaded_comment::ThreadedComment, structs::Worksheet, xml_read_loop};
+use crate::{
+    office2019::threaded_comment::ThreadedComment,
+    structs::Worksheet,
+    xml_read_loop,
+};
 
 pub(crate) fn read(worksheet: &mut Worksheet, drawing_file: &[u8]) {
     let data = std::io::Cursor::new(drawing_file);

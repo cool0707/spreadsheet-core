@@ -1,8 +1,15 @@
-use quick_xml::{Reader, events::Event};
+use quick_xml::{
+    Reader,
+    events::Event,
+};
 
 use crate::structs::{
-    Relationships, Worksheet,
-    vml::{Shape, VmlControlShape},
+    Relationships,
+    Worksheet,
+    vml::{
+        Shape,
+        VmlControlShape,
+    },
 };
 
 pub(crate) fn read(

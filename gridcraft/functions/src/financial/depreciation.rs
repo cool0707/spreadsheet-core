@@ -24,15 +24,10 @@ pub(super) fn syd(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 pub(super) fn db(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (cost, salvage, life, period) = (num(a, 0)?, num(a, 1)?, num(a, 2)?, num(a, 3)?.trunc());
     let month = opt_num(a, 4, 12.0)?.trunc();
-    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || !(1.0..=12.0).contains(&month)
-    {
+    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || !(1.0..=12.0).contains(&month) {
         return Err(CellError::Num);
     }
-    let max_period = if month == 12.0 {
-        life.trunc()
-    } else {
-        life.trunc() + 1.0
-    };
+    let max_period = if month == 12.0 { life.trunc() } else { life.trunc() + 1.0 };
     if period > max_period.max(1.0) || period > 1e7 {
         return Err(CellError::Num);
     }
@@ -60,8 +55,7 @@ pub(super) fn db(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 pub(super) fn ddb(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (cost, salvage, life, period) = (num(a, 0)?, num(a, 1)?, num(a, 2)?, num(a, 3)?);
     let factor = opt_num(a, 4, 2.0)?;
-    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || factor <= 0.0 || period > life
-    {
+    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || factor <= 0.0 || period > life {
         return Err(CellError::Num);
     }
     let mut rate = factor / life;
@@ -73,23 +67,12 @@ pub(super) fn ddb(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         old = cost * (1.0 - rate).powf(period - 1.0);
     }
     let new = cost * (1.0 - rate).powf(period);
-    let dep = if new < salvage {
-        old - salvage
-    } else {
-        old - new
-    };
+    let dep = if new < salvage { old - salvage } else { old - new };
     num_val(dep.max(0.0))
 }
 
 /// Per-period declining-balance depreciation with optional switch to straight line.
-fn vdb_schedule(
-    cost: f64,
-    salvage: f64,
-    life: f64,
-    factor: f64,
-    no_switch: bool,
-    periods: usize,
-) -> Vec<f64> {
+fn vdb_schedule(cost: f64, salvage: f64, life: f64, factor: f64, no_switch: bool, periods: usize) -> Vec<f64> {
     let mut out = Vec::with_capacity(periods);
     let mut book = cost;
     let mut sl: Option<f64> = None;
@@ -99,11 +82,7 @@ fn vdb_schedule(
         } else {
             let ddb = (book * factor / life).min((book - salvage).max(0.0));
             let remaining = life - i as f64;
-            let slv = if remaining > 0.0 {
-                (book - salvage) / remaining.max(1.0)
-            } else {
-                0.0
-            };
+            let slv = if remaining > 0.0 { (book - salvage) / remaining.max(1.0) } else { 0.0 };
             if !no_switch && slv > ddb {
                 sl = Some(slv);
                 slv.min((book - salvage).max(0.0))
@@ -118,18 +97,10 @@ fn vdb_schedule(
 }
 
 pub(super) fn vdb(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let (cost, salvage, life, start, end) =
-        (num(a, 0)?, num(a, 1)?, num(a, 2)?, num(a, 3)?, num(a, 4)?);
+    let (cost, salvage, life, start, end) = (num(a, 0)?, num(a, 1)?, num(a, 2)?, num(a, 3)?, num(a, 4)?);
     let factor = opt_num(a, 5, 2.0)?;
     let no_switch = opt_bool(a, 6, false)?;
-    if cost < 0.0
-        || salvage < 0.0
-        || life <= 0.0
-        || start < 0.0
-        || end < start
-        || end > life
-        || factor <= 0.0
-    {
+    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || start < 0.0 || end < start || end > life || factor <= 0.0 {
         return Err(CellError::Num);
     }
     let periods = end.ceil();
@@ -149,13 +120,7 @@ pub(super) fn vdb(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 pub(super) fn amorlinc(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let (cost, purchased, first, salvage) = (num(a, 0)?, date(a, 1)?, date(a, 2)?, num(a, 3)?);
     let (period, rate, basis) = (num(a, 4)?.trunc(), num(a, 5)?, basis_arg(a, 6)?);
-    if cost < 0.0
-        || salvage < 0.0
-        || salvage > cost
-        || period < 0.0
-        || rate <= 0.0
-        || first < purchased
-    {
+    if cost < 0.0 || salvage < 0.0 || salvage > cost || period < 0.0 || rate <= 0.0 || first < purchased {
         return Err(CellError::Num);
     }
     let full = cost * rate;
@@ -171,14 +136,7 @@ pub(super) fn amorlinc(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 pub(super) fn amordegrc(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let (cost, purchased, first, salvage) = (num(a, 0)?, date(a, 1)?, date(a, 2)?, num(a, 3)?);
     let (period, rate, basis) = (num(a, 4)?.trunc(), num(a, 5)?, basis_arg(a, 6)?);
-    if cost < 0.0
-        || salvage < 0.0
-        || salvage > cost
-        || period < 0.0
-        || rate <= 0.0
-        || first < purchased
-        || period > 1e6
-    {
+    if cost < 0.0 || salvage < 0.0 || salvage > cost || period < 0.0 || rate <= 0.0 || first < purchased || period > 1e6 {
         return Err(CellError::Num);
     }
     let life = 1.0 / rate;
@@ -206,11 +164,7 @@ pub(super) fn amordegrc(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         if rest < 0.0 {
             // The two final periods split what remains; afterwards nothing is left.
             let left = period - n;
-            return num_val(if left <= 1.0 {
-                (book * 0.5).round()
-            } else {
-                0.0
-            });
+            return num_val(if left <= 1.0 { (book * 0.5).round() } else { 0.0 });
         }
         book -= dep;
         n += 1.0;

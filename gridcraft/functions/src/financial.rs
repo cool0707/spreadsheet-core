@@ -3,15 +3,10 @@
 //! Sign convention follows Excel: money paid out is negative, money received is positive.
 //! Date arguments are serial numbers (truncated) in the workbook's date system.
 
-use gridcraft_core::date::{
-    datetime_from_serial, days_in_month, is_leap, max_serial, serial_from_ymd,
-};
+use gridcraft_core::date::{datetime_from_serial, days_in_month, is_leap, max_serial, serial_from_ymd};
 use gridcraft_core::{CellError, DateSystem, Value};
 
-use crate::util::{
-    R, S, array_numbers, as_array, flatten, has, num, num_val, numbers, opt_bool, opt_num,
-    round_half_away, text, to_sig_digits,
-};
+use crate::util::{R, S, array_numbers, as_array, flatten, has, num, num_val, numbers, opt_bool, opt_num, round_half_away, text, to_sig_digits};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 mod day_count;
@@ -23,21 +18,16 @@ pub(crate) use tvm::cumulative_args;
 use day_count::{coupdaybs, coupdays, coupdaysnc, coupncd, coupnum, couppcd};
 use depreciation::{amordegrc, amorlinc, db, ddb, sln, syd, vdb};
 use securities::{
-    accrint, accrintm, disc, duration, intrate, mduration, oddfprice, oddfyield, oddlprice,
-    oddlyield, price, pricedisc, pricemat, received, tbilleq, tbillprice, tbillyield, yield_,
-    yielddisc, yieldmat,
+    accrint, accrintm, disc, duration, intrate, mduration, oddfprice, oddfyield, oddlprice, oddlyield, price, pricedisc, pricemat, received, tbilleq,
+    tbillprice, tbillyield, yield_, yielddisc, yieldmat,
 };
 use tvm::{
-    cumipmt, cumprinc, dollarde, dollarfr, effect, fv, fvschedule, ipmt, irr, ispmt, mirr, nominal,
-    nper, npv, pduration, pmt, ppmt, pv, rate, rri, xirr, xnpv,
+    cumipmt, cumprinc, dollarde, dollarfr, effect, fv, fvschedule, ipmt, irr, ispmt, mirr, nominal, nper, npv, pduration, pmt, ppmt, pv, rate, rri,
+    xirr, xnpv,
 };
 
 fn type_arg(args: &[Arg], i: usize) -> R<f64> {
-    Ok(if opt_num(args, i, 0.0)? != 0.0 {
-        1.0
-    } else {
-        0.0
-    })
+    Ok(if opt_num(args, i, 0.0)? != 0.0 { 1.0 } else { 0.0 })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -66,11 +56,7 @@ const EURO_RATES: &[(&str, f64, i32)] = &[
 fn euro_currency(a: &[Arg], i: usize) -> R<(&'static str, f64, i32)> {
     let code = text(a, i)?;
     let code = code.trim();
-    EURO_RATES
-        .iter()
-        .copied()
-        .find(|(c, _, _)| c.eq_ignore_ascii_case(code))
-        .ok_or(CellError::Value)
+    EURO_RATES.iter().copied().find(|(c, _, _)| c.eq_ignore_ascii_case(code)).ok_or(CellError::Value)
 }
 
 /// EUROCONVERT(number, source, target, [full_precision], [triangulation_precision]).
@@ -99,11 +85,7 @@ fn euroconvert(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         euros = to_sig_digits(euros, t);
     }
     let out = euros * tgt_rate;
-    num_val(if full {
-        out
-    } else {
-        round_half_away(out, tgt_prec)
-    })
+    num_val(if full { out } else { round_half_away(out, tgt_prec) })
 }
 
 pub(crate) fn specs() -> Vec<FnSpec> {
@@ -118,56 +100,11 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Periodic payment for a loan or annuity with constant payments and rate.",
             pmt
         ),
-        f!(
-            "IPMT",
-            4,
-            6,
-            Financial,
-            S,
-            "IPMT(rate, per, nper, pv, [fv], [type])",
-            "Interest part of a given period's payment.",
-            ipmt
-        ),
-        f!(
-            "PPMT",
-            4,
-            6,
-            Financial,
-            S,
-            "PPMT(rate, per, nper, pv, [fv], [type])",
-            "Principal part of a given period's payment.",
-            ppmt
-        ),
-        f!(
-            "PV",
-            3,
-            5,
-            Financial,
-            S,
-            "PV(rate, nper, pmt, [fv], [type])",
-            "Present value of a series of equal future payments.",
-            pv
-        ),
-        f!(
-            "FV",
-            3,
-            5,
-            Financial,
-            S,
-            "FV(rate, nper, pmt, [pv], [type])",
-            "Future value of an investment with constant payments and rate.",
-            fv
-        ),
-        f!(
-            "NPER",
-            3,
-            5,
-            Financial,
-            S,
-            "NPER(rate, pmt, pv, [fv], [type])",
-            "Number of periods needed to pay off or accumulate an amount.",
-            nper
-        ),
+        f!("IPMT", 4, 6, Financial, S, "IPMT(rate, per, nper, pv, [fv], [type])", "Interest part of a given period's payment.", ipmt),
+        f!("PPMT", 4, 6, Financial, S, "PPMT(rate, per, nper, pv, [fv], [type])", "Principal part of a given period's payment.", ppmt),
+        f!("PV", 3, 5, Financial, S, "PV(rate, nper, pmt, [fv], [type])", "Present value of a series of equal future payments.", pv),
+        f!("FV", 3, 5, Financial, S, "FV(rate, nper, pmt, [pv], [type])", "Future value of an investment with constant payments and rate.", fv),
+        f!("NPER", 3, 5, Financial, S, "NPER(rate, pmt, pv, [fv], [type])", "Number of periods needed to pay off or accumulate an amount.", nper),
         f!(
             "RATE",
             3,
@@ -208,26 +145,8 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Net present value of periodic cash flows at a discount rate.",
             npv
         ),
-        f!(
-            "XNPV",
-            3,
-            3,
-            Financial,
-            &[true, false, false],
-            "XNPV(rate, values, dates)",
-            "Net present value of cash flows on specific dates.",
-            xnpv
-        ),
-        f!(
-            "IRR",
-            1,
-            2,
-            Financial,
-            &[false, true],
-            "IRR(values, [guess])",
-            "Internal rate of return of periodic cash flows.",
-            irr
-        ),
+        f!("XNPV", 3, 3, Financial, &[true, false, false], "XNPV(rate, values, dates)", "Net present value of cash flows on specific dates.", xnpv),
+        f!("IRR", 1, 2, Financial, &[false, true], "IRR(values, [guess])", "Internal rate of return of periodic cash flows.", irr),
         f!(
             "XIRR",
             2,
@@ -258,16 +177,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Future value of a principal after a series of compound rates.",
             fvschedule
         ),
-        f!(
-            "EFFECT",
-            2,
-            2,
-            Financial,
-            S,
-            "EFFECT(nominal_rate, npery)",
-            "Effective annual rate from a nominal rate and compounding periods.",
-            effect
-        ),
+        f!("EFFECT", 2, 2, Financial, S, "EFFECT(nominal_rate, npery)", "Effective annual rate from a nominal rate and compounding periods.", effect),
         f!(
             "NOMINAL",
             2,
@@ -278,36 +188,9 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Nominal annual rate from an effective rate and compounding periods.",
             nominal
         ),
-        f!(
-            "ISPMT",
-            4,
-            4,
-            Financial,
-            S,
-            "ISPMT(rate, per, nper, pv)",
-            "Interest paid in a period of a loan with even principal payments.",
-            ispmt
-        ),
-        f!(
-            "PDURATION",
-            3,
-            3,
-            Financial,
-            S,
-            "PDURATION(rate, pv, fv)",
-            "Periods needed for an investment to grow to a target value.",
-            pduration
-        ),
-        f!(
-            "RRI",
-            3,
-            3,
-            Financial,
-            S,
-            "RRI(nper, pv, fv)",
-            "Equivalent interest rate for the growth of an investment.",
-            rri
-        ),
+        f!("ISPMT", 4, 4, Financial, S, "ISPMT(rate, per, nper, pv)", "Interest paid in a period of a loan with even principal payments.", ispmt),
+        f!("PDURATION", 3, 3, Financial, S, "PDURATION(rate, pv, fv)", "Periods needed for an investment to grow to a target value.", pduration),
+        f!("RRI", 3, 3, Financial, S, "RRI(nper, pv, fv)", "Equivalent interest rate for the growth of an investment.", rri),
         f!(
             "DOLLARDE",
             2,
@@ -318,46 +201,10 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Converts a fractional price notation to a decimal number.",
             dollarde
         ),
-        f!(
-            "DOLLARFR",
-            2,
-            2,
-            Financial,
-            S,
-            "DOLLARFR(decimal_dollar, fraction)",
-            "Converts a decimal price to fractional notation.",
-            dollarfr
-        ),
-        f!(
-            "SLN",
-            3,
-            3,
-            Financial,
-            S,
-            "SLN(cost, salvage, life)",
-            "Straight-line depreciation for one period.",
-            sln
-        ),
-        f!(
-            "SYD",
-            4,
-            4,
-            Financial,
-            S,
-            "SYD(cost, salvage, life, per)",
-            "Sum-of-years'-digits depreciation for a period.",
-            syd
-        ),
-        f!(
-            "DB",
-            4,
-            5,
-            Financial,
-            S,
-            "DB(cost, salvage, life, period, [month])",
-            "Fixed-declining-balance depreciation for a period.",
-            db
-        ),
+        f!("DOLLARFR", 2, 2, Financial, S, "DOLLARFR(decimal_dollar, fraction)", "Converts a decimal price to fractional notation.", dollarfr),
+        f!("SLN", 3, 3, Financial, S, "SLN(cost, salvage, life)", "Straight-line depreciation for one period.", sln),
+        f!("SYD", 4, 4, Financial, S, "SYD(cost, salvage, life, per)", "Sum-of-years'-digits depreciation for a period.", syd),
+        f!("DB", 4, 5, Financial, S, "DB(cost, salvage, life, period, [month])", "Fixed-declining-balance depreciation for a period.", db),
         f!(
             "DDB",
             4,
@@ -448,16 +295,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Days from settlement to the next coupon date.",
             coupdaysnc
         ),
-        f!(
-            "COUPNCD",
-            3,
-            4,
-            Financial,
-            S,
-            "COUPNCD(settlement, maturity, frequency, [basis])",
-            "Next coupon date after settlement.",
-            coupncd
-        ),
+        f!("COUPNCD", 3, 4, Financial, S, "COUPNCD(settlement, maturity, frequency, [basis])", "Next coupon date after settlement.", coupncd),
         f!(
             "COUPPCD",
             3,
@@ -478,16 +316,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Number of coupons payable between settlement and maturity.",
             coupnum
         ),
-        f!(
-            "DISC",
-            4,
-            5,
-            Financial,
-            S,
-            "DISC(settlement, maturity, pr, redemption, [basis])",
-            "Discount rate of a security.",
-            disc
-        ),
+        f!("DISC", 4, 5, Financial, S, "DISC(settlement, maturity, pr, redemption, [basis])", "Discount rate of a security.", disc),
         f!(
             "PRICEDISC",
             4,
@@ -538,26 +367,8 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Price per 100 face value of a Treasury bill.",
             tbillprice
         ),
-        f!(
-            "TBILLYIELD",
-            3,
-            3,
-            Financial,
-            S,
-            "TBILLYIELD(settlement, maturity, pr)",
-            "Yield of a Treasury bill.",
-            tbillyield
-        ),
-        f!(
-            "TBILLEQ",
-            3,
-            3,
-            Financial,
-            S,
-            "TBILLEQ(settlement, maturity, discount)",
-            "Bond-equivalent yield of a Treasury bill.",
-            tbilleq
-        ),
+        f!("TBILLYIELD", 3, 3, Financial, S, "TBILLYIELD(settlement, maturity, pr)", "Yield of a Treasury bill.", tbillyield),
+        f!("TBILLEQ", 3, 3, Financial, S, "TBILLEQ(settlement, maturity, discount)", "Bond-equivalent yield of a Treasury bill.", tbilleq),
         f!(
             "PRICEMAT",
             5,

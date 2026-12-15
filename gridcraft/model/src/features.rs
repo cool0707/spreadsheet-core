@@ -7,9 +7,7 @@ use crate::style::Color;
 
 mod pivot;
 
-pub use pivot::{
-    PivotDataCell, PivotField, PivotFilter, PivotItemRef, PivotLookup, PivotTable, pivot_key,
-};
+pub use pivot::{PivotDataCell, PivotField, PivotFilter, PivotItemRef, PivotLookup, PivotTable, pivot_key};
 
 // ---------------------------------------------------------------- tables
 
@@ -39,15 +37,10 @@ impl Table {
         if r1 < r0 {
             return None;
         }
-        Some(RangeRef::new(
-            CellRef::new(r0, self.range.start.col),
-            CellRef::new(r1, self.range.end.col),
-        ))
+        Some(RangeRef::new(CellRef::new(r0, self.range.start.col), CellRef::new(r1, self.range.end.col)))
     }
     pub fn column_index(&self, name: &str) -> Option<usize> {
-        self.columns
-            .iter()
-            .position(|c| c.name.eq_ignore_ascii_case(name))
+        self.columns.iter().position(|c| c.name.eq_ignore_ascii_case(name))
     }
 }
 

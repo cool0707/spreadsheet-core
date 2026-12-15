@@ -5,7 +5,10 @@ use std::{
     env,
     ffi::c_void,
     fs::File,
-    io::{BufWriter, Read},
+    io::{
+        BufWriter,
+        Read,
+    },
     path::PathBuf,
     time::Instant,
 };
@@ -47,16 +50,16 @@ fn peak_process_memory_mb() -> Option<f64> {
 #[cfg(windows)]
 #[repr(C)]
 struct ProcessMemoryCounters {
-    cb: u32,
-    page_fault_count: u32,
-    peak_working_set_size: usize,
-    working_set_size: usize,
-    quota_peak_paged_pool_usage: usize,
-    quota_paged_pool_usage: usize,
+    cb:                              u32,
+    page_fault_count:                u32,
+    peak_working_set_size:           usize,
+    working_set_size:                usize,
+    quota_peak_paged_pool_usage:     usize,
+    quota_paged_pool_usage:          usize,
     quota_peak_non_paged_pool_usage: usize,
-    quota_non_paged_pool_usage: usize,
-    pagefile_usage: usize,
-    peak_pagefile_usage: usize,
+    quota_non_paged_pool_usage:      usize,
+    pagefile_usage:                  usize,
+    peak_pagefile_usage:             usize,
 }
 
 #[cfg(windows)]
@@ -78,16 +81,16 @@ unsafe extern "system" {
 #[cfg(windows)]
 fn process_memory_mb() -> Option<(f64, f64)> {
     let mut counters = ProcessMemoryCounters {
-        cb: std::mem::size_of::<ProcessMemoryCounters>() as u32,
-        page_fault_count: 0,
-        peak_working_set_size: 0,
-        working_set_size: 0,
-        quota_peak_paged_pool_usage: 0,
-        quota_paged_pool_usage: 0,
+        cb:                              std::mem::size_of::<ProcessMemoryCounters>() as u32,
+        page_fault_count:                0,
+        peak_working_set_size:           0,
+        working_set_size:                0,
+        quota_peak_paged_pool_usage:     0,
+        quota_paged_pool_usage:          0,
         quota_peak_non_paged_pool_usage: 0,
-        quota_non_paged_pool_usage: 0,
-        pagefile_usage: 0,
-        peak_pagefile_usage: 0,
+        quota_non_paged_pool_usage:      0,
+        pagefile_usage:                  0,
+        peak_pagefile_usage:             0,
     };
     let ok = unsafe {
         GetProcessMemoryInfo(
@@ -402,10 +405,20 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
     // add charts (one of each of these kinds)
     use umya_spreadsheet::{
         drawingml::{
-            chart_spec::{Categories, ChartKind, ChartSeries, ChartSpec, ChartTitle, SeriesName},
+            chart_spec::{
+                Categories,
+                ChartKind,
+                ChartSeries,
+                ChartSpec,
+                ChartTitle,
+                SeriesName,
+            },
             sizes::Sizes,
         },
-        structs::drawing::spreadsheet::{ObjectName, ObjectPlace},
+        structs::drawing::spreadsheet::{
+            ObjectName,
+            ObjectPlace,
+        },
     };
     let at = book
         .sheet_collection()
@@ -434,13 +447,13 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
     for (n, kind) in kinds.into_iter().enumerate() {
         let points = ["Point1", "Point2", "Point3", "Point4"];
         let series = |name: &str, vals: &str| ChartSeries {
-            name: Some(SeriesName::Text(name.to_string())),
-            cats: Some(if kind.xy() {
+            name:  Some(SeriesName::Text(name.to_string())),
+            cats:  Some(if kind.xy() {
                 Categories::Cells("'New Sheet'!$G$7:$G$10".to_string())
             } else {
                 Categories::Texts(points.iter().map(ToString::to_string).collect())
             }),
-            vals: vals.to_string(),
+            vals:  vals.to_string(),
             sizes: kind.bubble().then(|| "'New Sheet'!$I$7:$I$10".to_string()),
         };
         let mut spec = ChartSpec::new(
@@ -461,8 +474,8 @@ fn read_and_wite_xlsm_method(book: &mut Workbook) {
         let place = ObjectPlace::Cells {
             from_col: col,
             from_row: row,
-            to_col: col + 7,
-            to_row: row + 15,
+            to_col:   col + 7,
+            to_row:   row + 15,
         };
         let name = ObjectName::Numbered("Chart".to_string());
         let id = book
@@ -2751,7 +2764,10 @@ fn alignment_indent_preserved_from_external_xlsx() {
 
 #[test]
 fn shared_formula_siblings_rebase_relative_references() {
-    use umya_spreadsheet::{reader, writer};
+    use umya_spreadsheet::{
+        reader,
+        writer,
+    };
     let mut book = umya_spreadsheet::new_file();
     let ws = book.sheet_mut(0).unwrap();
     ws.cell_mut("A1").set_value_number(10);
@@ -2794,9 +2810,15 @@ fn chart_legend_absence_roundtrips() {
     // fixture from aaa.xlsx (strip <c:legend>..</c:legend> from each chart
     // part), read+write it, and assert no legend reappears. With the pre-fix
     // writer (which always called legend.write_to) this fails.
-    use std::io::{Read, Write};
+    use std::io::{
+        Read,
+        Write,
+    };
 
-    use umya_spreadsheet::{reader, writer};
+    use umya_spreadsheet::{
+        reader,
+        writer,
+    };
 
     let src = std::path::Path::new("./tests/test_files/aaa.xlsx");
     let out_dir = std::path::Path::new("./tests/result_files");
@@ -2869,7 +2891,10 @@ fn a_chart_without_a_legend_is_written_without_one() {
     // their legends.
     use std::io::Read;
 
-    use umya_spreadsheet::{reader, writer};
+    use umya_spreadsheet::{
+        reader,
+        writer,
+    };
 
     let src = std::path::Path::new("./tests/test_files/aaa.xlsx");
     let out_dir = std::path::Path::new("./tests/result_files");

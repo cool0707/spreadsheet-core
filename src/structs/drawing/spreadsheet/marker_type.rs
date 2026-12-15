@@ -2,20 +2,31 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use crate::{
-    helper::coordinate::{coordinate_from_index, index_from_coordinate},
-    writer::driver::{write_end_tag, write_start_tag, write_text_node},
+    helper::coordinate::{
+        coordinate_from_index,
+        index_from_coordinate,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+        write_text_node,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct MarkerType {
-    col: u32,
+    col:     u32,
     col_off: i32,
-    row: u32,
+    row:     u32,
     row_off: i32,
 }
 impl MarkerType {

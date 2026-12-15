@@ -1,20 +1,14 @@
 use super::array::{Acc, Agg, zip2, zip3};
 use super::format::same_kind;
 use super::special::{ev_shape, resized_sum_range, resizes_sum_range};
-use super::{
-    Area, Arg, Array, CellError, Ev, Evaluator, Expr, FnCtx, Lambda, Pipe, Value, compare, err,
-};
+use super::{Area, Arg, Array, CellError, Ev, Evaluator, Expr, FnCtx, Lambda, Pipe, Value, compare, err};
 use std::sync::Arc;
 
 impl<'h> Evaluator<'h> {
     /// `IF` with an array condition: element-wise.
     pub(super) fn if_elementwise(&mut self, arr: &Array, args: &[Expr]) -> Ev {
         let t = self.arg_val(args, 1).unwrap_or(Value::Bool(true));
-        let f = if args.len() > 2 {
-            self.arg_val(args, 2).unwrap_or(Value::Bool(false))
-        } else {
-            Value::Bool(false)
-        };
+        let f = if args.len() > 2 { self.arg_val(args, 2).unwrap_or(Value::Bool(false)) } else { Value::Bool(false) };
         Ev::V(zip3(arr, &t, &f, |c, t, f| match c.to_bool() {
             Ok(true) => t.clone(),
             Ok(false) => f.clone(),
@@ -51,18 +45,10 @@ impl<'h> Evaluator<'h> {
                 let is_rows = name == "ROWS";
                 match self.eval(&args[0]) {
                     Ev::R(a) => match a.as_slice() {
-                        [a] => Ev::V(Value::number(if is_rows {
-                            a.range.height()
-                        } else {
-                            a.range.width()
-                        } as f64)),
+                        [a] => Ev::V(Value::number(if is_rows { a.range.height() } else { a.range.width() } as f64)),
                         _ => err(CellError::Ref),
                     },
-                    Ev::V(Value::Array(arr)) => {
-                        Ev::V(Value::number(
-                            if is_rows { arr.rows } else { arr.cols } as f64
-                        ))
-                    }
+                    Ev::V(Value::Array(arr)) => Ev::V(Value::number(if is_rows { arr.rows } else { arr.cols } as f64)),
                     Ev::V(Value::Error(e)) => err(e),
                     Ev::V(_) => Ev::V(Value::Number(1.0)),
                     Ev::L(_) => err(CellError::Value),
@@ -73,29 +59,18 @@ impl<'h> Evaluator<'h> {
                 Some(Ev::V(Value::Error(e))) => err(e),
                 _ => err(CellError::Value),
             },
-            "ISREF" => Ev::V(Value::Bool(matches!(
-                args.first().map(|a| self.eval(a)),
-                Some(Ev::R(_))
-            ))),
+            "ISREF" => Ev::V(Value::Bool(matches!(args.first().map(|a| self.eval(a)), Some(Ev::R(_))))),
             "ISFORMULA" | "FORMULATEXT" => {
-                let Some(Ev::R(a)) = args.first().map(|a| self.eval(a)) else {
-                    return err(CellError::NA);
-                };
-                let Some(a) = a.first() else {
-                    return err(CellError::NA);
-                };
+                let Some(Ev::R(a)) = args.first().map(|a| self.eval(a)) else { return err(CellError::NA) };
+                let Some(a) = a.first() else { return err(CellError::NA) };
                 let book = self.pass.book();
                 if name == "ISFORMULA" {
                     // The cell is asked whether it has a formula; its text is not read.
-                    let formula = crate::book::with_cell(book, a.sheet, a.range.start, |cell| {
-                        cell.formula.is_some()
-                    })
-                    .unwrap_or(false);
+                    let formula = crate::book::with_cell(book, a.sheet, a.range.start, |cell| cell.formula.is_some()).unwrap_or(false);
                     Ev::V(Value::Bool(formula))
                 } else {
                     // A formula formatted Hidden on a protected sheet stays hidden from FORMULATEXT too.
-                    let hidden = book.sheet_protected(a.sheet)
-                        && book.formula_hidden(a.sheet, a.range.start);
+                    let hidden = book.sheet_protected(a.sheet) && book.formula_hidden(a.sheet, a.range.start);
                     match book.formula_text(a.sheet, a.range.start) {
                         Some(f) if !hidden => Ev::V(Value::text(format!("={f}"))),
                         _ => err(CellError::NA),
@@ -142,29 +117,18 @@ impl<'h> Evaluator<'h> {
                 let mut params = Vec::new();
                 for p in &args[..args.len() - 1] {
                     match p {
-                        Expr::Name(n) => {
-                            params.push(n.trim_start_matches('[').trim_end_matches(']').to_string())
-                        }
+                        Expr::Name(n) => params.push(n.trim_start_matches('[').trim_end_matches(']').to_string()),
                         _ => return err(CellError::Value),
                     }
                 }
-                let Some(body) = args.last() else {
-                    return err(CellError::Value);
-                };
-                Ev::L(Arc::new(Lambda {
-                    params,
-                    body: body.clone(),
-                    env: self.env.clone(),
-                    shift: self.shift,
-                }))
+                let Some(body) = args.last() else { return err(CellError::Value) };
+                Ev::L(Arc::new(Lambda { params, body: body.clone(), env: self.env.clone(), shift: self.shift }))
             }
             "ISOMITTED" => {
                 let r = matches!(args.first(), Some(Expr::Name(n)) if self.env.iter().rev().find(|(k, _)| gridcraft_formula::same_name(k, n)).is_some_and(|(_, v)| matches!(v, Ev::V(Value::Empty))));
                 Ev::V(Value::Bool(r))
             }
-            "MAP" | "REDUCE" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" => {
-                self.higher_order(name, args)
-            }
+            "MAP" | "REDUCE" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" => self.higher_order(name, args),
             "GROUPBY" | "PIVOTBY" => {
                 // The aggregation may be a function given by name (`SUM`): pass it as its name.
                 let i = if name == "GROUPBY" { 2 } else { 3 };
@@ -179,7 +143,9 @@ impl<'h> Evaluator<'h> {
                     None => self.builtin(name, args),
                 }
             }
-            "NOW" | "TODAY" | "RAND" | "RANDBETWEEN" | "RANDARRAY" => self.builtin(name, args),
+            "NOW" | "TODAY" | "RAND" | "RANDBETWEEN" | "RANDARRAY" => {
+                self.builtin(name, args)
+            }
             _ => self.builtin(name, args),
         }
     }
@@ -191,21 +157,12 @@ impl<'h> Evaluator<'h> {
         let condition = self.arg_val(args, 0).unwrap_or_default();
         if let Value::Array(array) = &condition {
             let when_true = self.arg_val(args, 1).unwrap_or(Value::Bool(true));
-            let when_false = if args.len() > 2 {
-                self.arg_val(args, 2).unwrap_or(Value::Bool(false))
-            } else {
-                Value::Bool(false)
-            };
-            return Ev::V(zip3(
-                array,
-                &when_true,
-                &when_false,
-                |condition, when_true, when_false| match condition.to_bool() {
-                    Ok(true) => when_true.clone(),
-                    Ok(false) => when_false.clone(),
-                    Err(error) => Value::Error(error),
-                },
-            ));
+            let when_false = if args.len() > 2 { self.arg_val(args, 2).unwrap_or(Value::Bool(false)) } else { Value::Bool(false) };
+            return Ev::V(zip3(array, &when_true, &when_false, |condition, when_true, when_false| match condition.to_bool() {
+                Ok(true) => when_true.clone(),
+                Ok(false) => when_false.clone(),
+                Err(error) => Value::Error(error),
+            }));
         }
         match condition.to_bool() {
             Ok(true) => match args.get(1) {
@@ -231,66 +188,25 @@ impl<'h> Evaluator<'h> {
         let catches = |error: CellError| !na_only || error == CellError::NA;
         match &value {
             Ev::V(Value::Error(error)) if catches(*error) => self.eval(&args[1]),
-            Ev::V(Value::Array(array))
-                if array
-                    .data
-                    .iter()
-                    .any(|item| item.as_error().is_some_and(catches)) =>
-            {
+            Ev::V(Value::Array(array)) if array.data.iter().any(|item| item.as_error().is_some_and(catches)) => {
                 let alternate = self.arg_val(args, 1).unwrap_or_default();
-                let data = array
-                    .data
-                    .iter()
-                    .map(|item| {
-                        if item.as_error().is_some_and(catches) {
-                            alternate.scalar()
-                        } else {
-                            item.clone()
-                        }
-                    })
-                    .collect();
-                Ev::V(
-                    Array::new(array.rows, array.cols, data)
-                        .map(Value::from)
-                        .unwrap_or(Value::Error(CellError::Value)),
-                )
+                let data =
+                    array.data.iter().map(|item| if item.as_error().is_some_and(catches) { alternate.scalar() } else { item.clone() }).collect();
+                Ev::V(Array::new(array.rows, array.cols, data).map(Value::from).unwrap_or(Value::Error(CellError::Value)))
             }
             Ev::R(_) => self.if_error_reference(value.clone(), args, catches),
             _ => value,
         }
     }
 
-    fn if_error_reference(
-        &mut self,
-        value: Ev,
-        args: &[Expr],
-        catches: impl Fn(CellError) -> bool + Copy,
-    ) -> Ev {
+    fn if_error_reference(&mut self, value: Ev, args: &[Expr], catches: impl Fn(CellError) -> bool + Copy) -> Ev {
         match self.deref(value.clone()) {
             Value::Error(error) if catches(error) => self.eval(&args[1]),
-            Value::Array(ref array)
-                if array
-                    .data
-                    .iter()
-                    .any(|item| item.as_error().is_some_and(catches)) =>
-            {
+            Value::Array(ref array) if array.data.iter().any(|item| item.as_error().is_some_and(catches)) => {
                 let alternate = self.arg_val(args, 1).unwrap_or_default();
-                let data = array
-                    .data
-                    .iter()
-                    .map(|item| {
-                        if item.as_error().is_some_and(catches) {
-                            alternate.scalar()
-                        } else {
-                            item.clone()
-                        }
-                    })
-                    .collect();
-                Ev::V(
-                    Array::new(array.rows, array.cols, data)
-                        .map(Value::from)
-                        .unwrap_or(Value::Error(CellError::Value)),
-                )
+                let data =
+                    array.data.iter().map(|item| if item.as_error().is_some_and(catches) { alternate.scalar() } else { item.clone() }).collect();
+                Ev::V(Array::new(array.rows, array.cols, data).map(Value::from).unwrap_or(Value::Error(CellError::Value)))
             }
             _ => value,
         }
@@ -302,18 +218,12 @@ impl<'h> Evaluator<'h> {
         }
         let index = self.value(&args[0]);
         if let Value::Array(_) = index {
-            let Some(spec) = gridcraft_functions::lookup("CHOOSE") else {
-                return err(CellError::Name);
-            };
+            let Some(spec) = gridcraft_functions::lookup("CHOOSE") else { return err(CellError::Name) };
             let mut evaluated = vec![Arg::val(index)];
             for argument in &args[1..] {
                 evaluated.push(Arg::val(self.value(argument)));
             }
-            let mut context = FnCtx {
-                ev: self,
-                criteria: None,
-                lambda: None,
-            };
+            let mut context = FnCtx { ev: self, criteria: None, lambda: None };
             return gridcraft_functions::call(spec, &evaluated, &mut context).pipe(Ev::V);
         }
         let index = match index.to_number() {
@@ -338,17 +248,11 @@ impl<'h> Evaluator<'h> {
         for pair in choices.as_chunks::<2>().0 {
             let (candidate, result) = (&pair[0], &pair[1]);
             let candidate = self.value(candidate).scalar();
-            if !candidate.is_error()
-                && compare(&value, &candidate) == std::cmp::Ordering::Equal
-                && same_kind(&value, &candidate)
-            {
+            if !candidate.is_error() && compare(&value, &candidate) == std::cmp::Ordering::Equal && same_kind(&value, &candidate) {
                 return self.eval(result);
             }
         }
-        if let Some(default) = choices
-            .get(choices.len().saturating_sub(1))
-            .filter(|_| choices.len() % 2 == 1)
-        {
+        if let Some(default) = choices.get(choices.len().saturating_sub(1)).filter(|_| choices.len() % 2 == 1) {
             self.eval(default)
         } else {
             err(CellError::NA)
@@ -358,68 +262,40 @@ impl<'h> Evaluator<'h> {
     fn row_column_call(&mut self, name: &str, args: &[Expr]) -> Ev {
         let is_row = name == "ROW";
         if args.is_empty() || matches!(args.first(), Some(Expr::Missing)) {
-            return Ev::V(Value::number(if is_row {
-                self.at.row + 1
-            } else {
-                self.at.col + 1
-            } as f64));
+            return Ev::V(Value::number(if is_row { self.at.row + 1 } else { self.at.col + 1 } as f64));
         }
         let areas = match self.eval(&args[0]) {
             Ev::R(areas) => areas,
             Ev::V(Value::Error(error)) => return err(error),
             _ => return err(CellError::Value),
         };
-        let Some(area) = areas.first() else {
-            return err(CellError::Ref);
-        };
+        let Some(area) = areas.first() else { return err(CellError::Ref) };
         let range = self.trim_lines(area);
         if is_row {
-            let values: Vec<Value> = (range.start.row..=range.end.row)
-                .map(|row| Value::number(row as f64 + 1.0))
-                .collect();
-            if values.len() == 1 {
-                Ev::V(values.into_iter().next().unwrap_or_default())
-            } else {
-                Ev::V(Array::column(values).into())
-            }
+            let values: Vec<Value> = (range.start.row..=range.end.row).map(|row| Value::number(row as f64 + 1.0)).collect();
+            if values.len() == 1 { Ev::V(values.into_iter().next().unwrap_or_default()) } else { Ev::V(Array::column(values).into()) }
         } else {
-            let values: Vec<Value> = (range.start.col..=range.end.col)
-                .map(|col| Value::number(col as f64 + 1.0))
-                .collect();
-            if values.len() == 1 {
-                Ev::V(values.into_iter().next().unwrap_or_default())
-            } else {
-                Ev::V(Array::row(values).into())
-            }
+            let values: Vec<Value> = (range.start.col..=range.end.col).map(|col| Value::number(col as f64 + 1.0)).collect();
+            if values.len() == 1 { Ev::V(values.into_iter().next().unwrap_or_default()) } else { Ev::V(Array::row(values).into()) }
         }
     }
 
     fn sheet_call(&mut self, name: &str, args: &[Expr]) -> Ev {
         let is_sheet = name == "SHEET";
         if args.is_empty() {
-            let count = if is_sheet {
-                self.sheet + 1
-            } else {
-                self.pass.book().sheet_count()
-            };
+            let count = if is_sheet { self.sheet + 1 } else { self.pass.book().sheet_count() };
             return Ev::V(Value::number(count as f64));
         }
         match self.eval(&args[0]) {
-            Ev::R(areas) if is_sheet => areas.first().map_or(err(CellError::Ref), |area| {
-                Ev::V(Value::number(area.sheet as f64 + 1.0))
-            }),
+            Ev::R(areas) if is_sheet => areas.first().map_or(err(CellError::Ref), |area| Ev::V(Value::number(area.sheet as f64 + 1.0))),
             Ev::R(areas) => {
                 let mut sheets: Vec<usize> = areas.iter().map(|area| area.sheet).collect();
                 sheets.dedup();
                 Ev::V(Value::number(sheets.len() as f64))
             }
-            Ev::V(Value::Text(name)) if is_sheet => self
-                .pass
-                .book()
-                .sheet_index(&name)
-                .map_or(err(CellError::NA), |index| {
-                    Ev::V(Value::number(index as f64 + 1.0))
-                }),
+            Ev::V(Value::Text(name)) if is_sheet => {
+                self.pass.book().sheet_index(&name).map_or(err(CellError::NA), |index| Ev::V(Value::number(index as f64 + 1.0)))
+            }
             _ => err(CellError::NA),
         }
     }
@@ -475,10 +351,7 @@ impl<'h> Evaluator<'h> {
                     && let (Some((h, w)), Ev::R(areas)) = (criteria_shape, &ev)
                     && let [area] = areas.as_slice()
                 {
-                    ev = Ev::R(vec![Area {
-                        sheet: area.sheet,
-                        range: resized_sum_range(area.range, h, w),
-                    }]);
+                    ev = Ev::R(vec![Area { sheet: area.sheet, range: resized_sum_range(area.range, h, w) }]);
                 }
             }
             let from_ref = matches!(ev, Ev::R(_));
@@ -517,32 +390,17 @@ impl<'h> Evaluator<'h> {
                 ev => self.deref(ev),
             };
             // Only an argument left out (`f(a,,b)`) is omitted; one that computes a blank is given.
-            let blank_value = !from_ref
-                && value == Value::Empty
-                && lambda_at != Some(i)
-                && !matches!(a, Expr::Missing);
-            evaluated.push(Arg {
-                value,
-                from_ref,
-                blank_value,
-                block,
-                window,
-            });
+            let blank_value = !from_ref && value == Value::Empty && lambda_at != Some(i) && !matches!(a, Expr::Missing);
+            evaluated.push(Arg { value, from_ref, blank_value, block, window });
         }
         // The function may go through every value it is given (a SUM inside each call of a
         // LAMBDA over a large array): the values count against the cell's work.
-        let values = evaluated.iter().fold(0u64, |n, a| {
-            n.saturating_add(a.dims().map_or(1, |(r, c)| (r * c) as u64))
-        });
+        let values = evaluated.iter().fold(0u64, |n, a| n.saturating_add(a.dims().map_or(1, |(r, c)| (r * c) as u64)));
         if !self.spend(values) {
             return err(CellError::Calc);
         }
         let database = criteria.is_some();
-        let mut ctx = FnCtx {
-            ev: self,
-            criteria,
-            lambda,
-        };
+        let mut ctx = FnCtx { ev: self, criteria, lambda };
         let v = gridcraft_functions::call(spec, &evaluated, &mut ctx);
         // A computed criterion that ran out of work counted as not met: the result leaves
         // records out.
@@ -562,10 +420,7 @@ impl<'h> Evaluator<'h> {
         for a in args {
             let ev = self.eval(a);
             let steps = match ev {
-                Ev::R(areas) => areas
-                    .iter()
-                    .map(|area| self.aggregate_area(kind, area, &mut acc))
-                    .collect(),
+                Ev::R(areas) => areas.iter().map(|area| self.aggregate_area(kind, area, &mut acc)).collect(),
                 ev => {
                     let value = self.deref(ev);
                     vec![self.aggregate_value(kind, value, false, &mut acc)]
@@ -597,9 +452,7 @@ impl<'h> Evaluator<'h> {
                 return Err(err(CellError::Calc));
             }
             let mut error = None;
-            let walked = self.pass.visit_range(a.sheet, a.range, &mut |v| match acc
-                .add_cell(kind, v)
-            {
+            let walked = self.pass.visit_range(a.sheet, a.range, &mut |v| match acc.add_cell(kind, v) {
                 Ok(()) => true,
                 Err(e) => {
                     error = Some(e);
@@ -617,26 +470,14 @@ impl<'h> Evaluator<'h> {
     /// Adds one argument's value with `SUM`'s numbers and a call to `COUNT`, so coercion and error
     /// rules stay in one place (`AVERAGE` of an argument is its `SUM` over its `COUNT`). The numbers
     /// are added one by one so `SUM` can snap only its last addition.
-    fn aggregate_value(
-        &mut self,
-        kind: Agg,
-        value: Value,
-        from_ref: bool,
-        acc: &mut Acc,
-    ) -> Result<(), Ev> {
+    fn aggregate_value(&mut self, kind: Agg, value: Value, from_ref: bool, acc: &mut Acc) -> Result<(), Ev> {
         if !from_ref && !self.spend_on(&value) {
             return Err(err(CellError::Calc));
         }
         let Some(count) = gridcraft_functions::lookup("COUNT") else {
             return Err(err(CellError::Name));
         };
-        let args = [Arg {
-            value,
-            from_ref,
-            blank_value: false,
-            block: None,
-            window: None,
-        }];
+        let args = [Arg { value, from_ref, blank_value: false, block: None, window: None }];
         if kind != Agg::Count {
             match gridcraft_functions::numbers(&args) {
                 Ok(ns) => ns.into_iter().for_each(|n| acc.add(n)),
@@ -644,15 +485,7 @@ impl<'h> Evaluator<'h> {
             }
         }
         if kind != Agg::Sum {
-            match gridcraft_functions::call(
-                count,
-                &args,
-                &mut FnCtx {
-                    ev: self,
-                    criteria: None,
-                    lambda: None,
-                },
-            ) {
+            match gridcraft_functions::call(count, &args, &mut FnCtx { ev: self, criteria: None, lambda: None }) {
                 Value::Number(n) => acc.count = acc.count.saturating_add(n as u64),
                 other => return Err(Ev::V(other)),
             }
@@ -665,12 +498,7 @@ impl<'h> Evaluator<'h> {
     /// that name.
     pub(super) fn function_by_name(&self, e: &Expr) -> Option<String> {
         let Expr::Name(n) = e else { return None };
-        if self
-            .env
-            .iter()
-            .any(|(k, _)| gridcraft_formula::same_name(k, n))
-            || self.pass.book().name(n, self.sheet).is_some()
-        {
+        if self.env.iter().any(|(k, _)| gridcraft_formula::same_name(k, n)) || self.pass.book().name(n, self.sheet).is_some() {
             return None;
         }
         let u = n.to_ascii_uppercase();
@@ -687,10 +515,7 @@ impl<'h> Evaluator<'h> {
                 Expr::Missing => crate::UserArg::Missing,
                 _ => match self.eval(a) {
                     Ev::R(areas) => {
-                        let value = areas
-                            .first()
-                            .map(|ar| self.area_value(ar))
-                            .unwrap_or_default();
+                        let value = areas.first().map(|ar| self.area_value(ar)).unwrap_or_default();
                         crate::UserArg::Ref { areas, value }
                     }
                     Ev::V(v) => crate::UserArg::Value(v),
@@ -704,12 +529,7 @@ impl<'h> Evaluator<'h> {
             Some(p) if p.eq_ignore_ascii_case("_xludf.") => &name[7..],
             _ => name,
         };
-        let call = crate::UserCall {
-            name,
-            args: list,
-            sheet: self.sheet,
-            at: self.at,
-        };
+        let call = crate::UserCall { name, args: list, sheet: self.sheet, at: self.at };
         match self.pass.user_function(&call) {
             Some(v) => Ev::V(v),
             None => err(CellError::Name),

@@ -5,9 +5,7 @@ use std::sync::Arc;
 use gridcraft_core::addr::{letters_to_col, parse_a1_prefix};
 use gridcraft_core::{CellError, MAX_COLS, MAX_ROWS};
 
-use crate::ast::{
-    Anchor, BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, TrimMode, UnOp,
-};
+use crate::ast::{Anchor, BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, TrimMode, UnOp};
 use crate::lexer::{Tok, Token, tokenize};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -42,10 +40,7 @@ const MAX_CLOSED_PARENS: usize = 8;
 /// Parses formula text as typed into a cell with `parse`, closing up to eight missing `)` at the
 /// end as Excel does (`SUM(1,2` enters `SUM(1,2)`). When no number of `)` makes it parse, the
 /// error describes the text as typed: `1+` is "unexpected end of formula", not "unexpected `)`".
-pub fn parse_closing_parens<T>(
-    src: &str,
-    parse: impl Fn(&str) -> Result<T, ParseError>,
-) -> Result<T, ParseError> {
+pub fn parse_closing_parens<T>(src: &str, parse: impl Fn(&str) -> Result<T, ParseError>) -> Result<T, ParseError> {
     let typed = match parse(src) {
         Ok(parsed) => return Ok(parsed),
         Err(e) => e,
@@ -84,77 +79,43 @@ pub fn parse_closing_parens<T>(
 /// tokenizer for that syntax translates it itself.
 pub fn parse_tokens(toks: Vec<Token>) -> Result<Expr, ParseError> {
     if toks.len() > MAX_FORMULA_LEN {
-        return Err(ParseError {
-            msg: format!("formula has more than {MAX_FORMULA_LEN} tokens"),
-            pos: 0,
-        });
+        return Err(ParseError { msg: format!("formula has more than {MAX_FORMULA_LEN} tokens"), pos: 0 });
     }
     let mut chars = 0usize;
     for t in &toks {
         chars = chars.saturating_add(token_chars(&t.tok));
         if chars > MAX_FORMULA_LEN {
-            return Err(ParseError {
-                msg: format!("formula is longer than {MAX_FORMULA_LEN} characters"),
-                pos: t.start,
-            });
+            return Err(ParseError { msg: format!("formula is longer than {MAX_FORMULA_LEN} characters"), pos: t.start });
         }
         let bad = match &t.tok {
             Tok::Ref(r) if !reference_on_grid(r) => Some("reference is outside the sheet"),
-            Tok::Ref(Reference {
-                sheet: SheetSel::Named(a),
-                ..
-            }) if !sheet_name_ok(a) => Some(BAD_SHEET),
-            Tok::Ref(Reference {
-                sheet: SheetSel::Span(a, b),
-                ..
-            }) if !sheet_name_ok(a) || !sheet_name_ok(b) => Some(BAD_SHEET),
-            Tok::Sheet(a, b)
-                if !sheet_name_ok(a) || b.as_deref().is_some_and(|b| !sheet_name_ok(b)) =>
-            {
-                Some(BAD_SHEET)
-            }
+            Tok::Ref(Reference { sheet: SheetSel::Named(a), .. }) if !sheet_name_ok(a) => Some(BAD_SHEET),
+            Tok::Ref(Reference { sheet: SheetSel::Span(a, b), .. }) if !sheet_name_ok(a) || !sheet_name_ok(b) => Some(BAD_SHEET),
+            Tok::Sheet(a, b) if !sheet_name_ok(a) || b.as_deref().is_some_and(|b| !sheet_name_ok(b)) => Some(BAD_SHEET),
             Tok::Number(n) if !n.is_finite() => Some("number too large"),
             // `-1` prints as text that reads back as negation of 1, a different tree.
-            Tok::Number(n) if n.is_sign_negative() => {
-                Some("negative number (a minus is an operator)")
-            }
+            Tok::Number(n) if n.is_sign_negative() => Some("negative number (a minus is an operator)"),
             Tok::Trim(_) => Some("trim range operator"),
             Tok::Word(w) if !lexes_as(w, &t.tok) => Some("not a name or reference"),
             Tok::Func(f) if !lexes_as(&format!("{f}("), &t.tok) => Some("not a function name"),
             _ => None,
         };
         if let Some(msg) = bad {
-            return Err(ParseError {
-                msg: msg.into(),
-                pos: t.start,
-            });
+            return Err(ParseError { msg: msg.into(), pos: t.start });
         }
     }
     // The end token may only close the list: anything after it would be dropped unread.
     if let Some(i) = toks.iter().position(|t| t.tok == Tok::Eof)
         && i + 1 < toks.len()
     {
-        return Err(ParseError {
-            msg: "tokens after the end of the formula".into(),
-            pos: toks.get(i + 1).map_or(0, |t| t.start),
-        });
+        return Err(ParseError { msg: "tokens after the end of the formula".into(), pos: toks.get(i + 1).map_or(0, |t| t.start) });
     }
     // A name before `(` is a function name to the A1 tokenizer, so `Word` + `(` has no text form.
-    if let Some(w) = toks
-        .windows(2)
-        .find(|w| matches!(w, [a, b] if matches!(a.tok, Tok::Word(_)) && b.tok == Tok::LParen))
-    {
-        return Err(ParseError {
-            msg: "name directly before `(`".into(),
-            pos: w.first().map_or(0, |t| t.start),
-        });
+    if let Some(w) = toks.windows(2).find(|w| matches!(w, [a, b] if matches!(a.tok, Tok::Word(_)) && b.tok == Tok::LParen)) {
+        return Err(ParseError { msg: "name directly before `(`".into(), pos: w.first().map_or(0, |t| t.start) });
     }
     let toks = significant_spaces(toks);
-    let mut p = Parser {
-        toks,
-        i: 0,
-        depth: 0,
-    };
+    let mut p = Parser { toks, i: 0, depth: 0 };
     let e = p.expr(0, false)?;
     let e = finish(&mut p, e)?;
     prints_back(e)
@@ -172,10 +133,7 @@ fn prints_back(e: Expr) -> Result<Expr, ParseError> {
     });
     match parse_top(&crate::printer::print(&e), false) {
         Ok(back) if back == as_printed => Ok(e),
-        _ => Err(ParseError {
-            msg: "tokens with no formula text that reads back the same".into(),
-            pos: 0,
-        }),
+        _ => Err(ParseError { msg: "tokens with no formula text that reads back the same".into(), pos: 0 }),
     }
 }
 
@@ -196,10 +154,7 @@ fn token_chars(t: &Tok) -> usize {
     };
     match t {
         Tok::Text(s) | Tok::Word(s) | Tok::Func(s) | Tok::Struct(s) => s.chars().count(),
-        Tok::Sheet(a, b) => a
-            .chars()
-            .count()
-            .saturating_add(b.as_deref().map_or(0, |b| b.chars().count())),
+        Tok::Sheet(a, b) => a.chars().count().saturating_add(b.as_deref().map_or(0, |b| b.chars().count())),
         Tok::Ref(r) => sheet(&r.sheet),
         _ => 0,
     }
@@ -209,9 +164,7 @@ fn token_chars(t: &Tok) -> usize {
 /// from another tokenizer must print as text that parses back to it.
 fn lexes_as(src: &str, tok: &Tok) -> bool {
     match tokenize(src) {
-        Ok(toks) => {
-            matches!(toks.as_slice(), [only] | [only, Token { tok: Tok::Eof, .. }] if only.tok == *tok)
-        }
+        Ok(toks) => matches!(toks.as_slice(), [only] | [only, Token { tok: Tok::Eof, .. }] if only.tok == *tok),
         Err(_) => false,
     }
 }
@@ -230,21 +183,11 @@ fn reference_on_grid(r: &Reference) -> bool {
 fn parse_top(src: &str, allow_union: bool) -> Result<Expr, ParseError> {
     let body = src.strip_prefix('=').unwrap_or(src);
     if body.len() > MAX_FORMULA_LEN && body.chars().count() > MAX_FORMULA_LEN {
-        return Err(ParseError {
-            msg: format!("formula is longer than {MAX_FORMULA_LEN} characters"),
-            pos: 0,
-        });
+        return Err(ParseError { msg: format!("formula is longer than {MAX_FORMULA_LEN} characters"), pos: 0 });
     }
-    let toks = tokenize(body).map_err(|e| ParseError {
-        msg: e.msg,
-        pos: e.pos,
-    })?;
+    let toks = tokenize(body).map_err(|e| ParseError { msg: e.msg, pos: e.pos })?;
     let toks = significant_spaces(toks);
-    let mut p = Parser {
-        toks,
-        i: 0,
-        depth: 0,
-    };
+    let mut p = Parser { toks, i: 0, depth: 0 };
     let e = p.expr(0, allow_union)?;
     finish(&mut p, e)
 }
@@ -252,10 +195,7 @@ fn parse_top(src: &str, allow_union: bool) -> Result<Expr, ParseError> {
 /// Checks that the parser stopped at the end and that `e` is not nested too deeply as a whole.
 fn finish(p: &mut Parser, e: Expr) -> Result<Expr, ParseError> {
     match p.peek() {
-        Tok::Eof if wrapper_height(&e) > MAX_DEPTH => Err(ParseError {
-            msg: "formula is nested too deeply".into(),
-            pos: 0,
-        }),
+        Tok::Eof if wrapper_height(&e) > MAX_DEPTH => Err(ParseError { msg: "formula is nested too deeply".into(), pos: 0 }),
         Tok::Eof => Ok(e),
         t => Err(p.err(format!("unexpected {}", describe(t)))),
     }
@@ -300,23 +240,10 @@ fn significant_spaces(toks: Vec<Token>) -> Vec<Token> {
     for (i, t) in toks.iter().enumerate() {
         if t.tok == Tok::Space {
             // `Tok::Ref` only comes from another syntax's tokenizer (see `parse_tokens`).
-            let prev_end = out.last().is_some_and(|p| {
-                matches!(
-                    p.tok,
-                    Tok::Word(_) | Tok::RParen | Tok::Struct(_) | Tok::Error(_) | Tok::Ref(_)
-                )
-            });
-            let next_start = toks.get(i + 1).is_some_and(|n| {
-                matches!(
-                    n.tok,
-                    Tok::Word(_)
-                        | Tok::Sheet(..)
-                        | Tok::LParen
-                        | Tok::Func(_)
-                        | Tok::Error(_)
-                        | Tok::Ref(_)
-                )
-            });
+            let prev_end = out.last().is_some_and(|p| matches!(p.tok, Tok::Word(_) | Tok::RParen | Tok::Struct(_) | Tok::Error(_) | Tok::Ref(_)));
+            let next_start = toks
+                .get(i + 1)
+                .is_some_and(|n| matches!(n.tok, Tok::Word(_) | Tok::Sheet(..) | Tok::LParen | Tok::Func(_) | Tok::Error(_) | Tok::Ref(_)));
             if prev_end && next_start {
                 out.push(t.clone());
             }
@@ -341,11 +268,7 @@ fn word_is_cols(w: &str) -> Option<(u32, bool)> {
 fn word_is_row(w: &str) -> Option<(u32, bool)> {
     let abs = w.starts_with('$');
     let n: u32 = w.trim_start_matches('$').parse().ok()?;
-    if n == 0 || n > MAX_ROWS {
-        None
-    } else {
-        Some((n - 1, abs))
-    }
+    if n == 0 || n > MAX_ROWS { None } else { Some((n - 1, abs)) }
 }
 
 fn word_is_cell(w: &str) -> Option<Anchor> {
@@ -353,12 +276,7 @@ fn word_is_cell(w: &str) -> Option<Anchor> {
     if !rest.is_empty() {
         return None;
     }
-    Some(Anchor {
-        row,
-        col,
-        row_abs,
-        col_abs,
-    })
+    Some(Anchor { row, col, row_abs, col_abs })
 }
 
 /// `_xlfn.XLOOKUP` → `XLOOKUP`. `_xludf.` is kept (`_xludf.SUM`): it marks a user-defined
@@ -385,10 +303,7 @@ impl Parser {
         self.toks.get(self.i).map(|t| &t.tok).unwrap_or(&Tok::Eof)
     }
     fn peek_at(&self, k: usize) -> &Tok {
-        self.toks
-            .get(self.i + k)
-            .map(|t| &t.tok)
-            .unwrap_or(&Tok::Eof)
+        self.toks.get(self.i + k).map(|t| &t.tok).unwrap_or(&Tok::Eof)
     }
     fn pos(&self) -> usize {
         self.toks.get(self.i).map(|t| t.start).unwrap_or(0)
@@ -401,21 +316,14 @@ impl Parser {
         t
     }
     fn err(&self, msg: impl Into<String>) -> ParseError {
-        ParseError {
-            msg: msg.into(),
-            pos: self.pos(),
-        }
+        ParseError { msg: msg.into(), pos: self.pos() }
     }
     fn expect(&mut self, t: Tok) -> Result<(), ParseError> {
         if *self.peek() == t {
             self.next();
             Ok(())
         } else {
-            Err(self.err(format!(
-                "expected {}, found {}",
-                describe(&t),
-                describe(self.peek())
-            )))
+            Err(self.err(format!("expected {}, found {}", describe(&t), describe(self.peek()))))
         }
     }
 
@@ -462,12 +370,7 @@ impl Parser {
                 lhs = Expr::Unary(UnOp::Percent, Box::new(lhs));
                 continue;
             }
-            if *self.peek() == Tok::LParen
-                && matches!(
-                    lhs,
-                    Expr::Call(..) | Expr::Invoke(..) | Expr::Paren(_) | Expr::Name(_)
-                )
-            {
+            if *self.peek() == Tok::LParen && matches!(lhs, Expr::Call(..) | Expr::Invoke(..) | Expr::Paren(_) | Expr::Name(_)) {
                 // Invoking a LAMBDA result.
                 if let Expr::Name(_) = lhs {
                     // A name followed by '(' was lexed as Func; this is `(name)(…)` only.
@@ -492,9 +395,7 @@ impl Parser {
                 lhs = Expr::Unary(UnOp::Trim(mode), Box::new(combine(BinOp::Range, lhs, rhs)));
                 continue;
             }
-            let Some(op) = self.binop(allow_union) else {
-                break;
-            };
+            let Some(op) = self.binop(allow_union) else { break };
             let bp = op.precedence();
             if bp < min_bp {
                 break;
@@ -538,14 +439,8 @@ impl Parser {
             Tok::Bool(b) => Ok(Expr::Bool(b)),
             Tok::Error(e) => Ok(Expr::Error(e)),
             Tok::Ref(r) => Ok(Expr::Ref(r)),
-            Tok::Op("-") => Ok(Expr::Unary(
-                UnOp::Neg,
-                Box::new(self.expr(60, allow_union)?),
-            )),
-            Tok::Op("+") => Ok(Expr::Unary(
-                UnOp::Plus,
-                Box::new(self.expr(60, allow_union)?),
-            )),
+            Tok::Op("-") => Ok(Expr::Unary(UnOp::Neg, Box::new(self.expr(60, allow_union)?))),
+            Tok::Op("+") => Ok(Expr::Unary(UnOp::Plus, Box::new(self.expr(60, allow_union)?))),
             Tok::Op("@") => Ok(Expr::Unary(UnOp::At, Box::new(self.expr(95, allow_union)?))),
             Tok::LParen => {
                 let e = self.expr(0, true)?;
@@ -558,12 +453,7 @@ impl Parser {
                 let mut args = self.args()?;
                 // Files write `A1#` as `_xlfn.ANCHORARRAY(A1)`.
                 if name == "ANCHORARRAY"
-                    && let [
-                        Expr::Ref(Reference {
-                            kind: RefKind::Cell(_),
-                            ..
-                        }),
-                    ] = args.as_slice()
+                    && let [Expr::Ref(Reference { kind: RefKind::Cell(_), .. })] = args.as_slice()
                     && let Some(r) = args.pop()
                 {
                     return Ok(Expr::Unary(UnOp::Spill, Box::new(r)));
@@ -574,10 +464,7 @@ impl Parser {
                     && let Some(x) = args.pop()
                 {
                     let x = match x {
-                        Expr::Binary(..)
-                        | Expr::Unary(UnOp::Neg | UnOp::Plus | UnOp::Percent, _) => {
-                            Expr::Paren(Box::new(x))
-                        }
+                        Expr::Binary(..) | Expr::Unary(UnOp::Neg | UnOp::Plus | UnOp::Percent, _) => Expr::Paren(Box::new(x)),
                         x => x,
                     };
                     return Ok(Expr::Unary(UnOp::At, Box::new(x)));
@@ -605,10 +492,7 @@ impl Parser {
                 match self.next() {
                     Tok::Word(w) => self.reference_from_word(sheet, &w),
                     Tok::Error(CellError::Ref) => Ok(Expr::Error(CellError::Ref)),
-                    t => Err(self.err(format!(
-                        "expected a reference after the sheet name, found {}",
-                        describe(&t)
-                    ))),
+                    t => Err(self.err(format!("expected a reference after the sheet name, found {}", describe(&t)))),
                 }
             }
             Tok::Word(w) => {
@@ -616,18 +500,12 @@ impl Parser {
                     && word_is_cell(&w).is_none()
                 {
                     let pos = self.pos();
-                    let Tok::Struct(body) = self.next() else {
-                        return Err(self.err("internal"));
-                    };
-                    return parse_struct(&w, &body)
-                        .map(Expr::Struct)
-                        .map_err(|msg| ParseError { msg, pos });
+                    let Tok::Struct(body) = self.next() else { return Err(self.err("internal")) };
+                    return parse_struct(&w, &body).map(Expr::Struct).map_err(|msg| ParseError { msg, pos });
                 }
                 self.reference_from_word(SheetSel::Current, &w)
             }
-            Tok::Struct(body) => parse_struct("", &body)
-                .map(Expr::Struct)
-                .map_err(|msg| self.err(msg)),
+            Tok::Struct(body) => parse_struct("", &body).map(Expr::Struct).map_err(|msg| self.err(msg)),
             t => Err(self.err(format!("unexpected {}", describe(&t)))),
         }
     }
@@ -658,10 +536,7 @@ impl Parser {
                 self.next();
                 return Ok(wrap(RefKind::Range(a, b), sheet));
             }
-            let cell = Expr::Ref(Reference {
-                sheet,
-                kind: RefKind::Cell(a),
-            });
+            let cell = Expr::Ref(Reference { sheet, kind: RefKind::Cell(a) });
             if *self.peek() == Tok::Op("#") {
                 self.next();
                 return Ok(Expr::Unary(UnOp::Spill, Box::new(cell)));
@@ -698,11 +573,7 @@ impl Parser {
             return Err(self.err(format!("unexpected `{w}`")));
         }
         // A function passed by name is saved as `_xleta.SUM`.
-        if let Some(f) = w
-            .get(..7)
-            .filter(|p| p.eq_ignore_ascii_case("_xleta."))
-            .and_then(|_| w.get(7..))
-        {
+        if let Some(f) = w.get(..7).filter(|p| p.eq_ignore_ascii_case("_xleta.")).and_then(|_| w.get(7..)) {
             return Ok(Expr::Name(f.to_ascii_uppercase()));
         }
         Ok(Expr::Name(w.to_string()))
@@ -715,31 +586,16 @@ impl Parser {
                 Tok::Number(n) => Expr::Number(n),
                 Tok::Op("-") => match self.next() {
                     Tok::Number(n) => Expr::Number(-n),
-                    t => {
-                        return Err(self.err(format!(
-                            "expected a number in array, found {}",
-                            describe(&t)
-                        )));
-                    }
+                    t => return Err(self.err(format!("expected a number in array, found {}", describe(&t)))),
                 },
                 Tok::Op("+") => match self.next() {
                     Tok::Number(n) => Expr::Number(n),
-                    t => {
-                        return Err(self.err(format!(
-                            "expected a number in array, found {}",
-                            describe(&t)
-                        )));
-                    }
+                    t => return Err(self.err(format!("expected a number in array, found {}", describe(&t)))),
                 },
                 Tok::Text(s) => Expr::Text(Arc::from(s)),
                 Tok::Bool(b) => Expr::Bool(b),
                 Tok::Error(e) => Expr::Error(e),
-                t => {
-                    return Err(self.err(format!(
-                        "array constants may only contain constants, found {}",
-                        describe(&t)
-                    )));
-                }
+                t => return Err(self.err(format!("array constants may only contain constants, found {}", describe(&t)))),
             };
             if let Some(r) = rows.last_mut() {
                 r.push(el);
@@ -748,11 +604,7 @@ impl Parser {
                 Tok::Comma => {}
                 Tok::Semicolon => rows.push(Vec::new()),
                 Tok::RBrace => break,
-                t => {
-                    return Err(
-                        self.err(format!("expected `,`, `;` or `}}`, found {}", describe(&t)))
-                    );
-                }
+                t => return Err(self.err(format!("expected `,`, `;` or `}}`, found {}", describe(&t)))),
             }
         }
         let w = rows.first().map_or(0, Vec::len);
@@ -770,10 +622,7 @@ fn combine(op: BinOp, lhs: Expr, rhs: Expr) -> Expr {
         && b.sheet == SheetSel::Current
         && let (RefKind::Cell(x), RefKind::Cell(y)) = (&a.kind, &b.kind)
     {
-        return Expr::Ref(Reference {
-            sheet: a.sheet.clone(),
-            kind: RefKind::Range(*x, *y),
-        });
+        return Expr::Ref(Reference { sheet: a.sheet.clone(), kind: RefKind::Range(*x, *y) });
     }
     Expr::Binary(op, Box::new(lhs), Box::new(rhs))
 }
@@ -831,10 +680,7 @@ pub fn parse_struct(table: &str, body: &str) -> Result<StructRef, String> {
         if let Some(rest) = body.strip_prefix('@') {
             specifiers.push(StructItem::ThisRow);
             let rest = rest.trim();
-            let rest = rest
-                .strip_prefix('[')
-                .and_then(|r| r.strip_suffix(']'))
-                .unwrap_or(rest);
+            let rest = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')).unwrap_or(rest);
             if !rest.is_empty() {
                 cols.push(column(rest)?);
             }
@@ -902,10 +748,7 @@ pub fn parse_struct(table: &str, body: &str) -> Result<StructRef, String> {
         let tail = gap.trim();
         if !tail.is_empty() {
             let bare = tail.strip_prefix(',').map(str::trim).unwrap_or("");
-            let simple = !bare.is_empty()
-                && !bare
-                    .chars()
-                    .any(|c| matches!(c, '[' | ']' | '#' | '\'' | ',' | ':'));
+            let simple = !bare.is_empty() && !bare.chars().any(|c| matches!(c, '[' | ']' | '#' | '\'' | ',' | ':'));
             if !(simple && specifiers == [StructItem::ThisRow] && cols.is_empty()) {
                 return Err(unexpected(tail));
             }
@@ -918,10 +761,5 @@ pub fn parse_struct(table: &str, body: &str) -> Result<StructRef, String> {
     let mut it = cols.into_iter();
     let col_start = it.next();
     let col_end = it.next();
-    Ok(StructRef {
-        table: table.to_string(),
-        specifiers,
-        col_start,
-        col_end,
-    })
+    Ok(StructRef { table: table.to_string(), specifiers, col_start, col_end })
 }

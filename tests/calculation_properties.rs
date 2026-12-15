@@ -1,8 +1,18 @@
 //! The calculation properties of a workbook (`calcPr`) must survive reading
 //! and saving it.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{CalculateModeValues, ReferenceModeValues, Workbook, reader, writer};
+use umya_spreadsheet::{
+    CalculateModeValues,
+    ReferenceModeValues,
+    Workbook,
+    reader,
+    writer,
+};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();

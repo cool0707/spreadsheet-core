@@ -1,6 +1,10 @@
 //! A workbook read without the cells of its sheets.
 
-use umya_spreadsheet::{XlsxError, reader::xlsx, writer};
+use umya_spreadsheet::{
+    XlsxError,
+    reader::xlsx,
+    writer,
+};
 
 #[test]
 fn a_workbook_read_without_its_cells_has_the_rest() {

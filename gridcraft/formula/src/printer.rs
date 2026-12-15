@@ -15,11 +15,7 @@ fn sheet_prefix(s: &SheetSel) -> String {
         SheetSel::Named(n) => format!("{}!", quote_sheet(n)),
         SheetSel::Span(a, b) => {
             let joined = format!("{a}:{b}");
-            if needs_quotes(a) || needs_quotes(b) {
-                format!("'{}'!", joined.replace('\'', "''"))
-            } else {
-                format!("{joined}!")
-            }
+            if needs_quotes(a) || needs_quotes(b) { format!("'{}'!", joined.replace('\'', "''")) } else { format!("{joined}!") }
         }
     }
 }
@@ -100,20 +96,12 @@ fn r1c1_part(letter: char, v: u32, abs: bool, base: u32) -> String {
         format!("{letter}{}", v + 1)
     } else {
         let d = v as i64 - base as i64;
-        if d == 0 {
-            letter.to_string()
-        } else {
-            format!("{letter}[{d}]")
-        }
+        if d == 0 { letter.to_string() } else { format!("{letter}[{d}]") }
     }
 }
 
 fn anchor_r1c1(a: &Anchor, at: CellRef) -> String {
-    format!(
-        "{}{}",
-        r1c1_part('R', a.row, a.row_abs, at.row),
-        r1c1_part('C', a.col, a.col_abs, at.col)
-    )
+    format!("{}{}", r1c1_part('R', a.row, a.row_abs, at.row), r1c1_part('C', a.col, a.col_abs, at.col))
 }
 
 pub fn reference_r1c1(r: &Reference, at: CellRef) -> String {
@@ -127,26 +115,12 @@ fn range_r1c1(r: &Reference, at: CellRef, sep: &str) -> String {
         RefKind::Cell(a) => anchor_r1c1(a, at),
         RefKind::Range(a, b) => format!("{}{sep}{}", anchor_r1c1(a, at), anchor_r1c1(b, at)),
         RefKind::Rows(r0, a0, r1, a1) => {
-            let (x, y) = (
-                r1c1_part('R', *r0, *a0, at.row),
-                r1c1_part('R', *r1, *a1, at.row),
-            );
-            if x == y && sep == ":" {
-                x
-            } else {
-                format!("{x}{sep}{y}")
-            }
+            let (x, y) = (r1c1_part('R', *r0, *a0, at.row), r1c1_part('R', *r1, *a1, at.row));
+            if x == y && sep == ":" { x } else { format!("{x}{sep}{y}") }
         }
         RefKind::Cols(c0, a0, c1, a1) => {
-            let (x, y) = (
-                r1c1_part('C', *c0, *a0, at.col),
-                r1c1_part('C', *c1, *a1, at.col),
-            );
-            if x == y && sep == ":" {
-                x
-            } else {
-                format!("{x}{sep}{y}")
-            }
+            let (x, y) = (r1c1_part('C', *c0, *a0, at.col), r1c1_part('C', *c1, *a1, at.col));
+            if x == y && sep == ":" { x } else { format!("{x}{sep}{y}") }
         }
     };
     format!("{}{}", sheet_prefix(&r.sheet), body)
@@ -185,12 +159,7 @@ fn sheet_split(n: &str) -> Option<(&str, &str)> {
 }
 
 fn write_struct_ref(s: &StructRef, at_shorthand: bool) -> String {
-    let esc = |c: &str| {
-        c.replace('\'', "''")
-            .replace('[', "'[")
-            .replace(']', "']")
-            .replace('#', "'#")
-    };
+    let esc = |c: &str| c.replace('\'', "''").replace('[', "'[").replace(']', "']").replace('#', "'#");
     let item = |i: &StructItem| match i {
         StructItem::All => "#All",
         StructItem::Data => "#Data",
@@ -200,10 +169,7 @@ fn write_struct_ref(s: &StructRef, at_shorthand: bool) -> String {
     };
     let this_row = at_shorthand && s.specifiers == [StructItem::ThisRow];
     let mut out = s.table.clone();
-    let simple_col = |c: &str| {
-        !c.chars()
-            .any(|ch| matches!(ch, ' ' | '[' | ']' | '#' | '\'' | ',' | ':'))
-    };
+    let simple_col = |c: &str| !c.chars().any(|ch| matches!(ch, ' ' | '[' | ']' | '#' | '\'' | ',' | ':'));
     match (&s.col_start, &s.col_end) {
         (None, None) if s.specifiers.is_empty() => out.push_str("[]"),
         (None, None) if this_row => out.push_str("[@]"),
@@ -226,11 +192,7 @@ fn write_struct_ref(s: &StructRef, at_shorthand: bool) -> String {
             }
         }
         _ => {
-            let mut parts: Vec<String> = s
-                .specifiers
-                .iter()
-                .map(|i| format!("[{}]", item(i)))
-                .collect();
+            let mut parts: Vec<String> = s.specifiers.iter().map(|i| format!("[{}]", item(i))).collect();
             match (&s.col_start, &s.col_end) {
                 (Some(a), Some(b)) => parts.push(format!("[{}]:[{}]", esc(a), esc(b))),
                 (Some(a), None) => parts.push(format!("[{}]", esc(a))),
@@ -265,10 +227,7 @@ pub trait Dialect {
     /// A defined name, possibly sheet-qualified (`Sheet2!Total`).
     fn name(&self, s: &mut String, n: &str) {
         // `[0]!Name` (this workbook's) and `[1]!Name` (another workbook's, by its number).
-        let workbook = n
-            .strip_prefix('[')
-            .and_then(|r| r.split_once("]!"))
-            .is_some_and(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
+        let workbook = n.strip_prefix('[').and_then(|r| r.split_once("]!")).is_some_and(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
         if workbook {
             s.push_str(n);
             return;
@@ -344,12 +303,7 @@ pub fn print_with(e: &Expr, d: &dyn Dialect) -> String {
     s
 }
 
-fn write_list<'e>(
-    s: &mut String,
-    items: impl IntoIterator<Item = &'e Expr>,
-    sep: char,
-    d: &dyn Dialect,
-) {
+fn write_list<'e>(s: &mut String, items: impl IntoIterator<Item = &'e Expr>, sep: char, d: &dyn Dialect) {
     for (i, a) in items.into_iter().enumerate() {
         if i > 0 {
             s.push(sep);
@@ -365,9 +319,7 @@ fn write_text(s: &mut String, t: &str) {
 }
 
 fn write_scalar_text(s: &mut String, t: &str, d: &dyn Dialect) {
-    let Some(limit) = d.scalar_text_limit().map(std::num::NonZeroUsize::get) else {
-        return write_text(s, t);
-    };
+    let Some(limit) = d.scalar_text_limit().map(std::num::NonZeroUsize::get) else { return write_text(s, t) };
     if t.encode_utf16().count() <= limit {
         return write_text(s, t);
     }
@@ -453,9 +405,7 @@ fn write_expr(s: &mut String, e: &Expr, d: &dyn Dialect) {
                     }
                 }
                 UnOp::Trim(mode) => match &**x {
-                    Expr::Ref(r) if !matches!(r.kind, RefKind::Cell(_)) => {
-                        d.reference(s, r, mode.symbol())
-                    }
+                    Expr::Ref(r) if !matches!(r.kind, RefKind::Cell(_)) => d.reference(s, r, mode.symbol()),
                     Expr::Binary(BinOp::Range, a, b) => {
                         write_expr(s, a, d);
                         s.push_str(mode.symbol());

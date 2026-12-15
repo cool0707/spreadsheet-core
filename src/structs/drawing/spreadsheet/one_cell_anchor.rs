@@ -2,24 +2,38 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
-use super::{ClientData, Extent, GroupShape, MarkerType, Picture, Shape};
+use super::{
+    ClientData,
+    Extent,
+    GroupShape,
+    MarkerType,
+    Picture,
+    Shape,
+};
 use crate::{
     reader::driver::xml_read_loop,
     structs::Relationships,
-    writer::driver::{write_end_tag, write_start_tag},
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct OneCellAnchor {
-    from_marker: MarkerType,
-    extent: Extent,
+    from_marker:        MarkerType,
+    extent:             Extent,
     pub(crate) content: super::AnchorContent,
     /// The parts what it holds refers to.
-    parts: Option<Box<super::AnchorParts>>,
+    parts:              Option<Box<super::AnchorParts>>,
 }
 
 impl OneCellAnchor {

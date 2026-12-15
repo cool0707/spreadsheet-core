@@ -2,27 +2,43 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use crate::{
-    helper::const_str::{DRAWING_MAIN_NS, REL_OFC_NS},
-    reader::driver::{get_attribute, xml_read_loop},
-    structs::{MediaObject, Relationships},
-    writer::driver::{write_end_tag, write_start_tag},
+    helper::const_str::{
+        DRAWING_MAIN_NS,
+        REL_OFC_NS,
+    },
+    reader::driver::{
+        get_attribute,
+        xml_read_loop,
+    },
+    structs::{
+        MediaObject,
+        Relationships,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Blip {
-    image: MediaObject,
-    cstate: Box<str>,
+    image:   MediaObject,
+    cstate:  Box<str>,
     /// Its effects (`a:alphaModFix`, `a:grayscl`, `a:lum`, …) and
     /// extensions (`a14:imgProps`, `a14:useLocalDpi`), as read.
     unknown: crate::tree::Unknown,
     /// Read from a file: its children are those kept. (A new one is
     /// written with `a14:useLocalDpi`, as Excel does.)
-    read: bool,
+    read:    bool,
 }
 
 impl Blip {

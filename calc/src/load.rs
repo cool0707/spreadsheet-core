@@ -42,9 +42,7 @@ pub fn read_formula(c: &Cell, at: CellRef) -> Option<(Formula, Kind)> {
     let mut formula = Formula::from_expr(fmla::expr_from_file(body)?);
     let dynamic = f.dynamic_array();
     let kind = if *f.formula_type() == CellFormulaValues::Array {
-        let area = RangeRef::parse(f.reference())
-            .filter(|r| r.start == at)
-            .unwrap_or(RangeRef::cell(at));
+        let area = RangeRef::parse(f.reference()).filter(|r| r.start == at).unwrap_or(RangeRef::cell(at));
         if dynamic {
             Kind::Dynamic(area)
         } else {
@@ -74,10 +72,7 @@ pub struct Supports<'a> {
 
 impl Supports<'_> {
     /// The functions of the engine, and every name.
-    pub const ENGINE: Supports<'static> = Supports {
-        function: &gridcraft_calc::is_known_function,
-        name_outside: &|_| false,
-    };
+    pub const ENGINE: Supports<'static> = Supports { function: &gridcraft_calc::is_known_function, name_outside: &|_| false };
 }
 
 /// Whether the engine would not work out the formula `e` of the sheet `sheet` as Excel does: it
@@ -105,28 +100,19 @@ pub fn unsupported(book: Info<'_>, sheet: usize, e: &Expr, supports: &Supports<'
     let external = |s: &str| s.contains('[');
     let check = |x: &Expr| -> bool {
         match x {
-            Expr::Call(name, _) => {
-                !((supports.function)(name) || local(name) || book.name(name, sheet).is_some())
-            }
+            Expr::Call(name, _) => !((supports.function)(name) || local(name) || book.name(name, sheet).is_some()),
             Expr::Ref(r) => match &r.sheet {
                 SheetSel::Named(s) => external(s),
                 SheetSel::Span(a, z) => external(a) || external(z),
                 SheetSel::Current => false,
             },
             Expr::Name(n) => {
-                if book
-                    .name(n, sheet)
-                    .is_some_and(|d| (supports.name_outside)(&d.formula))
-                {
+                if book.name(n, sheet).is_some_and(|d| (supports.name_outside)(&d.formula)) {
                     return true;
                 }
                 let (scope, bare) = match n.rsplit_once('!') {
                     Some((s, _)) if external(s) => return true,
-                    Some((s, bare)) => (
-                        book.sheet_index(&gridcraft_core::unquote_sheet(s))
-                            .unwrap_or(sheet),
-                        bare,
-                    ),
+                    Some((s, bare)) => (book.sheet_index(&gridcraft_core::unquote_sheet(s)).unwrap_or(sheet), bare),
                     None => (sheet, n.as_str()),
                 };
                 !(local(bare) || book.name(bare, scope).is_some() || book.table(bare).is_some())
@@ -173,28 +159,18 @@ pub fn take(ws: &mut Worksheet, at: CellRef) -> Option<(Value, Option<Arc<Formul
 ///
 /// Returns the formulas without a saved value, which the host calculates
 /// (`Calc::cells_changed`, after `Calc::rebuild`).
-pub fn load(
-    book: &mut Workbook,
-    shapes: &mut Shapes,
-    supports: &Supports<'_>,
-    functions: FunctionInfo,
-) -> Vec<Key> {
+pub fn load(book: &mut Workbook, shapes: &mut Shapes, supports: &Supports<'_>, functions: FunctionInfo) -> Vec<Key> {
     let mut formulas: Vec<(usize, CellRef, Kind)> = Vec::new();
     let mut filled: Vec<(usize, CellRef, CellRef)> = Vec::new();
     for (si, ws) in book.sheet_collection_mut().iter_mut().enumerate() {
         // cell -> first cell of the array formula that fills it
         let mut cover: HashMap<CellRef, CellRef> = HashMap::new();
         for (col, row, c) in ws.cell_collection().iter() {
-            let Some(f) = c
-                .formula_obj()
-                .filter(|f| *f.formula_type() == CellFormulaValues::Array)
-            else {
+            let Some(f) = c.formula_obj().filter(|f| *f.formula_type() == CellFormulaValues::Array) else {
                 continue;
             };
             let at = at_of(col, row);
-            let Some(r) =
-                RangeRef::parse(f.reference()).filter(|r| r.start == at && !r.is_single())
-            else {
+            let Some(r) = RangeRef::parse(f.reference()).filter(|r| r.start == at && !r.is_single()) else {
                 continue;
             };
             cover.extend(r.iter().filter(|p| *p != at).map(|p| (p, at)));
@@ -225,23 +201,14 @@ pub fn load(
         let cell = |si: usize, at: CellRef| info.0.sheet_collection().get(si)?.cell(coord(at));
         formulas
             .iter()
-            .map(|(si, at, _)| {
-                cell(*si, *at)
-                    .and_then(parsed)
-                    .and_then(|f| f.expr_arc())
-                    .is_none_or(|e| unsupported(info, *si, &e, supports))
-            })
+            .map(|(si, at, _)| cell(*si, *at).and_then(parsed).and_then(|f| f.expr_arc()).is_none_or(|e| unsupported(info, *si, &e, supports)))
             .collect()
     };
     let mut legacy: Vec<Vec<CellRef>> = vec![Vec::new(); book.sheet_count()];
     let mut fresh = Vec::new();
     for ((si, at, kind), left) in formulas.into_iter().zip(left) {
-        let Some(ws) = book.sheet_collection_mut().get_mut(si) else {
-            continue;
-        };
-        let Some(c) = ws.existing_cell_mut(coord(at)) else {
-            continue;
-        };
+        let Some(ws) = book.sheet_collection_mut().get_mut(si) else { continue };
+        let Some(c) = ws.existing_cell_mut(coord(at)) else { continue };
         if left {
             if let Some(f) = c.cell_value_mut().formula_obj_mut() {
                 f.set_parsed(None);
@@ -259,24 +226,14 @@ pub fn load(
     }
     // What an array formula filled is what it spills: the cells hold nothing themselves.
     for (si, at, first) in filled {
-        let Some(ws) = book.sheet_collection_mut().get_mut(si) else {
-            continue;
-        };
+        let Some(ws) = book.sheet_collection_mut().get_mut(si) else { continue };
         if ws.spills().area(first).is_some()
             && let Some((value, _)) = take(ws, at)
         {
             ws.spills_mut().set_value(at, value);
         }
     }
-    apply_legacy(
-        &mut Grid(book),
-        legacy
-            .into_iter()
-            .enumerate()
-            .filter(|(_, v)| !v.is_empty())
-            .collect(),
-        functions,
-    );
+    apply_legacy(&mut Grid(book), legacy.into_iter().enumerate().filter(|(_, v)| !v.is_empty()).collect(), functions);
     fresh
 }
 
@@ -290,16 +247,13 @@ pub fn save_formulas(book: &mut Workbook, functions: FunctionInfo, names: &mut N
         let mut writes: Vec<(CellRef, CellFormula)> = Vec::new();
         {
             let view = GridRef(book);
-            let Some(ws) = book.sheet_collection().get(si) else {
-                continue;
-            };
+            let Some(ws) = book.sheet_collection().get(si) else { continue };
             for (col, row, c) in ws.cell_collection().iter() {
                 let Some(f) = parsed_arc(c) else { continue };
                 let at = at_of(col, row);
                 let spill = || ws.spills().area(at).unwrap_or(RangeRef::cell(at));
                 // The file has it as a dynamic array formula: one read so, or saved so.
-                let read_dynamic =
-                    f.dynamic && c.formula_obj().is_some_and(CellFormula::dynamic_array);
+                let read_dynamic = f.dynamic && c.formula_obj().is_some_and(CellFormula::dynamic_array);
                 let (text, area, dynamic) = if let Some(area) = f.array {
                     (fmla::to_file(&f), Some(area), false)
                 } else if read_dynamic {
@@ -323,9 +277,7 @@ pub fn save_formulas(book: &mut Workbook, functions: FunctionInfo, names: &mut N
                 writes.push((at, out));
             }
         }
-        let Some(ws) = book.sheet_collection_mut().get_mut(si) else {
-            continue;
-        };
+        let Some(ws) = book.sheet_collection_mut().get_mut(si) else { continue };
         for (at, f) in writes {
             if let Some(c) = ws.existing_cell_mut(coord(at)) {
                 c.cell_value_mut().set_formula_obj(f);

@@ -1,14 +1,10 @@
 //! Date and time functions.
 
-use gridcraft_core::date::{
-    DateTime, datetime_from_serial, days_in_month, is_leap, serial_from_ymd, serial_in_system,
-};
+use gridcraft_core::date::{DateTime, datetime_from_serial, days_in_month, is_leap, serial_from_ymd, serial_in_system};
 use gridcraft_core::parse::parse_input;
 use gridcraft_core::{CellError, DateSystem, Value};
 
-use crate::util::{
-    R, S, arg, as_array, has, num, num_val, opt_bool, opt_num, scalar, text, to_int,
-};
+use crate::util::{R, S, arg, as_array, has, num, num_val, opt_bool, opt_num, scalar, text, to_int};
 use crate::{Arg, Ctx, FnSpec};
 
 const MAX_SERIAL: f64 = 2_958_465.0;
@@ -34,9 +30,7 @@ fn dt(sys: DateSystem, serial: f64) -> R<DateTime> {
 }
 
 fn ymd_serial(sys: DateSystem, y: i64, m: i64, d: i64) -> R<i64> {
-    serial_from_ymd(sys, y, m, d)
-        .map(|s| s as i64)
-        .ok_or(CellError::Num)
+    serial_from_ymd(sys, y, m, d).map(|s| s as i64).ok_or(CellError::Num)
 }
 
 /// Weekday of a serial, 0 = Sunday.
@@ -210,9 +204,7 @@ fn datedif(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     }
     let d1 = dt(sys, s as f64)?;
     let d2 = dt(sys, e as f64)?;
-    let months = (d2.year as i64 - d1.year as i64) * 12 + d2.month as i64
-        - d1.month as i64
-        - i64::from(d2.day < d1.day);
+    let months = (d2.year as i64 - d1.year as i64) * 12 + d2.month as i64 - d1.month as i64 - i64::from(d2.day < d1.day);
     let r = match unit.as_str() {
         "D" => e - s,
         "M" => months,
@@ -222,11 +214,7 @@ fn datedif(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
             if d2.day >= d1.day {
                 (d2.day - d1.day) as i64
             } else {
-                let (py, pm) = if d2.month == 1 {
-                    (d2.year - 1, 12)
-                } else {
-                    (d2.year, d2.month - 1)
-                };
+                let (py, pm) = if d2.month == 1 { (d2.year - 1, 12) } else { (d2.year, d2.month - 1) };
                 days_in_month(py, pm) as i64 - d1.day as i64 + d2.day as i64
             }
         }
@@ -305,9 +293,7 @@ fn days360_core(d1: &DateTime, d2: &DateTime, european: bool) -> i64 {
 
 /// Weekend mask indexed by weekday (0 = Sunday).
 fn weekend_mask(v: Option<&Arg>) -> R<[bool; 7]> {
-    let Some(arg) = v else {
-        return Ok([true, false, false, false, false, false, true]);
-    };
+    let Some(arg) = v else { return Ok([true, false, false, false, false, false, true]) };
     match scalar(arg) {
         Value::Empty if !arg.from_ref => Ok([true, false, false, false, false, false, true]),
         Value::Text(t) => {
@@ -387,10 +373,7 @@ fn networkdays_core(a: &[Arg], c: &mut dyn Ctx, mask: [bool; 7], hol: Option<&Ar
     let hs = holidays(hol, sys)?;
     let (lo, hi, sign) = if s <= e { (s, e, 1) } else { (e, s, -1) };
     let mut n = count_workdays(sys, lo, hi, &mask);
-    n -= hs
-        .iter()
-        .filter(|&&h| h >= lo && h <= hi && !mask[weekday0(sys, h)])
-        .count() as i64;
+    n -= hs.iter().filter(|&&h| h >= lo && h <= hi && !mask[weekday0(sys, h)]).count() as i64;
     num_val((n * sign) as f64)
 }
 
@@ -436,23 +419,14 @@ fn workday_core(a: &[Arg], c: &mut dyn Ctx, mask: [bool; 7], hol: Option<&Arg>) 
     // The holidays on working days, still sorted (`holidays` sorts them), so each step counts
     // the ones it passed with two binary searches rather than a scan of every holiday: a run of
     // consecutive holidays takes one step per holiday.
-    let hs: Vec<i64> = hs
-        .into_iter()
-        .filter(|&h| !mask[weekday0(sys, h)])
-        .collect();
+    let hs: Vec<i64> = hs.into_iter().filter(|&h| !mask[weekday0(sys, h)]).collect();
     let dir = days.signum();
     let mut cur = start;
     let mut rem = days.abs();
     while rem > 0 {
         let next = advance(sys, cur, rem, dir, &mask, per_week);
-        let (lo, hi) = if dir > 0 {
-            (cur + 1, next)
-        } else {
-            (next, cur - 1)
-        };
-        rem = hs
-            .partition_point(|&h| h <= hi)
-            .saturating_sub(hs.partition_point(|&h| h < lo)) as i64;
+        let (lo, hi) = if dir > 0 { (cur + 1, next) } else { (next, cur - 1) };
+        rem = hs.partition_point(|&h| h <= hi).saturating_sub(hs.partition_point(|&h| h < lo)) as i64;
         cur = next;
         if !(0..=MAX_SERIAL as i64).contains(&cur) {
             return Err(CellError::Num);
@@ -490,19 +464,12 @@ pub(crate) fn yearfrac_core(sys: DateSystem, s: i64, e: i64, basis: i64) -> R<f6
             if start_30 && b == 31 {
                 b = 30;
             }
-            ((d2.year as i64 - d1.year as i64) * 360 + (d2.month as i64 - d1.month as i64) * 30 + b
-                - a) as f64
-                / 360.0
+            ((d2.year as i64 - d1.year as i64) * 360 + (d2.month as i64 - d1.month as i64) * 30 + b - a) as f64 / 360.0
         }
         1 => {
-            let within_year = d1.year == d2.year
-                || (d2.year == d1.year + 1
-                    && (d1.month > d2.month || (d1.month == d2.month && d1.day >= d2.day)));
+            let within_year = d1.year == d2.year || (d2.year == d1.year + 1 && (d1.month > d2.month || (d1.month == d2.month && d1.day >= d2.day)));
             if within_year {
-                let year_len = if (d1.year == d2.year && is_leap(d1.year))
-                    || feb29_between(sys, s, e, &d1, &d2)
-                    || (d2.month == 2 && d2.day == 29)
-                {
+                let year_len = if (d1.year == d2.year && is_leap(d1.year)) || feb29_between(sys, s, e, &d1, &d2) || (d2.month == 2 && d2.day == 29) {
                     366.0
                 } else {
                     365.0
@@ -510,8 +477,7 @@ pub(crate) fn yearfrac_core(sys: DateSystem, s: i64, e: i64, basis: i64) -> R<f6
                 days / year_len
             } else {
                 let years = (d2.year - d1.year + 1) as f64;
-                let span = ymd_serial(sys, d2.year as i64 + 1, 1, 1).unwrap_or(e + 1)
-                    - ymd_serial(sys, d1.year as i64, 1, 1).unwrap_or(s);
+                let span = ymd_serial(sys, d2.year as i64 + 1, 1, 1).unwrap_or(e + 1) - ymd_serial(sys, d1.year as i64, 1, 1).unwrap_or(s);
                 days / (span as f64 / years)
             }
         }
@@ -523,11 +489,7 @@ pub(crate) fn yearfrac_core(sys: DateSystem, s: i64, e: i64, basis: i64) -> R<f6
 }
 
 fn feb29_between(sys: DateSystem, s: i64, e: i64, d1: &DateTime, d2: &DateTime) -> bool {
-    (d1.year..=d2.year).any(|y| {
-        is_leap(y)
-            && serial_from_ymd(sys, y as i64, 2, 29)
-                .is_some_and(|f| (f as i64) >= s && (f as i64) <= e)
-    })
+    (d1.year..=d2.year).any(|y| is_leap(y) && serial_from_ymd(sys, y as i64, 2, 29).is_some_and(|f| (f as i64) >= s && (f as i64) <= e))
 }
 
 fn yearfrac(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -549,156 +511,21 @@ fn yearfrac(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 pub(crate) fn specs() -> Vec<FnSpec> {
     vec![
-        f!(
-            "DATE",
-            3,
-            3,
-            DateTime,
-            S,
-            "DATE(year, month, day)",
-            "Builds a date serial number from a year, month and day.",
-            date
-        ),
-        f!(
-            "TIME",
-            3,
-            3,
-            DateTime,
-            S,
-            "TIME(hour, minute, second)",
-            "Builds a time (a fraction of a day) from hours, minutes and seconds.",
-            time
-        ),
-        f!(
-            "YEAR",
-            1,
-            1,
-            DateTime,
-            S,
-            "YEAR(serial_number)",
-            "Returns the year of a date.",
-            year
-        ),
-        f!(
-            "MONTH",
-            1,
-            1,
-            DateTime,
-            S,
-            "MONTH(serial_number)",
-            "Returns the month (1-12) of a date.",
-            month
-        ),
-        f!(
-            "DAY",
-            1,
-            1,
-            DateTime,
-            S,
-            "DAY(serial_number)",
-            "Returns the day of the month of a date.",
-            day
-        ),
-        f!(
-            "HOUR",
-            1,
-            1,
-            DateTime,
-            S,
-            "HOUR(serial_number)",
-            "Returns the hour (0-23) of a time.",
-            hour
-        ),
-        f!(
-            "MINUTE",
-            1,
-            1,
-            DateTime,
-            S,
-            "MINUTE(serial_number)",
-            "Returns the minute (0-59) of a time.",
-            minute
-        ),
-        f!(
-            "SECOND",
-            1,
-            1,
-            DateTime,
-            S,
-            "SECOND(serial_number)",
-            "Returns the second (0-59) of a time.",
-            second
-        ),
-        f!(
-            "NOW",
-            0,
-            0,
-            DateTime,
-            S,
-            "NOW()",
-            "Returns the current date and time.",
-            now
-        ),
-        f!(
-            "TODAY",
-            0,
-            0,
-            DateTime,
-            S,
-            "TODAY()",
-            "Returns the current date.",
-            today
-        ),
-        f!(
-            "WEEKDAY",
-            1,
-            2,
-            DateTime,
-            S,
-            "WEEKDAY(serial_number, [return_type])",
-            "Returns the day of the week of a date as a number.",
-            weekday
-        ),
-        f!(
-            "WEEKNUM",
-            1,
-            2,
-            DateTime,
-            S,
-            "WEEKNUM(serial_number, [return_type])",
-            "Returns the week number of a date within its year.",
-            weeknum
-        ),
-        f!(
-            "ISOWEEKNUM",
-            1,
-            1,
-            DateTime,
-            S,
-            "ISOWEEKNUM(date)",
-            "Returns the ISO 8601 week number of a date.",
-            isoweeknum
-        ),
-        f!(
-            "EDATE",
-            2,
-            2,
-            DateTime,
-            S,
-            "EDATE(start_date, months)",
-            "Returns the date a number of months before or after a date.",
-            edate
-        ),
-        f!(
-            "EOMONTH",
-            2,
-            2,
-            DateTime,
-            S,
-            "EOMONTH(start_date, months)",
-            "Returns the last day of the month a number of months away.",
-            eomonth
-        ),
+        f!("DATE", 3, 3, DateTime, S, "DATE(year, month, day)", "Builds a date serial number from a year, month and day.", date),
+        f!("TIME", 3, 3, DateTime, S, "TIME(hour, minute, second)", "Builds a time (a fraction of a day) from hours, minutes and seconds.", time),
+        f!("YEAR", 1, 1, DateTime, S, "YEAR(serial_number)", "Returns the year of a date.", year),
+        f!("MONTH", 1, 1, DateTime, S, "MONTH(serial_number)", "Returns the month (1-12) of a date.", month),
+        f!("DAY", 1, 1, DateTime, S, "DAY(serial_number)", "Returns the day of the month of a date.", day),
+        f!("HOUR", 1, 1, DateTime, S, "HOUR(serial_number)", "Returns the hour (0-23) of a time.", hour),
+        f!("MINUTE", 1, 1, DateTime, S, "MINUTE(serial_number)", "Returns the minute (0-59) of a time.", minute),
+        f!("SECOND", 1, 1, DateTime, S, "SECOND(serial_number)", "Returns the second (0-59) of a time.", second),
+        f!("NOW", 0, 0, DateTime, S, "NOW()", "Returns the current date and time.", now),
+        f!("TODAY", 0, 0, DateTime, S, "TODAY()", "Returns the current date.", today),
+        f!("WEEKDAY", 1, 2, DateTime, S, "WEEKDAY(serial_number, [return_type])", "Returns the day of the week of a date as a number.", weekday),
+        f!("WEEKNUM", 1, 2, DateTime, S, "WEEKNUM(serial_number, [return_type])", "Returns the week number of a date within its year.", weeknum),
+        f!("ISOWEEKNUM", 1, 1, DateTime, S, "ISOWEEKNUM(date)", "Returns the ISO 8601 week number of a date.", isoweeknum),
+        f!("EDATE", 2, 2, DateTime, S, "EDATE(start_date, months)", "Returns the date a number of months before or after a date.", edate),
+        f!("EOMONTH", 2, 2, DateTime, S, "EOMONTH(start_date, months)", "Returns the last day of the month a number of months away.", eomonth),
         f!(
             "DATEDIF",
             3,
@@ -709,36 +536,9 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Counts whole years, months or days between two dates. unit: Y, M, D, MD, YM or YD.",
             datedif
         ),
-        f!(
-            "DATEVALUE",
-            1,
-            1,
-            DateTime,
-            S,
-            "DATEVALUE(date_text)",
-            "Converts a date written as text into a date serial number.",
-            datevalue
-        ),
-        f!(
-            "TIMEVALUE",
-            1,
-            1,
-            DateTime,
-            S,
-            "TIMEVALUE(time_text)",
-            "Converts a time written as text into a fraction of a day.",
-            timevalue
-        ),
-        f!(
-            "DAYS",
-            2,
-            2,
-            DateTime,
-            S,
-            "DAYS(end_date, start_date)",
-            "Returns the number of days between two dates.",
-            days
-        ),
+        f!("DATEVALUE", 1, 1, DateTime, S, "DATEVALUE(date_text)", "Converts a date written as text into a date serial number.", datevalue),
+        f!("TIMEVALUE", 1, 1, DateTime, S, "TIMEVALUE(time_text)", "Converts a time written as text into a fraction of a day.", timevalue),
+        f!("DAYS", 2, 2, DateTime, S, "DAYS(end_date, start_date)", "Returns the number of days between two dates.", days),
         f!(
             "DAYS360",
             2,
@@ -881,30 +681,12 @@ mod tests {
 
     #[test]
     fn month_math() {
-        close(
-            ev("EDATE", vec![n(d(2020.0, 1.0, 31.0)), n(1.0)]),
-            d(2020.0, 2.0, 29.0),
-        );
-        close(
-            ev("EDATE", vec![n(d(2020.0, 3.0, 15.0)), n(-14.0)]),
-            d(2019.0, 1.0, 15.0),
-        );
-        close(
-            ev("EDATE", vec![n(d(2020.0, 3.0, 15.5)), n(1.9)]),
-            d(2020.0, 4.0, 15.0),
-        );
-        close(
-            ev("EOMONTH", vec![n(d(2020.0, 1.0, 15.0)), n(1.0)]),
-            d(2020.0, 2.0, 29.0),
-        );
-        close(
-            ev("EOMONTH", vec![n(d(2020.0, 1.0, 15.0)), n(-1.0)]),
-            d(2019.0, 12.0, 31.0),
-        );
-        close(
-            ev("EOMONTH", vec![n(d(2020.0, 1.0, 15.0)), n(0.0)]),
-            d(2020.0, 1.0, 31.0),
-        );
+        close(ev("EDATE", vec![n(d(2020.0, 1.0, 31.0)), n(1.0)]), d(2020.0, 2.0, 29.0));
+        close(ev("EDATE", vec![n(d(2020.0, 3.0, 15.0)), n(-14.0)]), d(2019.0, 1.0, 15.0));
+        close(ev("EDATE", vec![n(d(2020.0, 3.0, 15.5)), n(1.9)]), d(2020.0, 4.0, 15.0));
+        close(ev("EOMONTH", vec![n(d(2020.0, 1.0, 15.0)), n(1.0)]), d(2020.0, 2.0, 29.0));
+        close(ev("EOMONTH", vec![n(d(2020.0, 1.0, 15.0)), n(-1.0)]), d(2019.0, 12.0, 31.0));
+        close(ev("EOMONTH", vec![n(d(2020.0, 1.0, 15.0)), n(0.0)]), d(2020.0, 1.0, 31.0));
         is_err(ev("EOMONTH", vec![n(1.0), n(-12.0)]), CellError::Num);
         is_err(ev("EDATE", vec![n(1.0), n(1e12)]), CellError::Num);
     }
@@ -967,24 +749,9 @@ mod tests {
         close(ev("DATEDIF", vec![s.clone(), e.clone(), t("YM")]), 2.0);
         close(ev("DATEDIF", vec![s.clone(), e.clone(), t("MD")]), 14.0);
         close(ev("DATEDIF", vec![s.clone(), e.clone(), t("yd")]), 75.0);
-        close(
-            ev(
-                "DATEDIF",
-                vec![n(d(2020.0, 1.0, 31.0)), n(d(2020.0, 3.0, 1.0)), t("M")],
-            ),
-            1.0,
-        );
-        close(
-            ev(
-                "DATEDIF",
-                vec![n(d(2020.0, 1.0, 31.0)), n(d(2020.0, 3.0, 1.0)), t("MD")],
-            ),
-            -1.0,
-        );
-        is_err(
-            ev("DATEDIF", vec![e.clone(), s.clone(), t("D")]),
-            CellError::Num,
-        );
+        close(ev("DATEDIF", vec![n(d(2020.0, 1.0, 31.0)), n(d(2020.0, 3.0, 1.0)), t("M")]), 1.0);
+        close(ev("DATEDIF", vec![n(d(2020.0, 1.0, 31.0)), n(d(2020.0, 3.0, 1.0)), t("MD")]), -1.0);
+        is_err(ev("DATEDIF", vec![e.clone(), s.clone(), t("D")]), CellError::Num);
         is_err(ev("DATEDIF", vec![s, e, t("X")]), CellError::Num);
     }
 
@@ -1007,10 +774,7 @@ mod tests {
     fn workday_over_many_consecutive_holidays() {
         let start = d(2000.0, 1.0, 3.0);
         let hol: Vec<f64> = (1..=200_000).map(|i| start + f64::from(i)).collect();
-        let out = ev(
-            "WORKDAY.INTL",
-            vec![n(start), n(1.0), n(11.0), av(col(&hol))],
-        );
+        let out = ev("WORKDAY.INTL", vec![n(start), n(1.0), n(11.0), av(col(&hol))]);
         // Sundays are the only weekend (11): 200,000 days of holidays are skipped, landing on the
         // first working day after them.
         let after = start + 200_001.0;
@@ -1018,67 +782,19 @@ mod tests {
         close(out, if sunday { after + 1.0 } else { after });
         // Holidays on a weekend don't push the result out.
         let fri = d(2026.0, 10.0, 9.0);
-        close(
-            ev(
-                "WORKDAY",
-                vec![n(fri), n(1.0), av(col(&[fri + 1.0, fri + 3.0]))],
-            ),
-            fri + 4.0,
-        );
+        close(ev("WORKDAY", vec![n(fri), n(1.0), av(col(&[fri + 1.0, fri + 3.0]))]), fri + 4.0);
     }
 
     #[test]
     fn day_counts() {
-        close(
-            ev(
-                "DAYS",
-                vec![n(d(2021.0, 3.0, 15.0)), n(d(2021.0, 2.0, 1.0))],
-            ),
-            42.0,
-        );
+        close(ev("DAYS", vec![n(d(2021.0, 3.0, 15.0)), n(d(2021.0, 2.0, 1.0))]), 42.0);
         close(ev("DAYS", vec![t("2021-02-01"), t("2021-03-15")]), -42.0);
-        close(
-            ev(
-                "DAYS360",
-                vec![n(d(2011.0, 1.0, 30.0)), n(d(2011.0, 12.0, 31.0))],
-            ),
-            330.0,
-        );
-        close(
-            ev(
-                "DAYS360",
-                vec![n(d(2011.0, 1.0, 29.0)), n(d(2011.0, 12.0, 31.0))],
-            ),
-            332.0,
-        );
-        close(
-            ev(
-                "DAYS360",
-                vec![n(d(2011.0, 1.0, 29.0)), n(d(2011.0, 12.0, 31.0)), b(true)],
-            ),
-            331.0,
-        );
-        close(
-            ev(
-                "DAYS360",
-                vec![n(d(2011.0, 1.0, 30.0)), n(d(2011.0, 12.0, 31.0)), b(true)],
-            ),
-            330.0,
-        );
-        close(
-            ev(
-                "DAYS360",
-                vec![n(d(2011.0, 2.0, 28.0)), n(d(2011.0, 3.0, 31.0))],
-            ),
-            30.0,
-        );
-        close(
-            ev(
-                "DAYS360",
-                vec![n(d(2011.0, 1.0, 1.0)), n(d(2011.0, 1.0, 31.0))],
-            ),
-            30.0,
-        );
+        close(ev("DAYS360", vec![n(d(2011.0, 1.0, 30.0)), n(d(2011.0, 12.0, 31.0))]), 330.0);
+        close(ev("DAYS360", vec![n(d(2011.0, 1.0, 29.0)), n(d(2011.0, 12.0, 31.0))]), 332.0);
+        close(ev("DAYS360", vec![n(d(2011.0, 1.0, 29.0)), n(d(2011.0, 12.0, 31.0)), b(true)]), 331.0);
+        close(ev("DAYS360", vec![n(d(2011.0, 1.0, 30.0)), n(d(2011.0, 12.0, 31.0)), b(true)]), 330.0);
+        close(ev("DAYS360", vec![n(d(2011.0, 2.0, 28.0)), n(d(2011.0, 3.0, 31.0))]), 30.0);
+        close(ev("DAYS360", vec![n(d(2011.0, 1.0, 1.0)), n(d(2011.0, 1.0, 31.0))]), 30.0);
     }
 
     #[test]
@@ -1086,251 +802,68 @@ mod tests {
         let s = d(2012.0, 10.0, 1.0);
         let e = d(2013.0, 3.0, 1.0);
         close(ev("NETWORKDAYS", vec![n(s), n(e)]), 110.0);
-        close(
-            ev(
-                "NETWORKDAYS",
-                vec![n(s), n(e), av(col(&[d(2012.0, 11.0, 22.0)]))],
-            ),
-            109.0,
-        );
-        close(
-            ev(
-                "NETWORKDAYS",
-                vec![
-                    n(s),
-                    n(e),
-                    av(col(&[
-                        d(2012.0, 11.0, 22.0),
-                        d(2012.0, 12.0, 4.0),
-                        d(2013.0, 1.0, 21.0),
-                    ])),
-                ],
-            ),
-            107.0,
-        );
+        close(ev("NETWORKDAYS", vec![n(s), n(e), av(col(&[d(2012.0, 11.0, 22.0)]))]), 109.0);
+        close(ev("NETWORKDAYS", vec![n(s), n(e), av(col(&[d(2012.0, 11.0, 22.0), d(2012.0, 12.0, 4.0), d(2013.0, 1.0, 21.0)]))]), 107.0);
         close(ev("NETWORKDAYS", vec![n(e), n(s)]), -110.0);
-        close(
-            ev(
-                "NETWORKDAYS.INTL",
-                vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 1.0, 31.0))],
-            ),
-            22.0,
-        );
-        is_err(
-            ev(
-                "NETWORKDAYS.INTL",
-                vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 2.0, 1.0)), n(-1.0)],
-            ),
-            CellError::Num,
-        );
-        close(
-            ev(
-                "NETWORKDAYS.INTL",
-                vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 2.0, 1.0)), n(7.0)],
-            ),
-            24.0,
-        );
-        close(
-            ev(
-                "NETWORKDAYS.INTL",
-                vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 2.0, 1.0)), t("0000110")],
-            ),
-            24.0,
-        );
-        close(
-            ev(
-                "NETWORKDAYS.INTL",
-                vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 1.0, 31.0)), n(11.0)],
-            ),
-            26.0,
-        );
+        close(ev("NETWORKDAYS.INTL", vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 1.0, 31.0))]), 22.0);
+        is_err(ev("NETWORKDAYS.INTL", vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 2.0, 1.0)), n(-1.0)]), CellError::Num);
+        close(ev("NETWORKDAYS.INTL", vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 2.0, 1.0)), n(7.0)]), 24.0);
+        close(ev("NETWORKDAYS.INTL", vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 2.0, 1.0)), t("0000110")]), 24.0);
+        close(ev("NETWORKDAYS.INTL", vec![n(d(2006.0, 1.0, 1.0)), n(d(2006.0, 1.0, 31.0)), n(11.0)]), 26.0);
         // An all-weekend string is valid: no day is a workday, so the count is 0.
-        close(
-            ev("NETWORKDAYS.INTL", vec![n(1.0), n(10.0), t("1111111")]),
-            0.0,
-        );
+        close(ev("NETWORKDAYS.INTL", vec![n(1.0), n(10.0), t("1111111")]), 0.0);
         // WORKDAY.INTL rejects it (there is no working day to move to).
-        is_err(
-            ev("WORKDAY.INTL", vec![n(1.0), n(10.0), t("1111111")]),
-            CellError::Value,
-        );
-        is_err(
-            ev("NETWORKDAYS.INTL", vec![n(1.0), n(10.0), n(8.0)]),
-            CellError::Num,
-        );
+        is_err(ev("WORKDAY.INTL", vec![n(1.0), n(10.0), t("1111111")]), CellError::Value);
+        is_err(ev("NETWORKDAYS.INTL", vec![n(1.0), n(10.0), n(8.0)]), CellError::Num);
         // WORKDAY
-        close(
-            ev("WORKDAY", vec![n(d(2008.0, 10.0, 1.0)), n(151.0)]),
-            d(2009.0, 4.0, 30.0),
-        );
-        let hol = av(col(&[
-            d(2008.0, 11.0, 26.0),
-            d(2008.0, 12.0, 4.0),
-            d(2009.0, 1.0, 21.0),
-        ]));
-        close(
-            ev("WORKDAY", vec![n(d(2008.0, 10.0, 1.0)), n(151.0), hol]),
-            d(2009.0, 5.0, 5.0),
-        );
-        close(
-            ev("WORKDAY", vec![n(d(2026.0, 10.0, 9.0)), n(1.0)]),
-            d(2026.0, 10.0, 12.0),
-        );
-        close(
-            ev("WORKDAY", vec![n(d(2026.0, 10.0, 12.0)), n(-1.0)]),
-            d(2026.0, 10.0, 9.0),
-        );
-        close(
-            ev("WORKDAY", vec![n(d(2026.0, 10.0, 10.0)), n(0.0)]),
-            d(2026.0, 10.0, 10.0),
-        );
-        is_err(
-            ev(
-                "WORKDAY.INTL",
-                vec![n(d(2012.0, 1.0, 1.0)), n(30.0), n(0.0)],
-            ),
-            CellError::Num,
-        );
-        close(
-            ev(
-                "WORKDAY.INTL",
-                vec![n(d(2012.0, 1.0, 1.0)), n(90.0), n(11.0)],
-            ),
-            d(2012.0, 4.0, 14.0),
-        );
-        close(
-            ev(
-                "WORKDAY.INTL",
-                vec![n(d(2012.0, 1.0, 1.0)), n(30.0), n(17.0)],
-            ),
-            d(2012.0, 2.0, 5.0),
-        );
-        is_err(
-            ev("WORKDAY", vec![n(d(2026.0, 1.0, 1.0)), n(1e9)]),
-            CellError::Num,
-        );
-        is_err(
-            ev("WORKDAY", vec![n(d(2026.0, 1.0, 1.0)), n(3e6)]),
-            CellError::Num,
-        );
+        close(ev("WORKDAY", vec![n(d(2008.0, 10.0, 1.0)), n(151.0)]), d(2009.0, 4.0, 30.0));
+        let hol = av(col(&[d(2008.0, 11.0, 26.0), d(2008.0, 12.0, 4.0), d(2009.0, 1.0, 21.0)]));
+        close(ev("WORKDAY", vec![n(d(2008.0, 10.0, 1.0)), n(151.0), hol]), d(2009.0, 5.0, 5.0));
+        close(ev("WORKDAY", vec![n(d(2026.0, 10.0, 9.0)), n(1.0)]), d(2026.0, 10.0, 12.0));
+        close(ev("WORKDAY", vec![n(d(2026.0, 10.0, 12.0)), n(-1.0)]), d(2026.0, 10.0, 9.0));
+        close(ev("WORKDAY", vec![n(d(2026.0, 10.0, 10.0)), n(0.0)]), d(2026.0, 10.0, 10.0));
+        is_err(ev("WORKDAY.INTL", vec![n(d(2012.0, 1.0, 1.0)), n(30.0), n(0.0)]), CellError::Num);
+        close(ev("WORKDAY.INTL", vec![n(d(2012.0, 1.0, 1.0)), n(90.0), n(11.0)]), d(2012.0, 4.0, 14.0));
+        close(ev("WORKDAY.INTL", vec![n(d(2012.0, 1.0, 1.0)), n(30.0), n(17.0)]), d(2012.0, 2.0, 5.0));
+        is_err(ev("WORKDAY", vec![n(d(2026.0, 1.0, 1.0)), n(1e9)]), CellError::Num);
+        is_err(ev("WORKDAY", vec![n(d(2026.0, 1.0, 1.0)), n(3e6)]), CellError::Num);
     }
 
     #[test]
     fn yearfrac_bases() {
         let s = n(d(2012.0, 1.0, 1.0));
         let e = n(d(2012.0, 7.0, 30.0));
-        close(
-            ev("YEARFRAC", vec![s.clone(), e.clone()]),
-            0.580_555_555_555_555_6,
-        );
-        close(
-            ev("YEARFRAC", vec![s.clone(), e.clone(), n(1.0)]),
-            0.576_502_732_240_437_2,
-        );
-        close(
-            ev("YEARFRAC", vec![s.clone(), e.clone(), n(2.0)]),
-            0.586_111_111_111_111_1,
-        );
-        close(
-            ev("YEARFRAC", vec![s.clone(), e.clone(), n(3.0)]),
-            0.578_082_191_780_821_9,
-        );
-        close(
-            ev("YEARFRAC", vec![s.clone(), e.clone(), n(4.0)]),
-            0.580_555_555_555_555_6,
-        );
-        close(
-            ev("YEARFRAC", vec![e.clone(), s.clone(), n(1.0)]),
-            0.576_502_732_240_437_2,
-        );
+        close(ev("YEARFRAC", vec![s.clone(), e.clone()]), 0.580_555_555_555_555_6);
+        close(ev("YEARFRAC", vec![s.clone(), e.clone(), n(1.0)]), 0.576_502_732_240_437_2);
+        close(ev("YEARFRAC", vec![s.clone(), e.clone(), n(2.0)]), 0.586_111_111_111_111_1);
+        close(ev("YEARFRAC", vec![s.clone(), e.clone(), n(3.0)]), 0.578_082_191_780_821_9);
+        close(ev("YEARFRAC", vec![s.clone(), e.clone(), n(4.0)]), 0.580_555_555_555_555_6);
+        close(ev("YEARFRAC", vec![e.clone(), s.clone(), n(1.0)]), 0.576_502_732_240_437_2);
         is_err(ev("YEARFRAC", vec![s.clone(), e, n(5.0)]), CellError::Num);
         // Multi-year actual/actual uses the average year length.
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2000.0, 1.0, 1.0)), n(d(2003.0, 1.0, 1.0)), n(1.0)],
-            ),
-            1096.0 / (1461.0 / 4.0),
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2011.0, 2.0, 28.0)), n(d(2012.0, 2.0, 29.0)), n(0.0)],
-            ),
-            1.0,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2011.0, 3.0, 1.0)), n(d(2012.0, 2.0, 29.0)), n(1.0)],
-            ),
-            365.0 / 366.0,
-        );
+        close(ev("YEARFRAC", vec![n(d(2000.0, 1.0, 1.0)), n(d(2003.0, 1.0, 1.0)), n(1.0)]), 1096.0 / (1461.0 / 4.0));
+        close(ev("YEARFRAC", vec![n(d(2011.0, 2.0, 28.0)), n(d(2012.0, 2.0, 29.0)), n(0.0)]), 1.0);
+        close(ev("YEARFRAC", vec![n(d(2011.0, 3.0, 1.0)), n(d(2012.0, 2.0, 29.0)), n(1.0)]), 365.0 / 366.0);
         close(ev("YEARFRAC", vec![s, n(d(2012.0, 1.0, 1.0))]), 0.0);
     }
 
     #[test]
     fn yearfrac_basis0_feb_end_to_31() {
         // Excel 16: a February-end start keeps its original day for the end-31 test, so 31 days.
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2021.0, 2.0, 28.0)), n(d(2021.0, 3.0, 31.0)), n(0.0)],
-            ),
-            0.086_111_111_111_111_11,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2020.0, 2.0, 29.0)), n(d(2020.0, 3.0, 31.0)), n(0.0)],
-            ),
-            0.086_111_111_111_111_11,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2021.0, 3.0, 31.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)],
-            ),
-            0.086_111_111_111_111_11,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2021.0, 1.0, 31.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)],
-            ),
-            0.077_777_777_777_777_78,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2021.0, 1.0, 30.0)), n(d(2021.0, 3.0, 31.0)), n(0.0)],
-            ),
-            1.0 / 6.0,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2020.0, 2.0, 29.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)],
-            ),
-            1.0,
-        );
-        close(
-            ev(
-                "YEARFRAC",
-                vec![n(d(2021.0, 2.0, 28.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)],
-            ),
-            0.0,
-        );
+        close(ev("YEARFRAC", vec![n(d(2021.0, 2.0, 28.0)), n(d(2021.0, 3.0, 31.0)), n(0.0)]), 0.086_111_111_111_111_11);
+        close(ev("YEARFRAC", vec![n(d(2020.0, 2.0, 29.0)), n(d(2020.0, 3.0, 31.0)), n(0.0)]), 0.086_111_111_111_111_11);
+        close(ev("YEARFRAC", vec![n(d(2021.0, 3.0, 31.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)]), 0.086_111_111_111_111_11);
+        close(ev("YEARFRAC", vec![n(d(2021.0, 1.0, 31.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)]), 0.077_777_777_777_777_78);
+        close(ev("YEARFRAC", vec![n(d(2021.0, 1.0, 30.0)), n(d(2021.0, 3.0, 31.0)), n(0.0)]), 1.0 / 6.0);
+        close(ev("YEARFRAC", vec![n(d(2020.0, 2.0, 29.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)]), 1.0);
+        close(ev("YEARFRAC", vec![n(d(2021.0, 2.0, 28.0)), n(d(2021.0, 2.0, 28.0)), n(0.0)]), 0.0);
     }
 
     #[test]
     fn yearfrac_rejects_negative_fractional_basis() {
         // Excel rejects any negative basis: -0.9 must not truncate to 0.
         let (s, e) = (n(d(2024.0, 1.0, 15.0)), n(d(2025.0, 6.0, 30.0)));
-        is_err(
-            ev("YEARFRAC", vec![s.clone(), e.clone(), n(-0.9)]),
-            CellError::Num,
-        );
+        is_err(ev("YEARFRAC", vec![s.clone(), e.clone(), n(-0.9)]), CellError::Num);
         // A positive fraction still truncates to basis 0.
         let whole = match ev("YEARFRAC", vec![s.clone(), e.clone(), n(0.0)]) {
             Value::Number(x) => x,
@@ -1347,56 +880,29 @@ mod tests {
 
     #[test]
     fn system_1904() {
-        let mut ctx = TestCtx {
-            sys: gridcraft_core::DateSystem::D1904,
-            ..TestCtx::default()
-        };
+        let mut ctx = TestCtx { sys: gridcraft_core::DateSystem::D1904, ..TestCtx::default() };
         let spec = crate::lookup("DATE").unwrap();
-        close(
-            crate::call(spec, &[n(2000.0), n(1.0), n(1.0)], &mut ctx),
-            35064.0,
-        );
+        close(crate::call(spec, &[n(2000.0), n(1.0), n(1.0)], &mut ctx), 35064.0);
         let spec = crate::lookup("WEEKDAY").unwrap();
         close(crate::call(spec, &[n(0.0)], &mut ctx), 6.0);
         let spec = crate::lookup("YEAR").unwrap();
         close(crate::call(spec, &[n(0.0)], &mut ctx), 1904.0);
         // The clock is 2026-10-07 12:00; in the 1904 system that is serial 44840.5.
-        close(
-            crate::call(crate::lookup("NOW").unwrap(), &[], &mut ctx),
-            44840.5,
-        );
+        close(crate::call(crate::lookup("NOW").unwrap(), &[], &mut ctx), 44840.5);
         let today = crate::call(crate::lookup("TODAY").unwrap(), &[], &mut ctx);
         close(today.clone(), 44840.0);
-        close(
-            crate::call(spec, &[crate::Arg::val(today)], &mut ctx),
-            2026.0,
-        );
+        close(crate::call(spec, &[crate::Arg::val(today)], &mut ctx), 2026.0);
         // No fictitious day here: 1904 is a real leap year and 1900 is before the epoch.
         let spec = crate::lookup("DATE").unwrap();
-        close(
-            crate::call(spec, &[n(1904.0), n(2.0), n(29.0)], &mut ctx),
-            59.0,
-        );
-        close(
-            crate::call(spec, &[n(1904.0), n(3.0), n(0.0)], &mut ctx),
-            59.0,
-        );
-        close(
-            crate::call(spec, &[n(1904.0), n(3.0), n(1.0)], &mut ctx),
-            60.0,
-        );
-        is_err(
-            crate::call(spec, &[n(1900.0), n(2.0), n(29.0)], &mut ctx),
-            CellError::Num,
-        );
+        close(crate::call(spec, &[n(1904.0), n(2.0), n(29.0)], &mut ctx), 59.0);
+        close(crate::call(spec, &[n(1904.0), n(3.0), n(0.0)], &mut ctx), 59.0);
+        close(crate::call(spec, &[n(1904.0), n(3.0), n(1.0)], &mut ctx), 60.0);
+        is_err(crate::call(spec, &[n(1900.0), n(2.0), n(29.0)], &mut ctx), CellError::Num);
         let spec = crate::lookup("EOMONTH").unwrap();
         close(crate::call(spec, &[n(31.0), n(0.0)], &mut ctx), 59.0);
         let spec = crate::lookup("DATEVALUE").unwrap();
         close(crate::call(spec, &[t("2/29/1904")], &mut ctx), 59.0);
-        is_err(
-            crate::call(spec, &[t("2/29/1900")], &mut ctx),
-            CellError::Value,
-        );
+        is_err(crate::call(spec, &[t("2/29/1900")], &mut ctx), CellError::Value);
     }
 
     #[test]
@@ -1406,10 +912,7 @@ mod tests {
         let mut ctx = TestCtx::default();
         close(crate::call(iso, &[n(1.0)], &mut ctx), 52.0);
         close(crate::call(wk, &[n(1.0), n(21.0)], &mut ctx), 52.0);
-        let mut ctx = TestCtx {
-            sys: gridcraft_core::DateSystem::D1904,
-            ..TestCtx::default()
-        };
+        let mut ctx = TestCtx { sys: gridcraft_core::DateSystem::D1904, ..TestCtx::default() };
         for s in [0.0, 1.0, 2.0] {
             close(crate::call(iso, &[n(s)], &mut ctx), 53.0);
         }
@@ -1417,38 +920,12 @@ mod tests {
 
     #[test]
     fn date_text_arguments_use_the_workbook_date_system() {
-        let mut ctx = TestCtx {
-            sys: gridcraft_core::DateSystem::D1904,
-            ..TestCtx::default()
-        };
-        close(
-            crate::call(crate::lookup("YEAR").unwrap(), &[t("1/1/2020")], &mut ctx),
-            2020.0,
-        );
-        close(
-            crate::call(crate::lookup("MONTH").unwrap(), &[t("2/29/1904")], &mut ctx),
-            2.0,
-        );
-        close(
-            crate::call(crate::lookup("DAY").unwrap(), &[t("2/29/1904")], &mut ctx),
-            29.0,
-        );
-        close(
-            crate::call(
-                crate::lookup("DAYS").unwrap(),
-                &[t("1/2/2020"), t("1/1/2020")],
-                &mut ctx,
-            ),
-            1.0,
-        );
+        let mut ctx = TestCtx { sys: gridcraft_core::DateSystem::D1904, ..TestCtx::default() };
+        close(crate::call(crate::lookup("YEAR").unwrap(), &[t("1/1/2020")], &mut ctx), 2020.0);
+        close(crate::call(crate::lookup("MONTH").unwrap(), &[t("2/29/1904")], &mut ctx), 2.0);
+        close(crate::call(crate::lookup("DAY").unwrap(), &[t("2/29/1904")], &mut ctx), 29.0);
+        close(crate::call(crate::lookup("DAYS").unwrap(), &[t("1/2/2020"), t("1/1/2020")], &mut ctx), 1.0);
         let networkdays = crate::lookup("NETWORKDAYS").unwrap();
-        close(
-            crate::call(
-                networkdays,
-                &[t("1/6/2020"), t("1/10/2020"), t("1/8/2020")],
-                &mut ctx,
-            ),
-            4.0,
-        );
+        close(crate::call(networkdays, &[t("1/6/2020"), t("1/10/2020"), t("1/8/2020")], &mut ctx), 4.0);
     }
 }

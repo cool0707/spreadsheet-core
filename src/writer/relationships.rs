@@ -15,18 +15,31 @@
 
 use std::{
     collections::HashSet,
-    io::{self, Cursor},
+    io::{
+        self,
+        Cursor,
+    },
 };
 
 use quick_xml::{
     Writer,
-    events::{BytesDecl, Event},
+    events::{
+        BytesDecl,
+        Event,
+    },
 };
 
-use super::driver::{write_end_tag, write_new_line, write_start_tag};
+use super::driver::{
+    write_end_tag,
+    write_new_line,
+    write_start_tag,
+};
 use crate::{
     helper::const_str::REL_NS,
-    structs::{WriterManager, XlsxError},
+    structs::{
+        WriterManager,
+        XlsxError,
+    },
 };
 
 /// The ids read written with others: (as read, as written).
@@ -38,22 +51,22 @@ pub(crate) const MADE_ID: &str = "rIdNew";
 
 #[derive(Clone, Debug)]
 struct Relationship {
-    id: String,
+    id:       String,
     rel_type: String,
-    target: String,
+    target:   String,
     external: bool,
 }
 
 /// The relationships of a part being written.
 #[derive(Debug, Default)]
 pub(crate) struct PartRelationships {
-    list: Vec<Relationship>,
+    list:  Vec<Relationship>,
     /// The ids given or kept for relationships to come.
     taken: HashSet<String>,
     /// The ids read and those they are written with.
     reads: Vec<(Box<str>, String)>,
     /// The number of the next id to try (`rId<n>`).
-    next: u32,
+    next:  u32,
 }
 
 impl PartRelationships {

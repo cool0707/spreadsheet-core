@@ -46,18 +46,29 @@
 //! namespaces declared around it ([`Context`]), and declares those its
 //! elements use when it is written on its own.
 
-use std::{borrow::Cow, fmt, io, num::NonZeroU32, sync::Arc};
+use std::{
+    borrow::Cow,
+    fmt,
+    io,
+    num::NonZeroU32,
+    sync::Arc,
+};
 
 use quick_xml::{
-    Reader, Writer, XmlVersion,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    XmlVersion,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 /// A node of a [`Tree`]. See the module for how long it names one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node {
     /// Where it is in the nodes of the tree.
-    index: NonZeroU32,
+    index:      NonZeroU32,
     /// How many nodes were removed from that place before it.
     generation: u32,
 }
@@ -100,19 +111,19 @@ const END_TAG: u32 = 1;
 
 #[derive(Clone, Copy, Default)]
 struct NodeData {
-    parent: u32,
+    parent:     u32,
     /// The sibling before; of a first child, the last child.
-    prev: u32,
+    prev:       u32,
     /// The sibling after (0 for the last). Of a free place: the next one.
-    next: u32,
-    first: u32,
+    next:       u32,
+    first:      u32,
     /// The name of an element, or `ROOT`, `TEXT`, ...
-    tag: u32,
+    tag:        u32,
     /// Of an element: its first attribute. Of the others: where their
     /// string starts.
-    a: u32,
+    a:          u32,
     /// Of an element: `END_TAG`. Of the others: the length of their string.
-    b: u32,
+    b:          u32,
     generation: u32,
 }
 
@@ -120,8 +131,8 @@ struct NodeData {
 struct Attr {
     /// `FREE` for a place no attribute is in.
     name: u32,
-    off: u32,
-    len: u32,
+    off:  u32,
+    len:  u32,
     /// The next attribute of the element (0 for the last).
     next: u32,
 }
@@ -129,8 +140,8 @@ struct Attr {
 #[derive(Clone, Copy)]
 struct NameData {
     /// See [`key`].
-    key: u64,
-    off: u32,
+    key:  u64,
+    off:  u32,
     /// Its length (`LENGTH`) and what it is (`XMLNS`, ...).
     bits: u32,
 }
@@ -216,11 +227,11 @@ pub struct ReadOptions {
     pub lenient_br: bool,
     /// What can be read of input that is not well-formed: up to the first
     /// error (or the end, elements left open), as if it ended there.
-    pub partial: bool,
+    pub partial:    bool,
     /// Elements nested deeper than this (the top element is at 1) are left
     /// out, with what is in them: for a tree a reader walks recursively,
     /// read from a file that comes from anywhere ([`MAX_DEPTH`]).
-    pub max_depth: Option<usize>,
+    pub max_depth:  Option<usize>,
 }
 
 /// How deep the elements of a tree read to be looked at
@@ -234,8 +245,8 @@ impl ReadOptions {
     pub const fn bounded() -> Self {
         Self {
             lenient_br: false,
-            partial: false,
-            max_depth: Some(MAX_DEPTH),
+            partial:    false,
+            max_depth:  Some(MAX_DEPTH),
         }
     }
 }
@@ -245,23 +256,23 @@ impl ReadOptions {
 pub struct Tree {
     /// The first is no node (0 is "none" in the links), the second the
     /// root.
-    nodes: Vec<NodeData>,
+    nodes:     Vec<NodeData>,
     /// The first is no attribute, once there is one.
-    attrs: Vec<Attr>,
-    text: String,
-    names: Vec<NameData>,
+    attrs:     Vec<Attr>,
+    text:      String,
+    names:     Vec<NameData>,
     /// The names by hash, each as its number plus one (0: none), once they
     /// are more than `FEW`. Its length is a power of two.
-    index: Vec<u32>,
-    context: Context,
+    index:     Vec<u32>,
+    context:   Context,
     /// The first free place of `nodes` and of `attrs` (0: none).
     free_node: u32,
     free_attr: u32,
     /// How much of `text` nothing refers to.
-    garbage: usize,
+    garbage:   usize,
     /// The nodes lie in the order of the document (as read: none was added
     /// or moved since).
-    in_order: bool,
+    in_order:  bool,
 }
 
 impl Default for Tree {
@@ -367,7 +378,7 @@ impl Source for Slice<'_> {
 
 struct Stream<'r, R> {
     reader: &'r mut Reader<R>,
-    buf: Vec<u8>,
+    buf:    Vec<u8>,
 }
 
 impl<R: io::BufRead> Source for Stream<'_, R> {
@@ -407,7 +418,7 @@ impl<W: io::Write> Sink for Direct<'_, W> {
 struct Children<'a> {
     nodes: &'a [NodeData],
     front: u32,
-    back: u32,
+    back:  u32,
 }
 
 impl Iterator for Children<'_> {
@@ -448,12 +459,12 @@ impl DoubleEndedIterator for Children<'_> {
 #[derive(Clone)]
 struct Walk<'a> {
     nodes: &'a [NodeData],
-    top: u32,
+    top:   u32,
     /// The next one (0: no more).
-    cur: u32,
+    cur:   u32,
     /// Not 0 for a tree in order: they are the places from `cur` up to
     /// here.
-    end: u32,
+    end:   u32,
 }
 
 impl Iterator for Walk<'_> {
@@ -502,7 +513,7 @@ fn following(nodes: &[NodeData], mut n: u32, top: u32) -> u32 {
 #[derive(Clone)]
 struct Attrs<'a> {
     attrs: &'a [Attr],
-    cur: u32,
+    cur:   u32,
 }
 
 impl Iterator for Attrs<'_> {
@@ -540,16 +551,16 @@ impl Tree {
         let mut list = Vec::with_capacity(nodes + 2);
         list.extend([none, root]);
         Self {
-            nodes: list,
-            attrs: Vec::new(),
-            text: String::with_capacity(text),
-            names: Vec::new(),
-            index: Vec::new(),
-            context: Context::default(),
+            nodes:     list,
+            attrs:     Vec::new(),
+            text:      String::with_capacity(text),
+            names:     Vec::new(),
+            index:     Vec::new(),
+            context:   Context::default(),
             free_node: 0,
             free_attr: 0,
-            garbage: 0,
-            in_order: true,
+            garbage:   0,
+            in_order:  true,
         }
     }
 
@@ -1189,8 +1200,8 @@ impl Tree {
         if self.attrs.is_empty() {
             self.attrs.push(Attr {
                 name: FREE,
-                off: 0,
-                len: 0,
+                off:  0,
+                len:  0,
                 next: 0,
             });
         }
@@ -1203,8 +1214,8 @@ impl Tree {
         self.garbage += at(a.len);
         *a = Attr {
             name: FREE,
-            off: 0,
-            len: 0,
+            off:  0,
+            len:  0,
             next: self.free_attr,
         };
         self.free_attr = n;
@@ -1374,7 +1385,7 @@ impl Tree {
 
     fn handle(&self, n: u32) -> Node {
         Node {
-            index: NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN),
+            index:      NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN),
             generation: self.nodes[at(n)].generation,
         }
     }
@@ -1396,7 +1407,7 @@ impl Tree {
         Children {
             nodes: &self.nodes,
             front: first,
-            back: self.nodes[at(first)].prev,
+            back:  self.nodes[at(first)].prev,
         }
     }
 
@@ -1421,7 +1432,7 @@ impl Tree {
         let d = &self.nodes[at(n)];
         Attrs {
             attrs: &self.attrs,
-            cur: if d.tag < NAMES { d.a } else { 0 },
+            cur:   if d.tag < NAMES { d.a } else { 0 },
         }
     }
 
@@ -2288,11 +2299,20 @@ mod unknown;
 
 pub use element::Element;
 #[cfg(test)]
-pub(crate) use element::{parse, parse_lenient};
+pub(crate) use element::{
+    parse,
+    parse_lenient,
+};
 pub use unknown::Unknown;
 pub(crate) use unknown::{
-    NamespaceScope, RelationshipIds, UnknownReader, WELL_KNOWN, WrittenScope, declarations,
-    read_element as read_kept, write_tree,
+    NamespaceScope,
+    RelationshipIds,
+    UnknownReader,
+    WELL_KNOWN,
+    WrittenScope,
+    declarations,
+    read_element as read_kept,
+    write_tree,
 };
 
 #[cfg(test)]

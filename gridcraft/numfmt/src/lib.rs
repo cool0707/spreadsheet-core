@@ -1,13 +1,6 @@
 //! GridCraft number formats: Excel format codes (`#,##0.00;[Red](#,##0.00)`, dates, fractions,
 //! scientific…), the General display format and the `TEXT()` worksheet function. en-US only.
-#![deny(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unimplemented,
-    clippy::todo,
-    clippy::unreachable
-)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
 mod calendar;
@@ -158,20 +151,9 @@ impl NumberFormat {
         // `checkbox` marks a checkbox cell (Insert › Checkbox): TRUE/FALSE draw as a box, any other
         // value displays as General.
         let general = |invalid: bool| NumberFormat {
-            inner: Arc::new(Inner {
-                code: code.to_string(),
-                general: true,
-                sections: Vec::new(),
-                num_sections: 0,
-                text_section: None,
-                invalid,
-            }),
+            inner: Arc::new(Inner { code: code.to_string(), general: true, sections: Vec::new(), num_sections: 0, text_section: None, invalid }),
         };
-        if trimmed.is_empty()
-            || trimmed.eq_ignore_ascii_case("general")
-            || trimmed == "checkbox"
-            || (!uncapped && too_long(code))
-        {
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("general") || trimmed == "checkbox" || (!uncapped && too_long(code)) {
             return general(false);
         }
         let sections = parse::parse_sections(code);
@@ -194,16 +176,7 @@ impl NumberFormat {
         } else {
             len
         };
-        NumberFormat {
-            inner: Arc::new(Inner {
-                code: code.to_string(),
-                general: false,
-                sections,
-                num_sections,
-                text_section,
-                invalid: false,
-            }),
-        }
+        NumberFormat { inner: Arc::new(Inner { code: code.to_string(), general: false, sections, num_sections, text_section, invalid: false }) }
     }
 
     pub fn general() -> NumberFormat {
@@ -219,10 +192,7 @@ impl NumberFormat {
     }
 
     fn num_sections(&self) -> &[Section] {
-        self.inner
-            .sections
-            .get(..self.inner.num_sections)
-            .unwrap_or(&[])
+        self.inner.sections.get(..self.inner.num_sections).unwrap_or(&[])
     }
 
     /// True when the code contains date or time tokens.
@@ -234,33 +204,16 @@ impl NumberFormat {
     /// day) and whether it shows time parts, as `(date, time)`. `None` for any other format and for
     /// elapsed-time codes like `[h]:mm`, whose value is a duration, not a moment.
     pub fn date_shape(&self, value: f64) -> Option<(bool, bool)> {
-        let s = self
-            .select(value)
-            .map(|(s, _)| s)
-            .filter(|s| s.kind == SecKind::Date)?;
-        let parts = || {
-            s.toks
-                .iter()
-                .filter_map(|t| if let Tok::Date(d) = t { Some(*d) } else { None })
-        };
-        if parts().any(|d| {
-            matches!(
-                d,
-                DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_)
-            )
-        }) {
+        let s = self.select(value).map(|(s, _)| s).filter(|s| s.kind == SecKind::Date)?;
+        let parts = || s.toks.iter().filter_map(|t| if let Tok::Date(d) = t { Some(*d) } else { None });
+        if parts().any(|d| matches!(d, DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_))) {
             return None;
         }
-        Some((
-            parts().any(DatePart::is_calendar),
-            parts().any(|d| !d.is_calendar()),
-        ))
+        Some((parts().any(DatePart::is_calendar), parts().any(|d| !d.is_calendar())))
     }
 
     pub fn is_percent(&self) -> bool {
-        self.num_sections()
-            .iter()
-            .any(|s| s.kind == SecKind::Number && s.percent > 0)
+        self.num_sections().iter().any(|s| s.kind == SecKind::Number && s.percent > 0)
     }
 
     /// True for a pure text format such as `@`.
@@ -276,31 +229,17 @@ impl NumberFormat {
         if self.is_text() {
             return FormatKind::Text;
         }
-        const SPECIAL: [&str; 4] = [
-            "00000",
-            "00000-0000",
-            "[<=9999999]###-####;(###) ###-####",
-            "000-00-0000",
-        ];
+        const SPECIAL: [&str; 4] = ["00000", "00000-0000", "[<=9999999]###-####;(###) ###-####", "000-00-0000"];
         if SPECIAL.contains(&self.code()) {
             return FormatKind::Special;
         }
-        let Some(s) = self.inner.sections.first() else {
-            return FormatKind::Custom;
-        };
+        let Some(s) = self.inner.sections.first() else { return FormatKind::Custom };
         match s.kind {
             SecKind::General => return FormatKind::General,
             SecKind::Text => return FormatKind::Text,
             SecKind::Date => {
-                let calendar = s
-                    .toks
-                    .iter()
-                    .any(|t| matches!(t, Tok::Date(d) if d.is_calendar()));
-                return if calendar {
-                    FormatKind::Date
-                } else {
-                    FormatKind::Time
-                };
+                let calendar = s.toks.iter().any(|t| matches!(t, Tok::Date(d) if d.is_calendar()));
+                return if calendar { FormatKind::Date } else { FormatKind::Time };
             }
             SecKind::Number => {}
         }
@@ -356,47 +295,25 @@ impl NumberFormat {
     /// Formats a number. The flag is true when the value cannot be shown (date out of range).
     /// With `full`, General is not narrowed to the cell width but written by [`general_full`].
     fn format_number(&self, n: f64, sys: DateSystem, full: bool) -> (Formatted, bool) {
-        let general_text = |n: f64, width: usize| {
-            if full {
-                Some(general_full(n))
-            } else {
-                format_general_fit(n, width)
-            }
-        };
+        let general_text = |n: f64, width: usize| if full { Some(general_full(n)) } else { format_general_fit(n, width) };
         // xljs: General shows 11 characters besides the minus sign (`-0.333333333`), as Excel
         // 2021 does in a column wide enough (xljs's tools/excel-verify).
-        let width_of = |n: f64| {
-            if n < 0.0 {
-                GENERAL_WIDTH + 1
-            } else {
-                GENERAL_WIDTH
-            }
-        };
-        let general = |n: f64| Formatted {
-            text: general_text(n, width_of(n)).unwrap_or_else(|| OVERFLOW.into()),
-            color: None,
-            fill: None,
-            numeric: true,
-        };
+        let width_of = |n: f64| if n < 0.0 { GENERAL_WIDTH + 1 } else { GENERAL_WIDTH };
+        let general =
+            |n: f64| Formatted { text: general_text(n, width_of(n)).unwrap_or_else(|| OVERFLOW.into()), color: None, fill: None, numeric: true };
         if self.is_general() {
             return (general(n), false);
         }
-        let Some((sec, drop_sign)) = self.select(n) else {
-            return (general(n), false);
-        };
+        let Some((sec, drop_sign)) = self.select(n) else { return (general(n), false) };
         let minus = n < 0.0 && !drop_sign;
         let out: Option<Out> = match sec.kind {
-            SecKind::Text => Some(render::render_text(
-                sec,
-                &general_text(n, width_of(n)).unwrap_or_default(),
-            )),
+            SecKind::Text => Some(render::render_text(sec, &general_text(n, width_of(n)).unwrap_or_default())),
             SecKind::General => {
                 let width = GENERAL_WIDTH;
                 // xljs: `[DBNum1]G/標準` writes the number in kanji, with units.
                 let text = match sec.kanji {
                     Some(k) => render::general_kanji(k, n.abs(), width),
-                    None => general_text(n.abs(), width)
-                        .unwrap_or_else(|| "#".repeat(width.clamp(1, 11))),
+                    None => general_text(n.abs(), width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11))),
                 };
                 Some(render::render_general(sec, &text))
             }
@@ -410,29 +327,13 @@ impl NumberFormat {
             SecKind::Number => Some(render::render_number(sec, n.abs())),
         };
         let Some(mut out) = out else {
-            return (
-                Formatted {
-                    text: OVERFLOW.into(),
-                    color: sec.color,
-                    fill: None,
-                    numeric: true,
-                },
-                true,
-            );
+            return (Formatted { text: OVERFLOW.into(), color: sec.color, fill: None, numeric: true }, true);
         };
         // Excel drops the minus sign when the first section shows a negative number as all zeros.
         if minus && sec.kind != SecKind::Text && !out.zero {
             out.prepend("-");
         }
-        (
-            Formatted {
-                text: out.text,
-                color: sec.color,
-                fill: out.fill,
-                numeric: true,
-            },
-            false,
-        )
+        (Formatted { text: out.text, color: sec.color, fill: out.fill, numeric: true }, false)
     }
 
     /// The number `n` as this format displays it: what Excel stores when "Set precision as
@@ -447,15 +348,11 @@ impl NumberFormat {
         if self.is_general() || !n.is_finite() {
             return n;
         }
-        let Some(sec) = self.rounding_section(n) else {
-            return n;
-        };
+        let Some(sec) = self.rounding_section(n) else { return n };
         if sec.kind != SecKind::Number {
             return n;
         }
-        let Some(m) = render::shown_value(sec, n) else {
-            return n;
-        };
+        let Some(m) = render::shown_value(sec, n) else { return n };
         if m == 0.0 {
             0.0
         } else if n < 0.0 {
@@ -494,36 +391,18 @@ impl NumberFormat {
     }
 
     fn format_text(&self, t: &str) -> Formatted {
-        match self
-            .inner
-            .text_section
-            .and_then(|i| self.inner.sections.get(i))
-        {
+        match self.inner.text_section.and_then(|i| self.inner.sections.get(i)) {
             Some(sec) => {
                 let out = render::render_text(sec, t);
-                Formatted {
-                    text: out.text,
-                    color: sec.color,
-                    fill: out.fill,
-                    numeric: false,
-                }
+                Formatted { text: out.text, color: sec.color, fill: out.fill, numeric: false }
             }
-            None => Formatted {
-                text: t.to_string(),
-                color: None,
-                fill: None,
-                numeric: false,
-            },
+            None => Formatted { text: t.to_string(), color: None, fill: None, numeric: false },
         }
     }
 
     /// [`Self::format_text`]'s text, or `None` once it passes `max_units` UTF-16 code units.
     fn format_text_within(&self, t: &str, max_units: usize) -> Option<String> {
-        match self
-            .inner
-            .text_section
-            .and_then(|i| self.inner.sections.get(i))
-        {
+        match self.inner.text_section.and_then(|i| self.inner.sections.get(i)) {
             Some(sec) => render::render_text_within(sec, t, max_units).map(|out| out.text),
             None => (t.encode_utf16().count() <= max_units).then(|| t.to_string()),
         }
@@ -555,10 +434,7 @@ fn general_full(n: f64) -> String {
     } else if n.abs() >= 1.0 {
         format!("{n}")
     } else {
-        let mag: i32 = format!("{n:.14e}")
-            .split_once('e')
-            .and_then(|(_, e)| e.parse().ok())
-            .unwrap_or(0);
+        let mag: i32 = format!("{n:.14e}").split_once('e').and_then(|(_, e)| e.parse().ok()).unwrap_or(0);
         gridcraft_core::value::trim_decimal(&format!("{:.*}", (14 - mag).max(0) as usize, n))
     }
 }
@@ -566,20 +442,11 @@ fn general_full(n: f64) -> String {
 fn format_value_with(v: &Value, fmt: &NumberFormat, sys: DateSystem, full: bool) -> Formatted {
     match v {
         Value::Empty => Formatted::default(),
-        Value::Number(n) if !n.is_finite() => Formatted {
-            text: CellError::Num.as_str().into(),
-            ..Formatted::default()
-        },
+        Value::Number(n) if !n.is_finite() => Formatted { text: CellError::Num.as_str().into(), ..Formatted::default() },
         Value::Number(n) => fmt.format_number(*n, sys, full).0,
         Value::Text(t) => fmt.format_text(t),
-        Value::Bool(b) => Formatted {
-            text: if *b { "TRUE" } else { "FALSE" }.into(),
-            ..Formatted::default()
-        },
-        Value::Error(e) => Formatted {
-            text: e.as_str().into(),
-            ..Formatted::default()
-        },
+        Value::Bool(b) => Formatted { text: if *b { "TRUE" } else { "FALSE" }.into(), ..Formatted::default() },
+        Value::Error(e) => Formatted { text: e.as_str().into(), ..Formatted::default() },
         Value::Array(a) => match a.data.first() {
             Some(Value::Array(_)) | None => Formatted::default(),
             Some(first) => format_value_with(first, fmt, sys, full),
@@ -686,11 +553,7 @@ pub fn text_function(v: &Value, code: &str, sys: DateSystem) -> Result<String, C
             Some(n) => n,
             // Every `@` repeats the text: a result past a cell's limit is `#VALUE!`, so nested
             // TEXT calls can't multiply it further.
-            None => {
-                return fmt
-                    .format_text_within(&t, MAX_CELL_TEXT_CHARS)
-                    .ok_or(CellError::Value);
-            }
+            None => return fmt.format_text_within(&t, MAX_CELL_TEXT_CHARS).ok_or(CellError::Value),
         },
         Value::Array(_) => return Err(CellError::Value),
     };
@@ -698,11 +561,7 @@ pub fn text_function(v: &Value, code: &str, sys: DateSystem) -> Result<String, C
         return Err(CellError::Num);
     }
     let (f, overflow) = fmt.format_number(n, sys, false);
-    if overflow {
-        Err(CellError::Value)
-    } else {
-        Ok(f.text)
-    }
+    if overflow { Err(CellError::Value) } else { Ok(f.text) }
 }
 
 #[cfg(test)]

@@ -7,12 +7,19 @@
 
 use std::{
     collections::BTreeMap,
-    io::{Cursor, Read},
+    io::{
+        Cursor,
+        Read,
+    },
 };
 
 use umya_spreadsheet::{
     reader,
-    tree::{Context, ReadOptions, Tree},
+    tree::{
+        Context,
+        ReadOptions,
+        Tree,
+    },
     writer,
 };
 

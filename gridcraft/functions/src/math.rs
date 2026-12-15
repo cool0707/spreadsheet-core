@@ -7,8 +7,7 @@ use gridcraft_core::{CellError, Value};
 
 use crate::criteria::Criterion;
 use crate::util::{
-    A, MAX_CELLS, R, S, array_val, as_array, check_size, has, num, num_val, numbers, opt_num,
-    round_half_away, text, text_val, to_sig_digits,
+    A, MAX_CELLS, R, S, array_val, as_array, check_size, has, num, num_val, numbers, opt_num, round_half_away, text, text_val, to_sig_digits,
 };
 use crate::{Arg, Ctx, FnSpec, VAR};
 
@@ -49,19 +48,11 @@ fn unary(a: &[Arg], f: impl Fn(f64) -> R<f64>) -> R<Value> {
 }
 
 fn trig_arg(x: f64) -> R<f64> {
-    if x.abs() >= TRIG_LIMIT {
-        Err(CellError::Num)
-    } else {
-        Ok(x)
-    }
+    if x.abs() >= TRIG_LIMIT { Err(CellError::Num) } else { Ok(x) }
 }
 
 fn nonzero(x: f64) -> R<f64> {
-    if x == 0.0 {
-        Err(CellError::Div0)
-    } else {
-        Ok(x)
-    }
+    if x == 0.0 { Err(CellError::Div0) } else { Ok(x) }
 }
 
 /// Removes binary noise before ceil/floor (e.g. 2.0000000000000004 → 2).
@@ -140,26 +131,13 @@ fn product(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 /// `SUMPRODUCT(G1330:G1330,I1330:I1330)` with G1330 = the text "4" is `#VALUE!`).
 fn sumproduct(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     // xljs: an argument may be the rows of a kept block (`ArgRows`).
-    let arrays: Vec<_> = a
-        .iter()
-        .map(|x| {
-            (
-                crate::block::ArgRows::of(x),
-                x.window.is_none() && !matches!(x.value, Value::Array(_)),
-            )
-        })
-        .collect();
-    let Some((first, _)) = arrays.first() else {
-        return Err(CellError::Value);
-    };
+    let arrays: Vec<_> = a.iter().map(|x| (crate::block::ArgRows::of(x), x.window.is_none() && !matches!(x.value, Value::Array(_)))).collect();
+    let Some((first, _)) = arrays.first() else { return Err(CellError::Value) };
     let (rows, cols) = (first.rows, first.cols);
     if arrays.iter().any(|(x, _)| x.rows != rows || x.cols != cols) {
         return Err(CellError::Value);
     }
-    let data: Vec<(&[Value], bool)> = arrays
-        .iter()
-        .map(|(t, scalar)| (t.data(), *scalar))
-        .collect();
+    let data: Vec<(&[Value], bool)> = arrays.iter().map(|(t, scalar)| (t.data(), *scalar)).collect();
     let mut total = 0.0;
     for i in 0..rows.saturating_mul(cols) {
         let mut p = 1.0;
@@ -259,11 +237,7 @@ fn floor(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let x = num(a, 0)?;
     let s = num(a, 1)?;
     if s == 0.0 {
-        return if x == 0.0 {
-            Ok(Value::Number(0.0))
-        } else {
-            Err(CellError::Div0)
-        };
+        return if x == 0.0 { Ok(Value::Number(0.0)) } else { Err(CellError::Div0) };
     }
     if x == 0.0 {
         return Ok(Value::Number(0.0));
@@ -350,11 +324,7 @@ fn modulo(x: f64, d: f64) -> R<f64> {
     // `%` is an exact remainder (truncated), so |r| < |d| even for tiny divisors.
     let r = x % d;
     // Keep the sign of the divisor and avoid returning |d| from rounding.
-    let r = if r != 0.0 && (r < 0.0) != (d < 0.0) {
-        r + d
-    } else {
-        r
-    };
+    let r = if r != 0.0 && (r < 0.0) != (d < 0.0) { r + d } else { r };
     if r.abs() >= d.abs() {
         return Ok(0.0);
     }
@@ -382,22 +352,10 @@ fn sign(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     })
 }
 fn sqrt(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x < 0.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.sqrt())
-        }
-    })
+    unary(a, |x| if x < 0.0 { Err(CellError::Num) } else { Ok(x.sqrt()) })
 }
 fn sqrtpi(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x < 0.0 {
-            Err(CellError::Num)
-        } else {
-            Ok((x * PI).sqrt())
-        }
-    })
+    unary(a, |x| if x < 0.0 { Err(CellError::Num) } else { Ok((x * PI).sqrt()) })
 }
 
 fn power_of(x: f64, y: f64) -> R<f64> {
@@ -414,11 +372,7 @@ fn power_of(x: f64, y: f64) -> R<f64> {
         return Err(CellError::Num);
     }
     let r = x.powf(y);
-    if r.is_finite() {
-        Ok(r)
-    } else {
-        Err(CellError::Num)
-    }
+    if r.is_finite() { Ok(r) } else { Err(CellError::Num) }
 }
 fn power(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     num_val(power_of(num(a, 0)?, num(a, 1)?)?)
@@ -427,22 +381,10 @@ fn exp(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(x.exp()))
 }
 fn ln(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x <= 0.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.ln())
-        }
-    })
+    unary(a, |x| if x <= 0.0 { Err(CellError::Num) } else { Ok(x.ln()) })
 }
 fn log10(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x <= 0.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.log10())
-        }
-    })
+    unary(a, |x| if x <= 0.0 { Err(CellError::Num) } else { Ok(x.log10()) })
 }
 fn log(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let x = num(a, 0)?;
@@ -525,15 +467,8 @@ fn combin_of(n: f64, k: f64) -> R<f64> {
     }
     let k = k.min(n - k);
     if k > 1e7 {
-        let r = (crate::special::ln_gamma(n + 1.0)
-            - crate::special::ln_gamma(k + 1.0)
-            - crate::special::ln_gamma(n - k + 1.0))
-        .exp();
-        return if r.is_finite() {
-            Ok(r)
-        } else {
-            Err(CellError::Num)
-        };
+        let r = (crate::special::ln_gamma(n + 1.0) - crate::special::ln_gamma(k + 1.0) - crate::special::ln_gamma(n - k + 1.0)).exp();
+        return if r.is_finite() { Ok(r) } else { Err(CellError::Num) };
     }
     let mut r = 1.0f64;
     let mut i = 1.0;
@@ -588,11 +523,7 @@ fn integer_args(a: &[Arg]) -> R<Vec<u64>> {
     v.iter()
         .map(|x| {
             let t = x.trunc();
-            if !(0.0..9.007_199_254_740_992e15).contains(x) {
-                Err(CellError::Num)
-            } else {
-                Ok(t as u64)
-            }
+            if !(0.0..9.007_199_254_740_992e15).contains(x) { Err(CellError::Num) } else { Ok(t as u64) }
         })
         .collect()
 }
@@ -655,22 +586,10 @@ fn tan(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(trig_arg(x)?.tan()))
 }
 fn asin(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x.abs() > 1.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.asin())
-        }
-    })
+    unary(a, |x| if x.abs() > 1.0 { Err(CellError::Num) } else { Ok(x.asin()) })
 }
 fn acos(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x.abs() > 1.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.acos())
-        }
-    })
+    unary(a, |x| if x.abs() > 1.0 { Err(CellError::Num) } else { Ok(x.acos()) })
 }
 fn atan(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(x.atan()))
@@ -695,22 +614,10 @@ fn asinh(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(x.asinh()))
 }
 fn acosh(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x < 1.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.acosh())
-        }
-    })
+    unary(a, |x| if x < 1.0 { Err(CellError::Num) } else { Ok(x.acosh()) })
 }
 fn atanh(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x.abs() >= 1.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(x.atanh())
-        }
-    })
+    unary(a, |x| if x.abs() >= 1.0 { Err(CellError::Num) } else { Ok(x.atanh()) })
 }
 fn cot(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(1.0 / nonzero(trig_arg(x)?)?.tan()))
@@ -734,13 +641,7 @@ fn acot(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(PI / 2.0 - x.atan()))
 }
 fn acoth(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    unary(a, |x| {
-        if x.abs() <= 1.0 {
-            Err(CellError::Num)
-        } else {
-            Ok(0.5 * ((x + 1.0) / (x - 1.0)).ln())
-        }
-    })
+    unary(a, |x| if x.abs() <= 1.0 { Err(CellError::Num) } else { Ok(0.5 * ((x + 1.0) / (x - 1.0)).ln()) })
 }
 fn degrees(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     unary(a, |x| Ok(x * 180.0 / PI))
@@ -769,16 +670,7 @@ fn seriessum(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 pub(crate) fn specs() -> Vec<FnSpec> {
     vec![
-        f!(
-            "SUM",
-            1,
-            VAR,
-            MathTrig,
-            A,
-            "SUM(number1, [number2], ...)",
-            "Adds all the numbers in the arguments.",
-            sum
-        ),
+        f!("SUM", 1, VAR, MathTrig, A, "SUM(number1, [number2], ...)", "Adds all the numbers in the arguments.", sum),
         f!(
             "PERCENTOF",
             2,
@@ -789,16 +681,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "The sum of a subset as a fraction of the sum of all the values.",
             percentof
         ),
-        f!(
-            "SUMSQ",
-            1,
-            VAR,
-            MathTrig,
-            A,
-            "SUMSQ(number1, [number2], ...)",
-            "Adds the squares of the numbers.",
-            sumsq
-        ),
+        f!("SUMSQ", 1, VAR, MathTrig, A, "SUMSQ(number1, [number2], ...)", "Adds the squares of the numbers.", sumsq),
         f!(
             "SUMPRODUCT",
             1,
@@ -809,96 +692,15 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Multiplies matching elements of equally sized arrays and adds the products.",
             sumproduct
         ),
-        f!(
-            "SUMX2MY2",
-            2,
-            2,
-            MathTrig,
-            A,
-            "SUMX2MY2(array_x, array_y)",
-            "Sums the differences of squares of matching elements.",
-            sumx2my2
-        ),
-        f!(
-            "SUMX2PY2",
-            2,
-            2,
-            MathTrig,
-            A,
-            "SUMX2PY2(array_x, array_y)",
-            "Sums the sums of squares of matching elements.",
-            sumx2py2
-        ),
-        f!(
-            "SUMXMY2",
-            2,
-            2,
-            MathTrig,
-            A,
-            "SUMXMY2(array_x, array_y)",
-            "Sums the squared differences of matching elements.",
-            sumxmy2
-        ),
-        f!(
-            "PRODUCT",
-            1,
-            VAR,
-            MathTrig,
-            A,
-            "PRODUCT(number1, [number2], ...)",
-            "Multiplies all the numbers in the arguments.",
-            product
-        ),
-        f!(
-            "ROUND",
-            2,
-            2,
-            MathTrig,
-            S,
-            "ROUND(number, num_digits)",
-            "Rounds a number to a given number of digits, halves away from zero.",
-            round
-        ),
-        f!(
-            "ROUNDUP",
-            2,
-            2,
-            MathTrig,
-            S,
-            "ROUNDUP(number, num_digits)",
-            "Rounds a number away from zero to a given number of digits.",
-            roundup
-        ),
-        f!(
-            "ROUNDDOWN",
-            2,
-            2,
-            MathTrig,
-            S,
-            "ROUNDDOWN(number, num_digits)",
-            "Rounds a number toward zero to a given number of digits.",
-            rounddown
-        ),
-        f!(
-            "MROUND",
-            2,
-            2,
-            MathTrig,
-            S,
-            "MROUND(number, multiple)",
-            "Rounds a number to the nearest multiple.",
-            mround
-        ),
-        f!(
-            "CEILING",
-            2,
-            2,
-            Compatibility,
-            S,
-            "CEILING(number, significance)",
-            "Rounds a number up to a multiple of significance.",
-            ceiling
-        ),
+        f!("SUMX2MY2", 2, 2, MathTrig, A, "SUMX2MY2(array_x, array_y)", "Sums the differences of squares of matching elements.", sumx2my2),
+        f!("SUMX2PY2", 2, 2, MathTrig, A, "SUMX2PY2(array_x, array_y)", "Sums the sums of squares of matching elements.", sumx2py2),
+        f!("SUMXMY2", 2, 2, MathTrig, A, "SUMXMY2(array_x, array_y)", "Sums the squared differences of matching elements.", sumxmy2),
+        f!("PRODUCT", 1, VAR, MathTrig, A, "PRODUCT(number1, [number2], ...)", "Multiplies all the numbers in the arguments.", product),
+        f!("ROUND", 2, 2, MathTrig, S, "ROUND(number, num_digits)", "Rounds a number to a given number of digits, halves away from zero.", round),
+        f!("ROUNDUP", 2, 2, MathTrig, S, "ROUNDUP(number, num_digits)", "Rounds a number away from zero to a given number of digits.", roundup),
+        f!("ROUNDDOWN", 2, 2, MathTrig, S, "ROUNDDOWN(number, num_digits)", "Rounds a number toward zero to a given number of digits.", rounddown),
+        f!("MROUND", 2, 2, MathTrig, S, "MROUND(number, multiple)", "Rounds a number to the nearest multiple.", mround),
+        f!("CEILING", 2, 2, Compatibility, S, "CEILING(number, significance)", "Rounds a number up to a multiple of significance.", ceiling),
         f!(
             "ECMA.CEILING",
             2,
@@ -939,16 +741,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Rounds a number toward positive infinity to a multiple.",
             ceiling_precise
         ),
-        f!(
-            "FLOOR",
-            2,
-            2,
-            Compatibility,
-            S,
-            "FLOOR(number, significance)",
-            "Rounds a number down to a multiple of significance.",
-            floor
-        ),
+        f!("FLOOR", 2, 2, Compatibility, S, "FLOOR(number, significance)", "Rounds a number down to a multiple of significance.", floor),
         f!(
             "FLOOR.MATH",
             1,
@@ -969,216 +762,27 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Rounds a number toward negative infinity to a multiple.",
             floor_precise
         ),
-        f!(
-            "INT",
-            1,
-            1,
-            MathTrig,
-            S,
-            "INT(number)",
-            "Rounds a number down to the nearest integer.",
-            int_fn
-        ),
-        f!(
-            "TRUNC",
-            1,
-            2,
-            MathTrig,
-            S,
-            "TRUNC(number, [num_digits])",
-            "Cuts off the fractional part of a number at the given digits.",
-            trunc
-        ),
-        f!(
-            "MOD",
-            2,
-            2,
-            MathTrig,
-            S,
-            "MOD(number, divisor)",
-            "Remainder of a division, with the sign of the divisor.",
-            mod_fn
-        ),
-        f!(
-            "QUOTIENT",
-            2,
-            2,
-            MathTrig,
-            S,
-            "QUOTIENT(numerator, denominator)",
-            "Integer part of a division.",
-            quotient
-        ),
-        f!(
-            "ABS",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ABS(number)",
-            "Absolute value of a number.",
-            abs
-        ),
-        f!(
-            "SIGN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SIGN(number)",
-            "1 for positive, -1 for negative and 0 for zero.",
-            sign
-        ),
-        f!(
-            "SQRT",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SQRT(number)",
-            "Positive square root.",
-            sqrt
-        ),
-        f!(
-            "SQRTPI",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SQRTPI(number)",
-            "Square root of the number times pi.",
-            sqrtpi
-        ),
-        f!(
-            "POWER",
-            2,
-            2,
-            MathTrig,
-            S,
-            "POWER(number, power)",
-            "Raises a number to a power.",
-            power
-        ),
-        f!(
-            "EXP",
-            1,
-            1,
-            MathTrig,
-            S,
-            "EXP(number)",
-            "e raised to the given power.",
-            exp
-        ),
-        f!(
-            "LN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "LN(number)",
-            "Natural logarithm.",
-            ln
-        ),
-        f!(
-            "LOG",
-            1,
-            2,
-            MathTrig,
-            S,
-            "LOG(number, [base])",
-            "Logarithm to the given base (10 by default).",
-            log
-        ),
-        f!(
-            "LOG10",
-            1,
-            1,
-            MathTrig,
-            S,
-            "LOG10(number)",
-            "Base-10 logarithm.",
-            log10
-        ),
-        f!(
-            "PI",
-            0,
-            0,
-            MathTrig,
-            S,
-            "PI()",
-            "The constant pi to 15 digits.",
-            pi
-        ),
-        f!(
-            "RAND",
-            0,
-            0,
-            MathTrig,
-            S,
-            "RAND()",
-            "A random number between 0 and 1, recalculated every time.",
-            rand
-        ),
-        f!(
-            "RANDBETWEEN",
-            2,
-            2,
-            MathTrig,
-            S,
-            "RANDBETWEEN(bottom, top)",
-            "A random integer between two bounds, inclusive.",
-            randbetween
-        ),
-        f!(
-            "FACT",
-            1,
-            1,
-            MathTrig,
-            S,
-            "FACT(number)",
-            "Factorial of a number.",
-            fact
-        ),
-        f!(
-            "FACTDOUBLE",
-            1,
-            1,
-            MathTrig,
-            S,
-            "FACTDOUBLE(number)",
-            "Double factorial of a number.",
-            factdouble
-        ),
-        f!(
-            "COMBIN",
-            2,
-            2,
-            MathTrig,
-            S,
-            "COMBIN(number, number_chosen)",
-            "Number of combinations without repetition.",
-            combin
-        ),
-        f!(
-            "COMBINA",
-            2,
-            2,
-            MathTrig,
-            S,
-            "COMBINA(number, number_chosen)",
-            "Number of combinations with repetition.",
-            combina
-        ),
-        f!(
-            "PERMUT",
-            2,
-            2,
-            Statistical,
-            S,
-            "PERMUT(number, number_chosen)",
-            "Number of ordered selections without repetition.",
-            permut
-        ),
+        f!("INT", 1, 1, MathTrig, S, "INT(number)", "Rounds a number down to the nearest integer.", int_fn),
+        f!("TRUNC", 1, 2, MathTrig, S, "TRUNC(number, [num_digits])", "Cuts off the fractional part of a number at the given digits.", trunc),
+        f!("MOD", 2, 2, MathTrig, S, "MOD(number, divisor)", "Remainder of a division, with the sign of the divisor.", mod_fn),
+        f!("QUOTIENT", 2, 2, MathTrig, S, "QUOTIENT(numerator, denominator)", "Integer part of a division.", quotient),
+        f!("ABS", 1, 1, MathTrig, S, "ABS(number)", "Absolute value of a number.", abs),
+        f!("SIGN", 1, 1, MathTrig, S, "SIGN(number)", "1 for positive, -1 for negative and 0 for zero.", sign),
+        f!("SQRT", 1, 1, MathTrig, S, "SQRT(number)", "Positive square root.", sqrt),
+        f!("SQRTPI", 1, 1, MathTrig, S, "SQRTPI(number)", "Square root of the number times pi.", sqrtpi),
+        f!("POWER", 2, 2, MathTrig, S, "POWER(number, power)", "Raises a number to a power.", power),
+        f!("EXP", 1, 1, MathTrig, S, "EXP(number)", "e raised to the given power.", exp),
+        f!("LN", 1, 1, MathTrig, S, "LN(number)", "Natural logarithm.", ln),
+        f!("LOG", 1, 2, MathTrig, S, "LOG(number, [base])", "Logarithm to the given base (10 by default).", log),
+        f!("LOG10", 1, 1, MathTrig, S, "LOG10(number)", "Base-10 logarithm.", log10),
+        f!("PI", 0, 0, MathTrig, S, "PI()", "The constant pi to 15 digits.", pi),
+        f!("RAND", 0, 0, MathTrig, S, "RAND()", "A random number between 0 and 1, recalculated every time.", rand),
+        f!("RANDBETWEEN", 2, 2, MathTrig, S, "RANDBETWEEN(bottom, top)", "A random integer between two bounds, inclusive.", randbetween),
+        f!("FACT", 1, 1, MathTrig, S, "FACT(number)", "Factorial of a number.", fact),
+        f!("FACTDOUBLE", 1, 1, MathTrig, S, "FACTDOUBLE(number)", "Double factorial of a number.", factdouble),
+        f!("COMBIN", 2, 2, MathTrig, S, "COMBIN(number, number_chosen)", "Number of combinations without repetition.", combin),
+        f!("COMBINA", 2, 2, MathTrig, S, "COMBINA(number, number_chosen)", "Number of combinations with repetition.", combina),
+        f!("PERMUT", 2, 2, Statistical, S, "PERMUT(number, number_chosen)", "Number of ordered selections without repetition.", permut),
         f!(
             "PERMUTATIONA",
             2,
@@ -1189,366 +793,42 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Number of ordered selections with repetition.",
             permutationa
         ),
-        f!(
-            "GCD",
-            1,
-            VAR,
-            MathTrig,
-            A,
-            "GCD(number1, [number2], ...)",
-            "Greatest common divisor of integers.",
-            gcd
-        ),
-        f!(
-            "LCM",
-            1,
-            VAR,
-            MathTrig,
-            A,
-            "LCM(number1, [number2], ...)",
-            "Least common multiple of integers.",
-            lcm
-        ),
-        f!(
-            "EVEN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "EVEN(number)",
-            "Rounds away from zero to the nearest even integer.",
-            even
-        ),
-        f!(
-            "ODD",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ODD(number)",
-            "Rounds away from zero to the nearest odd integer.",
-            odd
-        ),
-        f!(
-            "SIN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SIN(number)",
-            "Sine of an angle in radians.",
-            sin
-        ),
-        f!(
-            "COS",
-            1,
-            1,
-            MathTrig,
-            S,
-            "COS(number)",
-            "Cosine of an angle in radians.",
-            cos
-        ),
-        f!(
-            "TAN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "TAN(number)",
-            "Tangent of an angle in radians.",
-            tan
-        ),
-        f!(
-            "ASIN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ASIN(number)",
-            "Arcsine in radians.",
-            asin
-        ),
-        f!(
-            "ACOS",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ACOS(number)",
-            "Arccosine in radians.",
-            acos
-        ),
-        f!(
-            "ATAN",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ATAN(number)",
-            "Arctangent in radians.",
-            atan
-        ),
-        f!(
-            "ATAN2",
-            2,
-            2,
-            MathTrig,
-            S,
-            "ATAN2(x_num, y_num)",
-            "Angle of the point (x, y) from the x-axis in radians.",
-            atan2
-        ),
-        f!(
-            "SINH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SINH(number)",
-            "Hyperbolic sine.",
-            sinh
-        ),
-        f!(
-            "COSH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "COSH(number)",
-            "Hyperbolic cosine.",
-            cosh
-        ),
-        f!(
-            "TANH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "TANH(number)",
-            "Hyperbolic tangent.",
-            tanh
-        ),
-        f!(
-            "ASINH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ASINH(number)",
-            "Inverse hyperbolic sine.",
-            asinh
-        ),
-        f!(
-            "ACOSH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ACOSH(number)",
-            "Inverse hyperbolic cosine.",
-            acosh
-        ),
-        f!(
-            "ATANH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ATANH(number)",
-            "Inverse hyperbolic tangent.",
-            atanh
-        ),
-        f!(
-            "COT",
-            1,
-            1,
-            MathTrig,
-            S,
-            "COT(number)",
-            "Cotangent of an angle in radians.",
-            cot
-        ),
-        f!(
-            "COTH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "COTH(number)",
-            "Hyperbolic cotangent.",
-            coth
-        ),
-        f!(
-            "CSC",
-            1,
-            1,
-            MathTrig,
-            S,
-            "CSC(number)",
-            "Cosecant of an angle in radians.",
-            csc
-        ),
-        f!(
-            "CSCH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "CSCH(number)",
-            "Hyperbolic cosecant.",
-            csch
-        ),
-        f!(
-            "SEC",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SEC(number)",
-            "Secant of an angle in radians.",
-            sec
-        ),
-        f!(
-            "SECH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "SECH(number)",
-            "Hyperbolic secant.",
-            sech
-        ),
-        f!(
-            "ACOT",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ACOT(number)",
-            "Arccotangent in radians (0 to pi).",
-            acot
-        ),
-        f!(
-            "ACOTH",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ACOTH(number)",
-            "Inverse hyperbolic cotangent.",
-            acoth
-        ),
-        f!(
-            "DEGREES",
-            1,
-            1,
-            MathTrig,
-            S,
-            "DEGREES(angle)",
-            "Converts radians to degrees.",
-            degrees
-        ),
-        f!(
-            "RADIANS",
-            1,
-            1,
-            MathTrig,
-            S,
-            "RADIANS(angle)",
-            "Converts degrees to radians.",
-            radians
-        ),
-        f!(
-            "ROMAN",
-            1,
-            2,
-            MathTrig,
-            S,
-            "ROMAN(number, [form])",
-            "Converts a number to Roman numerals in one of five styles.",
-            roman
-        ),
-        f!(
-            "ARABIC",
-            1,
-            1,
-            MathTrig,
-            S,
-            "ARABIC(text)",
-            "Converts Roman numerals to a number.",
-            arabic
-        ),
-        f!(
-            "BASE",
-            2,
-            3,
-            MathTrig,
-            S,
-            "BASE(number, radix, [min_length])",
-            "Writes a number in another base, padded with zeros.",
-            base
-        ),
-        f!(
-            "DECIMAL",
-            2,
-            2,
-            MathTrig,
-            S,
-            "DECIMAL(text, radix)",
-            "Reads text in a given base as a number.",
-            decimal
-        ),
-        f!(
-            "MMULT",
-            2,
-            2,
-            MathTrig,
-            A,
-            "MMULT(array1, array2)",
-            "Matrix product of two arrays.",
-            mmult
-        ),
-        f!(
-            "MDETERM",
-            1,
-            1,
-            MathTrig,
-            A,
-            "MDETERM(array)",
-            "Determinant of a square matrix.",
-            mdeterm
-        ),
-        f!(
-            "MINVERSE",
-            1,
-            1,
-            MathTrig,
-            A,
-            "MINVERSE(array)",
-            "Inverse of a square matrix.",
-            minverse
-        ),
-        f!(
-            "MUNIT",
-            1,
-            1,
-            MathTrig,
-            S,
-            "MUNIT(dimension)",
-            "Identity matrix of the given size.",
-            munit
-        ),
-        f!(
-            "SERIESSUM",
-            4,
-            4,
-            MathTrig,
-            &[true, true, true, false],
-            "SERIESSUM(x, n, m, coefficients)",
-            "Sum of a power series.",
-            seriessum
-        ),
+        f!("GCD", 1, VAR, MathTrig, A, "GCD(number1, [number2], ...)", "Greatest common divisor of integers.", gcd),
+        f!("LCM", 1, VAR, MathTrig, A, "LCM(number1, [number2], ...)", "Least common multiple of integers.", lcm),
+        f!("EVEN", 1, 1, MathTrig, S, "EVEN(number)", "Rounds away from zero to the nearest even integer.", even),
+        f!("ODD", 1, 1, MathTrig, S, "ODD(number)", "Rounds away from zero to the nearest odd integer.", odd),
+        f!("SIN", 1, 1, MathTrig, S, "SIN(number)", "Sine of an angle in radians.", sin),
+        f!("COS", 1, 1, MathTrig, S, "COS(number)", "Cosine of an angle in radians.", cos),
+        f!("TAN", 1, 1, MathTrig, S, "TAN(number)", "Tangent of an angle in radians.", tan),
+        f!("ASIN", 1, 1, MathTrig, S, "ASIN(number)", "Arcsine in radians.", asin),
+        f!("ACOS", 1, 1, MathTrig, S, "ACOS(number)", "Arccosine in radians.", acos),
+        f!("ATAN", 1, 1, MathTrig, S, "ATAN(number)", "Arctangent in radians.", atan),
+        f!("ATAN2", 2, 2, MathTrig, S, "ATAN2(x_num, y_num)", "Angle of the point (x, y) from the x-axis in radians.", atan2),
+        f!("SINH", 1, 1, MathTrig, S, "SINH(number)", "Hyperbolic sine.", sinh),
+        f!("COSH", 1, 1, MathTrig, S, "COSH(number)", "Hyperbolic cosine.", cosh),
+        f!("TANH", 1, 1, MathTrig, S, "TANH(number)", "Hyperbolic tangent.", tanh),
+        f!("ASINH", 1, 1, MathTrig, S, "ASINH(number)", "Inverse hyperbolic sine.", asinh),
+        f!("ACOSH", 1, 1, MathTrig, S, "ACOSH(number)", "Inverse hyperbolic cosine.", acosh),
+        f!("ATANH", 1, 1, MathTrig, S, "ATANH(number)", "Inverse hyperbolic tangent.", atanh),
+        f!("COT", 1, 1, MathTrig, S, "COT(number)", "Cotangent of an angle in radians.", cot),
+        f!("COTH", 1, 1, MathTrig, S, "COTH(number)", "Hyperbolic cotangent.", coth),
+        f!("CSC", 1, 1, MathTrig, S, "CSC(number)", "Cosecant of an angle in radians.", csc),
+        f!("CSCH", 1, 1, MathTrig, S, "CSCH(number)", "Hyperbolic cosecant.", csch),
+        f!("SEC", 1, 1, MathTrig, S, "SEC(number)", "Secant of an angle in radians.", sec),
+        f!("SECH", 1, 1, MathTrig, S, "SECH(number)", "Hyperbolic secant.", sech),
+        f!("ACOT", 1, 1, MathTrig, S, "ACOT(number)", "Arccotangent in radians (0 to pi).", acot),
+        f!("ACOTH", 1, 1, MathTrig, S, "ACOTH(number)", "Inverse hyperbolic cotangent.", acoth),
+        f!("DEGREES", 1, 1, MathTrig, S, "DEGREES(angle)", "Converts radians to degrees.", degrees),
+        f!("RADIANS", 1, 1, MathTrig, S, "RADIANS(angle)", "Converts degrees to radians.", radians),
+        f!("ROMAN", 1, 2, MathTrig, S, "ROMAN(number, [form])", "Converts a number to Roman numerals in one of five styles.", roman),
+        f!("ARABIC", 1, 1, MathTrig, S, "ARABIC(text)", "Converts Roman numerals to a number.", arabic),
+        f!("BASE", 2, 3, MathTrig, S, "BASE(number, radix, [min_length])", "Writes a number in another base, padded with zeros.", base),
+        f!("DECIMAL", 2, 2, MathTrig, S, "DECIMAL(text, radix)", "Reads text in a given base as a number.", decimal),
+        f!("MMULT", 2, 2, MathTrig, A, "MMULT(array1, array2)", "Matrix product of two arrays.", mmult),
+        f!("MDETERM", 1, 1, MathTrig, A, "MDETERM(array)", "Determinant of a square matrix.", mdeterm),
+        f!("MINVERSE", 1, 1, MathTrig, A, "MINVERSE(array)", "Inverse of a square matrix.", minverse),
+        f!("MUNIT", 1, 1, MathTrig, S, "MUNIT(dimension)", "Identity matrix of the given size.", munit),
+        f!("SERIESSUM", 4, 4, MathTrig, &[true, true, true, false], "SERIESSUM(x, n, m, coefficients)", "Sum of a power series.", seriessum),
         f!(
             "MULTINOMIAL",
             1,
@@ -1559,16 +839,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Ratio of the factorial of a sum to the product of factorials.",
             multinomial
         ),
-        f!(
-            "SUMIF",
-            2,
-            3,
-            MathTrig,
-            IF2,
-            "SUMIF(range, criteria, [sum_range])",
-            "Adds the cells that meet a condition.",
-            sumif
-        ),
+        f!("SUMIF", 2, 3, MathTrig, IF2, "SUMIF(range, criteria, [sum_range])", "Adds the cells that meet a condition.", sumif),
         f!(
             "SUMIFS",
             3,
@@ -1579,16 +850,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Adds the cells that meet every condition.",
             sumifs
         ),
-        f!(
-            "COUNTIF",
-            2,
-            2,
-            Statistical,
-            NUM_RANGE_REV,
-            "COUNTIF(range, criteria)",
-            "Counts the cells that meet a condition.",
-            countif
-        ),
+        f!("COUNTIF", 2, 2, Statistical, NUM_RANGE_REV, "COUNTIF(range, criteria)", "Counts the cells that meet a condition.", countif),
         f!(
             "COUNTIFS",
             2,

@@ -82,15 +82,7 @@ impl Kanji {
     /// `text` with every ASCII digit written in this style, one for one: 2026 is 二〇二六.
     /// Everything else stays as it is.
     pub fn digits(self, text: &str) -> String {
-        text.chars()
-            .map(|c| {
-                if c.is_ascii_digit() {
-                    self.digit(c as u8 - b'0')
-                } else {
-                    c
-                }
-            })
-            .collect()
+        text.chars().map(|c| if c.is_ascii_digit() { self.digit(c as u8 - b'0') } else { c }).collect()
     }
 
     /// A whole number, given by its ASCII digits, written with units: 1234 is 千二百三十四,
@@ -162,13 +154,8 @@ impl Kanji {
     /// number with a leading zero are written digit by digit (二〇二六, 〇七), any other with
     /// units (十二月二十三日).
     pub fn date_part(self, text: &str) -> String {
-        let by_digit =
-            self == Kanji::Wide || text.len() >= 4 || (text.len() > 1 && text.starts_with('0'));
-        if by_digit {
-            self.digits(text)
-        } else {
-            self.positional(text)
-        }
+        let by_digit = self == Kanji::Wide || text.len() >= 4 || (text.len() > 1 && text.starts_with('0'));
+        if by_digit { self.digits(text) } else { self.positional(text) }
     }
 }
 
@@ -201,26 +188,11 @@ mod tests {
         assert_eq!(Wide.positional("1234"), "千２百３十４");
         assert_eq!(Plain.positional("123456"), "十二万三千四百五十六");
         assert_eq!(Formal.positional("123456"), "壱拾弐萬参阡四百伍拾六");
-        assert_eq!(
-            Plain.positional("987654321"),
-            "九億八千七百六十五万四千三百二十一"
-        );
-        assert_eq!(
-            Formal.positional("987654321"),
-            "九億八阡七百六拾伍萬四阡参百弐拾壱"
-        );
-        assert_eq!(
-            Wide.positional("987654321"),
-            "９億８千７百６十５万４千３百２十１"
-        );
-        assert_eq!(
-            Formal.positional("123456789"),
-            "壱億弐阡参百四拾伍萬六阡七百八拾九"
-        );
-        assert_eq!(
-            Plain.positional("1234567890"),
-            "十二億三千四百五十六万七千八百九十"
-        );
+        assert_eq!(Plain.positional("987654321"), "九億八千七百六十五万四千三百二十一");
+        assert_eq!(Formal.positional("987654321"), "九億八阡七百六拾伍萬四阡参百弐拾壱");
+        assert_eq!(Wide.positional("987654321"), "９億８千７百６十５万４千３百２十１");
+        assert_eq!(Formal.positional("123456789"), "壱億弐阡参百四拾伍萬六阡七百八拾九");
+        assert_eq!(Plain.positional("1234567890"), "十二億三千四百五十六万七千八百九十");
     }
 
     #[test]
@@ -246,15 +218,9 @@ mod tests {
         assert_eq!(Formal.positional("10000000"), "壱阡萬");
         assert_eq!(Wide.positional("10"), "十");
         assert_eq!(Wide.positional("21"), "２十１");
-        assert_eq!(
-            Plain.positional("12345678901234567890"),
-            "千二百三十四京五千六百七十八兆九千十二億三千四百五十六万七千八百九十"
-        );
+        assert_eq!(Plain.positional("12345678901234567890"), "千二百三十四京五千六百七十八兆九千十二億三千四百五十六万七千八百九十");
         // No unit above 京, and no number in what is not one.
-        assert_eq!(
-            Plain.positional("123456789012345678901"),
-            "一二三四五六七八九〇一二三四五六七八九〇一"
-        );
+        assert_eq!(Plain.positional("123456789012345678901"), "一二三四五六七八九〇一二三四五六七八九〇一");
         assert_eq!(Plain.positional("1,234"), "一,二三四");
         assert_eq!(Plain.positional(""), "");
     }

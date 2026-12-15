@@ -22,11 +22,25 @@
 
 use std::collections::HashMap;
 
-use super::{EMU_PX, anchor::Anchor, color::color_of};
+use super::{
+    EMU_PX,
+    anchor::Anchor,
+    color::color_of,
+};
 use crate::{
     structs::{
-        ControlPart, ShapeId, Worksheet,
-        activex_stream::{BACK_STYLE, BOLD, ITALIC, Stream, UNDERLINE, forms_type, split_clsid},
+        ControlPart,
+        ShapeId,
+        Worksheet,
+        activex_stream::{
+            BACK_STYLE,
+            BOLD,
+            ITALIC,
+            Stream,
+            UNDERLINE,
+            forms_type,
+            split_clsid,
+        },
     },
     tree::Element,
     writer::xlsx::vml_drawing,
@@ -43,20 +57,20 @@ pub fn spid_number(s: &str) -> Option<ShapeId> {
 /// A text as a control shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControlText {
-    pub text: String,
-    pub font: Option<String>,
+    pub text:      String,
+    pub font:      Option<String>,
     /// In points.
-    pub size: Option<f64>,
+    pub size:      Option<f64>,
     /// `#RRGGBB`.
-    pub color: Option<String>,
-    pub bold: bool,
-    pub italic: bool,
+    pub color:     Option<String>,
+    pub bold:      bool,
+    pub italic:    bool,
     pub underline: bool,
-    pub strike: bool,
+    pub strike:    bool,
     /// "left", "center", "right".
-    pub align: Option<&'static str>,
+    pub align:     Option<&'static str>,
     /// "top", "center", "bottom".
-    pub valign: Option<&'static str>,
+    pub valign:    Option<&'static str>,
 }
 
 /// What an ActiveX control (`xl/activeX/activeXN.xml` and its persisted
@@ -67,27 +81,27 @@ pub struct ActiveX {
     /// "MorphData" (text box, list and combo boxes, check box, option and
     /// toggle buttons: see `display`), "SpinButton", "ScrollBar"; empty for
     /// another one.
-    pub class: &'static str,
-    pub caption: Option<String>,
-    pub value: Option<String>,
+    pub class:       &'static str,
+    pub caption:     Option<String>,
+    pub value:       Option<String>,
     /// `#RRGGBB`.
-    pub fore: Option<String>,
-    pub back: Option<String>,
+    pub fore:        Option<String>,
+    pub back:        Option<String>,
     /// The back is drawn (BackStyle opaque).
-    pub opaque: bool,
-    pub font: Option<String>,
+    pub opaque:      bool,
+    pub font:        Option<String>,
     /// In points.
-    pub size: Option<f64>,
-    pub bold: bool,
-    pub italic: bool,
-    pub underline: bool,
-    pub align: Option<&'static str>,
+    pub size:        Option<f64>,
+    pub bold:        bool,
+    pub italic:      bool,
+    pub underline:   bool,
+    pub align:       Option<&'static str>,
     /// `MorphData`'s `DisplayStyle` (1 text, 2 list, 3 combo, 4 check box, 5
     /// option button, 6 toggle button, 7 drop-down list).
-    pub display: u8,
-    pub min: i64,
-    pub max: i64,
-    pub position: i64,
+    pub display:     u8,
+    pub min:         i64,
+    pub max:         i64,
+    pub position:    i64,
     /// Orientation: 0 vertical, 1 horizontal.
     pub orientation: i64,
 }
@@ -131,26 +145,26 @@ pub struct Control {
     /// The id of its shape (1025 of `_x0000_s1025`), which the sheet's
     /// `controls`, its VML and the mirror in its drawing share.
     pub shape_id: ShapeId,
-    pub name: String,
+    pub name:     String,
     /// The form control's object type ("Button", "CheckBox", "Radio",
     /// "Drop", "List", "Spin", "Scroll", "Label", "GBox", "EditBox"...),
     /// "ActiveX", or "Pict" for an embedded object.
-    pub kind: String,
-    pub anchor: Option<Anchor>,
+    pub kind:     String,
+    pub anchor:   Option<Anchor>,
     /// The form control's properties (the attributes of `formControlPr`:
     /// `fmlaLink`, `checked`, `val`...).
-    pub props: HashMap<String, String>,
+    pub props:    HashMap<String, String>,
     /// The values of the VML shape's `x:ClientData` (`Checked`, `FmlaLink`,
     /// `FmlaMacro`...).
-    pub client: HashMap<String, String>,
-    pub text: Option<ControlText>,
-    pub activex: Option<ActiveX>,
+    pub client:   HashMap<String, String>,
+    pub text:     Option<ControlText>,
+    pub activex:  Option<ActiveX>,
     /// The picture Excel shows for it (an embedded object's, an ActiveX
     /// control's preview), by the name of its file (`image1.emf`):
     /// [`Worksheet::picture`] gives its data.
-    pub image: Option<String>,
+    pub image:    Option<String>,
     /// Hidden (`visibility:hidden` in VML).
-    pub hidden: bool,
+    pub hidden:   bool,
 }
 
 impl Control {
@@ -376,7 +390,11 @@ fn align_of(s: &str) -> Option<&'static str> {
 /// [`crate::structs::vml::text`]): its lines (`div`), and the font of its
 /// first run.
 fn vml_text(tb: Element<'_>, client: &HashMap<String, String>) -> ControlText {
-    use crate::structs::vml::text::{Piece, Reader, is_spacerun};
+    use crate::structs::vml::text::{
+        Piece,
+        Reader,
+        is_spacerun,
+    };
     // (`run`: in a span of spaces.)
     fn walk(n: Element<'_>, run: bool, r: &mut Reader) {
         fn text(t: &str, run: bool) -> Piece<'_> {
@@ -1032,9 +1050,7 @@ mod tests {
             "ラベル1\nラベル2\nラベル3"
         );
         assert_eq!(
-            read(&div(
-                "a<span\r\n   style='mso-spacerun:yes'>\u{a0} </span>b"
-            )),
+            read(&div("a<span\r\n   style='mso-spacerun:yes'>\u{a0} </span>b")),
             "a  b"
         );
         assert_eq!(

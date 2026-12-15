@@ -14,7 +14,10 @@
     reason = "positions and lengths within a chunk (at most 4098 bytes) fit in 16 bits"
 )]
 
-use super::error::{VbaError, format_err};
+use super::error::{
+    VbaError,
+    format_err,
+};
 
 /// Number of decompressed bytes per chunk.
 const CHUNK_SIZE: usize = 4096;

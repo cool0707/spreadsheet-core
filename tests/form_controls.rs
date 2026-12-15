@@ -6,12 +6,19 @@
 //! They move with rows and columns inserted and removed.
 use std::{
     collections::HashMap,
-    io::{Cursor, Read},
+    io::{
+        Cursor,
+        Read,
+    },
 };
 
 use umya_spreadsheet::{
-    ShapeId, Workbook,
-    drawingml::{controls::Control, package::Package},
+    ShapeId,
+    Workbook,
+    drawingml::{
+        controls::Control,
+        package::Package,
+    },
     helper::rewrite::LineEdit,
     reader,
     tree::Tree,

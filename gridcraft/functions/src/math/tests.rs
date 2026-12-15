@@ -12,79 +12,32 @@ fn ev2(name: &str, x: f64, y: f64) -> Value {
 #[test]
 fn percentof() {
     // SUM(subset) / SUM(all): text, booleans and blanks inside ranges are skipped like SUM.
-    let all = arr(vec![
-        vec![nv(10.0)],
-        vec![nv(30.0)],
-        vec![tv("x")],
-        vec![Value::Empty],
-        vec![nv(60.0)],
-    ]);
+    let all = arr(vec![vec![nv(10.0)], vec![nv(30.0)], vec![tv("x")], vec![Value::Empty], vec![nv(60.0)]]);
     let part = arr(vec![vec![nv(10.0)], vec![nv(30.0)]]);
     close(ev("PERCENTOF", vec![rf(part), rf(all.clone())]), 0.4);
     close(ev("PERCENTOF", vec![n(25.0), n(200.0)]), 0.125);
-    is_err(
-        ev(
-            "PERCENTOF",
-            vec![n(1.0), rf(arr(vec![vec![nv(5.0), nv(-5.0)]]))],
-        ),
-        Div0,
-    );
-    is_err(
-        ev(
-            "PERCENTOF",
-            vec![rf(arr(vec![vec![Value::Error(NA)]])), rf(all)],
-        ),
-        NA,
-    );
+    is_err(ev("PERCENTOF", vec![n(1.0), rf(arr(vec![vec![nv(5.0), nv(-5.0)]]))]), Div0);
+    is_err(ev("PERCENTOF", vec![rf(arr(vec![vec![Value::Error(NA)]])), rf(all)]), NA);
     is_err(ev("PERCENTOF", vec![t("abc"), n(1.0)]), CellError::Value);
 }
 
 #[test]
 fn sums() {
     close(ev("SUM", vec![n(1.0), n(2.0), t("3"), b(true)]), 7.0);
-    let r = arr(vec![vec![
-        nv(1.0),
-        tv("x"),
-        Value::Bool(true),
-        Value::Empty,
-        nv(4.0),
-    ]]);
+    let r = arr(vec![vec![nv(1.0), tv("x"), Value::Bool(true), Value::Empty, nv(4.0)]]);
     close(ev("SUM", vec![rf(r.clone())]), 5.0);
     is_err(ev("SUM", vec![t("abc")]), CellError::Value);
-    is_err(
-        ev(
-            "SUM",
-            vec![rf(arr(vec![vec![nv(1.0), Value::Error(Div0)]]))],
-        ),
-        Div0,
-    );
+    is_err(ev("SUM", vec![rf(arr(vec![vec![nv(1.0), Value::Error(Div0)]]))]), Div0);
     close(ev("SUM", vec![rf(tv("abc"))]), 0.0);
     close(ev("SUMSQ", vec![n(3.0), n(4.0)]), 25.0);
     close(ev("PRODUCT", vec![rf(r), n(2.0)]), 8.0);
     close(ev("PRODUCT", vec![rf(arr(vec![vec![tv("a")]]))]), 0.0);
-    let a1 = arr(vec![
-        vec![nv(3.0), nv(4.0)],
-        vec![nv(8.0), nv(6.0)],
-        vec![nv(1.0), nv(9.0)],
-    ]);
-    let a2 = arr(vec![
-        vec![nv(2.0), nv(7.0)],
-        vec![nv(6.0), nv(7.0)],
-        vec![nv(5.0), nv(3.0)],
-    ]);
+    let a1 = arr(vec![vec![nv(3.0), nv(4.0)], vec![nv(8.0), nv(6.0)], vec![nv(1.0), nv(9.0)]]);
+    let a2 = arr(vec![vec![nv(2.0), nv(7.0)], vec![nv(6.0), nv(7.0)], vec![nv(5.0), nv(3.0)]]);
     close(ev("SUMPRODUCT", vec![rf(a1.clone()), rf(a2)]), 156.0);
     close(ev("SUMPRODUCT", vec![rf(a1.clone())]), 31.0);
-    is_err(
-        ev("SUMPRODUCT", vec![rf(a1), rf(row(&[1.0, 2.0]))]),
-        CellError::Value,
-    );
-    close(
-        ev(
-            "SUMPRODUCT",
-            vec![av(row(&[1.0, 2.0])), av(arr(vec![vec![tv("x"), nv(3.0)]]))],
-        ),
-        6.0,
-    );
+    is_err(ev("SUMPRODUCT", vec![rf(a1), rf(row(&[1.0, 2.0]))]), CellError::Value);
+    close(ev("SUMPRODUCT", vec![av(row(&[1.0, 2.0])), av(arr(vec![vec![tv("x"), nv(3.0)]]))]), 6.0);
     let x = row(&[2.0, 3.0, 9.0, 1.0, 8.0, 7.0, 5.0]);
     let y = row(&[6.0, 5.0, 11.0, 7.0, 5.0, 4.0, 4.0]);
     close(ev("SUMX2MY2", vec![av(x.clone()), av(y.clone())]), -55.0);
@@ -99,20 +52,11 @@ fn sums() {
 fn sumproduct_scalar_arguments() {
     let cases: Vec<(Vec<crate::Arg>, Result<f64, CellError>)> = vec![
         (vec![n(3.0), rf(nv(534.0)), rf(nv(1.1))], Ok(1762.2)),
-        (
-            vec![rf(nv(1.1)), n(3.0), rf(nv(534.0)), rf(nv(1.1))],
-            Ok(1938.42),
-        ),
-        (
-            vec![n(2.0), rf(col(&[1.00001, 2.99999]))],
-            Err(CellError::Value),
-        ),
+        (vec![rf(nv(1.1)), n(3.0), rf(nv(534.0)), rf(nv(1.1))], Ok(1938.42)),
+        (vec![n(2.0), rf(col(&[1.00001, 2.99999]))], Err(CellError::Value)),
         (vec![rf(tv("4")), rf(nv(2.0))], Err(CellError::Value)),
         (vec![t("4"), n(2.0)], Err(CellError::Value)),
-        (
-            vec![rf(nv(3.0)), rf(Value::Error(CellError::Ref))],
-            Err(CellError::Ref),
-        ),
+        (vec![rf(nv(3.0)), rf(Value::Error(CellError::Ref))], Err(CellError::Ref)),
         (vec![av(arr(vec![vec![tv("4")]])), n(2.0)], Ok(0.0)),
     ];
     for (args, want) in cases {
@@ -141,10 +85,7 @@ fn rounding() {
             close(ev2("TRUNC", x, digits), 0.0);
         }
     }
-    assert!(matches!(
-        ev2("ROUNDUP", 1234.0, -309.0),
-        Value::Error(CellError::Num)
-    ));
+    assert!(matches!(ev2("ROUNDUP", 1234.0, -309.0), Value::Error(CellError::Num)));
     close(ev2("ROUNDUP", 0.1 + 0.2, 1.0), 0.3);
     close(ev2("TRUNC", 8.987, 2.0), 8.98);
     close(ev1("TRUNC", -8.9), -8.0);
@@ -298,10 +239,7 @@ fn gcd_and_lcm_reject_negative_fractions_before_truncation() {
             is_err(ev2(name, 0.0, x), Num);
         }
         close(ev2(name, -0.0, 2.0), if name == "GCD" { 2.0 } else { 0.0 });
-        close(
-            ev2(name, 12.9, 18.9),
-            if name == "GCD" { 6.0 } else { 36.0 },
-        );
+        close(ev2(name, 12.9, 18.9), if name == "GCD" { 6.0 } else { 36.0 });
     }
 }
 
@@ -377,11 +315,7 @@ fn roman_forms_two_and_three_match_excel() {
         let m = "M".repeat(thousands);
         for (h, hundreds) in HUNDREDS.iter().enumerate() {
             if h != 4 && h != 9 {
-                cases.push((
-                    thousands * 1000 + h * 100 + 99,
-                    2.0,
-                    format!("{m}{hundreds}IC"),
-                ));
+                cases.push((thousands * 1000 + h * 100 + 99, 2.0, format!("{m}{hundreds}IC")));
             }
         }
         for (o, ones) in ONES.iter().enumerate() {
@@ -409,32 +343,17 @@ fn roman_forms_two_and_three_match_excel() {
 
 #[test]
 fn minverse_scale_relative() {
-    let big = ev(
-        "MINVERSE",
-        vec![av(arr(vec![
-            vec![nv(1e20), nv(0.0)],
-            vec![nv(0.0), nv(1e20)],
-        ]))],
-    );
+    let big = ev("MINVERSE", vec![av(arr(vec![vec![nv(1e20), nv(0.0)], vec![nv(0.0), nv(1e20)]]))]);
     let r = rows_of(&big);
     close_tol(r[0][0].clone(), 1e-20, 1e-25);
     close_tol(r[1][1].clone(), 1e-20, 1e-25);
-    let small = ev(
-        "MINVERSE",
-        vec![av(arr(vec![
-            vec![nv(1e-20), nv(0.0)],
-            vec![nv(0.0), nv(1e-20)],
-        ]))],
-    );
+    let small = ev("MINVERSE", vec![av(arr(vec![vec![nv(1e-20), nv(0.0)], vec![nv(0.0), nv(1e-20)]]))]);
     let r = rows_of(&small);
     close_tol(r[0][0].clone(), 1e20, 1e10);
 }
 
 fn minverse_numbers(m: &[f64], n: usize) -> Vec<f64> {
-    let grid = arr(m
-        .chunks(n)
-        .map(|r| r.iter().map(|&x| nv(x)).collect())
-        .collect());
+    let grid = arr(m.chunks(n).map(|r| r.iter().map(|&x| nv(x)).collect()).collect());
     rows_of(&ev("MINVERSE", vec![av(grid)]))
         .concat()
         .iter()
@@ -486,10 +405,7 @@ fn minverse_sparse_times_matrix_is_identity() {
             m[i * n + (i + n / 2) % n] = 2.0 + next().abs();
         }
         for _ in 0..n / 2 {
-            let (i, j) = (
-                (next().abs() * 1e3) as usize % n,
-                (next().abs() * 1e3) as usize % n,
-            );
+            let (i, j) = ((next().abs() * 1e3) as usize % n, (next().abs() * 1e3) as usize % n);
             m[i * n + j] += next() * 0.02;
         }
         assert_inverse(&m, n);
@@ -500,21 +416,13 @@ fn minverse_sparse_times_matrix_is_identity() {
 fn minverse_tiny_pivot_keeps_unrelated_entries() {
     // The pivot 1E-309 overflows its own inverse entry (#NUM!), but a zero factor must not
     // multiply that infinity (0 * inf = NaN): every other entry stays a finite number.
-    let tiny = arr(vec![
-        vec![nv(2.0), nv(0.0), nv(0.0)],
-        vec![nv(0.0), nv(1e-309), nv(0.0)],
-        vec![nv(0.0), nv(0.0), nv(4.0)],
-    ]);
+    let tiny = arr(vec![vec![nv(2.0), nv(0.0), nv(0.0)], vec![nv(0.0), nv(1e-309), nv(0.0)], vec![nv(0.0), nv(0.0), nv(4.0)]]);
     let r = rows_of(&ev("MINVERSE", vec![av(tiny)]));
     assert_eq!(r[0], vec![nv(0.5), nv(0.0), nv(0.0)]);
     assert_eq!(r[1], vec![nv(0.0), Value::Error(Num), nv(0.0)]);
     assert_eq!(r[2], vec![nv(0.0), nv(0.0), nv(0.25)]);
     // Same with a non-zero entry next to the tiny pivot: the entries it does not touch stay finite.
-    let mixed = arr(vec![
-        vec![nv(2.0), nv(0.0), nv(1.0)],
-        vec![nv(0.0), nv(1e-309), nv(0.0)],
-        vec![nv(0.0), nv(0.0), nv(4.0)],
-    ]);
+    let mixed = arr(vec![vec![nv(2.0), nv(0.0), nv(1.0)], vec![nv(0.0), nv(1e-309), nv(0.0)], vec![nv(0.0), nv(0.0), nv(4.0)]]);
     let r = rows_of(&ev("MINVERSE", vec![av(mixed)]));
     assert_eq!(r[0], vec![nv(0.5), nv(0.0), nv(-0.125)]);
     assert_eq!(r[1], vec![nv(0.0), Value::Error(Num), nv(0.0)]);
@@ -533,34 +441,18 @@ fn minverse_diagonal_skips_off_diagonal_factors() {
     assert!((0..n).all(|i| inv[i * n + i] == 1.0 / (1.0 + i as f64)));
     assert_eq!(inv.iter().filter(|&&x| x != 0.0).count(), n);
     // One forward line and n backward lines per inverse column, with no off-diagonal factors.
-    assert_eq!(
-        matrix::FACTOR_VISITS.with(std::cell::Cell::get),
-        (n + n * n, 0)
-    );
+    assert_eq!(matrix::FACTOR_VISITS.with(std::cell::Cell::get), (n + n * n, 0));
 }
 
 #[test]
 fn matrices() {
     let a = arr(vec![vec![nv(1.0), nv(2.0)], vec![nv(3.0), nv(4.0)]]);
     let b2 = arr(vec![vec![nv(5.0), nv(6.0)], vec![nv(7.0), nv(8.0)]]);
-    assert_eq!(
-        rows_of(&ev("MMULT", vec![av(a.clone()), av(b2)])),
-        vec![vec![nv(19.0), nv(22.0)], vec![nv(43.0), nv(50.0)]]
-    );
-    is_err(
-        ev("MMULT", vec![av(a.clone()), av(row(&[1.0, 2.0]))]),
-        CellError::Value,
-    );
-    is_err(
-        ev("MMULT", vec![av(arr(vec![vec![tv("x")]])), av(row(&[1.0]))]),
-        CellError::Value,
-    );
+    assert_eq!(rows_of(&ev("MMULT", vec![av(a.clone()), av(b2)])), vec![vec![nv(19.0), nv(22.0)], vec![nv(43.0), nv(50.0)]]);
+    is_err(ev("MMULT", vec![av(a.clone()), av(row(&[1.0, 2.0]))]), CellError::Value);
+    is_err(ev("MMULT", vec![av(arr(vec![vec![tv("x")]])), av(row(&[1.0]))]), CellError::Value);
     close(ev("MDETERM", vec![av(a.clone())]), -2.0);
-    let m3 = arr(vec![
-        vec![nv(3.0), nv(6.0), nv(1.0)],
-        vec![nv(1.0), nv(1.0), nv(0.0)],
-        vec![nv(3.0), nv(10.0), nv(2.0)],
-    ]);
+    let m3 = arr(vec![vec![nv(3.0), nv(6.0), nv(1.0)], vec![nv(1.0), nv(1.0), nv(0.0)], vec![nv(3.0), nv(10.0), nv(2.0)]]);
     close(ev("MDETERM", vec![av(m3)]), 1.0);
     let m4 = arr(vec![
         vec![nv(1.0), nv(3.0), nv(8.0), nv(5.0)],
@@ -570,94 +462,39 @@ fn matrices() {
     ]);
     close(ev("MDETERM", vec![av(m4)]), 88.0);
     is_err(ev("MDETERM", vec![av(row(&[1.0, 2.0]))]), CellError::Value);
-    let inv = ev(
-        "MINVERSE",
-        vec![av(arr(vec![
-            vec![nv(4.0), nv(-1.0)],
-            vec![nv(2.0), nv(0.0)],
-        ]))],
-    );
+    let inv = ev("MINVERSE", vec![av(arr(vec![vec![nv(4.0), nv(-1.0)], vec![nv(2.0), nv(0.0)]]))]);
     let r = rows_of(&inv);
     close(r[0][0].clone(), 0.0);
     close(r[0][1].clone(), 0.5);
     close(r[1][0].clone(), -1.0);
     close(r[1][1].clone(), 2.0);
-    is_err(
-        ev(
-            "MINVERSE",
-            vec![av(arr(vec![
-                vec![nv(1.0), nv(2.0)],
-                vec![nv(2.0), nv(4.0)],
-            ]))],
-        ),
-        Num,
-    );
+    is_err(ev("MINVERSE", vec![av(arr(vec![vec![nv(1.0), nv(2.0)], vec![nv(2.0), nv(4.0)]]))]), Num);
     // MINVERSE matches Excel 365: only an exactly zero pivot is singular (#NUM!).
-    is_err(
-        ev(
-            "MINVERSE",
-            vec![av(arr(vec![
-                vec![nv(1.0), nv(2.0)],
-                vec![nv(0.0), nv(0.0)],
-            ]))],
-        ),
-        Num,
-    );
-    let r = rows_of(&ev(
-        "MINVERSE",
-        vec![av(arr(vec![
-            vec![nv(1.0), nv(0.0)],
-            vec![nv(0.0), nv(1e-16)],
-        ]))],
-    ));
+    is_err(ev("MINVERSE", vec![av(arr(vec![vec![nv(1.0), nv(2.0)], vec![nv(0.0), nv(0.0)]]))]), Num);
+    let r = rows_of(&ev("MINVERSE", vec![av(arr(vec![vec![nv(1.0), nv(0.0)], vec![nv(0.0), nv(1e-16)]]))]));
     assert_eq!(r, vec![vec![nv(1.0), nv(0.0)], vec![nv(0.0), nv(1e16)]]);
-    let r = rows_of(&ev(
-        "MINVERSE",
-        vec![av(arr(vec![
-            vec![nv(4e8), nv(2.0)],
-            vec![nv(2.0), nv(3e-8)],
-        ]))],
-    ));
-    let Value::Number(x) = r[0][0] else {
-        panic!("not a number: {:?}", r[0][0])
-    };
+    let r = rows_of(&ev("MINVERSE", vec![av(arr(vec![vec![nv(4e8), nv(2.0)], vec![nv(2.0), nv(3e-8)]]))]));
+    let Value::Number(x) = r[0][0] else { panic!("not a number: {:?}", r[0][0]) };
     assert!((x - 3.75e-9).abs() <= 3.75e-9 * 1e-9, "{x}");
     close(r[0][1].clone(), -0.25);
     close(r[1][0].clone(), -0.25);
     close(r[1][1].clone(), 5e7);
     // Excel returns a huge inverse for this matrix, not #NUM!. Excel shows these values rounded
     // to 2 to 5 significant digits, so they are compared to a relative 1e-3.
-    let nine = arr(vec![
-        vec![nv(1.0), nv(2.0), nv(3.0)],
-        vec![nv(4.0), nv(5.0), nv(6.0)],
-        vec![nv(7.0), nv(8.0), nv(9.0)],
-    ]);
+    let nine = arr(vec![vec![nv(1.0), nv(2.0), nv(3.0)], vec![nv(4.0), nv(5.0), nv(6.0)], vec![nv(7.0), nv(8.0), nv(9.0)]]);
     let r = rows_of(&ev("MINVERSE", vec![av(nine)]));
-    let excel = [
-        [-4.5036e15, 9.01e15, -4.5e15],
-        [9.0072e15, -1.8e16, 9.01e15],
-        [-4.5036e15, 9.01e15, -4.5e15],
-    ];
+    let excel = [[-4.5036e15, 9.01e15, -4.5e15], [9.0072e15, -1.8e16, 9.01e15], [-4.5036e15, 9.01e15, -4.5e15]];
     for (row, want) in r.iter().zip(excel) {
         for (got, w) in row.iter().zip(want) {
-            let Value::Number(g) = got else {
-                panic!("not a number: {got:?}")
-            };
+            let Value::Number(g) = got else { panic!("not a number: {got:?}") };
             assert!((g - w).abs() <= w.abs() * 1e-3, "{g} vs {w}");
         }
     }
-    assert_eq!(
-        rows_of(&ev1("MUNIT", 2.0)),
-        vec![vec![nv(1.0), nv(0.0)], vec![nv(0.0), nv(1.0)]]
-    );
+    assert_eq!(rows_of(&ev1("MUNIT", 2.0)), vec![vec![nv(1.0), nv(0.0)], vec![nv(0.0), nv(1.0)]]);
     is_err(ev1("MUNIT", 0.0), CellError::Value);
     is_err(ev1("MUNIT", 1e6), Num);
     let coeffs = row(&[1.0, -0.5, 1.0 / 24.0, -1.0 / 720.0]);
-    close_tol(
-        ev("SERIESSUM", vec![n(PI / 4.0), n(0.0), n(2.0), av(coeffs)]),
-        0.707_103_214_823,
-        1e-9,
-    );
+    close_tol(ev("SERIESSUM", vec![n(PI / 4.0), n(0.0), n(2.0), av(coeffs)]), 0.707_103_214_823, 1e-9);
 }
 
 #[test]
@@ -671,9 +508,7 @@ fn random() {
     }
     let spec = crate::lookup("RANDBETWEEN").unwrap();
     for _ in 0..50 {
-        let x = crate::call(spec, &[n(1.0), n(6.0)], &mut ctx)
-            .as_f64()
-            .unwrap();
+        let x = crate::call(spec, &[n(1.0), n(6.0)], &mut ctx).as_f64().unwrap();
         assert!((1.0..=6.0).contains(&x) && x.fract() == 0.0);
     }
     is_err(ev2("RANDBETWEEN", 5.0, 1.0), Num);
@@ -681,29 +516,14 @@ fn random() {
 
 #[test]
 fn lifting() {
-    assert_eq!(
-        rows_of(&ev("ABS", vec![av(row(&[-1.0, 2.0, -3.0]))])),
-        vec![vec![nv(1.0), nv(2.0), nv(3.0)]]
-    );
+    assert_eq!(rows_of(&ev("ABS", vec![av(row(&[-1.0, 2.0, -3.0]))])), vec![vec![nv(1.0), nv(2.0), nv(3.0)]]);
     let v = ev("POWER", vec![av(col(&[1.0, 2.0])), av(row(&[2.0, 3.0]))]);
-    assert_eq!(
-        rows_of(&v),
-        vec![vec![nv(1.0), nv(1.0)], vec![nv(4.0), nv(8.0)]]
-    );
-    close(
-        ev("ROUND", vec![av(arr(vec![vec![nv(1.25)]])), n(1.0)]),
-        1.3,
-    );
+    assert_eq!(rows_of(&v), vec![vec![nv(1.0), nv(1.0)], vec![nv(4.0), nv(8.0)]]);
+    close(ev("ROUND", vec![av(arr(vec![vec![nv(1.25)]])), n(1.0)]), 1.3);
 }
 
 fn data() -> (Value, Value) {
-    let names = arr(vec![
-        vec![tv("apple")],
-        vec![tv("banana")],
-        vec![tv("Apple")],
-        vec![Value::Empty],
-        vec![tv("cherry")],
-    ]);
+    let names = arr(vec![vec![tv("apple")], vec![tv("banana")], vec![tv("Apple")], vec![Value::Empty], vec![tv("cherry")]]);
     let qty = col(&[10.0, 20.0, 30.0, 40.0, 50.0]);
     (names, qty)
 }
@@ -717,98 +537,22 @@ fn criteria_functions() {
     close(ev("COUNTIF", vec![rf(names.clone()), t("")]), 1.0);
     close(ev("COUNTIF", vec![rf(qty.clone()), t(">20")]), 3.0);
     close(ev("COUNTIF", vec![rf(qty.clone()), n(30.0)]), 1.0);
-    let multi = ev(
-        "COUNTIF",
-        vec![
-            rf(names.clone()),
-            av(arr(vec![vec![tv("apple"), tv("cherry")]])),
-        ],
-    );
+    let multi = ev("COUNTIF", vec![rf(names.clone()), av(arr(vec![vec![tv("apple"), tv("cherry")]]))]);
     assert_eq!(rows_of(&multi), vec![vec![nv(2.0), nv(1.0)]]);
-    close(
-        ev(
-            "SUMIF",
-            vec![rf(names.clone()), t("apple"), rf(qty.clone())],
-        ),
-        40.0,
-    );
+    close(ev("SUMIF", vec![rf(names.clone()), t("apple"), rf(qty.clone())]), 40.0);
     close(ev("SUMIF", vec![rf(qty.clone()), t(">=30")]), 120.0);
-    close(
-        ev(
-            "SUMIF",
-            vec![rf(names.clone()), t("?????"), rf(col(&[1.0]))],
-        ),
-        1.0,
-    );
+    close(ev("SUMIF", vec![rf(names.clone()), t("?????"), rf(col(&[1.0]))]), 1.0);
     close(ev("AVERAGEIF", vec![rf(qty.clone()), t(">20")]), 40.0);
     is_err(ev("AVERAGEIF", vec![rf(qty.clone()), t(">100")]), Div0);
-    close(
-        ev(
-            "SUMIFS",
-            vec![
-                rf(qty.clone()),
-                rf(names.clone()),
-                t("apple"),
-                rf(qty.clone()),
-                t(">15"),
-            ],
-        ),
-        30.0,
-    );
-    close(
-        ev(
-            "COUNTIFS",
-            vec![rf(names.clone()), t("*a*"), rf(qty.clone()), t("<25")],
-        ),
-        2.0,
-    );
-    close(
-        ev(
-            "AVERAGEIFS",
-            vec![rf(qty.clone()), rf(names.clone()), t("<>banana")],
-        ),
-        32.5,
-    );
-    close(
-        ev(
-            "MAXIFS",
-            vec![rf(qty.clone()), rf(names.clone()), t("apple")],
-        ),
-        30.0,
-    );
-    close(
-        ev(
-            "MINIFS",
-            vec![rf(qty.clone()), rf(names.clone()), t("apple")],
-        ),
-        10.0,
-    );
-    close(
-        ev("MAXIFS", vec![rf(qty.clone()), rf(names.clone()), t("zzz")]),
-        0.0,
-    );
-    is_err(
-        ev(
-            "SUMIFS",
-            vec![rf(qty.clone()), rf(row(&[1.0, 2.0])), t("1")],
-        ),
-        CellError::Value,
-    );
-    is_err(
-        ev("COUNTIFS", vec![rf(qty.clone()), t(">1"), rf(qty)]),
-        CellError::Value,
-    );
-    is_err(
-        ev(
-            "SUMIF",
-            vec![
-                rf(col(&[1.0, 2.0])),
-                t(">0"),
-                rf(arr(vec![vec![Value::Error(NA)], vec![nv(1.0)]])),
-            ],
-        ),
-        NA,
-    );
+    close(ev("SUMIFS", vec![rf(qty.clone()), rf(names.clone()), t("apple"), rf(qty.clone()), t(">15")]), 30.0);
+    close(ev("COUNTIFS", vec![rf(names.clone()), t("*a*"), rf(qty.clone()), t("<25")]), 2.0);
+    close(ev("AVERAGEIFS", vec![rf(qty.clone()), rf(names.clone()), t("<>banana")]), 32.5);
+    close(ev("MAXIFS", vec![rf(qty.clone()), rf(names.clone()), t("apple")]), 30.0);
+    close(ev("MINIFS", vec![rf(qty.clone()), rf(names.clone()), t("apple")]), 10.0);
+    close(ev("MAXIFS", vec![rf(qty.clone()), rf(names.clone()), t("zzz")]), 0.0);
+    is_err(ev("SUMIFS", vec![rf(qty.clone()), rf(row(&[1.0, 2.0])), t("1")]), CellError::Value);
+    is_err(ev("COUNTIFS", vec![rf(qty.clone()), t(">1"), rf(qty)]), CellError::Value);
+    is_err(ev("SUMIF", vec![rf(col(&[1.0, 2.0])), t(">0"), rf(arr(vec![vec![Value::Error(NA)], vec![nv(1.0)]]))]), NA);
 }
 
 #[test]
@@ -818,84 +562,18 @@ fn criteria_over_255_chars_are_value_errors_with_one_pair_and_truncated_with_mor
     let cells = arr(vec![vec![tv(&ok)], vec![tv(&long)]]);
     let qty = col(&[1.0, 2.0]);
     close(ev("COUNTIF", vec![rf(cells.clone()), t(&ok)]), 1.0);
-    is_err(
-        ev("COUNTIF", vec![rf(cells.clone()), t(&long)]),
-        CellError::Value,
-    );
-    close(
-        ev("SUMIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&ok)]),
-        1.0,
-    );
-    is_err(
-        ev("SUMIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&long)]),
-        CellError::Value,
-    );
-    is_err(
-        ev("COUNTIFS", vec![rf(cells.clone()), t(&long)]),
-        CellError::Value,
-    );
+    is_err(ev("COUNTIF", vec![rf(cells.clone()), t(&long)]), CellError::Value);
+    close(ev("SUMIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&ok)]), 1.0);
+    is_err(ev("SUMIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&long)]), CellError::Value);
+    is_err(ev("COUNTIFS", vec![rf(cells.clone()), t(&long)]), CellError::Value);
     // With two or more pairs Excel matches the first 255 characters: the 255-character cell
     // (quantity 1), not the 256-character one (quantity 2). Checked on Excel 2016 and 365.
     let over = format!("{ok}y");
-    close(
-        ev(
-            "COUNTIFS",
-            vec![rf(cells.clone()), t(&long), rf(qty.clone()), t(">0")],
-        ),
-        1.0,
-    );
-    close(
-        ev(
-            "SUMIFS",
-            vec![
-                rf(qty.clone()),
-                rf(cells.clone()),
-                t(&long),
-                rf(qty.clone()),
-                t(">0"),
-            ],
-        ),
-        1.0,
-    );
-    close(
-        ev(
-            "SUMIFS",
-            vec![
-                rf(qty.clone()),
-                rf(qty.clone()),
-                t(">0"),
-                rf(cells.clone()),
-                t(&over),
-            ],
-        ),
-        1.0,
-    );
-    close(
-        ev(
-            "AVERAGEIFS",
-            vec![
-                rf(qty.clone()),
-                rf(cells.clone()),
-                t(&long),
-                rf(qty.clone()),
-                t(">0"),
-            ],
-        ),
-        1.0,
-    );
-    close(
-        ev(
-            "MAXIFS",
-            vec![
-                rf(qty.clone()),
-                rf(cells.clone()),
-                t(&"x".repeat(300)),
-                rf(qty),
-                t(">0"),
-            ],
-        ),
-        1.0,
-    );
+    close(ev("COUNTIFS", vec![rf(cells.clone()), t(&long), rf(qty.clone()), t(">0")]), 1.0);
+    close(ev("SUMIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&long), rf(qty.clone()), t(">0")]), 1.0);
+    close(ev("SUMIFS", vec![rf(qty.clone()), rf(qty.clone()), t(">0"), rf(cells.clone()), t(&over)]), 1.0);
+    close(ev("AVERAGEIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&long), rf(qty.clone()), t(">0")]), 1.0);
+    close(ev("MAXIFS", vec![rf(qty.clone()), rf(cells.clone()), t(&"x".repeat(300)), rf(qty), t(">0")]), 1.0);
 }
 
 #[test]
@@ -903,39 +581,17 @@ fn criteria_over_255_utf16_units_follow_excel() {
     // The tester's sheet, identical on Excel 2016 and Microsoft 365: A1:A6 hold these
     // strings, B is the row number, and each row uses its own string as the criterion.
     let e = "😀";
-    let strings = [
-        e.repeat(127),
-        e.repeat(128),
-        format!("{}{e}", "a".repeat(254)),
-        format!("{}{e}", "a".repeat(253)),
-        e.repeat(200),
-        "я".repeat(256),
-    ];
+    let strings =
+        [e.repeat(127), e.repeat(128), format!("{}{e}", "a".repeat(254)), format!("{}{e}", "a".repeat(253)), e.repeat(200), "я".repeat(256)];
     let cells = arr(strings.iter().map(|s| vec![tv(s)]).collect());
     let rows = col(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
     // COUNTIF, SUMIF, COUNTIFS with one pair, SUMIFS with a second pair `B,">0"`.
-    let expected: [Option<[f64; 4]>; 6] = [
-        Some([1.0, 1.0, 1.0, 1.0]),
-        None,
-        None,
-        Some([1.0, 4.0, 1.0, 4.0]),
-        None,
-        None,
-    ];
+    let expected: [Option<[f64; 4]>; 6] = [Some([1.0, 1.0, 1.0, 1.0]), None, None, Some([1.0, 4.0, 1.0, 4.0]), None, None];
     for (s, want) in strings.iter().zip(expected) {
         let countif = ev("COUNTIF", vec![rf(cells.clone()), t(s)]);
         let sumif = ev("SUMIF", vec![rf(cells.clone()), t(s), rf(rows.clone())]);
         let countifs = ev("COUNTIFS", vec![rf(cells.clone()), t(s)]);
-        let sumifs = ev(
-            "SUMIFS",
-            vec![
-                rf(rows.clone()),
-                rf(cells.clone()),
-                t(s),
-                rf(rows.clone()),
-                t(">0"),
-            ],
-        );
+        let sumifs = ev("SUMIFS", vec![rf(rows.clone()), rf(cells.clone()), t(s), rf(rows.clone()), t(">0")]);
         match want {
             Some([a, b, c, d]) => {
                 close(countif, a);
@@ -958,25 +614,9 @@ fn criteria_over_255_utf16_units_follow_excel() {
 #[test]
 fn criteria_cut_inside_a_surrogate_pair() {
     let e = "😀";
-    let cells = arr(vec![
-        vec![tv(&e.repeat(127))],
-        vec![tv(&e.repeat(128))],
-        vec![tv("zzz")],
-        vec![Value::Empty],
-    ]);
+    let cells = arr(vec![vec![tv(&e.repeat(127))], vec![tv(&e.repeat(128))], vec![tv("zzz")], vec![Value::Empty]]);
     let rows = col(&[1.0, 2.0, 3.0, 4.0]);
-    let sumifs = |crit: String| {
-        ev(
-            "SUMIFS",
-            vec![
-                rf(rows.clone()),
-                rf(cells.clone()),
-                t(&crit),
-                rf(rows.clone()),
-                t(">0"),
-            ],
-        )
-    };
+    let sumifs = |crit: String| ev("SUMIFS", vec![rf(rows.clone()), rf(cells.clone()), t(&crit), rf(rows.clone()), t(">0")]);
     // "=" + 😀×128 is 257 units: the cut after 255 keeps "=" and 127 whole emoji.
     close(sumifs(format!("={}", e.repeat(128))), 1.0);
     // With a two-unit prefix the cut keeps 126 emoji and half of the 127th. Such a criterion

@@ -4,14 +4,27 @@ use std::io::Cursor;
 use quick_xml::Writer;
 
 use super::{
-    AbsoluteAnchor, AlternateContent, AnchorParts, ConnectionShape, DrawingAnchor, OneCellAnchor,
-    Picture, Shape, TwoCellAnchor,
+    AbsoluteAnchor,
+    AlternateContent,
+    AnchorParts,
+    ConnectionShape,
+    DrawingAnchor,
+    OneCellAnchor,
+    Picture,
+    Shape,
+    TwoCellAnchor,
 };
 use crate::{
-    helper::const_str::{DRAWINGML_MAIN_NS, SHEET_DRAWING_NS},
+    helper::const_str::{
+        DRAWINGML_MAIN_NS,
+        SHEET_DRAWING_NS,
+    },
     structs::XlsxError,
     writer::{
-        driver::{write_end_tag, write_start_tag},
+        driver::{
+            write_end_tag,
+            write_start_tag,
+        },
         relationships::PartRelationships,
     },
 };

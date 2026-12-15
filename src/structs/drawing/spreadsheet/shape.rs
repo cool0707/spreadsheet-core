@@ -2,38 +2,55 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use super::{
-    super::super::Anchor, NonVisualShapeProperties, ShapeProperties, ShapeStyle, TextBody,
+    super::super::Anchor,
+    NonVisualShapeProperties,
+    ShapeProperties,
+    ShapeStyle,
+    TextBody,
 };
 use crate::{
-    reader::driver::{get_attribute, xml_read_loop},
-    structs::{Relationships, StringValue},
-    writer::driver::{write_end_tag, write_start_tag},
+    reader::driver::{
+        get_attribute,
+        xml_read_loop,
+    },
+    structs::{
+        Relationships,
+        StringValue,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Shape {
-    anchor: Anchor,
+    anchor:                      Anchor,
     non_visual_shape_properties: NonVisualShapeProperties,
-    shape_properties: ShapeProperties,
-    shape_style: Option<Box<ShapeStyle>>,
-    text_body: Option<Box<TextBody>>,
-    r#macro: StringValue,
+    shape_properties:            ShapeProperties,
+    shape_style:                 Option<Box<ShapeStyle>>,
+    text_body:                   Option<Box<TextBody>>,
+    r#macro:                     StringValue,
     /// The cell (or name) its text is that of: `textlink`.
-    text_link: Option<Box<str>>,
+    text_link:                   Option<Box<str>>,
     /// Whether its text is locked with the sheet: `fLocksText` (default
     /// true).
-    locks_text: Option<bool>,
+    locks_text:                  Option<bool>,
     /// Read from a file: the attributes it did not have are not written
     /// (a new one is written with `macro=""` and `textlink=""`, as Excel
     /// does).
-    read: bool,
+    read:                        bool,
     /// Other attributes (`fPublished`).
-    unknown: crate::tree::Unknown,
+    unknown:                     crate::tree::Unknown,
 }
 
 fn unescaped(value: String) -> Box<str> {

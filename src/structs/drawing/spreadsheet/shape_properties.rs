@@ -2,38 +2,62 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use super::super::{
-    BlipFill, EffectList, ExtensionList, NoFill, Outline, PresetGeometry, SolidFill, Transform2D,
+    BlipFill,
+    EffectList,
+    ExtensionList,
+    NoFill,
+    Outline,
+    PresetGeometry,
+    SolidFill,
+    Transform2D,
 };
 use crate::{
     EnumValue,
-    drawing::{BlackWhiteModeValues, GradientFill},
-    reader::driver::{get_attribute, set_string_from_xml, xml_read_loop},
+    drawing::{
+        BlackWhiteModeValues,
+        GradientFill,
+    },
+    reader::driver::{
+        get_attribute,
+        set_string_from_xml,
+        xml_read_loop,
+    },
     structs::Relationships,
-    tree::{Unknown, UnknownReader},
-    writer::driver::{write_end_tag, write_start_tag},
+    tree::{
+        Unknown,
+        UnknownReader,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct ShapeProperties {
-    transform2d: Option<Box<Transform2D>>,
-    preset_geometry: PresetGeometry,
-    blip_fill: Option<Box<BlipFill>>,
-    solid_fill: Option<Box<SolidFill>>,
-    gradient_fill: Option<Box<GradientFill>>,
-    outline: Option<Box<Outline>>,
-    effect_list: Option<Box<EffectList>>,
-    no_fill: Option<NoFill>,
-    extension_list: Option<ExtensionList>,
+    transform2d:      Option<Box<Transform2D>>,
+    preset_geometry:  PresetGeometry,
+    blip_fill:        Option<Box<BlipFill>>,
+    solid_fill:       Option<Box<SolidFill>>,
+    gradient_fill:    Option<Box<GradientFill>>,
+    outline:          Option<Box<Outline>>,
+    effect_list:      Option<Box<EffectList>>,
+    no_fill:          Option<NoFill>,
+    extension_list:   Option<ExtensionList>,
     black_white_mode: EnumValue<BlackWhiteModeValues>,
     /// The children the struct does not model (`a:custGeom`, the path of a
     /// freeform; `a:pattFill`, `a:grpFill`, `a:scene3d`, `a:sp3d`,
     /// `a:effectDag`, what is in `a:extLst`), as read.
-    unknown: Unknown,
+    unknown:          Unknown,
 }
 impl ShapeProperties {
     #[inline]

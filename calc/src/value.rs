@@ -36,11 +36,7 @@ pub fn value_of(c: &Cell) -> Value {
         CellRawValue::String(s) => Value::Text(s.clone()),
         other => {
             let s = other.to_string();
-            if s.is_empty() && !c.is_formula() {
-                Value::Empty
-            } else {
-                Value::text(s)
-            }
+            if s.is_empty() && !c.is_formula() { Value::Empty } else { Value::text(s) }
         }
     }
 }

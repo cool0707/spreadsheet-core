@@ -4,11 +4,24 @@
 
 use std::io::Cursor;
 
-use quick_xml::{Reader, Writer, events::BytesStart};
+use quick_xml::{
+    Reader,
+    Writer,
+    events::BytesStart,
+};
 
-use super::{ClientData, ConnectionShape, GroupShape, Picture, Shape};
+use super::{
+    ClientData,
+    ConnectionShape,
+    GroupShape,
+    Picture,
+    Shape,
+};
 use crate::{
-    structs::{MediaObject, Relationships},
+    structs::{
+        MediaObject,
+        Relationships,
+    },
     tree::Tree,
     writer::driver::write_start_tag,
 };
@@ -16,18 +29,18 @@ use crate::{
 /// The object of an anchor (one of them), and its client data.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct AnchorContent {
-    pub(crate) group_shape: Option<Box<GroupShape>>,
+    pub(crate) group_shape:      Option<Box<GroupShape>>,
     /// A chart's frame (of an anchor of two cells: those of the others are
     /// in `other`).
-    pub(crate) shape: Option<Box<Shape>>,
+    pub(crate) shape:            Option<Box<Shape>>,
     pub(crate) connection_shape: Option<Box<ConnectionShape>>,
-    pub(crate) picture: Option<Box<Picture>>,
+    pub(crate) picture:          Option<Box<Picture>>,
     /// An object the model does not read, as read: a frame of another kind
     /// than a chart (a `SmartArt` diagram...), a part of ink
     /// (`xdr14:contentPart`). What refers to a relationship in it refers to
     /// those the anchor keeps (`AnchorParts`).
-    pub(crate) other: Option<Box<Tree>>,
-    pub(crate) client_data: ClientData,
+    pub(crate) other:            Option<Box<Tree>>,
+    pub(crate) client_data:      ClientData,
 }
 
 impl AnchorContent {

@@ -2,12 +2,19 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use crate::{
-    reader::driver::{get_attribute, xml_read_loop},
+    reader::driver::{
+        get_attribute,
+        xml_read_loop,
+    },
     structs::StringValue,
     writer::driver::write_start_tag,
 };
@@ -15,7 +22,7 @@ use crate::{
 #[derive(Clone, Default, Debug)]
 pub struct TailEnd {
     t_type: StringValue,
-    width: StringValue,
+    width:  StringValue,
     length: StringValue,
 }
 

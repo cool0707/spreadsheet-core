@@ -30,9 +30,7 @@ pub const MAX_COLS: u32 = 16_384;
 pub const MAX_CELL_CHARS: u32 = 32_767;
 
 /// A cell position (0-based).
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default)]
 pub struct CellRef {
     pub row: u32,
     pub col: u32,
@@ -53,20 +51,12 @@ impl CellRef {
     pub fn offset(&self, dr: i64, dc: i64) -> Option<CellRef> {
         let r = (self.row as i64).checked_add(dr)?;
         let c = (self.col as i64).checked_add(dc)?;
-        if (0..MAX_ROWS as i64).contains(&r) && (0..MAX_COLS as i64).contains(&c) {
-            Some(CellRef::new(r as u32, c as u32))
-        } else {
-            None
-        }
+        if (0..MAX_ROWS as i64).contains(&r) && (0..MAX_COLS as i64).contains(&c) { Some(CellRef::new(r as u32, c as u32)) } else { None }
     }
     /// Moved by `(dr, dc)` and clamped to the sheet.
     pub fn offset_clamped(&self, dr: i64, dc: i64) -> CellRef {
-        let r = (self.row as i64)
-            .saturating_add(dr)
-            .clamp(0, MAX_ROWS as i64 - 1);
-        let c = (self.col as i64)
-            .saturating_add(dc)
-            .clamp(0, MAX_COLS as i64 - 1);
+        let r = (self.row as i64).saturating_add(dr).clamp(0, MAX_ROWS as i64 - 1);
+        let c = (self.col as i64).saturating_add(dc).clamp(0, MAX_COLS as i64 - 1);
         CellRef::new(r as u32, c as u32)
     }
     /// Parses `A1`, `$A$1`, `xfd1048576` (case-insensitive). `None` if malformed or out of range.
@@ -175,10 +165,7 @@ impl From<RangeRefFields> for RangeRef {
 
 impl RangeRef {
     pub fn new(a: CellRef, b: CellRef) -> Self {
-        RangeRef {
-            start: CellRef::new(a.row.min(b.row), a.col.min(b.col)),
-            end: CellRef::new(a.row.max(b.row), a.col.max(b.col)),
-        }
+        RangeRef { start: CellRef::new(a.row.min(b.row), a.col.min(b.col)), end: CellRef::new(a.row.max(b.row), a.col.max(b.col)) }
     }
     pub fn cell(c: CellRef) -> Self {
         RangeRef { start: c, end: c }
@@ -195,16 +182,10 @@ impl RangeRef {
         RangeRef::new(CellRef::new(0, 0), CellRef::new(MAX_ROWS - 1, MAX_COLS - 1))
     }
     pub fn height(&self) -> u32 {
-        self.end
-            .row
-            .saturating_sub(self.start.row)
-            .saturating_add(1)
+        self.end.row.saturating_sub(self.start.row).saturating_add(1)
     }
     pub fn width(&self) -> u32 {
-        self.end
-            .col
-            .saturating_sub(self.start.col)
-            .saturating_add(1)
+        self.end.col.saturating_sub(self.start.col).saturating_add(1)
     }
     pub fn count(&self) -> u64 {
         self.height() as u64 * self.width() as u64
@@ -219,38 +200,26 @@ impl RangeRef {
         self.start.row == 0 && self.end.row == MAX_ROWS - 1
     }
     pub fn contains(&self, c: CellRef) -> bool {
-        c.row >= self.start.row
-            && c.row <= self.end.row
-            && c.col >= self.start.col
-            && c.col <= self.end.col
+        c.row >= self.start.row && c.row <= self.end.row && c.col >= self.start.col && c.col <= self.end.col
     }
     pub fn contains_range(&self, o: &RangeRef) -> bool {
         self.contains(o.start) && self.contains(o.end)
     }
     pub fn intersects(&self, o: &RangeRef) -> bool {
-        self.start.row <= o.end.row
-            && o.start.row <= self.end.row
-            && self.start.col <= o.end.col
-            && o.start.col <= self.end.col
+        self.start.row <= o.end.row && o.start.row <= self.end.row && self.start.col <= o.end.col && o.start.col <= self.end.col
     }
     pub fn intersection(&self, o: &RangeRef) -> Option<RangeRef> {
         if !self.intersects(o) {
             return None;
         }
         Some(RangeRef {
-            start: CellRef::new(
-                self.start.row.max(o.start.row),
-                self.start.col.max(o.start.col),
-            ),
+            start: CellRef::new(self.start.row.max(o.start.row), self.start.col.max(o.start.col)),
             end: CellRef::new(self.end.row.min(o.end.row), self.end.col.min(o.end.col)),
         })
     }
     pub fn union(&self, o: &RangeRef) -> RangeRef {
         RangeRef {
-            start: CellRef::new(
-                self.start.row.min(o.start.row),
-                self.start.col.min(o.start.col),
-            ),
+            start: CellRef::new(self.start.row.min(o.start.row), self.start.col.min(o.start.col)),
             end: CellRef::new(self.end.row.max(o.end.row), self.end.col.max(o.end.col)),
         }
     }
@@ -258,11 +227,7 @@ impl RangeRef {
     /// them, whatever order they are listed in. Excel writes the relative formulas of a
     /// multi-area validation or conditional format for this cell. `None` for no areas.
     pub fn top_left(ranges: &[RangeRef]) -> Option<CellRef> {
-        ranges
-            .iter()
-            .copied()
-            .reduce(|a, b| a.union(&b))
-            .map(|r| r.start)
+        ranges.iter().copied().reduce(|a, b| a.union(&b)).map(|r| r.start)
     }
     /// Row-major iterator over the cells. Callers must bound huge ranges themselves.
     pub fn iter(&self) -> impl Iterator<Item = CellRef> + '_ {
@@ -275,17 +240,9 @@ impl RangeRef {
             return format!("{}:{}", self.start.row + 1, self.end.row + 1);
         }
         if self.is_full_cols() && !self.is_full_rows() {
-            return format!(
-                "{}:{}",
-                col_to_letters(self.start.col),
-                col_to_letters(self.end.col)
-            );
+            return format!("{}:{}", col_to_letters(self.start.col), col_to_letters(self.end.col));
         }
-        if self.is_single() {
-            self.start.a1()
-        } else {
-            format!("{}:{}", self.start.a1(), self.end.a1())
-        }
+        if self.is_single() { self.start.a1() } else { format!("{}:{}", self.start.a1(), self.end.a1()) }
     }
     /// Parses `A1`, `A1:B2`, `$A$1:$B$2`, `A:C`, `3:5` (no sheet prefix).
     pub fn parse(s: &str) -> Option<RangeRef> {
@@ -327,10 +284,7 @@ fn is_r1c1_token(name: &str) -> bool {
     let mut chars = name.chars().peekable();
     let mut letters = 0;
     for letter in ['r', 'c'] {
-        if chars
-            .peek()
-            .is_some_and(|c| c.to_ascii_lowercase() == letter)
-        {
+        if chars.peek().is_some_and(|c| c.to_ascii_lowercase() == letter) {
             chars.next();
             letters += 1;
             while chars.peek().is_some_and(char::is_ascii_digit) {
@@ -349,26 +303,15 @@ pub fn sheet_needs_quotes(name: &str) -> bool {
     // and after the `[1]` a name that reads as a reference (`C`, `R1C1`, `A1`) or a boolean is
     // not quoted (`[1]C!A1`).
     if let Some(own) = external_sheet(name) {
-        return own.starts_with(|c: char| c.is_ascii_digit())
-            || own
-                .chars()
-                .any(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+        return own.starts_with(|c: char| c.is_ascii_digit()) || own.chars().any(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
     }
     let Some(first) = name.chars().next() else {
         return true;
     };
-    if first.is_ascii_digit()
-        || first == '.'
-        || name
-            .chars()
-            .any(|c| !(c.is_alphanumeric() || c == '_' || c == '.'))
-    {
+    if first.is_ascii_digit() || first == '.' || name.chars().any(|c| !(c.is_alphanumeric() || c == '_' || c == '.')) {
         return true;
     }
-    CellRef::parse(name).is_some()
-        || is_r1c1_token(name)
-        || name.eq_ignore_ascii_case("TRUE")
-        || name.eq_ignore_ascii_case("FALSE")
+    CellRef::parse(name).is_some() || is_r1c1_token(name) || name.eq_ignore_ascii_case("TRUE") || name.eq_ignore_ascii_case("FALSE")
 }
 
 /// The sheet's own name of `[1]Sheet1`, the name of a sheet of another workbook by the number
@@ -382,21 +325,13 @@ fn external_sheet(name: &str) -> Option<&str> {
 
 /// A sheet name as it is written in a reference: quoted, with `'` doubled, when Excel quotes it.
 pub fn quote_sheet(name: &str) -> String {
-    if sheet_needs_quotes(name) {
-        format!("'{}'", name.replace('\'', "''"))
-    } else {
-        name.to_string()
-    }
+    if sheet_needs_quotes(name) { format!("'{}'", name.replace('\'', "''")) } else { name.to_string() }
 }
 
 /// The inverse of [`quote_sheet`]: takes the quotes off a sheet name and reads `''` as `'`.
 /// Text that isn't quoted is returned as it is.
 pub fn unquote_sheet(text: &str) -> String {
-    match text
-        .trim()
-        .strip_prefix('\'')
-        .and_then(|t| t.strip_suffix('\''))
-    {
+    match text.trim().strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) {
         Some(inner) => inner.replace("''", "'"),
         None => text.trim().to_string(),
     }
@@ -438,10 +373,7 @@ mod tests {
 
     #[test]
     fn hostile_range_dimensions_saturate_instead_of_wrapping() {
-        let r = RangeRef {
-            start: CellRef::new(0, 0),
-            end: CellRef::new(u32::MAX, u32::MAX),
-        };
+        let r = RangeRef { start: CellRef::new(0, 0), end: CellRef::new(u32::MAX, u32::MAX) };
         assert_eq!((r.height(), r.width()), (u32::MAX, u32::MAX));
         assert_eq!(r.count(), u64::from(u32::MAX) * u64::from(u32::MAX));
     }
@@ -450,41 +382,22 @@ mod tests {
     fn areas_split_only_at_commas_outside_quoted_sheet_names() {
         assert_eq!(split_areas("B2:B4,D1"), ["B2:B4", "D1"]);
         assert_eq!(split_areas("'Sales, West'!$A$1"), ["'Sales, West'!$A$1"]);
-        assert_eq!(
-            split_areas("'O''Brien, Jr'!A1:B2,D4"),
-            ["'O''Brien, Jr'!A1:B2", "D4"]
-        );
-        assert_eq!(
-            split_areas("'Q1, Q2'!A1,'Q3, Q4'!B2"),
-            ["'Q1, Q2'!A1", "'Q3, Q4'!B2"]
-        );
+        assert_eq!(split_areas("'O''Brien, Jr'!A1:B2,D4"), ["'O''Brien, Jr'!A1:B2", "D4"]);
+        assert_eq!(split_areas("'Q1, Q2'!A1,'Q3, Q4'!B2"), ["'Q1, Q2'!A1", "'Q3, Q4'!B2"]);
         assert_eq!(split_areas(""), [""]);
     }
 
     #[test]
     fn a_loaded_range_is_ordered_and_on_the_sheet() {
         // #2160: a file can hold any corners; `height()` subtracts them unchecked.
-        let r: RangeRef =
-            serde_json::from_str(r#"{"start":{"row":4000000000,"col":5},"end":{"row":2,"col":1}}"#)
-                .unwrap();
-        assert_eq!(
-            r,
-            RangeRef::new(CellRef::new(2, 1), CellRef::new(MAX_ROWS - 1, 5))
-        );
+        let r: RangeRef = serde_json::from_str(r#"{"start":{"row":4000000000,"col":5},"end":{"row":2,"col":1}}"#).unwrap();
+        assert_eq!(r, RangeRef::new(CellRef::new(2, 1), CellRef::new(MAX_ROWS - 1, 5)));
         assert_eq!((r.height(), r.width()), (MAX_ROWS - 2, 5));
-        let r: RangeRef =
-            serde_json::from_str(r#"{"start":{"row":9,"col":99999},"end":{"row":3,"col":0}}"#)
-                .unwrap();
-        assert_eq!(
-            r,
-            RangeRef::new(CellRef::new(3, 0), CellRef::new(9, MAX_COLS - 1))
-        );
+        let r: RangeRef = serde_json::from_str(r#"{"start":{"row":9,"col":99999},"end":{"row":3,"col":0}}"#).unwrap();
+        assert_eq!(r, RangeRef::new(CellRef::new(3, 0), CellRef::new(9, MAX_COLS - 1)));
         // What is saved loads back unchanged.
         let ok = RangeRef::new(CellRef::new(1, 2), CellRef::new(7, 3));
-        assert_eq!(
-            serde_json::from_str::<RangeRef>(&serde_json::to_string(&ok).unwrap()).unwrap(),
-            ok
-        );
+        assert_eq!(serde_json::from_str::<RangeRef>(&serde_json::to_string(&ok).unwrap()).unwrap(), ok);
     }
 
     #[test]
@@ -502,16 +415,10 @@ mod tests {
 
     #[test]
     fn top_left_spans_every_area_in_any_order() {
-        let areas: Vec<RangeRef> = ["H62:H68", "H26:H27", "H93:H95"]
-            .iter()
-            .filter_map(|a| RangeRef::parse(a))
-            .collect();
+        let areas: Vec<RangeRef> = ["H62:H68", "H26:H27", "H93:H95"].iter().filter_map(|a| RangeRef::parse(a)).collect();
         assert_eq!(RangeRef::top_left(&areas), CellRef::parse("H26"));
         // Lowest row and lowest column, even when they come from different areas.
-        let areas: Vec<RangeRef> = ["C5:D6", "E2", "B9"]
-            .iter()
-            .filter_map(|a| RangeRef::parse(a))
-            .collect();
+        let areas: Vec<RangeRef> = ["C5:D6", "E2", "B9"].iter().filter_map(|a| RangeRef::parse(a)).collect();
         assert_eq!(RangeRef::top_left(&areas), CellRef::parse("B2"));
         assert_eq!(RangeRef::top_left(&[]), None);
     }
@@ -543,20 +450,7 @@ mod tests {
         ] {
             assert!(sheet_needs_quotes(quoted), "{quoted:?} should be quoted");
         }
-        for bare in [
-            "Sheet1",
-            "XFE1",
-            "AB1048577",
-            "Ärger",
-            "日本",
-            "Σ",
-            "Sheet.1",
-            "_x",
-            "A1A",
-            "Data",
-            "RR",
-            "CRX",
-        ] {
+        for bare in ["Sheet1", "XFE1", "AB1048577", "Ärger", "日本", "Σ", "Sheet.1", "_x", "A1A", "Data", "RR", "CRX"] {
             assert!(!sheet_needs_quotes(bare), "{bare:?} should stay bare");
         }
     }
@@ -569,10 +463,7 @@ mod tests {
         assert_eq!(unquote_sheet("Data"), "Data");
         assert_eq!(unquote_sheet("'"), "'");
         assert_eq!(split_sheet("'a!b'!A1"), (Some("a!b".to_string()), "A1"));
-        assert_eq!(
-            split_sheet("'Bob''s'!$A$1:$B$2"),
-            (Some("Bob's".to_string()), "$A$1:$B$2")
-        );
+        assert_eq!(split_sheet("'Bob''s'!$A$1:$B$2"), (Some("Bob's".to_string()), "$A$1:$B$2"));
         assert_eq!(split_sheet("A1"), (None, "A1"));
     }
 
@@ -584,11 +475,7 @@ mod tests {
     fn split_sheet_leaves_device_names_inert_in_the_body() {
         for s in ["C:\\a\\file!A1", "CON!A1", "NUL!A1", "a[b]!A1"] {
             let (sheet, rest) = split_sheet(s);
-            assert_eq!(
-                CellRef::parse(rest),
-                Some(CellRef::new(0, 0)),
-                "{s:?}: body must stay a bare reference"
-            );
+            assert_eq!(CellRef::parse(rest), Some(CellRef::new(0, 0)), "{s:?}: body must stay a bare reference");
             let _ = sheet;
         }
         // A plain single-letter sheet is still split, not mistaken for a body.
@@ -597,16 +484,7 @@ mod tests {
 
     #[test]
     fn letters_roundtrip() {
-        for (c, s) in [
-            (0, "A"),
-            (25, "Z"),
-            (26, "AA"),
-            (51, "AZ"),
-            (52, "BA"),
-            (701, "ZZ"),
-            (702, "AAA"),
-            (16383, "XFD"),
-        ] {
+        for (c, s) in [(0, "A"), (25, "Z"), (26, "AA"), (51, "AZ"), (52, "BA"), (701, "ZZ"), (702, "AAA"), (16383, "XFD")] {
             assert_eq!(col_to_letters(c), s);
             assert_eq!(letters_to_col(s), Some(c));
         }
@@ -619,10 +497,7 @@ mod tests {
     fn parse_cells() {
         assert_eq!(CellRef::parse("B7"), Some(CellRef::new(6, 1)));
         assert_eq!(CellRef::parse("$b$7"), Some(CellRef::new(6, 1)));
-        assert_eq!(
-            CellRef::parse("XFD1048576"),
-            Some(CellRef::new(MAX_ROWS - 1, MAX_COLS - 1))
-        );
+        assert_eq!(CellRef::parse("XFD1048576"), Some(CellRef::new(MAX_ROWS - 1, MAX_COLS - 1)));
         assert_eq!(CellRef::parse("A0"), None);
         assert_eq!(CellRef::parse("A1048577"), None);
         assert_eq!(CellRef::parse("A1x"), None);
@@ -641,12 +516,7 @@ mod tests {
         assert!(RangeRef::parse("0:5").is_none());
         let a = parse("A1:C3")?;
         let b = parse("B2:D4")?;
-        assert_eq!(
-            a.intersection(&b)
-                .ok_or_else(|| std::io::Error::other("overlap expected"))?
-                .a1(),
-            "B2:C3"
-        );
+        assert_eq!(a.intersection(&b).ok_or_else(|| std::io::Error::other("overlap expected"))?.a1(), "B2:C3");
         assert_eq!(a.union(&b).a1(), "A1:D4");
         assert_eq!(a.iter().count(), 9);
         Ok(())
@@ -660,19 +530,10 @@ mod tests {
             assert_eq!(cell.offset(0, delta), None);
             assert_eq!(cell.offset(delta, delta), None);
         }
-        assert_eq!(
-            cell.offset_clamped(i64::MAX, i64::MAX),
-            CellRef::new(MAX_ROWS - 1, MAX_COLS - 1)
-        );
+        assert_eq!(cell.offset_clamped(i64::MAX, i64::MAX), CellRef::new(MAX_ROWS - 1, MAX_COLS - 1));
         assert_eq!(cell.offset_clamped(i64::MIN, i64::MIN), CellRef::new(0, 0));
-        assert_eq!(
-            cell.offset_clamped(i64::MAX, i64::MIN),
-            CellRef::new(MAX_ROWS - 1, 0)
-        );
-        assert_eq!(
-            cell.offset_clamped(i64::MIN, i64::MAX),
-            CellRef::new(0, MAX_COLS - 1)
-        );
+        assert_eq!(cell.offset_clamped(i64::MAX, i64::MIN), CellRef::new(MAX_ROWS - 1, 0));
+        assert_eq!(cell.offset_clamped(i64::MIN, i64::MAX), CellRef::new(0, MAX_COLS - 1));
         assert_eq!(cell.offset(2, -1), Some(CellRef::new(3, 0)));
     }
 
@@ -707,15 +568,8 @@ pub fn category_levels(categories: &RangeRef, values: Option<&RangeRef>) -> Opti
         Some(v) => v.height() >= v.width(),
         None => h >= w,
     };
-    let outer = if vertical {
-        w.saturating_sub(1)
-    } else {
-        h.saturating_sub(1)
-    };
-    (outer > 0).then_some(CategoryLevels {
-        by_columns: vertical,
-        outer: outer.min(3),
-    })
+    let outer = if vertical { w.saturating_sub(1) } else { h.saturating_sub(1) };
+    (outer > 0).then_some(CategoryLevels { by_columns: vertical, outer: outer.min(3) })
 }
 
 #[cfg(test)]
@@ -723,62 +577,19 @@ mod category_level_tests {
     use super::*;
 
     #[test]
-    fn a_wide_range_beside_a_column_of_values_is_a_multi_level_axis() -> Result<(), std::io::Error>
-    {
+    fn a_wide_range_beside_a_column_of_values_is_a_multi_level_axis() -> Result<(), std::io::Error> {
         let r = |s| RangeRef::parse(s).ok_or_else(|| std::io::Error::other("valid test range"));
-        assert_eq!(
-            category_levels(&r("A4:B39")?, Some(&r("C4:C39")?)),
-            Some(CategoryLevels {
-                by_columns: true,
-                outer: 1
-            })
-        );
-        assert_eq!(
-            category_levels(&r("A4:D39")?, Some(&r("C4:C39")?)),
-            Some(CategoryLevels {
-                by_columns: true,
-                outer: 3
-            })
-        );
-        assert_eq!(
-            category_levels(&r("A4:F39")?, Some(&r("C4:C39")?)).map(|l| l.outer),
-            Some(3),
-            "capped"
-        );
-        assert_eq!(
-            category_levels(&r("A4:A39")?, Some(&r("C4:C39")?)),
-            None,
-            "one column: a plain list"
-        );
+        assert_eq!(category_levels(&r("A4:B39")?, Some(&r("C4:C39")?)), Some(CategoryLevels { by_columns: true, outer: 1 }));
+        assert_eq!(category_levels(&r("A4:D39")?, Some(&r("C4:C39")?)), Some(CategoryLevels { by_columns: true, outer: 3 }));
+        assert_eq!(category_levels(&r("A4:F39")?, Some(&r("C4:C39")?)).map(|l| l.outer), Some(3), "capped");
+        assert_eq!(category_levels(&r("A4:A39")?, Some(&r("C4:C39")?)), None, "one column: a plain list");
         // A row of values: levels are rows.
-        assert_eq!(
-            category_levels(&r("B2:M3")?, Some(&r("B4:M4")?)),
-            Some(CategoryLevels {
-                by_columns: false,
-                outer: 1
-            })
-        );
+        assert_eq!(category_levels(&r("B2:M3")?, Some(&r("B4:M4")?)), Some(CategoryLevels { by_columns: false, outer: 1 }));
         assert_eq!(category_levels(&r("B3:M3")?, Some(&r("B4:M4")?)), None);
         // Literal values: the categories' own shape decides.
-        assert_eq!(
-            category_levels(&r("A1:B6")?, None),
-            Some(CategoryLevels {
-                by_columns: true,
-                outer: 1
-            })
-        );
-        assert_eq!(
-            category_levels(&r("A1:F2")?, None),
-            Some(CategoryLevels {
-                by_columns: false,
-                outer: 1
-            })
-        );
-        assert_eq!(
-            category_levels(&r("A:B")?, Some(&r("C:C")?)),
-            None,
-            "whole columns"
-        );
+        assert_eq!(category_levels(&r("A1:B6")?, None), Some(CategoryLevels { by_columns: true, outer: 1 }));
+        assert_eq!(category_levels(&r("A1:F2")?, None), Some(CategoryLevels { by_columns: false, outer: 1 }));
+        assert_eq!(category_levels(&r("A:B")?, Some(&r("C:C")?)), None, "whole columns");
         Ok(())
     }
 }

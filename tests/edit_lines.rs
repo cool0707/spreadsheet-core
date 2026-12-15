@@ -5,9 +5,17 @@
 //! the sheet `参照`, formulas (A1:A3), a hyperlink (A6), a data validation
 //! (B1), a conditional format (C1:C4), sparklines (D1:D4), a chart, a pivot
 //! table (F10:G15) and a form control that refer to it.
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
-use umya_spreadsheet::{Workbook, helper::rewrite::LineEdit, reader, writer};
+use umya_spreadsheet::{
+    Workbook,
+    helper::rewrite::LineEdit,
+    reader,
+    writer,
+};
 
 fn write(book: &Workbook) -> Vec<u8> {
     let mut out = Vec::new();
@@ -258,7 +266,10 @@ fn cells_inserted_and_removed_in_a_band() {
 fn what_is_kept_with_a_formula_follows_it() {
     use std::sync::Arc;
 
-    use umya_spreadsheet::helper::formula::{Expr, ParsedFormula};
+    use umya_spreadsheet::helper::formula::{
+        Expr,
+        ParsedFormula,
+    };
     struct Kept(Option<Arc<Expr>>, u32);
     impl ParsedFormula for Kept {
         fn expr(&self) -> Option<Arc<Expr>> {

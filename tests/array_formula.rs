@@ -1,9 +1,19 @@
 //! Array formulas (`t="array"`) and dynamic array formulas (those whose cell
 //! refers to the dynamic array properties of `xl/metadata.xml` with `cm`)
 //! must stay what they are when a workbook is read and saved again.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{CellFormula, CellFormulaValues, Workbook, reader, writer};
+use umya_spreadsheet::{
+    CellFormula,
+    CellFormulaValues,
+    Workbook,
+    reader,
+    writer,
+};
 
 const SHEET: &str = "xl/worksheets/sheet1.xml";
 const METADATA: &str = "xl/metadata.xml";

@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use super::color::theme_colors;
-use crate::tree::{Element, Tree};
+use crate::tree::{
+    Element,
+    Tree,
+};
 
 /// `target` relative to the folder `dir` ("../drawings/drawing1.xml" from
 /// "xl/worksheets"), or absolute ("/xl/...").

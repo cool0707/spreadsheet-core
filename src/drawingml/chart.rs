@@ -9,10 +9,19 @@
 use std::collections::HashMap;
 
 use super::{
-    color::{base_color, color_of, modified, mods_of, office_color},
+    color::{
+        base_color,
+        color_of,
+        modified,
+        mods_of,
+        office_color,
+    },
     package::Package,
 };
-use crate::tree::{Element, Tree};
+use crate::tree::{
+    Element,
+    Tree,
+};
 
 /// The automatic colours of a chart's series and points, as Excel 2013 and
 /// later picks them: the chart's colour style (`xl/charts/colorsN.xml`, the
@@ -22,7 +31,7 @@ use crate::tree::{Element, Tree};
 /// is close to (not exactly) what Excel shows.
 #[derive(Clone, Debug, Default)]
 pub struct AutoColors {
-    colors: Vec<String>,
+    colors:     Vec<String>,
     variations: Vec<Vec<(String, f64)>>,
 }
 
@@ -53,7 +62,7 @@ impl AutoColors {
                 .collect::<Vec<_>>()
         };
         AutoColors {
-            colors: (1..=6)
+            colors:     (1..=6)
                 .map(|i| format!("accent{i}"))
                 .filter_map(|a| {
                     theme
@@ -172,7 +181,7 @@ pub const MAX_POINTS: usize = 100_000;
 /// its number format.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CachedPoint {
-    pub text: String,
+    pub text:   String,
     pub format: String,
 }
 
@@ -182,15 +191,15 @@ pub struct CachedPoint {
 pub struct DataSource {
     /// How: numRef, strRef, multiLvlStrRef (references to cells), numLit or
     /// strLit (values of its own).
-    pub kind: String,
+    pub kind:    String,
     /// The reference to the cells (`c:f`), empty without one.
     pub formula: String,
     /// The number format of the cache.
-    pub format: String,
+    pub format:  String,
     /// The cache (or the literal values) by point index; None for points
     /// not in it. Of the levels of categories (multiLvlStrCache), the
     /// innermost.
-    pub points: Vec<Option<CachedPoint>>,
+    pub points:  Vec<Option<CachedPoint>>,
 }
 
 impl DataSource {
@@ -236,7 +245,7 @@ impl DataSource {
                 points.resize(idx + 1, None);
             }
             points[idx] = Some(CachedPoint {
-                text: p
+                text:   p
                     .child("v")
                     .map(|v| v.text().into_owned())
                     .unwrap_or_default(),
@@ -330,7 +339,7 @@ mod tests {
         assert_eq!(s.areas(), ["Sheet1!$B$2:$B$4"]);
         let pt = |t: &str, f: &str| {
             Some(CachedPoint {
-                text: t.into(),
+                text:   t.into(),
                 format: f.into(),
             })
         };

@@ -1,22 +1,52 @@
-use std::{collections::HashMap, io};
+use std::{
+    collections::HashMap,
+    io,
+};
 
 use quick_xml::{
     Writer,
-    events::{BytesDecl, Event},
+    events::{
+        BytesDecl,
+        Event,
+    },
 };
 
 use super::{
     XlsxError,
-    driver::{write_end_tag, write_new_line, write_start_tag},
+    driver::{
+        write_end_tag,
+        write_new_line,
+        write_start_tag,
+    },
 };
 use crate::{
     Row,
     helper::const_str::{
-        COMMENTS_NS, DRAWINGS_NS, HYPERLINK_NS, MC_NS, PKG_SHEET, PKG_SHEET_RELS,
-        PRINTER_SETTINGS_NS, REL_OFC_NS, SHEET_DRAWING_NS, SHEET_MAIN_NS, SHEET_MS_MAIN_NS,
-        SHEETML_AC_NS, TABLE_NS, THREADED_COMMENT_NS, VML_DRAWING_NS,
+        COMMENTS_NS,
+        DRAWINGS_NS,
+        HYPERLINK_NS,
+        MC_NS,
+        PKG_SHEET,
+        PKG_SHEET_RELS,
+        PRINTER_SETTINGS_NS,
+        REL_OFC_NS,
+        SHEET_DRAWING_NS,
+        SHEET_MAIN_NS,
+        SHEET_MS_MAIN_NS,
+        SHEETML_AC_NS,
+        TABLE_NS,
+        THREADED_COMMENT_NS,
+        VML_DRAWING_NS,
     },
-    structs::{Cell, CellMetadata, Cells, SharedStrings, Stylesheet, Worksheet, WriterManager},
+    structs::{
+        Cell,
+        CellMetadata,
+        Cells,
+        SharedStrings,
+        Stylesheet,
+        Worksheet,
+        WriterManager,
+    },
     writer::relationships::PartRelationships,
 };
 
@@ -26,15 +56,15 @@ type InternalWriter = Writer<io::Cursor<Vec<u8>>>;
 /// the sheet (`../drawings/drawing1.xml`).
 #[derive(Debug, Default)]
 pub(crate) struct SheetParts {
-    pub(crate) drawing: Option<String>,
-    pub(crate) vml_drawing: Option<String>,
-    pub(crate) comments: Option<String>,
+    pub(crate) drawing:           Option<String>,
+    pub(crate) vml_drawing:       Option<String>,
+    pub(crate) comments:          Option<String>,
     pub(crate) threaded_comments: Option<String>,
-    pub(crate) printer_settings: Option<String>,
+    pub(crate) printer_settings:  Option<String>,
     /// For each OLE object, the type of the relationship to what is
     /// embedded and its part.
-    pub(crate) ole_objects: Vec<Option<(&'static str, String)>>,
-    pub(crate) tables: Vec<String>,
+    pub(crate) ole_objects:       Vec<Option<(&'static str, String)>>,
+    pub(crate) tables:            Vec<String>,
 }
 
 /// Writes a worksheet to the XLSX file format.
@@ -839,8 +869,8 @@ mod tests {
             &worksheet,
             crate::writer::xlsx::SheetWriting {
                 shared_string_table: &mut shared_string_table,
-                has_macros: false,
-                font: crate::metrics::FontMetrics::CALIBRI_11,
+                has_macros:          false,
+                font:                crate::metrics::FontMetrics::CALIBRI_11,
             },
             &mut stylesheet,
             &mut CellMetadata::default(),

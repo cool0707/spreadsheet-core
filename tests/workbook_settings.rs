@@ -3,11 +3,23 @@
 //! columns), the version of the application (`fileVersion`), the password to
 //! modify and read-only recommended (`fileSharing`), the errors not flagged
 //! (`ignoredErrors`), how a sheet is calculated (`sheetCalcPr`).
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
 use umya_spreadsheet::{
-    FileSharing, FileVersion, IgnoredError, IgnoredErrorKind, PhoneticAlignment,
-    PhoneticProperties, PhoneticType, Workbook, helper::rewrite::LineEdit, reader, writer,
+    FileSharing,
+    FileVersion,
+    IgnoredError,
+    IgnoredErrorKind,
+    PhoneticAlignment,
+    PhoneticProperties,
+    PhoneticType,
+    Workbook,
+    helper::rewrite::LineEdit,
+    reader,
+    writer,
 };
 
 fn write(book: &Workbook) -> Vec<u8> {

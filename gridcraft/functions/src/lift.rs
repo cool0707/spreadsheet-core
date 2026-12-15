@@ -26,10 +26,7 @@ pub(crate) const VALUE_ARGS: &[(&str, &[bool])] = &[
     ("FVSCHEDULE XNPV", &[true, false]),
     ("XIRR", &[false, false, true]),
     // Math and information.
-    (
-        "ISEVEN ISODD QUOTIENT MROUND FACTDOUBLE SQRTPI RANDBETWEEN",
-        &[true],
-    ),
+    ("ISEVEN ISODD QUOTIENT MROUND FACTDOUBLE SQRTPI RANDBETWEEN", &[true]),
     ("SERIESSUM", &[true, true, true, false]),
     // Engineering (IMSUM and IMPRODUCT aggregate, so they aren't here).
     (
@@ -43,35 +40,17 @@ pub(crate) const VALUE_ARGS: &[(&str, &[bool])] = &[
 
 /// The value-parameter mask of `name` (empty for functions without value parameters).
 pub(crate) fn value_args(name: &str) -> &'static [bool] {
-    VALUE_ARGS
-        .iter()
-        .find(|(names, _)| names.split_ascii_whitespace().any(|n| n == name))
-        .map_or(&[], |(_, mask)| mask)
+    VALUE_ARGS.iter().find(|(names, _)| names.split_ascii_whitespace().any(|n| n == name)).map_or(&[], |(_, mask)| mask)
 }
 
 /// A reference to more than one cell at a value parameter becomes a scalar `#VALUE!`, so it adds
 /// no shape: `EOMONTH(A1:A3, {1;2})` is a 2x1 array of `#VALUE!`, as in Excel.
 fn reject_multi_cell_refs(spec: &FnSpec, args: &[Arg]) -> Option<Vec<Arg>> {
-    let multi = |i: usize, a: &Arg| {
-        a.from_ref
-            && spec.is_value_arg(i)
-            && matches!(&a.value, Value::Array(arr) if arr.data.len() > 1)
-    };
+    let multi = |i: usize, a: &Arg| a.from_ref && spec.is_value_arg(i) && matches!(&a.value, Value::Array(arr) if arr.data.len() > 1);
     if !args.iter().enumerate().any(|(i, a)| multi(i, a)) {
         return None;
     }
-    Some(
-        args.iter()
-            .enumerate()
-            .map(|(i, a)| {
-                if multi(i, a) {
-                    Arg::val(Value::Error(CellError::Value))
-                } else {
-                    a.clone()
-                }
-            })
-            .collect(),
-    )
+    Some(args.iter().enumerate().map(|(i, a)| if multi(i, a) { Arg::val(Value::Error(CellError::Value)) } else { a.clone() }).collect())
 }
 
 /// Lookups whose every call searches a lookup vector from its start, so a call lifted over `n`
@@ -91,16 +70,7 @@ const LIFTED_SCAN_BUDGET: usize = 500_000_000;
 
 /// Criteria aggregates: every call tests each cell of its ranges against its criteria, so a call
 /// lifted over `n` criteria does `n` x (range cells) work, like the [`SCANS`] lookups.
-const CRITERIA: &[&str] = &[
-    "COUNTIF",
-    "COUNTIFS",
-    "SUMIF",
-    "SUMIFS",
-    "AVERAGEIF",
-    "AVERAGEIFS",
-    "MAXIFS",
-    "MINIFS",
-];
+const CRITERIA: &[&str] = &["COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "MAXIFS", "MINIFS"];
 
 /// Cumulative TVM functions that step through every period from `start_period` (argument 3) to
 /// `end_period` (argument 4) on each call.
@@ -121,23 +91,13 @@ fn scan_len(spec: &FnSpec, args: &[Arg]) -> usize {
     // SUMIF and AVERAGEIF read the optional third range only at the coordinates of the first.
     // xljs: by `Arg::dims`, which knows a window's size as it does an array's.
     let first = args.first().and_then(Arg::dims).map(|(r, c)| r * c);
-    let lens = args
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| !spec.is_scalar_arg(*i))
-        .filter_map(|(i, a)| match a.dims() {
-            Some((r, c)) if scans => Some(r.max(c)),
-            Some((r, c)) if i == 2 && matches!(spec.name, "SUMIF" | "AVERAGEIF") => {
-                Some((r * c).min(first.unwrap_or(usize::MAX)))
-            }
-            Some((r, c)) => Some(r * c),
-            None => None,
-        });
-    if scans {
-        lens.max().unwrap_or(0)
-    } else {
-        lens.fold(0, usize::saturating_add)
-    }
+    let lens = args.iter().enumerate().filter(|(i, _)| !spec.is_scalar_arg(*i)).filter_map(|(i, a)| match a.dims() {
+        Some((r, c)) if scans => Some(r.max(c)),
+        Some((r, c)) if i == 2 && matches!(spec.name, "SUMIF" | "AVERAGEIF") => Some((r * c).min(first.unwrap_or(usize::MAX))),
+        Some((r, c)) => Some(r * c),
+        None => None,
+    });
+    if scans { lens.max().unwrap_or(0) } else { lens.fold(0, usize::saturating_add) }
 }
 
 /// The work of one lifted call that depends on its own (lifted) scalar arguments: the number of
@@ -159,8 +119,7 @@ fn call_cost(spec: &FnSpec, cell_args: &[Arg]) -> usize {
     }
     // The function's own validation and coercion (text like "10000000" counts), so a call it
     // refuses before its loop costs nothing and no loop goes uncharged.
-    let periods = crate::financial::cumulative_args(cell_args)
-        .map_or(0, |(.., start, end, _)| (end - start + 1.0) as usize);
+    let periods = crate::financial::cumulative_args(cell_args).map_or(0, |(.., start, end, _)| (end - start + 1.0) as usize);
     parse.saturating_add(periods.saturating_mul(PERIOD_COST))
 }
 
@@ -176,11 +135,7 @@ fn element_args(spec: &FnSpec, args: &[Arg], r: usize, c: usize, cell_args: &mut
             && let Some(slot) = cell_args.get_mut(i)
         {
             let v = arr.get_broadcast(r, c);
-            slot.value = if let Value::Array(inner) = &v {
-                inner.data.first().cloned().unwrap_or(Value::Empty)
-            } else {
-                v
-            };
+            slot.value = if let Value::Array(inner) = &v { inner.data.first().cloned().unwrap_or(Value::Empty) } else { v };
             // A blank element of a written array argument is given, as a scalar blank is.
             slot.blank_value = !slot.from_ref && matches!(slot.value, Value::Empty);
         }
@@ -189,11 +144,7 @@ fn element_args(spec: &FnSpec, args: &[Arg], r: usize, c: usize, cell_args: &mut
 
 /// [`call_lifted`] with every call's work added up against `budget` (see [`LIFTED_SCAN_BUDGET`]).
 fn call_lifted_within(spec: &FnSpec, args: &[Arg], ctx: &mut dyn Ctx, budget: usize) -> Value {
-    let rejected = if spec.value_args.is_empty() {
-        None
-    } else {
-        reject_multi_cell_refs(spec, args)
-    };
+    let rejected = if spec.value_args.is_empty() { None } else { reject_multi_cell_refs(spec, args) };
     let args = rejected.as_deref().unwrap_or(args);
     let mut rows = 0usize;
     let mut cols = 0usize;
@@ -254,9 +205,7 @@ fn call_lifted_within(spec: &FnSpec, args: &[Arg], ctx: &mut dyn Ctx, budget: us
     if rows == 1 && cols == 1 {
         return data.pop().unwrap_or(Value::Empty);
     }
-    Array::new(rows, cols, data)
-        .map(Value::from)
-        .unwrap_or(Value::Error(CellError::Calc))
+    Array::new(rows, cols, data).map(Value::from).unwrap_or(Value::Error(CellError::Calc))
 }
 
 #[cfg(test)]
@@ -272,47 +221,21 @@ mod tests {
     }
 
     fn spec() -> FnSpec {
-        f!(
-            "ADD2",
-            2,
-            2,
-            MathTrig,
-            &[true, true],
-            "ADD2(a, b)",
-            "Adds two numbers.",
-            add
-        )
+        f!("ADD2", 2, 2, MathTrig, &[true, true], "ADD2(a, b)", "Adds two numbers.", add)
     }
 
     #[test]
     fn broadcasts_row_and_column() {
         let s = spec();
-        let out = crate::call(
-            &s,
-            &[av(row(&[1.0, 2.0, 3.0])), av(col(&[10.0, 20.0]))],
-            &mut TestCtx::default(),
-        );
-        assert_eq!(
-            rows_of(&out),
-            vec![
-                vec![nv(11.0), nv(12.0), nv(13.0)],
-                vec![nv(21.0), nv(22.0), nv(23.0)]
-            ]
-        );
+        let out = crate::call(&s, &[av(row(&[1.0, 2.0, 3.0])), av(col(&[10.0, 20.0]))], &mut TestCtx::default());
+        assert_eq!(rows_of(&out), vec![vec![nv(11.0), nv(12.0), nv(13.0)], vec![nv(21.0), nv(22.0), nv(23.0)]]);
     }
 
     #[test]
     fn mismatched_sizes_pad_with_na() {
         let s = spec();
-        let out = crate::call(
-            &s,
-            &[av(row(&[1.0, 2.0, 3.0])), av(row(&[1.0, 1.0]))],
-            &mut TestCtx::default(),
-        );
-        assert_eq!(
-            rows_of(&out),
-            vec![vec![nv(2.0), nv(3.0), Value::Error(CellError::NA)]]
-        );
+        let out = crate::call(&s, &[av(row(&[1.0, 2.0, 3.0])), av(row(&[1.0, 1.0]))], &mut TestCtx::default());
+        assert_eq!(rows_of(&out), vec![vec![nv(2.0), nv(3.0), Value::Error(CellError::NA)]]);
     }
 
     #[test]
@@ -320,16 +243,10 @@ mod tests {
         let s = spec();
         let out = crate::call(&s, &[rf(col(&[4.0])), n(1.0)], &mut TestCtx::default());
         assert_eq!(out, nv(5.0));
-        is_err(
-            crate::call(&s, &[n(1.0)], &mut TestCtx::default()),
-            CellError::Value,
-        );
+        is_err(crate::call(&s, &[n(1.0)], &mut TestCtx::default()), CellError::Value);
         let huge = crate::call(
             &s,
-            &[
-                av(gridcraft_core::Array::filled(1, 100_000, nv(1.0)).into()),
-                av(gridcraft_core::Array::filled(100_000, 1, nv(1.0)).into()),
-            ],
+            &[av(gridcraft_core::Array::filled(1, 100_000, nv(1.0)).into()), av(gridcraft_core::Array::filled(100_000, 1, nv(1.0)).into())],
             &mut TestCtx::default(),
         );
         is_err(huge, CellError::Num);
@@ -344,57 +261,20 @@ mod tests {
         use gridcraft_core::Array;
         let tall = |n: usize| av(Array::filled(n, 1, nv(-1.0)).into());
         let wide = |n: usize| av(Array::filled(1, n, nv(-1.0)).into());
-        is_err(
-            ev("XMATCH", vec![tall(1_048_576), tall(1_048_576)]),
-            CellError::Num,
-        );
+        is_err(ev("XMATCH", vec![tall(1_048_576), tall(1_048_576)]), CellError::Num);
         // Just past the budget, for every lookup: 501 needles over 1,000,000 entries.
         assert_eq!(super::LIFTED_SCAN_BUDGET, 500 * 1_000_000);
-        is_err(
-            ev("XMATCH", vec![tall(501), tall(1_000_000)]),
-            CellError::Num,
-        );
-        is_err(
-            ev("MATCH", vec![tall(501), tall(1_000_000), n(0.0)]),
-            CellError::Num,
-        );
-        is_err(
-            ev("XLOOKUP", vec![tall(501), tall(1_000_000), tall(1_000_000)]),
-            CellError::Num,
-        );
-        is_err(
-            ev(
-                "VLOOKUP",
-                vec![tall(501), tall(1_000_000), n(1.0), b(false)],
-            ),
-            CellError::Num,
-        );
-        is_err(
-            ev(
-                "HLOOKUP",
-                vec![tall(501), wide(1_000_000), n(1.0), b(false)],
-            ),
-            CellError::Num,
-        );
-        is_err(
-            ev("LOOKUP", vec![tall(501), tall(1_000_000)]),
-            CellError::Num,
-        );
+        is_err(ev("XMATCH", vec![tall(501), tall(1_000_000)]), CellError::Num);
+        is_err(ev("MATCH", vec![tall(501), tall(1_000_000), n(0.0)]), CellError::Num);
+        is_err(ev("XLOOKUP", vec![tall(501), tall(1_000_000), tall(1_000_000)]), CellError::Num);
+        is_err(ev("VLOOKUP", vec![tall(501), tall(1_000_000), n(1.0), b(false)]), CellError::Num);
+        is_err(ev("HLOOKUP", vec![tall(501), wide(1_000_000), n(1.0), b(false)]), CellError::Num);
+        is_err(ev("LOOKUP", vec![tall(501), tall(1_000_000)]), CellError::Num);
         // Within the budget lifted lookups work as before.
         let keys = || av(col(&[10.0, 20.0, 30.0]));
         let pos = ev("XMATCH", vec![av(col(&[30.0, 10.0, 99.0])), keys()]);
-        assert_eq!(
-            rows_of(&pos),
-            vec![
-                vec![nv(3.0)],
-                vec![nv(1.0)],
-                vec![Value::Error(CellError::NA)]
-            ]
-        );
-        let found = ev(
-            "XLOOKUP",
-            vec![av(row(&[20.0, 30.0])), keys(), av(col(&[1.0, 2.0, 3.0]))],
-        );
+        assert_eq!(rows_of(&pos), vec![vec![nv(3.0)], vec![nv(1.0)], vec![Value::Error(CellError::NA)]]);
+        let found = ev("XLOOKUP", vec![av(row(&[20.0, 30.0])), keys(), av(col(&[1.0, 2.0, 3.0]))]);
         assert_eq!(rows_of(&found), vec![vec![nv(2.0), nv(3.0)]]);
         // Other lifted functions aren't metered: INDEX reads one entry per position.
         let picks: Vec<f64> = (1..=1000u32).map(f64::from).collect();
@@ -408,38 +288,17 @@ mod tests {
     fn lifted_criteria_aggregates_stop_past_their_work_budget() {
         use gridcraft_core::Array;
         let tall = |n: usize| av(Array::filled(n, 1, nv(-1.0)).into());
-        is_err(
-            ev("COUNTIF", vec![tall(1_000_000), tall(501)]),
-            CellError::Num,
-        );
-        is_err(
-            ev("SUMIF", vec![tall(1_000_000), tall(501)]),
-            CellError::Num,
-        );
-        is_err(
-            ev("COUNTIFS", vec![tall(1_000_000), tall(501)]),
-            CellError::Num,
-        );
+        is_err(ev("COUNTIF", vec![tall(1_000_000), tall(501)]), CellError::Num);
+        is_err(ev("SUMIF", vec![tall(1_000_000), tall(501)]), CellError::Num);
+        is_err(ev("COUNTIFS", vec![tall(1_000_000), tall(501)]), CellError::Num);
         // Two ranges of 250,000 cells each count together.
-        is_err(
-            ev("SUMIFS", vec![tall(250_000), tall(250_000), tall(1001)]),
-            CellError::Num,
-        );
+        is_err(ev("SUMIFS", vec![tall(250_000), tall(250_000), tall(1001)]), CellError::Num);
         // SUMIF reads its sum range only where the criteria range has cells: a one-cell range over a
         // million-cell sum range is one cell of work per criterion.
         let one = av(Array::filled(1, 1, nv(-1.0)).into());
-        assert_eq!(
-            rows_of(&ev("SUMIF", vec![one, tall(501), tall(1_000_000)])).len(),
-            501
-        );
-        let counts = ev(
-            "COUNTIF",
-            vec![av(col(&[1.0, 2.0, 2.0])), av(col(&[2.0, 1.0, 5.0]))],
-        );
-        assert_eq!(
-            rows_of(&counts),
-            vec![vec![nv(2.0)], vec![nv(1.0)], vec![nv(0.0)]]
-        );
+        assert_eq!(rows_of(&ev("SUMIF", vec![one, tall(501), tall(1_000_000)])).len(), 501);
+        let counts = ev("COUNTIF", vec![av(col(&[1.0, 2.0, 2.0])), av(col(&[2.0, 1.0, 5.0]))]);
+        assert_eq!(rows_of(&counts), vec![vec![nv(2.0)], vec![nv(1.0)], vec![nv(0.0)]]);
         for name in super::CRITERIA.iter().chain(super::PERIOD_LOOPS) {
             assert!(crate::lookup(name).is_some(), "{name} isn't registered");
         }
@@ -451,8 +310,7 @@ mod tests {
     fn lifted_period_loops_stop_past_their_work_budget() {
         use gridcraft_core::Array;
         let ends = |len: usize, end: f64| av(Array::filled(len, 1, nv(end)).into());
-        let args =
-            |len: usize, end: f64| vec![n(0.01), n(1e7), n(1000.0), n(1.0), ends(len, end), n(0.0)];
+        let args = |len: usize, end: f64| vec![n(0.01), n(1e7), n(1000.0), n(1.0), ends(len, end), n(0.0)];
         // 51 elements of 1e7 periods each is past 5e8.
         is_err(ev("CUMIPMT", args(51, 1e7)), CellError::Num);
         is_err(ev("CUMPRINC", args(51, 1e7)), CellError::Num);
@@ -460,18 +318,10 @@ mod tests {
         is_err(ev("CUMIPMT", args(49, 1e7)), CellError::Num);
         // Numeric text is coerced by the function, so its periods are charged the same.
         let text_ends = av(Array::filled(51, 1, Value::text("10000000")).into());
-        is_err(
-            ev(
-                "CUMIPMT",
-                vec![n(0.01), n(1e7), n(1000.0), n(1.0), text_ends, n(0.0)],
-            ),
-            CellError::Num,
-        );
+        is_err(ev("CUMIPMT", vec![n(0.01), n(1e7), n(1000.0), n(1.0), text_ends, n(0.0)]), CellError::Num);
         let out = ev("CUMIPMT", args(2, 12.0));
         assert_eq!(rows_of(&out).len(), 2);
-        assert!(
-            matches!(rows_of(&out).first().and_then(|r| r.first()), Some(Value::Number(x)) if *x < 0.0)
-        );
+        assert!(matches!(rows_of(&out).first().and_then(|r| r.first()), Some(Value::Number(x)) if *x < 0.0));
     }
 
     /// Security: numeric text is parsed once per lifted element even when the call is refused; the
@@ -482,23 +332,10 @@ mod tests {
         // 20,000 elements x 32,000 characters is past 5e8 though no call reaches its loop (rate is negative).
         let long = Value::text(format!("{}5", "0".repeat(32_000)));
         let ends = av(Array::filled(20_000, 1, long).into());
-        is_err(
-            ev(
-                "CUMIPMT",
-                vec![n(-0.01), n(10.0), n(1000.0), n(1.0), ends, n(0.0)],
-            ),
-            CellError::Num,
-        );
+        is_err(ev("CUMIPMT", vec![n(-0.01), n(10.0), n(1000.0), n(1.0), ends, n(0.0)]), CellError::Num);
         // A short text period costs next to nothing.
         let ends = av(Array::filled(3, 1, Value::text("12")).into());
-        assert_eq!(
-            rows_of(&ev(
-                "CUMIPMT",
-                vec![n(0.01), n(20.0), n(1000.0), n(1.0), ends, n(0.0)]
-            ))
-            .len(),
-            3
-        );
+        assert_eq!(rows_of(&ev("CUMIPMT", vec![n(0.01), n(20.0), n(1000.0), n(1.0), ends, n(0.0)])).len(), 3);
     }
 
     /// Text after the first argument that fails to coerce is never read, so it is not charged: the
@@ -508,15 +345,8 @@ mod tests {
         use gridcraft_core::Array;
         let rates = av(Array::filled(20_000, 1, Value::text("x")).into());
         let long = Value::text(format!("{}5", "0".repeat(32_000)));
-        let out = ev(
-            "CUMIPMT",
-            vec![rates, n(10.0), n(1000.0), n(1.0), av(long), n(0.0)],
-        );
-        assert!(
-            rows_of(&out)
-                .iter()
-                .all(|r| r.first() == Some(&Value::Error(CellError::Value)))
-        );
+        let out = ev("CUMIPMT", vec![rates, n(10.0), n(1000.0), n(1.0), av(long), n(0.0)]);
+        assert!(rows_of(&out).iter().all(|r| r.first() == Some(&Value::Error(CellError::Value))));
     }
 
     /// A call the function refuses before its loop (here: end period past the period count) is
@@ -526,13 +356,8 @@ mod tests {
         use gridcraft_core::Array;
         let mut ends = vec![nv(1e7 + 1.0); 60];
         ends.push(nv(12.0));
-        let ends = av(Array::new(ends.len(), 1, ends)
-            .unwrap_or_else(|| panic!("shape"))
-            .into());
-        let out = ev(
-            "CUMIPMT",
-            vec![n(0.01), n(1e7), n(1000.0), n(1.0), ends, n(0.0)],
-        );
+        let ends = av(Array::new(ends.len(), 1, ends).unwrap_or_else(|| panic!("shape")).into());
+        let out = ev("CUMIPMT", vec![n(0.01), n(1e7), n(1000.0), n(1.0), ends, n(0.0)]);
         let rows = rows_of(&out);
         assert_eq!(rows.len(), 61);
         assert!(matches!(rows.last().and_then(|r| r.first()), Some(Value::Number(x)) if *x < 0.0));
@@ -548,47 +373,22 @@ mod tests {
         // Ten 10x10 identity matrices are 1,000 cells.
         let out = super::call_lifted_within(spec, &dims(10), &mut TestCtx::default(), 1_010);
         assert_eq!(rows_of(&out), vec![vec![nv(1.0)]; 10]);
-        is_err(
-            super::call_lifted_within(spec, &dims(11), &mut TestCtx::default(), 1_010),
-            CellError::Num,
-        );
+        is_err(super::call_lifted_within(spec, &dims(11), &mut TestCtx::default(), 1_010), CellError::Num);
     }
 
     #[test]
     fn value_params_reject_multi_cell_references() {
-        let s = FnSpec {
-            value_args: &[true, false],
-            ..spec()
-        };
+        let s = FnSpec { value_args: &[true, false], ..spec() };
         let mut ctx = TestCtx::default();
         // A multi-cell reference is #VALUE!; a one-cell reference and a computed array are fine.
-        is_err(
-            crate::call(&s, &[rf(col(&[1.0, 2.0, 3.0])), n(1.0)], &mut ctx),
-            CellError::Value,
-        );
-        assert_eq!(
-            crate::call(&s, &[rf(col(&[4.0])), n(1.0)], &mut ctx),
-            nv(5.0)
-        );
-        assert_eq!(
-            rows_of(&crate::call(&s, &[av(col(&[1.0, 2.0])), n(1.0)], &mut ctx)),
-            vec![vec![nv(2.0)], vec![nv(3.0)]]
-        );
+        is_err(crate::call(&s, &[rf(col(&[1.0, 2.0, 3.0])), n(1.0)], &mut ctx), CellError::Value);
+        assert_eq!(crate::call(&s, &[rf(col(&[4.0])), n(1.0)], &mut ctx), nv(5.0));
+        assert_eq!(rows_of(&crate::call(&s, &[av(col(&[1.0, 2.0])), n(1.0)], &mut ctx)), vec![vec![nv(2.0)], vec![nv(3.0)]]);
         // The rejected reference adds no shape: the other argument still lifts.
         let v = Value::Error(CellError::Value);
-        assert_eq!(
-            rows_of(&crate::call(
-                &s,
-                &[rf(col(&[1.0, 2.0, 3.0])), av(col(&[1.0, 2.0]))],
-                &mut ctx
-            )),
-            vec![vec![v.clone()], vec![v]]
-        );
+        assert_eq!(rows_of(&crate::call(&s, &[rf(col(&[1.0, 2.0, 3.0])), av(col(&[1.0, 2.0]))], &mut ctx)), vec![vec![v.clone()], vec![v]]);
         // A position that isn't a value parameter still lifts the reference.
-        assert_eq!(
-            rows_of(&crate::call(&s, &[n(1.0), rf(row(&[1.0, 2.0]))], &mut ctx)),
-            vec![vec![nv(2.0), nv(3.0)]]
-        );
+        assert_eq!(rows_of(&crate::call(&s, &[n(1.0), rf(row(&[1.0, 2.0]))], &mut ctx)), vec![vec![nv(2.0), nv(3.0)]]);
     }
 
     #[test]
@@ -596,22 +396,15 @@ mod tests {
         for (names, mask) in super::VALUE_ARGS {
             assert!(!mask.is_empty());
             for name in names.split_ascii_whitespace() {
-                let Some(s) = crate::lookup(name) else {
-                    panic!("{name} isn't registered")
-                };
+                let Some(s) = crate::lookup(name) else { panic!("{name} isn't registered") };
                 assert_eq!(s.value_args, *mask, "{name}");
                 for i in 0..s.max_args.min(12) {
-                    assert!(
-                        !s.is_value_arg(i) || s.is_scalar_arg(i),
-                        "{name} argument {i} is a value parameter but doesn't lift"
-                    );
+                    assert!(!s.is_value_arg(i) || s.is_scalar_arg(i), "{name} argument {i} is a value parameter but doesn't lift");
                 }
             }
         }
         assert!(crate::lookup("WORKDAY").is_some_and(|s| s.is_value_arg(1) && !s.is_value_arg(2)));
-        assert!(
-            crate::lookup("WORKDAY.INTL").is_some_and(|s| !s.is_value_arg(2) && s.is_scalar_arg(2))
-        );
+        assert!(crate::lookup("WORKDAY.INTL").is_some_and(|s| !s.is_value_arg(2) && s.is_scalar_arg(2)));
         assert!(crate::lookup("SUM").is_some_and(|s| s.value_args.is_empty()));
         assert!(crate::lookup("ISOWEEKNUM").is_some_and(|s| s.value_args.is_empty()));
     }

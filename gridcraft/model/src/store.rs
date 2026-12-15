@@ -35,20 +35,12 @@ impl CellStore {
         self.len == 0
     }
     pub fn get(&self, c: CellRef) -> Option<&Cell> {
-        self.bands
-            .get(&(c.row / BAND))?
-            .rows
-            .get(&c.row)?
-            .get(&c.col)
+        self.bands.get(&(c.row / BAND))?.rows.get(&c.row)?.get(&c.col)
     }
     /// Mutable access (copies the band if shared).
     pub fn get_mut(&mut self, c: CellRef) -> Option<&mut Cell> {
         let band = self.bands.get_mut(&(c.row / BAND))?;
-        if !band
-            .rows
-            .get(&c.row)
-            .is_some_and(|r| r.contains_key(&c.col))
-        {
+        if !band.rows.get(&c.row).is_some_and(|r| r.contains_key(&c.col)) {
             return None;
         }
         Arc::make_mut(band).rows.get_mut(&c.row)?.get_mut(&c.col)
@@ -60,24 +52,14 @@ impl CellStore {
             return;
         }
         let band = Arc::make_mut(self.bands.entry(c.row / BAND).or_default());
-        if band
-            .rows
-            .entry(c.row)
-            .or_default()
-            .insert(c.col, cell)
-            .is_none()
-        {
+        if band.rows.entry(c.row).or_default().insert(c.col, cell).is_none() {
             self.len += 1;
         }
     }
     pub fn remove(&mut self, c: CellRef) -> Option<Cell> {
         let key = c.row / BAND;
         let band = self.bands.get_mut(&key)?;
-        if !band
-            .rows
-            .get(&c.row)
-            .is_some_and(|r| r.contains_key(&c.col))
-        {
+        if !band.rows.get(&c.row).is_some_and(|r| r.contains_key(&c.col)) {
             return None;
         }
         let b = Arc::make_mut(band);
@@ -100,27 +82,17 @@ impl CellStore {
         self.bands.range(b0..=b1).flat_map(move |(_, band)| {
             band.rows
                 .range(r.start.row..=r.end.row)
-                .flat_map(move |(row, cols)| {
-                    cols.range(r.start.col..=r.end.col)
-                        .map(move |(col, cell)| (CellRef::new(*row, *col), cell))
-                })
+                .flat_map(move |(row, cols)| cols.range(r.start.col..=r.end.col).map(move |(col, cell)| (CellRef::new(*row, *col), cell)))
         })
     }
     pub fn iter(&self) -> impl Iterator<Item = (CellRef, &Cell)> + '_ {
-        self.bands.values().flat_map(|band| {
-            band.rows.iter().flat_map(|(row, cols)| {
-                cols.iter()
-                    .map(move |(col, cell)| (CellRef::new(*row, *col), cell))
-            })
-        })
+        self.bands
+            .values()
+            .flat_map(|band| band.rows.iter().flat_map(|(row, cols)| cols.iter().map(move |(col, cell)| (CellRef::new(*row, *col), cell))))
     }
     /// Cells of one row in `c0..=c1`.
     pub fn row(&self, row: u32, c0: u32, c1: u32) -> impl Iterator<Item = (u32, &Cell)> + '_ {
-        self.bands
-            .get(&(row / BAND))
-            .and_then(|b| b.rows.get(&row))
-            .into_iter()
-            .flat_map(move |cols| cols.range(c0..=c1).map(|(c, cell)| (*c, cell)))
+        self.bands.get(&(row / BAND)).and_then(|b| b.rows.get(&row)).into_iter().flat_map(move |cols| cols.range(c0..=c1).map(|(c, cell)| (*c, cell)))
     }
     /// Smallest range containing every stored cell, `None` when empty.
     pub fn used_range(&self) -> Option<RangeRef> {
@@ -164,10 +136,7 @@ mod tests {
         s.set(c(0, 0), Cell::value(1.0.into()));
         s.set(c(100, 5), Cell::value("x".into()));
         assert_eq!(s.len(), 2);
-        assert_eq!(
-            s.get(c(100, 5)).map(|x| x.value.clone()),
-            Some(Value::from("x"))
-        );
+        assert_eq!(s.get(c(100, 5)).map(|x| x.value.clone()), Some(Value::from("x")));
         assert_eq!(s.used_range().ok_or("none")?.a1(), "A1:F101");
         s.set(c(0, 0), Cell::default());
         assert_eq!(s.len(), 1);
@@ -197,11 +166,8 @@ mod tests {
         s.set(c(1, 1), Cell::value(1.0.into()));
         s.set(c(1, 3), Cell::value(2.0.into()));
         s.set(c(500, 0), Cell::value(4.0.into()));
-        let v: Vec<f64> = s
-            .iter_range(RangeRef::parse("A1:D100").ok_or("none")?)
-            .map(|(_, x)| x.value.as_f64())
-            .collect::<Option<_>>()
-            .ok_or("none")?;
+        let v: Vec<f64> =
+            s.iter_range(RangeRef::parse("A1:D100").ok_or("none")?).map(|(_, x)| x.value.as_f64()).collect::<Option<_>>().ok_or("none")?;
         assert_eq!(v, [1.0, 2.0, 3.0]);
         Ok(())
     }

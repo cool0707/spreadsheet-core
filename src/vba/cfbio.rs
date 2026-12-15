@@ -7,10 +7,20 @@
 //! bits and timestamps; stream contents are copied byte for byte.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{
+        HashMap,
+        HashSet,
+    },
     fmt,
-    io::{Cursor, Read, Write},
-    path::{Component, PathBuf},
+    io::{
+        Cursor,
+        Read,
+        Write,
+    },
+    path::{
+        Component,
+        PathBuf,
+    },
 };
 
 use super::error::VbaError;
@@ -19,11 +29,11 @@ use super::error::VbaError;
 #[derive(Clone)]
 pub(crate) struct Node {
     /// Names from the root down to this object.
-    pub path: Vec<String>,
+    pub path:  Vec<String>,
     /// Stream contents; `None` for a storage.
-    pub data: Option<Vec<u8>>,
+    pub data:  Option<Vec<u8>>,
     /// Directory entry this node was read from (CLSID, state bits).
-    pub meta: Option<cfb::Entry>,
+    pub meta:  Option<cfb::Entry>,
     /// Creation and modification time (FILETIME) of a storage.
     pub times: (u64, u64),
     /// CLSID (wire byte order) of a new storage that has no `meta`.
@@ -63,12 +73,12 @@ impl Node {
 /// All objects of a compound file, parents before children.
 #[derive(Clone, Default)]
 pub(crate) struct Tree {
-    pub root_meta: Option<cfb::Entry>,
+    pub root_meta:  Option<cfb::Entry>,
     /// CLSID (wire byte order) of the root storage of a new file without
     /// `root_meta`.
     pub root_clsid: Option<[u8; 16]>,
     pub root_times: (u64, u64),
-    pub nodes: Vec<Node>,
+    pub nodes:      Vec<Node>,
 }
 
 // (`cfb::Entry` has no `Debug`.)
@@ -181,9 +191,9 @@ pub(crate) fn read_tree_at(bytes: &[u8], storage: &[String]) -> Result<Tree, Vba
                 .read_to_end(&mut data)
                 .map_err(cfb_err)?;
             tree.nodes.push(Node {
-                path: chain,
-                data: Some(data),
-                meta: Some(entry),
+                path:  chain,
+                data:  Some(data),
+                meta:  Some(entry),
                 times: (0, 0),
                 clsid: None,
             });
@@ -335,15 +345,15 @@ pub(crate) fn write_tree(tree: &Tree) -> Result<Vec<u8>, VbaError> {
 #[derive(Clone, Debug)]
 struct RawEntry {
     /// Offset of the 128-byte entry within the file.
-    offset: usize,
-    name: String,
+    offset:      usize,
+    name:        String,
     /// 1 = storage, 2 = stream, 5 = root storage.
     object_type: u8,
-    left: u32,
-    right: u32,
-    child: u32,
-    created: u64,
-    modified: u64,
+    left:        u32,
+    right:       u32,
+    child:       u32,
+    created:     u64,
+    modified:    u64,
 }
 
 const NO_STREAM: u32 = 0xFFFF_FFFF;
@@ -441,14 +451,14 @@ fn raw_directory(bytes: &[u8]) -> Option<Vec<RawEntry>> {
                 .filter_map(|k| le_u16(bytes, at + 2 * k))
                 .collect();
             entries.push(RawEntry {
-                offset: at,
-                name: String::from_utf16_lossy(&units),
+                offset:      at,
+                name:        String::from_utf16_lossy(&units),
                 object_type: *bytes.get(at + 66)?,
-                left: le_u32(bytes, at + 68)?,
-                right: le_u32(bytes, at + 72)?,
-                child: le_u32(bytes, at + 76)?,
-                created: le_u64(bytes, at + 100)?,
-                modified: le_u64(bytes, at + 108)?,
+                left:        le_u32(bytes, at + 68)?,
+                right:       le_u32(bytes, at + 72)?,
+                child:       le_u32(bytes, at + 76)?,
+                created:     le_u64(bytes, at + 100)?,
+                modified:    le_u64(bytes, at + 108)?,
             });
         }
         sector = fat_entry(sector)?;

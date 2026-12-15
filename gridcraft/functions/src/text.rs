@@ -7,8 +7,8 @@ use gridcraft_core::{CellError, Value, number_to_text};
 
 use crate::criteria::wildcard_find;
 use crate::util::{
-    A, MAX_CELLS, MAX_TEXT, R, S, arg, array_val, as_array, boolean, has, int, num, num_val,
-    opt_bool, opt_int, opt_num, round_half_away, scalar, text, text_val,
+    A, MAX_CELLS, MAX_TEXT, R, S, arg, array_val, as_array, boolean, has, int, num, num_val, opt_bool, opt_int, opt_num, round_half_away, scalar,
+    text, text_val,
 };
 use crate::{Arg, Ctx, FnSpec, VAR};
 
@@ -46,10 +46,7 @@ fn push_capped(out: &mut String, piece: &str, over: CellError) -> R<()> {
 fn piece(v: &Value) -> R<std::borrow::Cow<'_, str>> {
     match v {
         Value::Text(t) => Ok(std::borrow::Cow::Borrowed(t)),
-        Value::Array(a) => a
-            .data
-            .first()
-            .map_or(Ok(std::borrow::Cow::Borrowed("")), piece),
+        Value::Array(a) => a.data.first().map_or(Ok(std::borrow::Cow::Borrowed("")), piece),
         _ => v.to_text().map(std::borrow::Cow::Owned),
     }
 }
@@ -131,11 +128,7 @@ fn count_arg(a: &[Arg], i: usize, default: f64) -> R<usize> {
     if n < 0.0 || n.is_nan() {
         return Err(CellError::Value);
     }
-    Ok(if n > 1e9 {
-        1_000_000_000
-    } else {
-        n.trunc() as usize
-    })
+    Ok(if n > 1e9 { 1_000_000_000 } else { n.trunc() as usize })
 }
 
 fn left(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -157,11 +150,7 @@ fn mid(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return Err(CellError::Value);
     }
     let n = count_arg(a, 2, 0.0)?;
-    let start = if start > 1e9 {
-        1_000_000_000
-    } else {
-        start as usize
-    };
+    let start = if start > 1e9 { 1_000_000_000 } else { start as usize };
     text_val(s.chars().skip(start - 1).take(n).collect::<String>())
 }
 
@@ -218,21 +207,11 @@ fn proper(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 fn trim(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let s = text(a, 0)?;
-    text_val(
-        s.split(' ')
-            .filter(|w| !w.is_empty())
-            .collect::<Vec<_>>()
-            .join(" "),
-    )
+    text_val(s.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))
 }
 
 fn clean(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    text_val(
-        text(a, 0)?
-            .chars()
-            .filter(|c| (*c as u32) >= 32)
-            .collect::<String>(),
-    )
+    text_val(text(a, 0)?.chars().filter(|c| (*c as u32) >= 32).collect::<String>())
 }
 
 fn substitute(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -260,9 +239,7 @@ fn substitute(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         }
     } else {
         let count = s.matches(old.as_str()).count();
-        if new.len() > old.len()
-            && s.len() + count.saturating_mul(new.len() - old.len()) > MAX_TEXT * 4
-        {
+        if new.len() > old.len() && s.len() + count.saturating_mul(new.len() - old.len()) > MAX_TEXT * 4 {
             return Err(CellError::Value);
         }
         check_len(s.replace(old.as_str(), &new))
@@ -277,12 +254,7 @@ fn replace(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     let n = count_arg(a, 2, 0.0)?;
     let new = text(a, 3)?;
-    let start = (if start > 1e9 {
-        1_000_000_000
-    } else {
-        start as usize
-    } - 1)
-        .min(s.len());
+    let start = (if start > 1e9 { 1_000_000_000 } else { start as usize } - 1).min(s.len());
     let end = start.saturating_add(n).min(s.len());
     let mut out: String = s[..start].iter().collect();
     out.push_str(&new);
@@ -342,9 +314,8 @@ fn exact(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 /// Windows-1252 code points 128–159.
 const CP1252: [u32; 32] = [
-    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
-    0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019,
+    0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
 ];
 
 fn char_fn(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -353,11 +324,7 @@ fn char_fn(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return Err(CellError::Value);
     }
     let n = n as u32;
-    let cp = if (128..160).contains(&n) {
-        CP1252[(n - 128) as usize]
-    } else {
-        n
-    };
+    let cp = if (128..160).contains(&n) { CP1252[(n - 128) as usize] } else { n };
     text_val(char::from_u32(cp).map(String::from).unwrap_or_default())
 }
 
@@ -403,25 +370,15 @@ fn value(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         Value::Number(n) => num_val(n),
         Value::Empty => num_val(0.0),
         Value::Error(e) => Err(e),
-        Value::Text(t) => parse_number_text_in(&t, c.date_system())
-            .ok_or(CellError::Value)
-            .and_then(num_val),
+        Value::Text(t) => parse_number_text_in(&t, c.date_system()).ok_or(CellError::Value).and_then(num_val),
         _ => Err(CellError::Value),
     }
 }
 
 fn numbervalue(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let s = text(a, 0)?;
-    let dec = if a.len() > 1 {
-        text(a, 1)?.chars().next().ok_or(CellError::Value)?
-    } else {
-        '.'
-    };
-    let grp = if a.len() > 2 {
-        text(a, 2)?.chars().next().ok_or(CellError::Value)?
-    } else {
-        ','
-    };
+    let dec = if a.len() > 1 { text(a, 1)?.chars().next().ok_or(CellError::Value)? } else { '.' };
+    let grp = if a.len() > 2 { text(a, 2)?.chars().next().ok_or(CellError::Value)? } else { ',' };
     if dec == grp {
         return Err(CellError::Value);
     }
@@ -519,11 +476,7 @@ fn dollar(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (r, d) = rounded(a, 2.0)?;
     let negative = r < 0.0 || (r == 0.0 && d >= 0 && num(a, 0)? < 0.0);
     let body = format_fixed(r, d, true);
-    let out = if negative {
-        format!("(${body})")
-    } else {
-        format!("${body}")
-    };
+    let out = if negative { format!("(${body})") } else { format!("${body}") };
     if out.len() > 254 {
         return Err(CellError::Value);
     }
@@ -533,18 +486,7 @@ fn dollar(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 // ---------------------------------------------------------------------------------------------
 // BAHTTEXT
 
-const THAI_DIGITS: [&str; 10] = [
-    "ศูนย์",
-    "หนึ่ง",
-    "สอง",
-    "สาม",
-    "สี่",
-    "ห้า",
-    "หก",
-    "เจ็ด",
-    "แปด",
-    "เก้า",
-];
+const THAI_DIGITS: [&str; 10] = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
 /// Units, tens, hundreds, thousands, ten thousands, hundred thousands.
 const THAI_PLACES: [&str; 6] = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
 
@@ -574,12 +516,7 @@ fn thai_group(digits: &[u8], after: bool) -> String {
 /// Thai words for a whole number written in decimal digits: groups of six digits, each but the
 /// last followed by ล้าน (so 10^12 is หนึ่งล้านล้าน).
 fn thai_number(digits: &str) -> String {
-    let d: Vec<u8> = digits
-        .bytes()
-        .filter(u8::is_ascii_digit)
-        .map(|b| b - b'0')
-        .skip_while(|x| *x == 0)
-        .collect();
+    let d: Vec<u8> = digits.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').skip_while(|x| *x == 0).collect();
     if d.is_empty() {
         return "ศูนย์".to_string();
     }
@@ -639,17 +576,12 @@ fn t_fn(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 /// Lower-cased char sequence with one char per input char (keeps positions aligned).
 fn fold(c: &[char]) -> Vec<char> {
-    c.iter()
-        .map(|ch| ch.to_lowercase().next().unwrap_or(*ch))
-        .collect()
+    c.iter().map(|ch| ch.to_lowercase().next().unwrap_or(*ch)).collect()
 }
 
 /// Delimiter list from a scalar or array argument.
 fn delimiters(v: &Value) -> R<Vec<Vec<char>>> {
-    as_array(v)
-        .iter()
-        .map(|d| d.to_text().map(|s| chars(&s)))
-        .collect()
+    as_array(v).iter().map(|d| d.to_text().map(|s| chars(&s))).collect()
 }
 
 /// Most delimiter characters compared in one search: text length × delimiters is the formula's
@@ -662,22 +594,9 @@ const MAX_MATCH_WORK: u64 = 100_000_000;
 /// delimiters are empty, in which case every position matches with zero length. Repeated
 /// delimiters are tried once, and only those whose first (or, from the end, last) character is the
 /// one at hand; a search past [`MAX_MATCH_WORK`] is `#VALUE!`.
-fn find_matches(
-    text: &[char],
-    delims: &[Vec<char>],
-    insensitive: bool,
-    from_end: bool,
-) -> R<Vec<(usize, usize)>> {
-    let t = if insensitive {
-        fold(text)
-    } else {
-        text.to_vec()
-    };
-    let mut ds: Vec<Vec<char>> = delims
-        .iter()
-        .filter(|d| !d.is_empty())
-        .map(|d| if insensitive { fold(d) } else { d.clone() })
-        .collect();
+fn find_matches(text: &[char], delims: &[Vec<char>], insensitive: bool, from_end: bool) -> R<Vec<(usize, usize)>> {
+    let t = if insensitive { fold(text) } else { text.to_vec() };
+    let mut ds: Vec<Vec<char>> = delims.iter().filter(|d| !d.is_empty()).map(|d| if insensitive { fold(d) } else { d.clone() }).collect();
     if ds.is_empty() {
         return Ok((0..=t.len()).map(|i| (i, i)).collect());
     }
@@ -692,30 +611,25 @@ fn find_matches(
         }
     }
     let mut work = 0u64;
-    let mut longest =
-        |candidates: Option<&Vec<&[char]>>, fits: &dyn Fn(&[char]) -> bool| -> R<Option<usize>> {
-            let mut best = None;
-            for d in candidates.into_iter().flatten() {
-                work = work.saturating_add(d.len() as u64);
-                if work > MAX_MATCH_WORK {
-                    return Err(CellError::Value);
-                }
-                if fits(d) {
-                    best = best.max(Some(d.len()));
-                }
+    let mut longest = |candidates: Option<&Vec<&[char]>>, fits: &dyn Fn(&[char]) -> bool| -> R<Option<usize>> {
+        let mut best = None;
+        for d in candidates.into_iter().flatten() {
+            work = work.saturating_add(d.len() as u64);
+            if work > MAX_MATCH_WORK {
+                return Err(CellError::Value);
             }
-            Ok(best)
-        };
+            if fits(d) {
+                best = best.max(Some(d.len()));
+            }
+        }
+        Ok(best)
+    };
     let mut out = Vec::new();
     if from_end {
         let mut j = t.len();
         while j > 0 {
             let at = t.get(j - 1).and_then(|c| by_char.get(c));
-            match longest(at, &|d| {
-                j.checked_sub(d.len())
-                    .and_then(|st| t.get(st..j))
-                    .is_some_and(|w| w == d)
-            })? {
+            match longest(at, &|d| j.checked_sub(d.len()).and_then(|st| t.get(st..j)).is_some_and(|w| w == d))? {
                 Some(l) => {
                     out.push((j - l, j));
                     j -= l;
@@ -760,17 +674,9 @@ fn text_before_after(a: &[Arg], before: bool) -> R<Value> {
         }
     }
     let k = inst.unsigned_abs() as usize;
-    let hit = if inst > 0 {
-        m.get(k - 1)
-    } else {
-        m.len().checked_sub(k).and_then(|i| m.get(i))
-    };
+    let hit = if inst > 0 { m.get(k - 1) } else { m.len().checked_sub(k).and_then(|i| m.get(i)) };
     match hit {
-        Some(&(st, en)) => text_val(if before {
-            s[..st].iter().collect::<String>()
-        } else {
-            s[en..].iter().collect::<String>()
-        }),
+        Some(&(st, en)) => text_val(if before { s[..st].iter().collect::<String>() } else { s[en..].iter().collect::<String>() }),
         None => match a.get(5) {
             Some(x) => Ok(scalar(x)),
             None => Err(CellError::NA),
@@ -802,16 +708,8 @@ fn split_by(s: &[char], delims: &[Vec<char>], insensitive: bool) -> R<Vec<Vec<ch
 
 fn textsplit(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let s = chars(&text(a, 0)?);
-    let col_d = if has(a, 1) {
-        delimiters(&arg(a, 1)?.value)?
-    } else {
-        vec![]
-    };
-    let row_d = if has(a, 2) {
-        delimiters(&arg(a, 2)?.value)?
-    } else {
-        vec![]
-    };
+    let col_d = if has(a, 1) { delimiters(&arg(a, 1)?.value)? } else { vec![] };
+    let row_d = if has(a, 2) { delimiters(&arg(a, 2)?.value)? } else { vec![] };
     if col_d.iter().all(|d| d.is_empty()) && row_d.iter().all(|d| d.is_empty()) {
         return Err(CellError::Value);
     }
@@ -820,21 +718,14 @@ fn textsplit(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if !(0..=1).contains(&mode) {
         return Err(CellError::Value);
     }
-    let pad = if has(a, 5) {
-        scalar(arg(a, 5)?)
-    } else {
-        Value::Error(CellError::NA)
-    };
+    let pad = if has(a, 5) { scalar(arg(a, 5)?) } else { Value::Error(CellError::NA) };
     let mut rows: Vec<Vec<String>> = Vec::new();
     for r in split_by(&s, &row_d, mode == 1)? {
         if ignore && r.is_empty() {
             continue;
         }
-        let cells: Vec<String> = split_by(&r, &col_d, mode == 1)?
-            .into_iter()
-            .filter(|c| !(ignore && c.is_empty()))
-            .map(|c| c.into_iter().collect())
-            .collect();
+        let cells: Vec<String> =
+            split_by(&r, &col_d, mode == 1)?.into_iter().filter(|c| !(ignore && c.is_empty())).map(|c| c.into_iter().collect()).collect();
         if ignore && cells.is_empty() {
             continue;
         }
@@ -894,11 +785,7 @@ fn arraytotext(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
             } else if c > 0 {
                 out.push_str(if strict { "," } else { ", " });
             }
-            push_capped(
-                &mut out,
-                &value_text(arr.get(r, c).unwrap_or(&Value::Empty), strict),
-                CellError::Value,
-            )?;
+            push_capped(&mut out, &value_text(arr.get(r, c).unwrap_or(&Value::Empty), strict), CellError::Value)?;
         }
     }
     if strict {
@@ -939,16 +826,9 @@ fn regexextract(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let mode = opt_int(a, 2, 0)?;
     let re = build_regex(&text(a, 1)?, case_arg(a, 3)?)?;
     match mode {
-        0 => re
-            .find(&s)
-            .map(|m| Value::from(m.as_str()))
-            .ok_or(CellError::NA),
+        0 => re.find(&s).map(|m| Value::from(m.as_str())).ok_or(CellError::NA),
         1 => {
-            let all: Vec<Value> = re
-                .find_iter(&s)
-                .take(1_000_000)
-                .map(|m| Value::from(m.as_str()))
-                .collect();
+            let all: Vec<Value> = re.find_iter(&s).take(1_000_000).map(|m| Value::from(m.as_str())).collect();
             if all.is_empty() {
                 return Err(CellError::NA);
             }
@@ -959,9 +839,7 @@ fn regexextract(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
             if caps.len() <= 1 {
                 return Ok(Value::from(caps.get(0).map_or("", |m| m.as_str())));
             }
-            let groups: Vec<Value> = (1..caps.len())
-                .map(|i| Value::from(caps.get(i).map_or("", |m| m.as_str())))
-                .collect();
+            let groups: Vec<Value> = (1..caps.len()).map(|i| Value::from(caps.get(i).map_or("", |m| m.as_str()))).collect();
             array_val(1, groups.len(), groups)
         }
         _ => Err(CellError::Value),
@@ -1015,13 +893,9 @@ fn template(rep: &str) -> Vec<Piece> {
             continue;
         }
         // A braced name is a reference even when empty (it expands to nothing).
-        let braced = rest
-            .strip_prefix('{')
-            .and_then(|b| b.find('}').map(|j| (&b[..j], &b[j + 1..])));
+        let braced = rest.strip_prefix('{').and_then(|b| b.find('}').map(|j| (&b[..j], &b[j + 1..])));
         let (name, after) = braced.unwrap_or_else(|| {
-            let j = rest
-                .find(|c: char| !(c == '_' || c.is_ascii_alphanumeric()))
-                .unwrap_or(rest.len());
+            let j = rest.find(|c: char| !(c == '_' || c.is_ascii_alphanumeric())).unwrap_or(rest.len());
             (&rest[..j], &rest[j..])
         });
         if braced.is_none() && name.is_empty() {
@@ -1046,12 +920,7 @@ fn template(rep: &str) -> Vec<Piece> {
 
 /// Append a match's replacement to `out`, piece by piece; `None` once `out` would pass `limit`
 /// bytes, before anything that long is built (#2162).
-fn expand_capped(
-    cap: &regex::Captures,
-    pieces: &[Piece],
-    out: &mut String,
-    limit: usize,
-) -> Option<()> {
+fn expand_capped(cap: &regex::Captures, pieces: &[Piece], out: &mut String, limit: usize) -> Option<()> {
     for p in pieces {
         let s = match p {
             Piece::Text(t) => t.as_str(),
@@ -1087,9 +956,7 @@ fn regexreplace(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return check_len(out);
     }
     // An occurrence past what `usize` holds (32-bit targets) names no match: the text is returned as it was.
-    let Ok(k) = usize::try_from(occ.unsigned_abs()) else {
-        return text_val(s);
-    };
+    let Ok(k) = usize::try_from(occ.unsigned_abs()) else { return text_val(s) };
     // Keeps only the wanted match's captures: the nth from the front, or a window of the last `k`.
     let cap = if occ > 0 {
         re.captures_iter(&s).nth(k - 1)
@@ -1101,16 +968,10 @@ fn regexreplace(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
             }
             last.push_back(cap);
         }
-        if last.len() == k {
-            last.pop_front()
-        } else {
-            None
-        }
+        if last.len() == k { last.pop_front() } else { None }
     };
     let Some(cap) = cap else { return text_val(s) };
-    let Some(m) = cap.get(0) else {
-        return text_val(s);
-    };
+    let Some(m) = cap.get(0) else { return text_val(s) };
     out.push_str(s.get(..m.start()).unwrap_or_default());
     expand_capped(&cap, &rep, &mut out, limit).ok_or(CellError::Value)?;
     out.push_str(s.get(m.end()..).unwrap_or_default());
@@ -1119,26 +980,8 @@ fn regexreplace(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 pub(crate) fn specs() -> Vec<FnSpec> {
     vec![
-        f!(
-            "CONCATENATE",
-            1,
-            VAR,
-            Text,
-            S,
-            "CONCATENATE(text1, [text2], ...)",
-            "Joins several text values into one.",
-            concatenate
-        ),
-        f!(
-            "CONCAT",
-            1,
-            VAR,
-            Text,
-            A,
-            "CONCAT(text1, [text2], ...)",
-            "Joins text from values and every cell of ranges, without a separator.",
-            concat
-        ),
+        f!("CONCATENATE", 1, VAR, Text, S, "CONCATENATE(text1, [text2], ...)", "Joins several text values into one.", concatenate),
+        f!("CONCAT", 1, VAR, Text, A, "CONCAT(text1, [text2], ...)", "Joins text from values and every cell of ranges, without a separator.", concat),
         f!(
             "TEXTJOIN",
             3,
@@ -1149,136 +992,19 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Joins text from values and ranges with a delimiter, optionally skipping empty items.",
             textjoin
         ),
-        f!(
-            "LEFT",
-            1,
-            2,
-            Text,
-            S,
-            "LEFT(text, [num_chars])",
-            "Returns the first characters of a text.",
-            left
-        ),
-        f!(
-            "LEFTB",
-            1,
-            2,
-            Text,
-            S,
-            "LEFTB(text, [num_bytes])",
-            "Byte version of LEFT (same as LEFT for single-byte text).",
-            japanese::leftb
-        ),
-        f!(
-            "RIGHT",
-            1,
-            2,
-            Text,
-            S,
-            "RIGHT(text, [num_chars])",
-            "Returns the last characters of a text.",
-            right
-        ),
-        f!(
-            "RIGHTB",
-            1,
-            2,
-            Text,
-            S,
-            "RIGHTB(text, [num_bytes])",
-            "Byte version of RIGHT (same as RIGHT for single-byte text).",
-            japanese::rightb
-        ),
-        f!(
-            "MID",
-            3,
-            3,
-            Text,
-            S,
-            "MID(text, start_num, num_chars)",
-            "Returns characters from the middle of a text.",
-            mid
-        ),
-        f!(
-            "MIDB",
-            3,
-            3,
-            Text,
-            S,
-            "MIDB(text, start_num, num_bytes)",
-            "Byte version of MID (same as MID for single-byte text).",
-            japanese::midb
-        ),
-        f!(
-            "LEN",
-            1,
-            1,
-            Text,
-            S,
-            "LEN(text)",
-            "Counts the characters in a text.",
-            len
-        ),
-        f!(
-            "LENB",
-            1,
-            1,
-            Text,
-            S,
-            "LENB(text)",
-            "Byte version of LEN (same as LEN for single-byte text).",
-            japanese::lenb
-        ),
-        f!(
-            "LOWER",
-            1,
-            1,
-            Text,
-            S,
-            "LOWER(text)",
-            "Converts text to lower case.",
-            lower
-        ),
-        f!(
-            "UPPER",
-            1,
-            1,
-            Text,
-            S,
-            "UPPER(text)",
-            "Converts text to upper case.",
-            upper
-        ),
-        f!(
-            "PROPER",
-            1,
-            1,
-            Text,
-            S,
-            "PROPER(text)",
-            "Capitalises the first letter of each word and lower-cases the rest.",
-            proper
-        ),
-        f!(
-            "TRIM",
-            1,
-            1,
-            Text,
-            S,
-            "TRIM(text)",
-            "Removes leading and trailing spaces and collapses runs of spaces to one.",
-            trim
-        ),
-        f!(
-            "CLEAN",
-            1,
-            1,
-            Text,
-            S,
-            "CLEAN(text)",
-            "Removes non-printable control characters from text.",
-            clean
-        ),
+        f!("LEFT", 1, 2, Text, S, "LEFT(text, [num_chars])", "Returns the first characters of a text.", left),
+        f!("LEFTB", 1, 2, Text, S, "LEFTB(text, [num_bytes])", "Byte version of LEFT (same as LEFT for single-byte text).", japanese::leftb),
+        f!("RIGHT", 1, 2, Text, S, "RIGHT(text, [num_chars])", "Returns the last characters of a text.", right),
+        f!("RIGHTB", 1, 2, Text, S, "RIGHTB(text, [num_bytes])", "Byte version of RIGHT (same as RIGHT for single-byte text).", japanese::rightb),
+        f!("MID", 3, 3, Text, S, "MID(text, start_num, num_chars)", "Returns characters from the middle of a text.", mid),
+        f!("MIDB", 3, 3, Text, S, "MIDB(text, start_num, num_bytes)", "Byte version of MID (same as MID for single-byte text).", japanese::midb),
+        f!("LEN", 1, 1, Text, S, "LEN(text)", "Counts the characters in a text.", len),
+        f!("LENB", 1, 1, Text, S, "LENB(text)", "Byte version of LEN (same as LEN for single-byte text).", japanese::lenb),
+        f!("LOWER", 1, 1, Text, S, "LOWER(text)", "Converts text to lower case.", lower),
+        f!("UPPER", 1, 1, Text, S, "UPPER(text)", "Converts text to upper case.", upper),
+        f!("PROPER", 1, 1, Text, S, "PROPER(text)", "Capitalises the first letter of each word and lower-cases the rest.", proper),
+        f!("TRIM", 1, 1, Text, S, "TRIM(text)", "Removes leading and trailing spaces and collapses runs of spaces to one.", trim),
+        f!("CLEAN", 1, 1, Text, S, "CLEAN(text)", "Removes non-printable control characters from text.", clean),
         f!(
             "SUBSTITUTE",
             3,
@@ -1289,56 +1015,11 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Replaces occurrences of one text with another, optionally only a given occurrence.",
             substitute
         ),
-        f!(
-            "REPLACE",
-            4,
-            4,
-            Text,
-            S,
-            "REPLACE(old_text, start_num, num_chars, new_text)",
-            "Replaces part of a text by position.",
-            replace
-        ),
-        f!(
-            "REPLACEB",
-            4,
-            4,
-            Text,
-            S,
-            "REPLACEB(old_text, start_num, num_bytes, new_text)",
-            "Byte version of REPLACE.",
-            japanese::replaceb
-        ),
-        f!(
-            "REPT",
-            2,
-            2,
-            Text,
-            S,
-            "REPT(text, number_times)",
-            "Repeats a text a given number of times.",
-            rept
-        ),
-        f!(
-            "FIND",
-            2,
-            3,
-            Text,
-            S,
-            "FIND(find_text, within_text, [start_num])",
-            "Finds the position of one text in another (case-sensitive).",
-            find
-        ),
-        f!(
-            "FINDB",
-            2,
-            3,
-            Text,
-            S,
-            "FINDB(find_text, within_text, [start_num])",
-            "Byte version of FIND.",
-            japanese::findb
-        ),
+        f!("REPLACE", 4, 4, Text, S, "REPLACE(old_text, start_num, num_chars, new_text)", "Replaces part of a text by position.", replace),
+        f!("REPLACEB", 4, 4, Text, S, "REPLACEB(old_text, start_num, num_bytes, new_text)", "Byte version of REPLACE.", japanese::replaceb),
+        f!("REPT", 2, 2, Text, S, "REPT(text, number_times)", "Repeats a text a given number of times.", rept),
+        f!("FIND", 2, 3, Text, S, "FIND(find_text, within_text, [start_num])", "Finds the position of one text in another (case-sensitive).", find),
+        f!("FINDB", 2, 3, Text, S, "FINDB(find_text, within_text, [start_num])", "Byte version of FIND.", japanese::findb),
         f!(
             "SEARCH",
             2,
@@ -1349,76 +1030,13 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Finds the position of one text in another, ignoring case and allowing wildcards.",
             search
         ),
-        f!(
-            "SEARCHB",
-            2,
-            3,
-            Text,
-            S,
-            "SEARCHB(find_text, within_text, [start_num])",
-            "Byte version of SEARCH.",
-            japanese::searchb
-        ),
-        f!(
-            "EXACT",
-            2,
-            2,
-            Text,
-            S,
-            "EXACT(text1, text2)",
-            "TRUE when two texts are identical, including case.",
-            exact
-        ),
-        f!(
-            "CHAR",
-            1,
-            1,
-            Text,
-            S,
-            "CHAR(number)",
-            "Returns the character for a code from the Windows-1252 character set.",
-            char_fn
-        ),
-        f!(
-            "CODE",
-            1,
-            1,
-            Text,
-            S,
-            "CODE(text)",
-            "Returns the Windows-1252 code of the first character of a text.",
-            code
-        ),
-        f!(
-            "UNICHAR",
-            1,
-            1,
-            Text,
-            S,
-            "UNICHAR(number)",
-            "Returns the character for a Unicode code point.",
-            unichar
-        ),
-        f!(
-            "UNICODE",
-            1,
-            1,
-            Text,
-            S,
-            "UNICODE(text)",
-            "Returns the Unicode code point of the first character of a text.",
-            unicode
-        ),
-        f!(
-            "VALUE",
-            1,
-            1,
-            Text,
-            S,
-            "VALUE(text)",
-            "Converts text that looks like a number, date or time into a number.",
-            value
-        ),
+        f!("SEARCHB", 2, 3, Text, S, "SEARCHB(find_text, within_text, [start_num])", "Byte version of SEARCH.", japanese::searchb),
+        f!("EXACT", 2, 2, Text, S, "EXACT(text1, text2)", "TRUE when two texts are identical, including case.", exact),
+        f!("CHAR", 1, 1, Text, S, "CHAR(number)", "Returns the character for a code from the Windows-1252 character set.", char_fn),
+        f!("CODE", 1, 1, Text, S, "CODE(text)", "Returns the Windows-1252 code of the first character of a text.", code),
+        f!("UNICHAR", 1, 1, Text, S, "UNICHAR(number)", "Returns the character for a Unicode code point.", unichar),
+        f!("UNICODE", 1, 1, Text, S, "UNICODE(text)", "Returns the Unicode code point of the first character of a text.", unicode),
+        f!("VALUE", 1, 1, Text, S, "VALUE(text)", "Converts text that looks like a number, date or time into a number.", value),
         f!(
             "NUMBERVALUE",
             1,
@@ -1439,46 +1057,10 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Rounds a number and formats it as text with fixed decimals and optional thousands separators.",
             fixed
         ),
-        f!(
-            "DOLLAR",
-            1,
-            2,
-            Text,
-            S,
-            "DOLLAR(number, [decimals])",
-            "Formats a number as currency text.",
-            dollar
-        ),
-        f!(
-            "USDOLLAR",
-            1,
-            2,
-            Compatibility,
-            S,
-            "USDOLLAR(number, [decimals])",
-            "Formats a number as currency text, like DOLLAR.",
-            dollar
-        ),
-        f!(
-            "BAHTTEXT",
-            1,
-            1,
-            Text,
-            S,
-            "BAHTTEXT(number)",
-            "Spells out a number in Thai words with Baht.",
-            bahttext
-        ),
-        f!(
-            "T",
-            1,
-            1,
-            Text,
-            S,
-            "T(value)",
-            "Returns the value if it is text, otherwise empty text.",
-            t_fn
-        ),
+        f!("DOLLAR", 1, 2, Text, S, "DOLLAR(number, [decimals])", "Formats a number as currency text.", dollar),
+        f!("USDOLLAR", 1, 2, Compatibility, S, "USDOLLAR(number, [decimals])", "Formats a number as currency text, like DOLLAR.", dollar),
+        f!("BAHTTEXT", 1, 1, Text, S, "BAHTTEXT(number)", "Spells out a number in Thai words with Baht.", bahttext),
+        f!("T", 1, 1, Text, S, "T(value)", "Returns the value if it is text, otherwise empty text.", t_fn),
         f!(
             "TEXTBEFORE",
             2,
@@ -1559,67 +1141,13 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Replaces matches of a regular expression, all of them or a chosen occurrence.",
             regexreplace
         ),
-        f!(
-            "ASC",
-            1,
-            1,
-            Text,
-            S,
-            "ASC(text)",
-            "Converts full-width characters to half-width.",
-            japanese::asc
-        ),
-        f!(
-            "DBCS",
-            1,
-            1,
-            Text,
-            S,
-            "DBCS(text)",
-            "Converts half-width characters to full-width.",
-            japanese::jis
-        ),
-        f!(
-            "JIS",
-            1,
-            1,
-            Text,
-            S,
-            "JIS(text)",
-            "Converts half-width characters to full-width.",
-            japanese::jis
-        ),
+        f!("ASC", 1, 1, Text, S, "ASC(text)", "Converts full-width characters to half-width.", japanese::asc),
+        f!("DBCS", 1, 1, Text, S, "DBCS(text)", "Converts half-width characters to full-width.", japanese::jis),
+        f!("JIS", 1, 1, Text, S, "JIS(text)", "Converts half-width characters to full-width.", japanese::jis),
         // xljs: Japanese Excel's own.
-        f!(
-            "YEN",
-            1,
-            2,
-            Text,
-            S,
-            "YEN(number, [decimals])",
-            "Formats a number as yen text.",
-            japanese::yen
-        ),
-        f!(
-            "DATESTRING",
-            1,
-            1,
-            Text,
-            S,
-            "DATESTRING(serial_number)",
-            "The date in the Japanese era, as text.",
-            japanese::datestring
-        ),
-        f!(
-            "NUMBERSTRING",
-            2,
-            2,
-            Text,
-            S,
-            "NUMBERSTRING(number, type)",
-            "The number in kanji (type 1, 2 or 3), as text.",
-            japanese::numberstring
-        ),
+        f!("YEN", 1, 2, Text, S, "YEN(number, [decimals])", "Formats a number as yen text.", japanese::yen),
+        f!("DATESTRING", 1, 1, Text, S, "DATESTRING(serial_number)", "The date in the Japanese era, as text.", japanese::datestring),
+        f!("NUMBERSTRING", 2, 2, Text, S, "NUMBERSTRING(number, type)", "The number in kanji (type 1, 2 or 3), as text.", japanese::numberstring),
     ]
 }
 
@@ -1632,16 +1160,11 @@ mod tests {
     fn template_expands_like_regex() {
         let re = regex::Regex::new(r"(?<y>\d+)-(\d+)").unwrap();
         let cap = re.captures("x 2026-10 y").unwrap();
-        for rep in [
-            "$1", "${1}", "$1a", "${1}a", "$y", "${y}!", "$$", "$$1", "a$", "$}", "${", "${}",
-            "${y", "$0|$2|$9", "$-1", "€$1€", "",
-        ] {
+        for rep in ["$1", "${1}", "$1a", "${1}a", "$y", "${y}!", "$$", "$$1", "a$", "$}", "${", "${}", "${y", "$0|$2|$9", "$-1", "€$1€", ""] {
             let mut want = String::new();
             cap.expand(rep, &mut want);
             let mut got = String::new();
-            assert!(
-                super::expand_capped(&cap, &super::template(rep), &mut got, usize::MAX).is_some()
-            );
+            assert!(super::expand_capped(&cap, &super::template(rep), &mut got, usize::MAX).is_some());
             assert_eq!(got, want, "{rep:?}");
         }
     }
@@ -1689,104 +1212,35 @@ mod tests {
         is_err(ev("BAHTTEXT", vec![t("abc")]), CellError::Value);
         // Huge numbers give text (or #NUM! where rounding overflows), never a panic.
         assert!(matches!(bt(-1e300), Value::Text(_)));
-        assert!(matches!(
-            bt(f64::MAX),
-            Value::Text(_) | Value::Error(CellError::Num)
-        ));
+        assert!(matches!(bt(f64::MAX), Value::Text(_) | Value::Error(CellError::Num)));
     }
 
     #[test]
     fn concat_family() {
         is_text(ev("CONCATENATE", vec![t("a"), n(1.5), b(true)]), "a1.5TRUE");
-        is_text(
-            ev(
-                "CONCAT",
-                vec![
-                    av(arr(vec![
-                        vec![tv("a"), tv("b")],
-                        vec![nv(1.0), Value::Empty],
-                    ])),
-                    t("!"),
-                ],
-            ),
-            "ab1!",
-        );
-        is_text(
-            ev(
-                "TEXTJOIN",
-                vec![
-                    t("-"),
-                    b(true),
-                    av(arr(vec![vec![tv("a"), tv(""), tv("b")]])),
-                    t("c"),
-                ],
-            ),
-            "a-b-c",
-        );
-        is_text(
-            ev(
-                "TEXTJOIN",
-                vec![
-                    t("-"),
-                    b(false),
-                    av(arr(vec![vec![tv("a"), tv(""), tv("b")]])),
-                ],
-            ),
-            "a--b",
-        );
-        is_text(
-            ev(
-                "TEXTJOIN",
-                vec![av(row_t(&[",", ";"])), b(true), t("a"), t("b"), t("c")],
-            ),
-            "a,b;c",
-        );
+        is_text(ev("CONCAT", vec![av(arr(vec![vec![tv("a"), tv("b")], vec![nv(1.0), Value::Empty]])), t("!")]), "ab1!");
+        is_text(ev("TEXTJOIN", vec![t("-"), b(true), av(arr(vec![vec![tv("a"), tv(""), tv("b")]])), t("c")]), "a-b-c");
+        is_text(ev("TEXTJOIN", vec![t("-"), b(false), av(arr(vec![vec![tv("a"), tv(""), tv("b")]]))]), "a--b");
+        is_text(ev("TEXTJOIN", vec![av(row_t(&[",", ";"])), b(true), t("a"), t("b"), t("c")]), "a,b;c");
         is_err(ev("CONCAT", vec![t("a"), e(CellError::NA)]), CellError::NA);
         // Past 32,767 characters: CONCAT and TEXTJOIN are #CALC!, CONCATENATE cuts like `&`
         // (checked in Excel: LEN(...) is #CALC!, #CALC! and 32767).
         let x = || t(&"x".repeat(20_000));
         is_err(ev("CONCAT", vec![x(), x()]), CellError::Calc);
-        is_err(
-            ev("TEXTJOIN", vec![t(","), b(false), x(), x()]),
-            CellError::Calc,
-        );
-        assert_eq!(
-            ev("CONCATENATE", vec![x(), x()]),
-            Value::text("x".repeat(32_767))
-        );
+        is_err(ev("TEXTJOIN", vec![t(","), b(false), x(), x()]), CellError::Calc);
+        assert_eq!(ev("CONCATENATE", vec![x(), x()]), Value::text("x".repeat(32_767)));
         assert_eq!(ev("CONCAT", vec![x()]), Value::text("x".repeat(20_000)));
         // An error after the cut still propagates.
         let big = || t(&"x".repeat(32_767));
-        is_err(
-            ev(
-                "CONCATENATE",
-                vec![big(), big(), big(), big(), big(), e(CellError::NA)],
-            ),
-            CellError::NA,
-        );
+        is_err(ev("CONCATENATE", vec![big(), big(), big(), big(), big(), e(CellError::NA)]), CellError::NA);
         let emoji = "😀";
-        is_err(
-            ev("CONCAT", vec![t(&emoji.repeat(16_384))]),
-            CellError::Calc,
-        );
-        is_err(
-            ev("TEXTJOIN", vec![t(""), b(false), t(&emoji.repeat(16_384))]),
-            CellError::Calc,
-        );
-        assert_eq!(
-            ev("CONCATENATE", vec![t(&emoji.repeat(16_384))]),
-            Value::text(emoji.repeat(16_383))
-        );
+        is_err(ev("CONCAT", vec![t(&emoji.repeat(16_384))]), CellError::Calc);
+        is_err(ev("TEXTJOIN", vec![t(""), b(false), t(&emoji.repeat(16_384))]), CellError::Calc);
+        assert_eq!(ev("CONCATENATE", vec![t(&emoji.repeat(16_384))]), Value::text(emoji.repeat(16_383)));
         is_err(ev("REPT", vec![t(emoji), n(16_384.0)]), CellError::Value);
-        assert_eq!(
-            ev("REPT", vec![t(emoji), n(16_383.0)]),
-            Value::text(emoji.repeat(16_383))
-        );
+        assert_eq!(ev("REPT", vec![t(emoji), n(16_383.0)]), Value::text(emoji.repeat(16_383)));
         // Lifting: CONCATENATE over an array.
-        assert_eq!(
-            rows_of(&ev("CONCATENATE", vec![av(row_t(&["a", "b"])), t("x")])),
-            vec![vec![tv("ax"), tv("bx")]]
-        );
+        assert_eq!(rows_of(&ev("CONCATENATE", vec![av(row_t(&["a", "b"])), t("x")])), vec![vec![tv("ax"), tv("bx")]]);
     }
 
     /// Security: TEXTJOIN builds its result piece by piece and stops at the text cap, rather
@@ -1798,55 +1252,12 @@ mod tests {
         use gridcraft_core::Array;
         let long = tv(&"x".repeat(32_767));
         let many = || av(Array::filled(100_000, 1, long.clone()).into());
-        is_err(
-            ev("TEXTJOIN", vec![t(","), b(true), many()]),
-            CellError::Calc,
-        );
-        is_err(
-            ev(
-                "TEXTJOIN",
-                vec![
-                    av(Array::filled(1, 100_000, long.clone()).into()),
-                    b(false),
-                    t("a"),
-                    t("b"),
-                ],
-            ),
-            CellError::Calc,
-        );
-        is_err(
-            ev(
-                "TEXTJOIN",
-                vec![t(","), b(true), many(), e(CellError::Div0)],
-            ),
-            CellError::Div0,
-        );
-        is_err(
-            ev(
-                "TEXTJOIN",
-                vec![
-                    av(arr(vec![vec![tv(","), Value::Error(CellError::NA)]])),
-                    b(true),
-                    t("a"),
-                ],
-            ),
-            CellError::NA,
-        );
+        is_err(ev("TEXTJOIN", vec![t(","), b(true), many()]), CellError::Calc);
+        is_err(ev("TEXTJOIN", vec![av(Array::filled(1, 100_000, long.clone()).into()), b(false), t("a"), t("b")]), CellError::Calc);
+        is_err(ev("TEXTJOIN", vec![t(","), b(true), many(), e(CellError::Div0)]), CellError::Div0);
+        is_err(ev("TEXTJOIN", vec![av(arr(vec![vec![tv(","), Value::Error(CellError::NA)]])), b(true), t("a")]), CellError::NA);
         // Delimiters cycle and are converted only where used.
-        is_text(
-            ev(
-                "TEXTJOIN",
-                vec![
-                    av(arr(vec![vec![nv(1.0), tv(";")]])),
-                    b(false),
-                    t("a"),
-                    t("b"),
-                    t("c"),
-                    t("d"),
-                ],
-            ),
-            "a1b;c1d",
-        );
+        is_text(ev("TEXTJOIN", vec![av(arr(vec![vec![nv(1.0), tv(";")]])), b(false), t("a"), t("b"), t("c"), t("d")]), "a1b;c1d");
     }
 
     fn row_t(xs: &[&str]) -> Value {
@@ -1863,10 +1274,7 @@ mod tests {
         is_text(ev("RIGHT", vec![t("héllo"), n(4.0)]), "éllo");
         is_text(ev("MID", vec![t("Hello"), n(2.0), n(3.0)]), "ell");
         is_text(ev("MID", vec![t("Hello"), n(10.0), n(3.0)]), "");
-        is_err(
-            ev("MID", vec![t("Hello"), n(0.0), n(3.0)]),
-            CellError::Value,
-        );
+        is_err(ev("MID", vec![t("Hello"), n(0.0), n(3.0)]), CellError::Value);
         close(ev("LEN", vec![t("héllo")]), 5.0);
         close(ev("LEN", vec![n(123.45)]), 6.0);
         close(ev("LEN", vec![empty()]), 0.0);
@@ -1900,27 +1308,12 @@ mod tests {
     #[test]
     fn substitute_replace_rept() {
         is_text(ev("SUBSTITUTE", vec![t("a-b-c"), t("-"), t("+")]), "a+b+c");
-        is_text(
-            ev("SUBSTITUTE", vec![t("a-b-c"), t("-"), t("+"), n(2.0)]),
-            "a-b+c",
-        );
-        is_text(
-            ev("SUBSTITUTE", vec![t("a-b-c"), t("-"), t("+"), n(5.0)]),
-            "a-b-c",
-        );
-        is_err(
-            ev("SUBSTITUTE", vec![t("a"), t("a"), t("b"), n(0.0)]),
-            CellError::Value,
-        );
+        is_text(ev("SUBSTITUTE", vec![t("a-b-c"), t("-"), t("+"), n(2.0)]), "a-b+c");
+        is_text(ev("SUBSTITUTE", vec![t("a-b-c"), t("-"), t("+"), n(5.0)]), "a-b-c");
+        is_err(ev("SUBSTITUTE", vec![t("a"), t("a"), t("b"), n(0.0)]), CellError::Value);
         is_text(ev("SUBSTITUTE", vec![t("abc"), t(""), t("x")]), "abc");
-        is_text(
-            ev("REPLACE", vec![t("abcdef"), n(2.0), n(3.0), t("XY")]),
-            "aXYef",
-        );
-        is_text(
-            ev("REPLACE", vec![t("abc"), n(10.0), n(1.0), t("Z")]),
-            "abcZ",
-        );
+        is_text(ev("REPLACE", vec![t("abcdef"), n(2.0), n(3.0), t("XY")]), "aXYef");
+        is_text(ev("REPLACE", vec![t("abc"), n(10.0), n(1.0), t("Z")]), "abcZ");
         is_text(ev("REPT", vec![t("ab"), n(3.0)]), "ababab");
         is_text(ev("REPT", vec![t("ab"), n(0.0)]), "");
         is_err(ev("REPT", vec![t("ab"), n(-1.0)]), CellError::Value);
@@ -1940,18 +1333,12 @@ mod tests {
         close(ev("SEARCH", vec![t("?d"), t("abcd")]), 3.0);
         close(ev("SEARCH", vec![t("~*"), t("a*b")]), 2.0);
         is_err(ev("SEARCH", vec![t("z"), t("abc")]), CellError::Value);
-        is_err(
-            ev("SEARCH", vec![t("a"), t("abc"), n(5.0)]),
-            CellError::Value,
-        );
+        is_err(ev("SEARCH", vec![t("a"), t("abc"), n(5.0)]), CellError::Value);
         close(ev("SEARCH", vec![t("b"), t("\u{130}b")]), 2.0);
         close(ev("SEARCH", vec![t("B"), t("\u{130}b")]), 2.0);
         close(ev("SEARCH", vec![t("b?"), t("a\u{130}bc")]), 3.0);
         close(ev("SEARCH", vec![t("i"), t("a\u{130}bc")]), 2.0);
-        is_err(
-            ev("SEARCH", vec![t("b"), t("a\u{130}bc"), n(4.0)]),
-            CellError::Value,
-        );
+        is_err(ev("SEARCH", vec![t("b"), t("a\u{130}bc"), n(4.0)]), CellError::Value);
         for f in ["FIND", "SEARCH"] {
             close(ev(f, vec![t(""), t("abc"), n(3.0)]), 3.0);
             is_err(ev(f, vec![t(""), t("abc"), n(4.0)]), CellError::Value);
@@ -1970,17 +1357,10 @@ mod tests {
         close(ev("CODE", vec![t("€")]), 128.0);
         is_err(ev("CODE", vec![t("")]), CellError::Value);
         is_text(ev("UNICHAR", vec![n(9731.0)]), "☃");
-        for cp in [
-            0xFDD0, 0xFDEF, 0xFFFE, 0xFFFF, 0x1FFFE, 0x1FFFF, 0x10FFFE, 0x10FFFF,
-        ] {
+        for cp in [0xFDD0, 0xFDEF, 0xFFFE, 0xFFFF, 0x1FFFE, 0x1FFFF, 0x10FFFE, 0x10FFFF] {
             is_err(ev("UNICHAR", vec![n(f64::from(cp))]), CellError::NA);
         }
-        for (cp, expected) in [
-            (0xFDCF, "\u{FDCF}"),
-            (0xFDF0, "\u{FDF0}"),
-            (0xFFFD, "\u{FFFD}"),
-            (0x1FFFD, "\u{1FFFD}"),
-        ] {
+        for (cp, expected) in [(0xFDCF, "\u{FDCF}"), (0xFDF0, "\u{FDF0}"), (0xFFFD, "\u{FFFD}"), (0x1FFFD, "\u{1FFFD}")] {
             is_text(ev("UNICHAR", vec![n(f64::from(cp))]), expected);
         }
         close(ev("UNICODE", vec![t("☃")]), 9731.0);
@@ -2023,22 +1403,13 @@ mod tests {
         for s in ["$(5)%", "$(5%)", "$5%", "(-5)", "((5))", "$(-5)", "(1/2)"] {
             is_err(ev("VALUE", vec![t(s)]), CellError::Value);
         }
-        close(
-            ev("NUMBERVALUE", vec![t("2.500,27"), t(","), t(".")]),
-            2500.27,
-        );
+        close(ev("NUMBERVALUE", vec![t("2.500,27"), t(","), t(".")]), 2500.27);
         close(ev("NUMBERVALUE", vec![t("3.5%")]), 0.035);
         close(ev("NUMBERVALUE", vec![t(" 1 000 ")]), 1000.0);
         close(ev("NUMBERVALUE", vec![t("")]), 0.0);
         is_err(ev("NUMBERVALUE", vec![t("1.2.3")]), CellError::Value);
-        is_err(
-            ev("NUMBERVALUE", vec![t("1.5"), t(","), t(" ")]),
-            CellError::Value,
-        );
-        is_err(
-            ev("NUMBERVALUE", vec![t("1,5"), t("."), t(" ")]),
-            CellError::Value,
-        );
+        is_err(ev("NUMBERVALUE", vec![t("1.5"), t(","), t(" ")]), CellError::Value);
+        is_err(ev("NUMBERVALUE", vec![t("1,5"), t("."), t(" ")]), CellError::Value);
         is_text(ev("FIXED", vec![n(1234.567), n(1.0)]), "1,234.6");
         is_text(ev("FIXED", vec![n(1234.567), n(-1.0)]), "1,230");
         is_text(ev("FIXED", vec![n(-1234.567), n(1.0), b(true)]), "-1234.6");
@@ -2067,41 +1438,21 @@ mod tests {
 
     #[test]
     fn fixed_and_dollar_output_limits() {
-        assert!(
-            matches!(ev("FIXED", vec![n(1e191), n(0.0)]), Value::Text(ref s) if s.len() == 255)
-        );
+        assert!(matches!(ev("FIXED", vec![n(1e191), n(0.0)]), Value::Text(ref s) if s.len() == 255));
         is_err(ev("FIXED", vec![n(1e192), n(0.0)]), CellError::Value);
-        assert!(
-            matches!(ev("FIXED", vec![n(-1e253), n(0.0), b(true)]), Value::Text(ref s) if s.starts_with('-'))
-        );
+        assert!(matches!(ev("FIXED", vec![n(-1e253), n(0.0), b(true)]), Value::Text(ref s) if s.starts_with('-')));
         is_err(ev("FIXED", vec![n(-1e191), n(0.0)]), CellError::Value);
-        assert!(
-            matches!(ev("FIXED", vec![n(1e189), n(1.0)]), Value::Text(ref s) if s.len() == 255)
-        );
+        assert!(matches!(ev("FIXED", vec![n(1e189), n(1.0)]), Value::Text(ref s) if s.len() == 255));
         is_err(ev("FIXED", vec![n(1e190), n(1.0)]), CellError::Value);
 
-        assert!(
-            matches!(ev("DOLLAR", vec![n(1e189), n(0.0)]), Value::Text(ref s) if s.len() == 254)
-        );
+        assert!(matches!(ev("DOLLAR", vec![n(1e189), n(0.0)]), Value::Text(ref s) if s.len() == 254));
         is_err(ev("DOLLAR", vec![n(1e190), n(0.0)]), CellError::Value);
-        assert!(
-            matches!(ev("DOLLAR", vec![n(-1e188), n(0.0)]), Value::Text(ref s) if s.len() == 254)
-        );
+        assert!(matches!(ev("DOLLAR", vec![n(-1e188), n(0.0)]), Value::Text(ref s) if s.len() == 254));
         is_err(ev("DOLLAR", vec![n(-1e189), n(0.0)]), CellError::Value);
-        assert!(
-            matches!(ev("DOLLAR", vec![n(1.23456789e187), n(2.0)]), Value::Text(ref s) if s.len() == 254)
-        );
-        is_err(
-            ev("DOLLAR", vec![n(1.23456789e188), n(2.0)]),
-            CellError::Value,
-        );
-        is_err(
-            ev("DOLLAR", vec![n(-1.23456789e186), n(2.0)]),
-            CellError::Value,
-        );
-        assert!(
-            matches!(ev("DOLLAR", vec![n(1e189), n(-1.0)]), Value::Text(ref s) if s.len() == 254)
-        );
+        assert!(matches!(ev("DOLLAR", vec![n(1.23456789e187), n(2.0)]), Value::Text(ref s) if s.len() == 254));
+        is_err(ev("DOLLAR", vec![n(1.23456789e188), n(2.0)]), CellError::Value);
+        is_err(ev("DOLLAR", vec![n(-1.23456789e186), n(2.0)]), CellError::Value);
+        assert!(matches!(ev("DOLLAR", vec![n(1e189), n(-1.0)]), Value::Text(ref s) if s.len() == 254));
         is_err(ev("DOLLAR", vec![n(1e190), n(-1.0)]), CellError::Value);
     }
 
@@ -2123,54 +1474,24 @@ mod tests {
     #[test]
     fn before_after() {
         is_text(ev("TEXTBEFORE", vec![t("Red riding hood"), t(" ")]), "Red");
-        is_text(
-            ev("TEXTBEFORE", vec![t("Red riding hood"), t(" "), n(2.0)]),
-            "Red riding",
-        );
-        is_text(
-            ev("TEXTBEFORE", vec![t("Red riding hood"), t(" "), n(-1.0)]),
-            "Red riding",
-        );
-        is_text(
-            ev("TEXTAFTER", vec![t("Red riding hood"), t(" ")]),
-            "riding hood",
-        );
-        is_text(
-            ev("TEXTAFTER", vec![t("Red riding hood"), t(" "), n(-1.0)]),
-            "hood",
-        );
+        is_text(ev("TEXTBEFORE", vec![t("Red riding hood"), t(" "), n(2.0)]), "Red riding");
+        is_text(ev("TEXTBEFORE", vec![t("Red riding hood"), t(" "), n(-1.0)]), "Red riding");
+        is_text(ev("TEXTAFTER", vec![t("Red riding hood"), t(" ")]), "riding hood");
+        is_text(ev("TEXTAFTER", vec![t("Red riding hood"), t(" "), n(-1.0)]), "hood");
         is_err(ev("TEXTAFTER", vec![t("abc"), t("x")]), CellError::NA);
-        is_text(
-            ev(
-                "TEXTAFTER",
-                vec![t("abc"), t("x"), n(1.0), n(0.0), n(0.0), t("none")],
-            ),
-            "none",
-        );
+        is_text(ev("TEXTAFTER", vec![t("abc"), t("x"), n(1.0), n(0.0), n(0.0), t("none")]), "none");
         is_text(ev("TEXTAFTER", vec![t("aXb"), t("x"), n(1.0), n(1.0)]), "b");
         is_err(ev("TEXTAFTER", vec![t("aXb"), t("x")]), CellError::NA);
-        is_text(
-            ev("TEXTBEFORE", vec![t("abc"), t("x"), n(1.0), n(0.0), n(1.0)]),
-            "abc",
-        );
-        is_text(
-            ev("TEXTAFTER", vec![t("a-b+c"), av(row_t(&["+", "-"]))]),
-            "b+c",
-        );
-        is_err(
-            ev("TEXTBEFORE", vec![t("abc"), t("b"), n(0.0)]),
-            CellError::Value,
-        );
+        is_text(ev("TEXTBEFORE", vec![t("abc"), t("x"), n(1.0), n(0.0), n(1.0)]), "abc");
+        is_text(ev("TEXTAFTER", vec![t("a-b+c"), av(row_t(&["+", "-"]))]), "b+c");
+        is_err(ev("TEXTBEFORE", vec![t("abc"), t("b"), n(0.0)]), CellError::Value);
         is_text(ev("TEXTBEFORE", vec![t("abc"), t("")]), "");
         is_text(ev("TEXTAFTER", vec![t("abc"), t("")]), "abc");
         // Negative instances search from the end, so overlapping delimiters match differently.
         is_text(ev("TEXTBEFORE", vec![t("aaa"), t("aa"), n(-1.0)]), "a");
         is_text(ev("TEXTAFTER", vec![t("aaa"), t("aa"), n(-1.0)]), "");
         is_text(ev("TEXTBEFORE", vec![t("aaaa"), t("aa"), n(-2.0)]), "");
-        is_text(
-            ev("TEXTBEFORE", vec![t("AaA"), t("aa"), n(-1.0), n(1.0)]),
-            "A",
-        );
+        is_text(ev("TEXTBEFORE", vec![t("AaA"), t("aa"), n(-1.0), n(1.0)]), "A");
         is_text(ev("TEXTAFTER", vec![t("aaa"), t("aa"), n(1.0)]), "a");
     }
 
@@ -2183,50 +1504,21 @@ mod tests {
         let v = ev("TEXTSPLIT", vec![t(&text), av(row_t(&same))]);
         assert_eq!(rows_of(&v).first().map(Vec::len), Some(10_001));
         // Distinct long delimiters that start and end like every position: refused, not run.
-        let long: Vec<String> = (0..5_000)
-            .map(|i| format!("a{i}{}", "a".repeat(1_000)))
-            .collect();
+        let long: Vec<String> = (0..5_000).map(|i| format!("a{i}{}", "a".repeat(1_000))).collect();
         let long: Vec<&str> = long.iter().map(String::as_str).collect();
-        is_err(
-            ev("TEXTSPLIT", vec![t(&"a".repeat(30_000)), av(row_t(&long))]),
-            CellError::Value,
-        );
-        is_err(
-            ev(
-                "TEXTBEFORE",
-                vec![t(&"a".repeat(30_000)), av(row_t(&long)), n(-1.0)],
-            ),
-            CellError::Value,
-        );
+        is_err(ev("TEXTSPLIT", vec![t(&"a".repeat(30_000)), av(row_t(&long))]), CellError::Value);
+        is_err(ev("TEXTBEFORE", vec![t(&"a".repeat(30_000)), av(row_t(&long)), n(-1.0)]), CellError::Value);
         // Longest match wins at a position, from either end.
-        is_text(
-            ev("TEXTBEFORE", vec![t("x--y-z"), av(row_t(&["-", "--"]))]),
-            "x",
-        );
-        is_text(
-            ev(
-                "TEXTAFTER",
-                vec![t("x--y-z"), av(row_t(&["-", "--"])), n(-1.0)],
-            ),
-            "z",
-        );
+        is_text(ev("TEXTBEFORE", vec![t("x--y-z"), av(row_t(&["-", "--"]))]), "x");
+        is_text(ev("TEXTAFTER", vec![t("x--y-z"), av(row_t(&["-", "--"])), n(-1.0)]), "z");
     }
 
     #[test]
     fn split() {
         let v = ev("TEXTSPLIT", vec![t("a,b;c,d"), t(","), t(";")]);
-        assert_eq!(
-            rows_of(&v),
-            vec![vec![tv("a"), tv("b")], vec![tv("c"), tv("d")]]
-        );
+        assert_eq!(rows_of(&v), vec![vec![tv("a"), tv("b")], vec![tv("c"), tv("d")]]);
         let v = ev("TEXTSPLIT", vec![t("a,b;c"), t(","), t(";")]);
-        assert_eq!(
-            rows_of(&v),
-            vec![
-                vec![tv("a"), tv("b")],
-                vec![tv("c"), Value::Error(CellError::NA)]
-            ]
-        );
+        assert_eq!(rows_of(&v), vec![vec![tv("a"), tv("b")], vec![tv("c"), Value::Error(CellError::NA)]]);
         let v = ev("TEXTSPLIT", vec![t("a,,b"), t(","), empty(), b(true)]);
         assert_eq!(rows_of(&v), vec![vec![tv("a"), tv("b")]]);
         let v = ev("TEXTSPLIT", vec![t("a,,b"), t(",")]);
@@ -2235,15 +1527,9 @@ mod tests {
         assert_eq!(rows_of(&v), vec![vec![tv("a"), tv("b"), tv("c")]]);
         let v = ev("TEXTSPLIT", vec![t("1;2"), empty(), t(";")]);
         assert_eq!(rows_of(&v), vec![vec![tv("1")], vec![tv("2")]]);
-        let v = ev(
-            "TEXTSPLIT",
-            vec![t("aXbxc"), t("x"), empty(), b(false), n(1.0)],
-        );
+        let v = ev("TEXTSPLIT", vec![t("aXbxc"), t("x"), empty(), b(false), n(1.0)]);
         assert_eq!(rows_of(&v), vec![vec![tv("a"), tv("b"), tv("c")]]);
-        let v = ev(
-            "TEXTSPLIT",
-            vec![t("a,b;c"), t(","), t(";"), b(false), n(0.0), t("-")],
-        );
+        let v = ev("TEXTSPLIT", vec![t("a,b;c"), t(","), t(";"), b(false), n(0.0), t("-")]);
         assert_eq!(rows_of(&v)[1], vec![tv("c"), tv("-")]);
     }
 
@@ -2251,10 +1537,7 @@ mod tests {
     fn split_rejects_oversized_padded_grid() {
         // One row of 8000 columns followed by 8000 one-cell rows: the text is under the cell-text limit, the padded grid is not.
         let text = format!("{}{}", "a,".repeat(8000), "b;".repeat(8000));
-        is_err(
-            ev("TEXTSPLIT", vec![t(&text), t(","), t(";")]),
-            CellError::Num,
-        );
+        is_err(ev("TEXTSPLIT", vec![t(&text), t(","), t(";")]), CellError::Num);
     }
 
     #[test]
@@ -2264,79 +1547,27 @@ mod tests {
         is_text(ev("VALUETOTEXT", vec![n(1.5), n(1.0)]), "1.5");
         is_text(ev("VALUETOTEXT", vec![e(CellError::Div0)]), "#DIV/0!");
         is_err(ev("VALUETOTEXT", vec![n(1.0), n(2.0)]), CellError::Value);
-        let a = av(arr(vec![
-            vec![nv(1.0), tv("a")],
-            vec![Value::Bool(true), Value::Error(CellError::NA)],
-        ]));
+        let a = av(arr(vec![vec![nv(1.0), tv("a")], vec![Value::Bool(true), Value::Error(CellError::NA)]]));
         is_text(ev("ARRAYTOTEXT", vec![a.clone()]), "1, a, TRUE, #N/A");
         is_text(ev("ARRAYTOTEXT", vec![a, n(1.0)]), "{1,\"a\";TRUE,#N/A}");
     }
 
     #[test]
     fn regex() {
-        assert_eq!(
-            ev("REGEXTEST", vec![t("abc123"), t("[0-9]+")]),
-            Value::Bool(true)
-        );
-        assert_eq!(
-            ev("REGEXTEST", vec![t("ABC"), t("abc")]),
-            Value::Bool(false)
-        );
-        assert_eq!(
-            ev("REGEXTEST", vec![t("ABC"), t("abc"), n(1.0)]),
-            Value::Bool(true)
-        );
+        assert_eq!(ev("REGEXTEST", vec![t("abc123"), t("[0-9]+")]), Value::Bool(true));
+        assert_eq!(ev("REGEXTEST", vec![t("ABC"), t("abc")]), Value::Bool(false));
+        assert_eq!(ev("REGEXTEST", vec![t("ABC"), t("abc"), n(1.0)]), Value::Bool(true));
         is_err(ev("REGEXTEST", vec![t("a"), t("(")]), CellError::Value);
-        is_text(
-            ev(
-                "REGEXEXTRACT",
-                vec![t("tel 555-1234 or 555-9876"), t("[0-9]{3}-[0-9]{4}")],
-            ),
-            "555-1234",
-        );
-        let v = ev(
-            "REGEXEXTRACT",
-            vec![
-                t("tel 555-1234 or 555-9876"),
-                t("[0-9]{3}-[0-9]{4}"),
-                n(1.0),
-            ],
-        );
-        assert_eq!(
-            rows_of(&v),
-            vec![vec![tv("555-1234")], vec![tv("555-9876")]]
-        );
-        let v = ev(
-            "REGEXEXTRACT",
-            vec![t("John Smith"), t("(\\w+) (\\w+)"), n(2.0)],
-        );
+        is_text(ev("REGEXEXTRACT", vec![t("tel 555-1234 or 555-9876"), t("[0-9]{3}-[0-9]{4}")]), "555-1234");
+        let v = ev("REGEXEXTRACT", vec![t("tel 555-1234 or 555-9876"), t("[0-9]{3}-[0-9]{4}"), n(1.0)]);
+        assert_eq!(rows_of(&v), vec![vec![tv("555-1234")], vec![tv("555-9876")]]);
+        let v = ev("REGEXEXTRACT", vec![t("John Smith"), t("(\\w+) (\\w+)"), n(2.0)]);
         assert_eq!(rows_of(&v), vec![vec![tv("John"), tv("Smith")]]);
         is_err(ev("REGEXEXTRACT", vec![t("abc"), t("z")]), CellError::NA);
-        is_text(
-            ev("REGEXREPLACE", vec![t("a1b22c"), t("[0-9]+"), t("#")]),
-            "a#b#c",
-        );
-        is_text(
-            ev(
-                "REGEXREPLACE",
-                vec![t("a1b22c"), t("[0-9]+"), t("#"), n(2.0)],
-            ),
-            "a1b#c",
-        );
-        is_text(
-            ev(
-                "REGEXREPLACE",
-                vec![t("a1b22c"), t("[0-9]+"), t("#"), n(-2.0)],
-            ),
-            "a#b22c",
-        );
-        is_text(
-            ev(
-                "REGEXREPLACE",
-                vec![t("John Smith"), t("(\\w+) (\\w+)"), t("$2, $1")],
-            ),
-            "Smith, John",
-        );
+        is_text(ev("REGEXREPLACE", vec![t("a1b22c"), t("[0-9]+"), t("#")]), "a#b#c");
+        is_text(ev("REGEXREPLACE", vec![t("a1b22c"), t("[0-9]+"), t("#"), n(2.0)]), "a1b#c");
+        is_text(ev("REGEXREPLACE", vec![t("a1b22c"), t("[0-9]+"), t("#"), n(-2.0)]), "a#b22c");
+        is_text(ev("REGEXREPLACE", vec![t("John Smith"), t("(\\w+) (\\w+)"), t("$2, $1")]), "Smith, John");
         is_text(ev("REGEXREPLACE", vec![t("ab"), t("(a)"), t("$1x")]), "axb");
     }
 }

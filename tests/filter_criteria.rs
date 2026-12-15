@@ -1,8 +1,16 @@
 //! What the columns of a filter show is read and written.
 
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
-use umya_spreadsheet::{FilterColumn, FilterCriteria, reader, writer};
+use umya_spreadsheet::{
+    FilterColumn,
+    FilterCriteria,
+    reader,
+    writer,
+};
 use zip::ZipArchive;
 
 fn sheet_xml(bytes: &[u8]) -> String {
@@ -68,7 +76,7 @@ fn the_criteria_of_a_filter_survive_a_round_trip() {
         columns[0].criteria(),
         Some(&FilterCriteria::Values {
             values: vec!["東京".to_string(), "A&B".to_string()],
-            blank: true,
+            blank:  true,
         })
     );
     assert_eq!(
@@ -78,15 +86,15 @@ fn the_criteria_of_a_filter_survive_a_round_trip() {
                 (">=".to_string(), "10".to_string()),
                 ("<".to_string(), "20".to_string())
             ],
-            and: true,
+            and:   true,
         })
     );
     assert_eq!(
         columns[2].criteria(),
         Some(&FilterCriteria::Top10 {
-            top: false,
+            top:     false,
             percent: true,
-            val: 25.0,
+            val:     25.0,
         })
     );
     assert_eq!(

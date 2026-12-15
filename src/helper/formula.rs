@@ -6,15 +6,25 @@
 
 use std::sync::Arc;
 
-use gridcraft_core::{CellRef, RangeRef};
+use gridcraft_core::{
+    CellRef,
+    RangeRef,
+};
 pub use gridcraft_formula::Expr;
 use gridcraft_formula::{
     SheetSel,
-    adjust::{self, Axis, Edit},
+    adjust::{
+        self,
+        Axis,
+        Edit,
+    },
     file,
 };
 
-use crate::helper::rewrite::{LineAxis, LineEdit};
+use crate::helper::rewrite::{
+    LineAxis,
+    LineEdit,
+};
 
 /// A function that rewrites formulas: given the sheet the references
 /// without a sheet name refer to (`None` when they refer to none, as in the
@@ -143,8 +153,8 @@ pub(crate) fn cell_index(address: &str) -> Option<(u32, u32)> {
 /// The first of the cells that share one formula (`t="shared"`): the one
 /// that holds it.
 pub(crate) struct SharedMaster {
-    col: u32,
-    row: u32,
+    col:  u32,
+    row:  u32,
     expr: Option<Expr>,
 }
 
@@ -193,9 +203,9 @@ pub(crate) fn shared_groups<'a>(
     struct Group {
         master: SharedMaster,
         // the first and last columns and the last row of the cells of the group
-        cols: (u32, u32),
-        last: u32,
-        count: usize,
+        cols:   (u32, u32),
+        last:   u32,
+        count:  usize,
     }
     let mut groups: HashMap<u32, Group> = HashMap::new();
     let mut members: Vec<((u32, u32), u32)> = Vec::new();
@@ -213,9 +223,9 @@ pub(crate) fn shared_groups<'a>(
                     index,
                     Group {
                         master: SharedMaster::new(col, row, formula.text()),
-                        cols: (col, col),
-                        last: row,
-                        count: 0,
+                        cols:   (col, col),
+                        last:   row,
+                        count:  0,
                     },
                 );
             }

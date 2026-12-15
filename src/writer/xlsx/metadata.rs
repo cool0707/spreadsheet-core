@@ -5,7 +5,10 @@ use quick_xml::Writer;
 use super::XlsxError;
 use crate::{
     helper::const_str::PKG_SHEET_METADATA,
-    structs::{CellMetadata, WriterManager},
+    structs::{
+        CellMetadata,
+        WriterManager,
+    },
 };
 
 /// Writes `xl/metadata.xml` when cells refer to it. Returns whether it was

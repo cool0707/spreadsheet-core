@@ -2,28 +2,72 @@
 //! グラフ), and duplicated as its 複製 duplicates them. See
 //! [`WorksheetDrawing::add_object`] and [`WorksheetDrawing::duplicate_object`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{
+    HashMap,
+    HashSet,
+};
 
 use super::{
-    Bx, ConnectionShape, EditAsValues, EditError, GroupShape, MarkerType,
-    NonVisualDrawingProperties, Obj, ObjectEdit, ObjectPlace, Picture, Shape, ShapeProperties,
-    TwoCellAnchor, Which, WorksheetDrawing, aligned, box_of, emu, item_obj, new_text_body,
-    paragraphs, set_marker,
+    Bx,
+    ConnectionShape,
+    EditAsValues,
+    EditError,
+    GroupShape,
+    MarkerType,
+    NonVisualDrawingProperties,
+    Obj,
+    ObjectEdit,
+    ObjectPlace,
+    Picture,
+    Shape,
+    ShapeProperties,
+    TwoCellAnchor,
+    Which,
+    WorksheetDrawing,
+    aligned,
+    box_of,
+    emu,
+    item_obj,
+    new_text_body,
+    paragraphs,
+    set_marker,
 };
 use crate::{
     drawingml::sizes::Sizes,
-    helper::const_str::{DRAWINGML_MAIN_NS, SHEET_DRAWING_NS},
+    helper::const_str::{
+        DRAWINGML_MAIN_NS,
+        SHEET_DRAWING_NS,
+    },
     structs::{
-        MediaObject, ObjectId,
+        MediaObject,
+        ObjectId,
         drawing::{
-            FillRectangle, Outline, PictureLocks, PositiveFixedPercentageType, SchemeColor,
-            SchemeColorValues, SolidFill, StyleMatrixReferenceType, TailEnd,
-            TextAlignmentTypeValues, TextWrappingValues, Transform2D,
-            spreadsheet::{AnchorParts, DrawingItem, GroupItem, ShapeStyle},
+            FillRectangle,
+            Outline,
+            PictureLocks,
+            PositiveFixedPercentageType,
+            SchemeColor,
+            SchemeColorValues,
+            SolidFill,
+            StyleMatrixReferenceType,
+            TailEnd,
+            TextAlignmentTypeValues,
+            TextWrappingValues,
+            Transform2D,
+            spreadsheet::{
+                AnchorParts,
+                DrawingItem,
+                GroupItem,
+                ShapeStyle,
+            },
         },
         kept_parts::KeptPart,
     },
-    tree::{Context, Node, Tree},
+    tree::{
+        Context,
+        Node,
+        Tree,
+    },
 };
 
 const CHART_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
@@ -215,9 +259,9 @@ pub enum NewObject {
 pub struct AddObject {
     pub object: NewObject,
     /// Where (`None`: at the top left of the sheet, of its own size).
-    pub place: Option<ObjectPlace>,
-    pub name: ObjectName,
-    pub id: Option<ObjectId>,
+    pub place:  Option<ObjectPlace>,
+    pub name:   ObjectName,
+    pub id:     Option<ObjectId>,
 }
 
 /// Why an object was not put on a drawing, or duplicated (nothing is changed
@@ -265,14 +309,14 @@ impl std::error::Error for AddError {}
 #[derive(Clone, Copy, Debug)]
 pub struct CopyOf<'a> {
     /// Its element (`sp`, `cxnSp`, `grpSp`, `pic`, `graphicFrame`).
-    pub element: &'a str,
+    pub element:  &'a str,
     /// The preset geometry of a shape (`rect`…; empty: none).
-    pub preset: &'a str,
+    pub preset:   &'a str,
     /// A text box.
     pub text_box: bool,
     /// The id and name of the object copied.
-    pub id: ObjectId,
-    pub name: &'a str,
+    pub id:       ObjectId,
+    pub name:     &'a str,
 }
 
 /// What the model keeps as read of an object made here (`xml`), its
@@ -507,11 +551,11 @@ fn tree_ids(tree: &Tree, out: &mut HashSet<u32>) {
 /// The ids of an object and those it holds, and its connectors' joins, given
 /// new ones.
 struct Renumber<'a> {
-    fresh: Vec<u32>,
-    next: usize,
-    map: HashMap<u32, u32>,
+    fresh:  Vec<u32>,
+    next:   usize,
+    map:    HashMap<u32, u32>,
     rename: Option<&'a str>,
-    base: &'a dyn Fn(&CopyOf<'_>) -> Option<String>,
+    base:   &'a dyn Fn(&CopyOf<'_>) -> Option<String>,
 }
 
 impl Renumber<'_> {
@@ -819,11 +863,11 @@ impl WorksheetDrawing {
             NewObject::Chart { .. } => CHART_SIZE,
         };
         let place = add.place.clone().unwrap_or(ObjectPlace::At {
-            col: 0,
-            row: 0,
-            dx: 0.0,
-            dy: 0.0,
-            width: None,
+            col:    0,
+            row:    0,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
             height: None,
         });
         let (x0, y0, x1, y1) = box_of(sizes, &place, own);

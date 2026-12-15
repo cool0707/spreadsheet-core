@@ -62,10 +62,6 @@ impl UserFunctionsSlot {
 
 impl std::fmt::Debug for UserFunctionsSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.0.is_some() {
-            "UserFunctions(..)"
-        } else {
-            "None"
-        })
+        f.write_str(if self.0.is_some() { "UserFunctions(..)" } else { "None" })
     }
 }

@@ -1,9 +1,21 @@
 //! Workbook relationships must be resolved by namespace, not prefix spelling.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
 use rstest::rstest;
-use umya_spreadsheet::{Border, reader, writer};
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+use umya_spreadsheet::{
+    Border,
+    reader,
+    writer,
+};
+use zip::{
+    ZipArchive,
+    ZipWriter,
+    write::SimpleFileOptions,
+};
 
 fn workbook_with_relationship_prefix(prefix: &str) -> Vec<u8> {
     let mut book = umya_spreadsheet::new_file();

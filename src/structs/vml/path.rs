@@ -4,18 +4,25 @@ use quick_xml::Writer;
 
 use super::{
     office::ConnectValues,
-    shape::{read_unknown, write_leaf},
+    shape::{
+        read_unknown,
+        write_leaf,
+    },
 };
 use crate::{
     structs::EnumValue,
-    tree::{Node, Tree, Unknown},
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Path {
     connection_point_type: EnumValue<ConnectValues>,
     /// The attributes and children it does not read.
-    unknown: Unknown,
+    unknown:               Unknown,
 }
 impl Path {
     #[must_use]

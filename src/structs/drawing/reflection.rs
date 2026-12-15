@@ -2,14 +2,24 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use crate::{
     StringValue,
-    reader::driver::{get_attribute, xml_read_loop},
-    writer::driver::{write_end_tag, write_start_tag},
+    reader::driver::{
+        get_attribute,
+        xml_read_loop,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 /// The attributes of `a:reflection`, in the order of the schema.
@@ -33,7 +43,7 @@ const ATTRIBUTES: [&str; 14] = [
 #[derive(Clone, Default, Debug)]
 pub struct Reflection {
     /// The values of [`ATTRIBUTES`], as written.
-    values: [StringValue; 14],
+    values:  [StringValue; 14],
     /// What else it has, as read.
     unknown: crate::tree::Unknown,
 }

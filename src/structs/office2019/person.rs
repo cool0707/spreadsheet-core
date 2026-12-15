@@ -1,20 +1,27 @@
 // person
 use std::io::Cursor;
 
-use quick_xml::{Reader, Writer, events::Event};
+use quick_xml::{
+    Reader,
+    Writer,
+    events::Event,
+};
 
-use crate::{reader::driver::get_attribute, writer::driver::write_start_tag};
+use crate::{
+    reader::driver::get_attribute,
+    writer::driver::write_start_tag,
+};
 
 /// An author of threaded comments (`xl/persons/person.xml`).
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct Person {
     pub display_name: String,
     /// What the threaded comments refer to the person by (`personId`).
-    pub id: String,
-    pub user_id: String,
+    pub id:           String,
+    pub user_id:      String,
     /// "AD", "Windows Live", "`PeoplePicker`" or "None" (a user of the
     /// computer).
-    pub provider_id: String,
+    pub provider_id:  String,
 }
 
 fn attribute(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -> String {
@@ -35,9 +42,9 @@ impl Person {
                 {
                     list.push(Person {
                         display_name: attribute(e, b"displayName"),
-                        id: attribute(e, b"id"),
-                        user_id: attribute(e, b"userId"),
-                        provider_id: attribute(e, b"providerId"),
+                        id:           attribute(e, b"id"),
+                        user_id:      attribute(e, b"userId"),
+                        provider_id:  attribute(e, b"providerId"),
                     });
                 }
                 Ok(Event::Eof) | Err(_) => break,

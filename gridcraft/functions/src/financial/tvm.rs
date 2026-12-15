@@ -1,7 +1,4 @@
-use super::{
-    Arg, CellError, Ctx, R, Value, array_numbers, as_array, flatten, num, num_val, numbers,
-    opt_num, type_arg,
-};
+use super::{Arg, CellError, Ctx, R, Value, array_numbers, as_array, flatten, num, num_val, numbers, opt_num, type_arg};
 
 // ---------------------------------------------------------------------------------------------
 // Time value of money
@@ -62,24 +59,12 @@ pub(super) fn pmt(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 pub(super) fn fv(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (rate, nper, pmt) = (num(a, 0)?, num(a, 1)?, num(a, 2)?);
-    num_val(fv_calc(
-        rate,
-        nper,
-        pmt,
-        opt_num(a, 3, 0.0)?,
-        type_arg(a, 4)?,
-    ))
+    num_val(fv_calc(rate, nper, pmt, opt_num(a, 3, 0.0)?, type_arg(a, 4)?))
 }
 
 pub(super) fn pv(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (rate, nper, pmt) = (num(a, 0)?, num(a, 1)?, num(a, 2)?);
-    num_val(pv_calc(
-        rate,
-        nper,
-        pmt,
-        opt_num(a, 3, 0.0)?,
-        type_arg(a, 4)?,
-    ))
+    num_val(pv_calc(rate, nper, pmt, opt_num(a, 3, 0.0)?, type_arg(a, 4)?))
 }
 
 pub(super) fn nper(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -137,14 +122,7 @@ pub(crate) fn cumulative_args(a: &[Arg]) -> R<(f64, f64, f64, f64, f64, f64)> {
     let (rate, np, pv) = (num(a, 0)?, num(a, 1)?, num(a, 2)?);
     let (start, end, typ) = (num(a, 3)?.trunc(), num(a, 4)?.trunc(), num(a, 5)?);
     let np_i = np.trunc();
-    if rate <= 0.0
-        || np_i <= 0.0
-        || pv <= 0.0
-        || start < 1.0
-        || end < start
-        || end > np_i
-        || (typ != 0.0 && typ != 1.0)
-    {
+    if rate <= 0.0 || np_i <= 0.0 || pv <= 0.0 || start < 1.0 || end < start || end > np_i || (typ != 0.0 && typ != 1.0) {
         return Err(CellError::Num);
     }
     if end - start > 1e7 || np_i > 1e15 {
@@ -211,19 +189,11 @@ fn rate_solve(f: impl Fn(f64) -> (f64, f64), guess: f64) -> R<f64> {
     const LOOSE: f64 = 1e-4;
     let eval = |x: f64| {
         let (y, size) = f(x);
-        if y.is_finite() {
-            Ok((y, size))
-        } else {
-            Err(CellError::Num)
-        }
+        if y.is_finite() { Ok((y, size)) } else { Err(CellError::Num) }
     };
     let near_zero = |y: f64, size: f64| y.abs() < TOL || y.abs() <= 1e-12 * size;
     let (mut x0, (mut f0, _)) = (guess, eval(guess)?);
-    let mut x1 = if f0 < 0.0 {
-        guess + 0.001
-    } else {
-        guess - 0.001
-    };
+    let mut x1 = if f0 < 0.0 { guess + 0.001 } else { guess - 0.001 };
     let (mut f1, mut size1) = eval(x1)?;
     for _ in 0..STEPS {
         let den = flush_subnormal(f1 - f0);
@@ -240,11 +210,7 @@ fn rate_solve(f: impl Fn(f64) -> (f64, f64), guess: f64) -> R<f64> {
         }
         let (f2, size2) = eval(x2)?;
         if (x2 - x1).abs() < TOL && near_zero(f2, size2) {
-            return if x2 - TOL > -1.0 {
-                Ok(x2)
-            } else {
-                Err(CellError::Num)
-            };
+            return if x2 - TOL > -1.0 { Ok(x2) } else { Err(CellError::Num) };
         }
         (x0, f0, x1, f1, size1) = (x1, f1, x2, f2, size2);
     }
@@ -264,10 +230,7 @@ pub(super) fn rate(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if guess <= -1.0 {
         return Err(CellError::Value);
     }
-    num_val(rate_solve(
-        |r| rate_equation(r, np, pmt, pv, fv, typ),
-        guess,
-    )?)
+    num_val(rate_solve(|r| rate_equation(r, np, pmt, pv, fv, typ), guess)?)
 }
 
 pub(super) fn npv(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -304,11 +267,7 @@ fn dated_flows(values: &Value, dates: &Value, lenient: bool) -> R<(Vec<f64>, Vec
     for (i, (x, y)) in va.data.iter().zip(da.data.iter()).enumerate() {
         // Excel (XNPV): a blank or text value or a blank date is #NUM!, except in the first row,
         // where it is #VALUE!.
-        let strict_err = if i == 0 {
-            CellError::Value
-        } else {
-            CellError::Num
-        };
+        let strict_err = if i == 0 { CellError::Value } else { CellError::Num };
         let value = match x {
             Value::Number(n) => *n,
             Value::Empty if lenient => 0.0,
@@ -339,10 +298,7 @@ fn dated_flows(values: &Value, dates: &Value, lenient: bool) -> R<(Vec<f64>, Vec
 
 fn xnpv_calc(rate: f64, v: &[f64], d: &[f64]) -> f64 {
     let d0 = d.first().copied().unwrap_or(0.0);
-    v.iter()
-        .zip(d)
-        .map(|(x, t)| x / (1.0 + rate).powf((t - d0) / 365.0))
-        .sum()
+    v.iter().zip(d).map(|(x, t)| x / (1.0 + rate).powf((t - d0) / 365.0)).sum()
 }
 
 pub(super) fn xnpv(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -350,11 +306,7 @@ pub(super) fn xnpv(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if rate <= -1.0 {
         return Err(CellError::Num);
     }
-    let (v, d) = dated_flows(
-        &a.get(1).ok_or(CellError::Value)?.value,
-        &a.get(2).ok_or(CellError::Value)?.value,
-        false,
-    )?;
+    let (v, d) = dated_flows(&a.get(1).ok_or(CellError::Value)?.value, &a.get(2).ok_or(CellError::Value)?.value, false)?;
     num_val(xnpv_calc(rate, &v, &d))
 }
 
@@ -409,11 +361,7 @@ impl XirrSolver<'_> {
         for (x, t) in self.values.iter().zip(&self.years) {
             sum += x / base.powf(*t);
         }
-        if sum.is_finite() {
-            Ok(sum)
-        } else {
-            Err(CellError::Num)
-        }
+        if sum.is_finite() { Ok(sum) } else { Err(CellError::Num) }
     }
 
     fn solve(&mut self, guess: f64) -> R<f64> {
@@ -433,11 +381,7 @@ impl XirrSolver<'_> {
             }
             return self.negative_side(g, fg);
         }
-        if higher {
-            self.halve(g, fg, g, fg)
-        } else {
-            self.towards_minus_one(g, fg)
-        }
+        if higher { self.halve(g, fg, g, fg) } else { self.towards_minus_one(g, fg) }
     }
 
     fn double(&mut self, mut x: f64, mut fx: f64) -> R<f64> {
@@ -506,11 +450,7 @@ impl XirrSolver<'_> {
 }
 
 pub(super) fn xirr(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let (v, d) = dated_flows(
-        &a.first().ok_or(CellError::Value)?.value,
-        &a.get(1).ok_or(CellError::Value)?.value,
-        true,
-    )?;
+    let (v, d) = dated_flows(&a.first().ok_or(CellError::Value)?.value, &a.get(1).ok_or(CellError::Value)?.value, true)?;
     // A Boolean guess is #VALUE!: Excel does not read TRUE/FALSE as 1/0 here, while `opt_num`
     // would. Every other coercion (a numeric guess, numeric text, an empty literal) stays.
     let guess = match a.get(2).map(|g| g.value.scalar()) {
@@ -539,13 +479,7 @@ pub(super) fn xirr(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     let d0 = d.first().copied().unwrap_or(0.0);
     let first = v.iter().copied().find(|x| *x != 0.0).unwrap_or(0.0);
-    let mut solver = XirrSolver {
-        values: &v,
-        first,
-        years: d.iter().map(|t| (t - d0) / 365.0).collect(),
-        evals: 0,
-        residual: 2e-8 * first.abs(),
-    };
+    let mut solver = XirrSolver { values: &v, first, years: d.iter().map(|t| (t - d0) / 365.0).collect(), evals: 0, residual: 2e-8 * first.abs() };
     num_val(solver.solve(guess)?)
 }
 
@@ -566,22 +500,14 @@ fn irr_solve(v: &[f64], guess: f64) -> R<f64> {
         if ds == 0.0 {
             // An exact root with a zero slope (a repeated root such as {1,-2,1} at guess 0) is
             // still the answer: Excel returns 0 there.
-            return if s == 0.0 && x > 0.0 {
-                Ok(1.0 / x - 1.0)
-            } else {
-                Err(CellError::Num)
-            };
+            return if s == 0.0 && x > 0.0 { Ok(1.0 / x - 1.0) } else { Err(CellError::Num) };
         }
         let next = x - s / ds;
         if !next.is_finite() {
             return Err(CellError::Num);
         }
         if (next - x).abs() < 1e-8 && scale.is_finite() && s.abs() <= 1e-12 * scale {
-            return if next > 0.0 {
-                Ok(1.0 / next - 1.0)
-            } else {
-                Err(CellError::Num)
-            };
+            return if next > 0.0 { Ok(1.0 / next - 1.0) } else { Err(CellError::Num) };
         }
         x = next;
     }

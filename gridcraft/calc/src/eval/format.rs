@@ -30,8 +30,7 @@ pub(super) fn cell_format_code(code: &str) -> String {
 }
 
 fn decimals(c: &str) -> usize {
-    c.split_once('.')
-        .map_or(0, |(_, d)| d.chars().take_while(|ch| *ch == '0').count())
+    c.split_once('.').map_or(0, |(_, d)| d.chars().take_while(|ch| *ch == '0').count())
 }
 
 pub(super) fn same_kind(a: &Value, b: &Value) -> bool {
@@ -67,17 +66,12 @@ pub(super) fn calc_a1_to_excel<'a>(text: &'a str, calling_sheet: &str) -> Option
     let (left_sheet, left_addr) = calc_a1_endpoint(left, dots[0])?;
     let (sheet, addr) = match (colon, right) {
         (Some(i), Some(right)) => {
-            let (right_sheet, right_addr) =
-                calc_a1_endpoint(right, dots[1].map(|dot| dot - i - 1))?;
+            let (right_sheet, right_addr) = calc_a1_endpoint(right, dots[1].map(|dot| dot - i - 1))?;
             let sheet = if let Some(right_sheet) = right_sheet {
                 // The first endpoint defaults to the calling sheet. An unqualified
                 // second endpoint instead inherits the first endpoint's sheet.
                 let left_sheet = left_sheet.as_deref().unwrap_or(calling_sheet);
-                if left_sheet.eq_ignore_ascii_case(&right_sheet) {
-                    right_sheet
-                } else {
-                    format!("{left_sheet}:{right_sheet}")
-                }
+                if left_sheet.eq_ignore_ascii_case(&right_sheet) { right_sheet } else { format!("{left_sheet}:{right_sheet}") }
             } else {
                 left_sheet?
             };
@@ -89,9 +83,7 @@ pub(super) fn calc_a1_to_excel<'a>(text: &'a str, calling_sheet: &str) -> Option
 }
 
 fn calc_a1_endpoint(text: &str, dot: Option<usize>) -> Option<(Option<String>, &str)> {
-    let Some(dot) = dot else {
-        return Some((None, text));
-    };
+    let Some(dot) = dot else { return Some((None, text)) };
     let sheet = text[..dot].trim();
     let sheet = unquote_sheet(sheet.strip_prefix('$').unwrap_or(sheet));
     let addr = text[dot + 1..].trim();
@@ -107,9 +99,7 @@ pub fn r1c1_to_a1(s: &str, at: CellRef) -> Result<Option<String>, CellError> {
     };
     let conv = |part: &str| -> Result<Option<String>, CellError> {
         let u = part.to_ascii_uppercase();
-        let Some((rpart, cpart)) = u.strip_prefix('R').and_then(|rest| rest.split_once('C')) else {
-            return Ok(None);
-        };
+        let Some((rpart, cpart)) = u.strip_prefix('R').and_then(|rest| rest.split_once('C')) else { return Ok(None) };
         // `None`: not R1C1. `Some(None)`: R1C1, but past the sheet.
         let num = |p: &str, base: u32, max: u32| -> Option<Option<(u32, bool)>> {
             let (v, absolute) = if p.is_empty() {
@@ -119,25 +109,11 @@ pub fn r1c1_to_a1(s: &str, at: CellRef) -> Result<Option<String>, CellError> {
             } else {
                 (p.parse::<u32>().ok()?.checked_sub(1).map(i64::from), true)
             };
-            Some(
-                v.filter(|v| (0..i64::from(max)).contains(v))
-                    .map(|v| (v as u32, absolute)),
-            )
+            Some(v.filter(|v| (0..i64::from(max)).contains(v)).map(|v| (v as u32, absolute)))
         };
-        let (Some(r), Some(c)) = (num(rpart, at.row, MAX_ROWS), num(cpart, at.col, MAX_COLS))
-        else {
-            return Ok(None);
-        };
-        let (Some((r, ra)), Some((c, ca))) = (r, c) else {
-            return Err(CellError::Ref);
-        };
-        Ok(Some(format!(
-            "{}{}{}{}",
-            if ca { "$" } else { "" },
-            gridcraft_core::col_to_letters(c),
-            if ra { "$" } else { "" },
-            r + 1
-        )))
+        let (Some(r), Some(c)) = (num(rpart, at.row, MAX_ROWS), num(cpart, at.col, MAX_COLS)) else { return Ok(None) };
+        let (Some((r, ra)), Some((c, ca))) = (r, c) else { return Err(CellError::Ref) };
+        Ok(Some(format!("{}{}{}{}", if ca { "$" } else { "" }, gridcraft_core::col_to_letters(c), if ra { "$" } else { "" }, r + 1)))
     };
     let out = match body.split_once(':') {
         Some((a, b)) => match (conv(a)?, conv(b)?) {

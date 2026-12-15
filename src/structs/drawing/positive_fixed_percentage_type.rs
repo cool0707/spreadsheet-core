@@ -1,13 +1,21 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use super::super::Int32Value;
 use crate::{
-    reader::driver::{get_attribute, set_string_from_xml, xml_read_loop},
+    reader::driver::{
+        get_attribute,
+        set_string_from_xml,
+        xml_read_loop,
+    },
     writer::driver::write_start_tag,
 };
 

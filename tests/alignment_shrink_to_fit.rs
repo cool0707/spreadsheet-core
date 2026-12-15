@@ -1,7 +1,13 @@
 //! The "shrink to fit" alignment flag must survive an XLSX round trip.
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
-use umya_spreadsheet::{reader, writer};
+use umya_spreadsheet::{
+    reader,
+    writer,
+};
 
 fn styles_xml(bytes: &[u8]) -> String {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();

@@ -1,6 +1,15 @@
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
-use umya_spreadsheet::{Table, TableColumn, Workbook, reader, writer};
+use umya_spreadsheet::{
+    Table,
+    TableColumn,
+    Workbook,
+    reader,
+    writer,
+};
 use zip::ZipArchive;
 
 fn write(book: &Workbook) -> Vec<u8> {

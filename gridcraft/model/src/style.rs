@@ -46,10 +46,7 @@ pub struct Protection {
 
 impl Default for Protection {
     fn default() -> Self {
-        Protection {
-            locked: true,
-            hidden: false,
-        }
+        Protection { locked: true, hidden: false }
     }
 }
 
@@ -92,20 +89,13 @@ impl Default for StyleTable {
         let normal = Arc::new(Style::default());
         let mut index = HashMap::new();
         index.insert(normal.clone(), 0);
-        StyleTable {
-            styles: vec![normal],
-            index,
-        }
+        StyleTable { styles: vec![normal], index }
     }
 }
 
 impl StyleTable {
     pub fn get(&self, id: StyleId) -> &Style {
-        self.styles
-            .get(id.0 as usize)
-            .or_else(|| self.styles.first())
-            .map(|s| s.as_ref())
-            .unwrap_or(&FALLBACK)
+        self.styles.get(id.0 as usize).or_else(|| self.styles.first()).map(|s| s.as_ref()).unwrap_or(&FALLBACK)
     }
     pub fn intern(&mut self, s: Style) -> StyleId {
         if let Some(&i) = self.index.get(&s) {

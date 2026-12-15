@@ -4,9 +4,17 @@
 mod vba_support;
 
 use umya_spreadsheet::vba::{
-    DocumentKind, DocumentSpec, ModuleKind, ProjectEdit, VbaError,
-    compression::{compress, decompress},
-    read_project_bin, write_project_bin,
+    DocumentKind,
+    DocumentSpec,
+    ModuleKind,
+    ProjectEdit,
+    VbaError,
+    compression::{
+        compress,
+        decompress,
+    },
+    read_project_bin,
+    write_project_bin,
 };
 use vba_support::*;
 
@@ -44,11 +52,11 @@ fn sheet_header(name: &str) -> String {
 fn docs(sheets: &[&str]) -> Vec<DocumentSpec> {
     let mut list = vec![DocumentSpec {
         code_name: "ThisWorkbook".into(),
-        kind: DocumentKind::Workbook,
+        kind:      DocumentKind::Workbook,
     }];
     list.extend(sheets.iter().map(|s| DocumentSpec {
         code_name: (*s).to_string(),
-        kind: DocumentKind::Worksheet,
+        kind:      DocumentKind::Worksheet,
     }));
     list
 }

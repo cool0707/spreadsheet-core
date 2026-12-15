@@ -101,9 +101,7 @@ pub(crate) fn render_general(sec: &Section, general: &str) -> Out {
 /// (千二百三十四), decimals digit by digit after the point. A number General would abbreviate
 /// (twelve digits or more show as `1.23457E+11`) is written out, as far as kanji has units (京).
 pub(crate) fn general_kanji(k: Kanji, v: f64, width: usize) -> String {
-    let Some(text) = format_general_fit(v, width) else {
-        return "#".repeat(width.clamp(1, 11));
-    };
+    let Some(text) = format_general_fit(v, width) else { return "#".repeat(width.clamp(1, 11)) };
     if text.contains('E') && (1.0..1e20).contains(&v) {
         return k.positional(&fixed(v, 0).0);
     }
@@ -113,9 +111,7 @@ pub(crate) fn general_kanji(k: Kanji, v: f64, width: usize) -> String {
 /// xljs: writes the number a date part just appended to `text` (from `start` on) in kanji; text
 /// parts (month names, AM/PM, the era) are left as they are.
 fn kanji_date_part(text: &mut String, start: usize, k: Kanji) {
-    let Some(tail) = text.get(start..) else {
-        return;
-    };
+    let Some(tail) = text.get(start..) else { return };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let written = match tail.strip_prefix('.') {
         // The decimals of the seconds.
@@ -145,18 +141,11 @@ pub(crate) fn render_date(sec: &Section, v: f64, sys: DateSystem) -> Option<Out>
     if sec.calendar == Calendar::Hijri
         && sys == DateSystem::D1900
         && day == 60
-        && sec
-            .toks
-            .iter()
-            .any(|t| matches!(t, Tok::Date(d) if !d.is_elapsed()))
+        && sec.toks.iter().any(|t| matches!(t, Tok::Date(d) if !d.is_elapsed()))
     {
         return None;
     }
-    let dt = if sec.needs_date {
-        datetime_from_serial(sys, day as f64)?
-    } else {
-        datetime_from_serial(sys, 0.0).unwrap_or_default()
-    };
+    let dt = if sec.needs_date { datetime_from_serial(sys, day as f64)? } else { datetime_from_serial(sys, 0.0).unwrap_or_default() };
     let ampm = sec.ampm;
     let hour = ms / 3_600_000;
     let minute = (ms / 60_000) % 60;
@@ -173,11 +162,7 @@ pub(crate) fn render_date(sec: &Section, v: f64, sys: DateSystem) -> Option<Out>
                 let start = text.len();
                 match *d {
                     DatePart::Year(n) => {
-                        let _ = if n <= 2 {
-                            write!(text, "{:02}", date.year.rem_euclid(100))
-                        } else {
-                            write!(text, "{:04}", date.year)
-                        };
+                        let _ = if n <= 2 { write!(text, "{:02}", date.year.rem_euclid(100)) } else { write!(text, "{:04}", date.year) };
                     }
                     DatePart::Month(n) => match n {
                         1 | 2 => push_padded(text, date.month as i64, n),
@@ -240,10 +225,7 @@ pub(crate) fn render_date(sec: &Section, v: f64, sys: DateSystem) -> Option<Out>
                         }
                     }
                     DatePart::Weekday(n) => {
-                        let day = JAPANESE_WEEKDAYS
-                            .get(dt.weekday as usize)
-                            .copied()
-                            .unwrap_or("");
+                        let day = JAPANESE_WEEKDAYS.get(dt.weekday as usize).copied().unwrap_or("");
                         text.push_str(day);
                         if n >= 4 {
                             text.push_str("曜日");
@@ -266,32 +248,19 @@ pub(crate) fn render_date(sec: &Section, v: f64, sys: DateSystem) -> Option<Out>
 const JAPANESE_WEEKDAYS: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
 
 /// xljs: the Japanese eras: first day, initial, name.
-const JAPANESE_ERAS: [((i32, u32, u32), &str, &str); 5] = [
-    ((1868, 9, 8), "M", "明治"),
-    ((1912, 7, 30), "T", "大正"),
-    ((1926, 12, 25), "S", "昭和"),
-    ((1989, 1, 8), "H", "平成"),
-    ((2019, 5, 1), "R", "令和"),
-];
+const JAPANESE_ERAS: [((i32, u32, u32), &str, &str); 5] =
+    [((1868, 9, 8), "M", "明治"), ((1912, 7, 30), "T", "大正"), ((1926, 12, 25), "S", "昭和"), ((1989, 1, 8), "H", "平成"), ((2019, 5, 1), "R", "令和")];
 
 /// xljs: the era of a date (initial, name) and the year in it. Dates before Meiji count as Meiji.
 fn japanese_era(dt: &gridcraft_core::date::DateTime) -> (&'static str, &'static str, i64) {
     let day = (dt.year, dt.month, dt.day);
-    let (start, initial, name) = JAPANESE_ERAS
-        .iter()
-        .rev()
-        .find(|(start, _, _)| day >= *start)
-        .unwrap_or(&JAPANESE_ERAS[0]);
+    let (start, initial, name) = JAPANESE_ERAS.iter().rev().find(|(start, _, _)| day >= *start).unwrap_or(&JAPANESE_ERAS[0]);
     (initial, name, i64::from(dt.year - start.0 + 1))
 }
 
 /// Appends `n`, zero padded to `w` digits (at most 20) when `w` is 2 or more.
 fn push_padded(out: &mut String, n: i64, w: u8) {
-    let _ = if w >= 2 {
-        write!(out, "{:0w$}", n, w = w.min(20) as usize)
-    } else {
-        write!(out, "{n}")
-    };
+    let _ = if w >= 2 { write!(out, "{:0w$}", n, w = w.min(20) as usize) } else { write!(out, "{n}") };
 }
 
 /// Scratch text of one number rendering: every token's own output (`piece`, replaces the token's
@@ -314,10 +283,7 @@ struct Slot {
 
 impl Parts {
     fn new(n: usize) -> Parts {
-        Parts {
-            buf: String::new(),
-            slots: vec![Slot::default(); n + 1],
-        }
+        Parts { buf: String::new(), slots: vec![Slot::default(); n + 1] }
     }
     /// Start of a piece written straight into the buffer; finish it with [`Parts::end_piece`].
     fn mark(&self) -> usize {
@@ -370,14 +336,7 @@ impl Parts {
 /// `digits` is ASCII (digit strings made by this crate), so bytes are characters. Each
 /// placeholder's text is written left to right: a digit, then the separator that follows it when
 /// its position counted from the right is a multiple of 3.
-fn fill_int(
-    toks: &[Tok],
-    idxs: &[usize],
-    digits: &str,
-    thousands: bool,
-    force_zero: bool,
-    parts: &mut Parts,
-) {
+fn fill_int(toks: &[Tok], idxs: &[usize], digits: &str, thousands: bool, force_zero: bool, parts: &mut Parts) {
     let ds = digits.as_bytes();
     let mut rem = ds.len();
     let mut pos = 0usize;
@@ -460,9 +419,7 @@ fn fill_frac(toks: &[Tok], idxs: &[usize], frac: &str, parts: &mut Parts) {
         };
         let start = parts.mark();
         if last_sig.is_some_and(|l| i <= l) {
-            parts
-                .buf
-                .push(char::from(fd.get(i).copied().unwrap_or(b'0')));
+            parts.buf.push(char::from(fd.get(i).copied().unwrap_or(b'0')));
         } else {
             match ph {
                 '0' => parts.buf.push('0'),
@@ -475,9 +432,7 @@ fn fill_frac(toks: &[Tok], idxs: &[usize], frac: &str, parts: &mut Parts) {
 }
 
 fn digit_indices(toks: &[Tok], range: std::ops::Range<usize>) -> Vec<usize> {
-    range
-        .filter(|&i| matches!(toks.get(i), Some(Tok::Digit(_))))
-        .collect()
+    range.filter(|&i| matches!(toks.get(i), Some(Tok::Digit(_)))).collect()
 }
 
 /// Where a number section's placeholders are: the decimal point, the exponent, and the digit
@@ -500,12 +455,7 @@ fn number_layout(toks: &[Tok]) -> NumberLayout {
         Some(p) => digit_indices(toks, p + 1..frac_end),
         None => Vec::new(),
     };
-    NumberLayout {
-        point,
-        exp,
-        int_idx,
-        frac_idx,
-    }
+    NumberLayout { point, exp, int_idx, frac_idx }
 }
 
 /// The number a section works on: each `%` multiplies by 100, each scaling comma divides by 1000.
@@ -579,9 +529,7 @@ pub(crate) fn shown_value(sec: &Section, v: f64) -> Option<f64> {
                 (0, i, f)
             }
         };
-        format!("0{int_s}.{frac_s}0e{}", i64::from(e) + i64::from(shift))
-            .parse::<f64>()
-            .ok()?
+        format!("0{int_s}.{frac_s}0e{}", i64::from(e) + i64::from(shift)).parse::<f64>().ok()?
     };
     shown.is_finite().then_some(shown)
 }
@@ -601,12 +549,7 @@ pub(crate) fn render_number(sec: &Section, v: f64) -> Out {
     if sec.fraction {
         render_fraction(sec, x, &mut parts);
     } else {
-        let NumberLayout {
-            point,
-            exp,
-            int_idx,
-            frac_idx,
-        } = number_layout(toks);
+        let NumberLayout { point, exp, int_idx, frac_idx } = number_layout(toks);
         let (int_s, frac_s) = if let Some(e_at) = exp {
             let exp_idx = digit_indices(toks, e_at + 1..n);
             let (mut e, int_s, frac_s) = scientific_parts(x, int_idx.len(), frac_idx.len());
@@ -711,9 +654,7 @@ fn approximate(x: f64, max_den: u64) -> (u64, u64) {
             next = a;
             break;
         }
-        let Some(p2) = a.checked_mul(p1).and_then(|v| v.checked_add(p0)) else {
-            break;
-        };
+        let Some(p2) = a.checked_mul(p1).and_then(|v| v.checked_add(p0)) else { break };
         (p0, q0, p1, q1) = (p1, q1, p2, q2);
         let frac = r - a_f;
         if frac < 1e-12 {
@@ -731,16 +672,9 @@ fn approximate(x: f64, max_den: u64) -> (u64, u64) {
     if k == 0 || 2 * k <= next {
         return (p1, q1);
     }
-    let (pb, qb) = (
-        p0.saturating_add(k.saturating_mul(p1)),
-        q0.saturating_add(k.saturating_mul(q1)),
-    );
+    let (pb, qb) = (p0.saturating_add(k.saturating_mul(p1)), q0.saturating_add(k.saturating_mul(q1)));
     let err_a = (p1 as f64 / q1 as f64 - x).abs();
-    let err_b = if qb > 0 {
-        (pb as f64 / qb as f64 - x).abs()
-    } else {
-        f64::INFINITY
-    };
+    let err_b = if qb > 0 { (pb as f64 / qb as f64 - x).abs() } else { f64::INFINITY };
     if err_b < err_a { (pb, qb) } else { (p1, q1) }
 }
 
@@ -792,10 +726,7 @@ fn fraction_layout(toks: &[Tok]) -> Option<FractionLayout> {
     let num_idx = digit_indices(toks, num_start..num_last + 1);
     let sep_start = whole_idx.last().map_or(num_start, |&w| w + 1);
     let (fixed_den, den_start): (Option<u64>, usize) = match toks.get(slash + 1) {
-        Some(Tok::FixedDenom(s)) => (
-            Some(s.parse::<u64>().unwrap_or(u64::MAX).clamp(1, 1_000_000_000)),
-            slash + 1,
-        ),
+        Some(Tok::FixedDenom(s)) => (Some(s.parse::<u64>().unwrap_or(u64::MAX).clamp(1, 1_000_000_000)), slash + 1),
         _ => {
             let mut i = slash + 1;
             while matches!(toks.get(i), Some(Tok::Lit(_))) {
@@ -813,27 +744,13 @@ fn fraction_layout(toks: &[Tok]) -> Option<FractionLayout> {
         }
     }
     let den_idx = digit_indices(toks, den_start..den_end);
-    Some(FractionLayout {
-        slash,
-        num_start,
-        whole_idx,
-        num_idx,
-        sep_start,
-        fixed_den,
-        den_start,
-        den_end,
-        den_idx,
-    })
+    Some(FractionLayout { slash, num_start, whole_idx, num_idx, sep_start, fixed_den, den_start, den_end, den_idx })
 }
 
 /// The whole part, numerator and denominator a fraction section shows for a non-negative `x`.
 fn fraction_parts(lay: &FractionLayout, x: f64) -> (f64, f64, u64) {
     let has_whole = !lay.whole_idx.is_empty();
-    let (mut whole, f) = if has_whole {
-        (x.floor(), x - x.floor())
-    } else {
-        (0.0, x)
-    };
+    let (mut whole, f) = if has_whole { (x.floor(), x - x.floor()) } else { (0.0, x) };
     // Without a whole part the numerator carries the whole value and can pass u64::MAX, so it
     // stays an f64 (a float-to-u64 cast saturates).
     let (mut num, den): (f64, u64) = match lay.fixed_den {
@@ -864,31 +781,13 @@ fn fraction_parts(lay: &FractionLayout, x: f64) -> (f64, f64, u64) {
 /// (or become spaces when any part has a `?`) and the whole part shows at least `0`.
 fn render_fraction(sec: &Section, x: f64, parts: &mut Parts) {
     let toks = &sec.toks;
-    let Some(lay) = fraction_layout(toks) else {
-        return;
-    };
+    let Some(lay) = fraction_layout(toks) else { return };
     let (whole, num, den) = fraction_parts(&lay, x);
-    let FractionLayout {
-        slash,
-        num_start,
-        whole_idx,
-        num_idx,
-        sep_start,
-        fixed_den,
-        den_start,
-        den_end,
-        den_idx,
-    } = lay;
+    let FractionLayout { slash, num_start, whole_idx, num_idx, sep_start, fixed_den, den_start, den_end, den_idx } = lay;
     let has_q = |idx: &[usize]| idx.iter().any(|&i| toks.get(i) == Some(&Tok::Digit('?')));
     let has_whole = !whole_idx.is_empty();
-    let whole_s = if whole >= 1.0 {
-        fixed(whole, 0).0
-    } else {
-        String::new()
-    };
-    let num_zero_ph = num_idx
-        .iter()
-        .any(|&i| toks.get(i) == Some(&Tok::Digit('0')));
+    let whole_s = if whole >= 1.0 { fixed(whole, 0).0 } else { String::new() };
+    let num_zero_ph = num_idx.iter().any(|&i| toks.get(i) == Some(&Tok::Digit('0')));
     if has_whole && num == 0.0 && !num_zero_ph {
         fill_int(toks, &whole_idx, &whole_s, sec.thousands, true, parts);
         let spaces = has_q(&whole_idx) || has_q(&num_idx) || has_q(&den_idx);
@@ -897,24 +796,16 @@ fn render_fraction(sec: &Section, x: f64, parts: &mut Parts) {
     }
     if has_whole {
         // A zero value shows `0` in a `?` or `0` units place, nothing in a `#` one.
-        let units_hash = whole_idx
-            .last()
-            .is_some_and(|&i| toks.get(i) == Some(&Tok::Digit('#')));
+        let units_hash = whole_idx.last().is_some_and(|&i| toks.get(i) == Some(&Tok::Digit('#')));
         let force = whole_s.is_empty() && num == 0.0 && !units_hash;
         fill_int(toks, &whole_idx, &whole_s, sec.thousands, force, parts);
-        let whole_shown = whole_idx
-            .iter()
-            .any(|&i| parts.piece(i).chars().any(|c| c.is_ascii_digit()));
+        let whole_shown = whole_idx.iter().any(|&i| parts.piece(i).chars().any(|c| c.is_ascii_digit()));
         if !whole_shown {
             let spaces = has_q(&whole_idx) || has_q(&num_idx);
             blank_range(toks, sep_start..num_start, spaces, parts);
         }
     }
-    let num_s = if num < 1e15 {
-        (num as u64).to_string()
-    } else {
-        fixed(num, 0).0
-    };
+    let num_s = if num < 1e15 { (num as u64).to_string() } else { fixed(num, 0).0 };
     fill_int(toks, &num_idx, &num_s, false, true, parts);
     parts.set_piece(slash, "/");
     let den_s = den.to_string();
@@ -923,10 +814,7 @@ fn render_fraction(sec: &Section, x: f64, parts: &mut Parts) {
     } else {
         // Denominator digits are zero padded to the `0` placeholders, then left aligned; `?`
         // pads with spaces after them.
-        let zeros = den_idx
-            .iter()
-            .filter(|&&i| toks.get(i) == Some(&Tok::Digit('0')))
-            .count();
+        let zeros = den_idx.iter().filter(|&&i| toks.get(i) == Some(&Tok::Digit('0'))).count();
         // No `{:0>zeros$}`: a format width above u16::MAX panics.
         let mut padded = "0".repeat(zeros.saturating_sub(den_s.chars().count()));
         padded.push_str(&den_s);
@@ -934,9 +822,7 @@ fn render_fraction(sec: &Section, x: f64, parts: &mut Parts) {
         let count = den_idx.len();
         for (k, &ti) in den_idx.iter().enumerate() {
             let s = if k + 1 == count {
-                dc.get(k..)
-                    .map(|r| r.iter().collect::<String>())
-                    .unwrap_or_default()
+                dc.get(k..).map(|r| r.iter().collect::<String>()).unwrap_or_default()
             } else {
                 dc.get(k).map(ToString::to_string).unwrap_or_default()
             };

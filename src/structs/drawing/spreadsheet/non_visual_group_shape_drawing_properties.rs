@@ -2,21 +2,28 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use super::super::GroupShapeLocks;
 use crate::{
     reader::driver::xml_read_loop,
-    writer::driver::{write_end_tag, write_start_tag},
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct NonVisualGroupShapeDrawingProperties {
     group_shape_locks: Option<GroupShapeLocks>,
     /// What it has that is not read (`a:extLst`).
-    unknown: crate::tree::Unknown,
+    unknown:           crate::tree::Unknown,
 }
 
 impl NonVisualGroupShapeDrawingProperties {

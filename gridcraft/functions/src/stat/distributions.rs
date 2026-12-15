@@ -1,8 +1,7 @@
 use super::descriptive::{arg_nums, arg_pairs, mean, var_s};
 use super::{
-    Arg, C, CellError, R, Value, arg, as_array, boolean, erf, gamma, has, invert, ln_beta,
-    ln_gamma, norm_cdf, norm_inv, norm_pdf, num, num_val, reg_gamma_p, reg_gamma_q,
-    reg_gamma_q_front, reg_inc_beta, reg_inc_beta_front,
+    Arg, C, CellError, R, Value, arg, as_array, boolean, erf, gamma, has, invert, ln_beta, ln_gamma, norm_cdf, norm_inv, norm_pdf, num, num_val,
+    reg_gamma_p, reg_gamma_q, reg_gamma_q_front, reg_inc_beta, reg_inc_beta_front,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -19,26 +18,18 @@ fn t_upper(t: f64, v: f64) -> f64 {
 }
 
 fn t_cdf(t: f64, v: f64) -> f64 {
-    if t >= 0.0 {
-        1.0 - t_upper(t, v)
-    } else {
-        t_upper(-t, v)
-    }
+    if t >= 0.0 { 1.0 - t_upper(t, v) } else { t_upper(-t, v) }
 }
 
 fn t_pdf(t: f64, v: f64) -> f64 {
     let z = v / 2.0;
     let log_gamma_ratio = if z >= 16.0 {
         let inv_z = 1.0 / z;
-        0.5 * z.ln() - inv_z / 8.0 + inv_z.powi(3) / 192.0 - inv_z.powi(5) / 640.0
-            + 17.0 * inv_z.powi(7) / 14_336.0
+        0.5 * z.ln() - inv_z / 8.0 + inv_z.powi(3) / 192.0 - inv_z.powi(5) / 640.0 + 17.0 * inv_z.powi(7) / 14_336.0
     } else {
         ln_gamma(z + 0.5) - ln_gamma(z)
     };
-    (log_gamma_ratio
-        - 0.5 * (v.ln() + std::f64::consts::PI.ln())
-        - (v + 1.0) / 2.0 * (t * t / v).ln_1p())
-    .exp()
+    (log_gamma_ratio - 0.5 * (v.ln() + std::f64::consts::PI.ln()) - (v + 1.0) / 2.0 * (t * t / v).ln_1p()).exp()
 }
 
 /// t ≥ 0 with P(T > t) = q, q in (0, 0.5].
@@ -97,10 +88,7 @@ fn f_pdf(x: f64, d1: f64, d2: f64) -> f64 {
             0.0
         };
     }
-    ((d1 / 2.0) * (d1 / d2).ln() + (d1 / 2.0 - 1.0) * x.ln()
-        - ((d1 + d2) / 2.0) * (1.0 + d1 * x / d2).ln()
-        - ln_beta(d1 / 2.0, d2 / 2.0))
-    .exp()
+    ((d1 / 2.0) * (d1 / d2).ln() + (d1 / 2.0 - 1.0) * x.ln() - ((d1 + d2) / 2.0) * (1.0 + d1 * x / d2).ln() - ln_beta(d1 / 2.0, d2 / 2.0)).exp()
 }
 
 const MAX_BINOM_TRIALS: f64 = 2_147_483_646.0;
@@ -147,8 +135,7 @@ fn stirlerr(n: f64) -> f64 {
     }
     let r = 1.0 / n;
     let r2 = r * r;
-    r * (1.0 / 12.0
-        - r2 * (1.0 / 360.0 - r2 * (1.0 / 1260.0 - r2 * (1.0 / 1680.0 - r2 * (1.0 / 1188.0)))))
+    r * (1.0 / 12.0 - r2 * (1.0 / 360.0 - r2 * (1.0 / 1260.0 - r2 * (1.0 / 1680.0 - r2 * (1.0 / 1188.0)))))
 }
 
 /// `x ln(x/np) + np - x` without the cancellation of the direct formula when `x` is near `np`
@@ -181,11 +168,7 @@ fn pow_one_minus(p: f64, e: f64) -> f64 {
     let lo = (1.0 - hi) - p;
     let r = hi.powf(e) * (e * (lo / hi).ln_1p()).exp();
     // An exponent so large that the two factors under- and overflow: the plain form is enough.
-    if r.is_nan() {
-        (e * (-p).ln_1p()).exp()
-    } else {
-        r
-    }
+    if r.is_nan() { (e * (-p).ln_1p()).exp() } else { r }
 }
 
 /// `C(n, k)` for a small `k` as a product of `k` ratios.
@@ -423,11 +406,7 @@ pub(super) fn t_inv(a: &[Arg], _: C) -> R<Value> {
     if !(p > 0.0 && p < 1.0) {
         return Err(CellError::Num);
     }
-    num_val(if p < 0.5 {
-        -t_inv_upper(p, v)
-    } else {
-        t_inv_upper(1.0 - p, v)
-    })
+    num_val(if p < 0.5 { -t_inv_upper(p, v) } else { t_inv_upper(1.0 - p, v) })
 }
 
 pub(super) fn t_inv_2t(a: &[Arg], _: C) -> R<Value> {
@@ -556,11 +535,7 @@ pub(super) fn chisq_test(a: &[Arg], _: C) -> R<Value> {
             x2 += (o - e).powi(2) / e;
         }
     }
-    let df = if act.rows > 1 && act.cols > 1 {
-        ((act.rows - 1) * (act.cols - 1)) as f64
-    } else {
-        (act.data.len().saturating_sub(1)) as f64
-    };
+    let df = if act.rows > 1 && act.cols > 1 { ((act.rows - 1) * (act.cols - 1)) as f64 } else { (act.data.len().saturating_sub(1)) as f64 };
     if df < 1.0 {
         return Err(CellError::NA);
     }
@@ -583,11 +558,7 @@ pub(super) fn f_dist(a: &[Arg], _: C) -> R<Value> {
     if x < 0.0 {
         return Err(CellError::Num);
     }
-    num_val(if cum {
-        f_cdf(x, d1, d2)
-    } else {
-        f_pdf(x, d1, d2)
-    })
+    num_val(if cum { f_cdf(x, d1, d2) } else { f_pdf(x, d1, d2) })
 }
 
 pub(super) fn f_dist_rt(a: &[Arg], _: C) -> R<Value> {
@@ -606,11 +577,7 @@ pub(super) fn f_inv(a: &[Arg], _: C) -> R<Value> {
     if p == 0.0 {
         return num_val(0.0);
     }
-    let value = if p < 0.5 {
-        invert(|x| f_cdf(x, d1, d2), p, 0.0, 1.0, 1e60)
-    } else {
-        invert(|x| f_upper(x, d1, d2), 1.0 - p, 0.0, 1.0, 1e60)
-    };
+    let value = if p < 0.5 { invert(|x| f_cdf(x, d1, d2), p, 0.0, 1.0, 1e60) } else { invert(|x| f_upper(x, d1, d2), 1.0 - p, 0.0, 1.0, 1e60) };
     num_val(value)
 }
 
@@ -646,11 +613,7 @@ pub(super) fn binom_dist(a: &[Arg], _: C) -> R<Value> {
     if k < 0.0 || n > MAX_BINOM_TRIALS || k > n || !(0.0..=1.0).contains(&p) {
         return Err(CellError::Num);
     }
-    num_val(if cum {
-        binom_cdf(k, n, p)
-    } else {
-        binom_pmf(k, n, p)
-    })
+    num_val(if cum { binom_cdf(k, n, p) } else { binom_pmf(k, n, p) })
 }
 
 pub(super) fn binom_dist_range(a: &[Arg], _: C) -> R<Value> {
@@ -658,13 +621,7 @@ pub(super) fn binom_dist_range(a: &[Arg], _: C) -> R<Value> {
     let p = num(a, 1)?;
     let s1 = num(a, 2)?.trunc();
     let s2 = if has(a, 3) { num(a, 3)?.trunc() } else { s1 };
-    if !(0.0..=MAX_BINOM_TRIALS).contains(&n)
-        || !(0.0..=1.0).contains(&p)
-        || s1 < 0.0
-        || s1 > n
-        || s2 < s1
-        || s2 > n
-    {
+    if !(0.0..=MAX_BINOM_TRIALS).contains(&n) || !(0.0..=1.0).contains(&p) || s1 < 0.0 || s1 > n || s2 < s1 || s2 > n {
         return Err(CellError::Num);
     }
     if s2 - s1 > 10_000.0 {
@@ -713,11 +670,7 @@ pub(super) fn poisson_dist(a: &[Arg], _: C) -> R<Value> {
     if x < 0.0 || m < 0.0 {
         return Err(CellError::Num);
     }
-    num_val(if cum {
-        poisson_cdf(x, m)
-    } else {
-        poisson_pmf(x, m)
-    })
+    num_val(if cum { poisson_cdf(x, m) } else { poisson_pmf(x, m) })
 }
 
 pub(super) fn expon_dist(a: &[Arg], _: C) -> R<Value> {
@@ -725,11 +678,7 @@ pub(super) fn expon_dist(a: &[Arg], _: C) -> R<Value> {
     if x < 0.0 || l <= 0.0 {
         return Err(CellError::Num);
     }
-    num_val(if cum {
-        -(-l * x).exp_m1()
-    } else {
-        l * (-l * x).exp()
-    })
+    num_val(if cum { -(-l * x).exp_m1() } else { l * (-l * x).exp() })
 }
 
 pub(super) fn gamma_fn(a: &[Arg], _: C) -> R<Value> {
@@ -750,11 +699,7 @@ pub(super) fn gamma_dist(a: &[Arg], _: C) -> R<Value> {
         return num_val(reg_gamma_p(al, x / be));
     }
     if x == 0.0 {
-        return if al <= 1.0 {
-            Err(CellError::Num)
-        } else {
-            num_val(0.0)
-        };
+        return if al <= 1.0 { Err(CellError::Num) } else { num_val(0.0) };
     }
     num_val(((al - 1.0) * x.ln() - x / be - al * be.ln() - ln_gamma(al)).exp())
 }
@@ -767,13 +712,7 @@ pub(super) fn gamma_inv(a: &[Arg], _: C) -> R<Value> {
     if p == 0.0 {
         return num_val(0.0);
     }
-    num_val(invert(
-        |x| reg_gamma_p(al, x / be),
-        p,
-        0.0,
-        (al * be).max(1e-3),
-        1e60,
-    ))
+    num_val(invert(|x| reg_gamma_p(al, x / be), p, 0.0, (al * be).max(1e-3), 1e60))
 }
 
 pub(super) fn gammaln(a: &[Arg], _: C) -> R<Value> {
@@ -808,11 +747,7 @@ pub(super) fn beta_dist(a: &[Arg], _: C) -> R<Value> {
     }
     let lp = if z == 0.0 || z == 1.0 {
         let base = if z == 0.0 { al } else { be };
-        if base == 1.0 {
-            -ln_beta(al, be)
-        } else {
-            f64::NEG_INFINITY
-        }
+        if base == 1.0 { -ln_beta(al, be) } else { f64::NEG_INFINITY }
     } else {
         (al - 1.0) * z.ln() + (be - 1.0) * (1.0 - z).ln() - ln_beta(al, be)
     };
@@ -851,11 +786,7 @@ pub(super) fn lognorm_dist(a: &[Arg], _: C) -> R<Value> {
         return Err(CellError::Num);
     }
     let z = (x.ln() - m) / sd;
-    num_val(if cum {
-        norm_cdf(z)
-    } else {
-        norm_pdf(z) / (x * sd)
-    })
+    num_val(if cum { norm_cdf(z) } else { norm_pdf(z) / (x * sd) })
 }
 
 pub(super) fn lognorm_inv(a: &[Arg], _: C) -> R<Value> {
@@ -875,11 +806,7 @@ pub(super) fn weibull_dist(a: &[Arg], _: C) -> R<Value> {
         return num_val(0.0);
     }
     let t = (x / be).powf(al);
-    num_val(if cum {
-        -(-t).exp_m1()
-    } else {
-        al / be.powf(al) * x.powf(al - 1.0) * (-t).exp()
-    })
+    num_val(if cum { -(-t).exp_m1() } else { al / be.powf(al) * x.powf(al - 1.0) * (-t).exp() })
 }
 
 fn hypgeom_common(a: &[Arg], strict: bool) -> R<Value> {
@@ -972,17 +899,9 @@ pub(super) fn z_test(a: &[Arg], _: C) -> R<Value> {
     if v.is_empty() {
         return Err(CellError::NA);
     }
-    let sd = if has(a, 2) {
-        num(a, 2)?
-    } else {
-        var_s(&v)?.sqrt()
-    };
+    let sd = if has(a, 2) { num(a, 2)? } else { var_s(&v)?.sqrt() };
     if sd <= 0.0 {
-        return Err(if has(a, 2) {
-            CellError::Num
-        } else {
-            CellError::Div0
-        });
+        return Err(if has(a, 2) { CellError::Num } else { CellError::Div0 });
     }
     let z = (mean(&v)? - x) / (sd / (v.len() as f64).sqrt());
     num_val(1.0 - norm_cdf(z))

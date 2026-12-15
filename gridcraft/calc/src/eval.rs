@@ -20,9 +20,7 @@ mod special;
 use array::{binary_scalar_snapped, map_unary};
 pub use array::{binary_values, zip2};
 pub use format::r1c1_to_a1;
-pub use special::{
-    SPECIAL_FUNCTIONS, is_known_function, precedents, precedents_shifted, resized_sum_range,
-};
+pub use special::{SPECIAL_FUNCTIONS, is_known_function, precedents, precedents_shifted, resized_sum_range};
 
 /// Largest array a reference may expand to.
 pub const MAX_CELLS: u64 = 16_000_000;
@@ -152,11 +150,7 @@ pub trait Pass {
     }
     /// Finds the smallest rectangle covering the non-empty cells of a range without reading its
     /// full grid. The outer `None` leaves the read to `range_values`. `Some(None)` means all blank.
-    fn range_nonempty_bounds(
-        &mut self,
-        _sheet: usize,
-        _range: RangeRef,
-    ) -> Option<Option<RangeRef>> {
+    fn range_nonempty_bounds(&mut self, _sheet: usize, _range: RangeRef) -> Option<Option<RangeRef>> {
         None
     }
     /// The sheet's used range (`Sheet::used_range`, which walks every stored row). A pass that
@@ -169,11 +163,7 @@ pub trait Pass {
     /// range again and again ([`gridcraft_functions::Block`]: the array `range_values` would
     /// build, shared, with the indexes the functions make of it). `None`: not kept (callers use
     /// `range_values`).
-    fn block(
-        &mut self,
-        _sheet: usize,
-        _range: RangeRef,
-    ) -> Option<Arc<gridcraft_functions::Block>> {
+    fn block(&mut self, _sheet: usize, _range: RangeRef) -> Option<Arc<gridcraft_functions::Block>> {
         None
     }
     /// xljs: the range as rows of a block the pass keeps of its columns, for an argument that
@@ -184,12 +174,7 @@ pub trait Pass {
     }
     /// Calls `f` on each stored value of a range, row-major (formula cells evaluated first),
     /// until `f` returns false. `false` when this pass can't (callers use `range_values`).
-    fn visit_range(
-        &mut self,
-        _sheet: usize,
-        _range: RangeRef,
-        _f: &mut dyn FnMut(&Value) -> bool,
-    ) -> bool {
+    fn visit_range(&mut self, _sheet: usize, _range: RangeRef, _f: &mut dyn FnMut(&Value) -> bool) -> bool {
         false
     }
     /// `(sum, count)` of the numbers in a range that holds nothing but constants (no formula,
@@ -276,32 +261,20 @@ impl Ctx for FnCtx<'_, '_> {
     /// outside both the database and the criteria cell's own precedents (say `=G2<H2` with column H
     /// outside the database) is read here but not tracked, so editing that cell doesn't recalculate
     /// the D-function until something else does.
-    fn computed_criterion(
-        &mut self,
-        row: usize,
-        col: usize,
-        db: &Array,
-        record: usize,
-    ) -> Option<bool> {
+    fn computed_criterion(&mut self, row: usize, col: usize, db: &Array, record: usize) -> Option<bool> {
         let area = self.criteria?;
-        let at = area
-            .range
-            .start
-            .offset(row as i64, col as i64)
-            .filter(|c| area.range.contains(*c))?;
+        let at = area.range.start.offset(row as i64, col as i64).filter(|c| area.range.contains(*c))?;
         if self.ev.active_criteria.contains(&(area.sheet, at)) {
             return Some(false);
         }
         // xljs: through `Pass::book`.
         let expr = self.ev.pass.book().formula_expr(area.sheet, at)?;
-        let shifted =
-            gridcraft_formula::adjust::shift_relative((*expr).clone(), record as i64 - 1, 0);
+        let shifted = gridcraft_formula::adjust::shift_relative((*expr).clone(), record as i64 - 1, 0);
         let env = (0..db.cols)
             .filter_map(|c| match db.get(0, c) {
-                Some(Value::Text(t)) if !t.trim().is_empty() => Some((
-                    t.trim().to_string(),
-                    Ev::V(db.get(record, c).cloned().unwrap_or(Value::Empty)),
-                )),
+                Some(Value::Text(t)) if !t.trim().is_empty() => {
+                    Some((t.trim().to_string(), Ev::V(db.get(record, c).cloned().unwrap_or(Value::Empty))))
+                }
                 _ => None,
             })
             .collect();
@@ -340,12 +313,8 @@ impl Ctx for FnCtx<'_, '_> {
     /// A LAMBDA must give one value per group; an array result is #CALC!.
     fn call_lambda(&mut self, arg: Value) -> Option<Value> {
         let l = self.lambda.clone()?;
-        let [p] = l.params.as_slice() else {
-            return Some(Value::Error(CellError::Value));
-        };
-        let r = self
-            .ev
-            .call_lambda_values(&l, vec![(p.clone(), Ev::V(arg))]);
+        let [p] = l.params.as_slice() else { return Some(Value::Error(CellError::Value)) };
+        let r = self.ev.call_lambda_values(&l, vec![(p.clone(), Ev::V(arg))]);
         Some(match self.ev.deref(r) {
             Value::Array(a) if a.data.len() != 1 => Value::Error(CellError::Calc),
             v => v.scalar(),
@@ -453,10 +422,7 @@ impl<'h> Evaluator<'h> {
             SheetSel::Current => Ok(vec![self.sheet]),
             SheetSel::Named(n) => book.sheet_index(n).map(|i| vec![i]).ok_or(CellError::Ref),
             SheetSel::Span(a, b) => {
-                let (i, j) = (
-                    book.sheet_index(a).ok_or(CellError::Ref)?,
-                    book.sheet_index(b).ok_or(CellError::Ref)?,
-                );
+                let (i, j) = (book.sheet_index(a).ok_or(CellError::Ref)?, book.sheet_index(b).ok_or(CellError::Ref)?);
                 Ok((i.min(j)..=i.max(j)).collect())
             }
         }
@@ -465,11 +431,7 @@ impl<'h> Evaluator<'h> {
     pub fn reference_areas(&self, r: &Reference) -> Result<Vec<Area>, CellError> {
         // xljs: moved by the shift of a shared tree.
         let range = gridcraft_formula::shape::range(r, self.shift).ok_or(CellError::Ref)?;
-        Ok(self
-            .resolve_sheet(&r.sheet)?
-            .into_iter()
-            .map(|sheet| Area { sheet, range })
-            .collect())
+        Ok(self.resolve_sheet(&r.sheet)?.into_iter().map(|sheet| Area { sheet, range }).collect())
     }
 
     /// Dereferences: one cell → its value; a block → an array; several areas → `#VALUE!`.
@@ -496,10 +458,7 @@ impl<'h> Evaluator<'h> {
 
     /// xljs: the value of an area, with the block the host keeps for it ([`Pass::block`]): a
     /// function given both finds its keys and tests its criteria without going through the array.
-    pub(crate) fn area_read(
-        &mut self,
-        a: &Area,
-    ) -> (Value, Option<Arc<gridcraft_functions::Block>>) {
+    pub(crate) fn area_read(&mut self, a: &Area) -> (Value, Option<Arc<gridcraft_functions::Block>>) {
         if a.range.is_single() {
             return (self.pass.cell_value(a.sheet, a.range.start), None);
         }
@@ -517,12 +476,7 @@ impl<'h> Evaluator<'h> {
             return (Value::Array(Arc::clone(block.array())), Some(block));
         }
         let data = self.pass.range_values(a.sheet, range);
-        (
-            Array::new(h, w, data)
-                .map(Value::from)
-                .unwrap_or(Value::Error(CellError::Value)),
-            None,
-        )
+        (Array::new(h, w, data).map(Value::from).unwrap_or(Value::Error(CellError::Value)), None)
     }
 
     /// xljs: the area as a window of what the host keeps of its columns ([`Pass::window`]), for
@@ -627,11 +581,7 @@ impl<'h> Evaluator<'h> {
                         data.push(v);
                     }
                 }
-                Ev::V(
-                    Array::new(h, w, data)
-                        .map(Value::from)
-                        .unwrap_or(Value::Error(CellError::Value)),
-                )
+                Ev::V(Array::new(h, w, data).map(Value::from).unwrap_or(Value::Error(CellError::Value)))
             }
             Expr::Ref(r) => match self.reference_areas(r) {
                 Ok(a) => Ev::R(a),
@@ -655,20 +605,12 @@ impl<'h> Evaluator<'h> {
 
     fn name(&mut self, n: &str) -> Ev {
         let workbook_name = n.starts_with(gridcraft_formula::WORKBOOK_NAME_PREFIX);
-        if !workbook_name
-            && let Some((_, v)) = self
-                .env
-                .iter()
-                .rev()
-                .find(|(k, _)| gridcraft_formula::same_name(k, n))
-        {
+        if !workbook_name && let Some((_, v)) = self.env.iter().rev().find(|(k, _)| gridcraft_formula::same_name(k, n)) {
             return v.clone();
         }
         let book = self.pass.book();
         // xljs: the name from the book, which may build it for the call.
-        let Some((bare, definition)) = crate::book_info::name_reference(book, self.sheet, n) else {
-            return err(CellError::Name);
-        };
+        let Some((bare, definition)) = crate::book_info::name_reference(book, self.sheet, n) else { return err(CellError::Name) };
         if let Some((text, scope)) = definition.map(|def| (def.formula.into_owned(), def.scope)) {
             let scope = scope.unwrap_or(self.sheet);
             // Each use parses and evaluates the definition again: names that each use the one
@@ -681,11 +623,7 @@ impl<'h> Evaluator<'h> {
                     // Relative references in a name are relative to A1: used here, they move by
                     // this cell's offset from it.
                     let expr = if gridcraft_formula::adjust::has_relative_refs(&expr) {
-                        gridcraft_formula::adjust::shift_relative_wrapping(
-                            expr,
-                            self.at.row as i64,
-                            self.at.col as i64,
-                        )
+                        gridcraft_formula::adjust::shift_relative_wrapping(expr, self.at.row as i64, self.at.col as i64)
                     } else {
                         expr
                     };
@@ -716,10 +654,7 @@ impl<'h> Evaluator<'h> {
             && let Some(t) = book.table(bare)
             && let Some(d) = t.data_range()
         {
-            return Ev::R(vec![Area {
-                sheet: t.sheet,
-                range: d,
-            }]);
+            return Ev::R(vec![Area { sheet: t.sheet, range: d }]);
         }
         err(CellError::Name)
     }
@@ -727,14 +662,8 @@ impl<'h> Evaluator<'h> {
     fn structured(&mut self, s: &StructRef) -> Ev {
         // xljs: the table itself from the book, not its place in a sheet's list.
         let book = self.pass.book();
-        let found = if s.table.is_empty() {
-            book.table_at(self.sheet, self.at)
-        } else {
-            book.table(&s.table)
-        };
-        let Some(t) = found else {
-            return err(CellError::Ref);
-        };
+        let found = if s.table.is_empty() { book.table_at(self.sheet, self.at) } else { book.table(&s.table) };
+        let Some(t) = found else { return err(CellError::Ref) };
         let si = t.sheet;
         let mut r0 = t.range.start.row;
         let mut r1 = t.range.end.row;
@@ -789,24 +718,17 @@ impl<'h> Evaluator<'h> {
         }
         let (mut c0, mut c1) = (t.range.start.col, t.range.end.col);
         if let Some(a) = &s.col_start {
-            let Some(i) = book.table_column(&t, a) else {
-                return err(CellError::Ref);
-            };
+            let Some(i) = book.table_column(&t, a) else { return err(CellError::Ref) };
             c0 = t.range.start.col + i as u32;
             c1 = c0;
             if let Some(b) = &s.col_end {
-                let Some(j) = book.table_column(&t, b) else {
-                    return err(CellError::Ref);
-                };
+                let Some(j) = book.table_column(&t, b) else { return err(CellError::Ref) };
                 let cj = t.range.start.col + j as u32;
                 c0 = c0.min(cj);
                 c1 = c1.max(cj);
             }
         }
-        Ev::R(vec![Area {
-            sheet: si,
-            range: RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)),
-        }])
+        Ev::R(vec![Area { sheet: si, range: RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)) }])
     }
 
     fn unary(&mut self, op: UnOp, x: &Expr) -> Ev {
@@ -816,15 +738,10 @@ impl<'h> Evaluator<'h> {
         if op == UnOp::Spill {
             return match self.eval(x) {
                 Ev::R(areas) => match areas.as_slice() {
-                    [a] if a.range.is_single() => {
-                        match self.pass.spill_range(a.sheet, a.range.start) {
-                            Some(range) => Ev::R(vec![Area {
-                                sheet: a.sheet,
-                                range,
-                            }]),
-                            None => err(CellError::Ref),
-                        }
-                    }
+                    [a] if a.range.is_single() => match self.pass.spill_range(a.sheet, a.range.start) {
+                        Some(range) => Ev::R(vec![Area { sheet: a.sheet, range }]),
+                        None => err(CellError::Ref),
+                    },
                     _ => err(CellError::Ref),
                 },
                 Ev::V(Value::Error(e)) => err(e),
@@ -873,11 +790,7 @@ impl<'h> Evaluator<'h> {
         }
         // A 2-D range intersects on both the formula's row and column (observed in Excel, on
         // another sheet too); one that includes the formula's own cell is a circular reference.
-        if r.start.row <= self.at.row
-            && self.at.row <= r.end.row
-            && r.start.col <= self.at.col
-            && self.at.col <= r.end.col
-        {
+        if r.start.row <= self.at.row && self.at.row <= r.end.row && r.start.col <= self.at.col && self.at.col <= r.end.col {
             return Some(self.at);
         }
         None
@@ -897,9 +810,7 @@ impl<'h> Evaluator<'h> {
                     return err(CellError::Value);
                 };
                 let all: Vec<&Area> = xa.iter().chain(ya.iter()).collect();
-                let Some(first) = all.first() else {
-                    return err(CellError::Ref);
-                };
+                let Some(first) = all.first() else { return err(CellError::Ref) };
                 if all.iter().any(|ar| ar.sheet != first.sheet) {
                     return err(CellError::Value);
                 }
@@ -907,10 +818,7 @@ impl<'h> Evaluator<'h> {
                 for ar in &all {
                     r = r.union(&ar.range);
                 }
-                Ev::R(vec![Area {
-                    sheet: first.sheet,
-                    range: r,
-                }])
+                Ev::R(vec![Area { sheet: first.sheet, range: r }])
             }
             BinOp::Union => {
                 let (x, y) = (self.eval(a), self.eval(b));
@@ -942,18 +850,11 @@ impl<'h> Evaluator<'h> {
                                 if p.sheet == q.sheet
                                     && let Some(i) = p.range.intersection(&q.range)
                                 {
-                                    out.push(Area {
-                                        sheet: p.sheet,
-                                        range: i,
-                                    });
+                                    out.push(Area { sheet: p.sheet, range: i });
                                 }
                             }
                         }
-                        if out.is_empty() {
-                            err(CellError::Null)
-                        } else {
-                            Ev::R(out)
-                        }
+                        if out.is_empty() { err(CellError::Null) } else { Ev::R(out) }
                     }
                     (Ev::V(Value::Error(e)), _) | (_, Ev::V(Value::Error(e))) => err(e),
                     _ => err(CellError::Value),
@@ -1030,9 +931,7 @@ mod fuel_tests {
     }
 
     fn eval_with(fuel: u64, src: &str) -> Value {
-        let mut pass = Empty {
-            book: Workbook::default(),
-        };
+        let mut pass = Empty { book: Workbook::default() };
         let mut ev = Evaluator::new(&mut pass, 0, CellRef::new(0, 0));
         ev.fuel = fuel;
         ev.value(&gridcraft_formula::parser::parse(src).unwrap_or_else(|e| panic!("{e}")))
@@ -1060,10 +959,7 @@ mod fuel_tests {
             &self.book
         }
         fn cell_value(&mut self, sheet: usize, c: CellRef) -> Value {
-            self.book
-                .sheet(sheet)
-                .and_then(|s| s.cell(c))
-                .map_or(Value::Empty, |cell| cell.value.clone())
+            self.book.sheet(sheet).and_then(|s| s.cell(c)).map_or(Value::Empty, |cell| cell.value.clone())
         }
         fn now_serial(&self) -> f64 {
             0.0
@@ -1079,40 +975,18 @@ mod fuel_tests {
     fn a_computed_criterion_out_of_work_makes_the_database_function_calc() {
         use gridcraft_model::{Cell, Formula};
         let mut book = Workbook::new();
-        let name = |name: String, formula: String| gridcraft_model::DefinedName {
-            name,
-            scope: None,
-            formula,
-            comment: String::new(),
-            hidden: false,
-        };
+        let name = |name: String, formula: String| gridcraft_model::DefinedName { name, scope: None, formula, comment: String::new(), hidden: false };
         book.names.push(name("Step0".into(), "1".into()));
         for i in 1..=60 {
-            book.names.push(name(
-                format!("Step{i}"),
-                format!("Step{}+Step{}", i - 1, i - 1),
-            ));
+            book.names.push(name(format!("Step{i}"), format!("Step{}+Step{}", i - 1, i - 1)));
         }
         let at = |s: &str| CellRef::parse(s).unwrap();
         let sheet = book.sheet_mut(0).unwrap();
-        for (r, (n, age)) in [
-            ("name", Value::text("age")),
-            ("a", Value::number(1.0)),
-            ("b", Value::number(2.0)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            sheet
-                .cells
-                .set(at(&format!("A{}", r + 1)), Cell::value(Value::text(n)));
-            sheet
-                .cells
-                .set(at(&format!("B{}", r + 1)), Cell::value(age));
+        for (r, (n, age)) in [("name", Value::text("age")), ("a", Value::number(1.0)), ("b", Value::number(2.0))].into_iter().enumerate() {
+            sheet.cells.set(at(&format!("A{}", r + 1)), Cell::value(Value::text(n)));
+            sheet.cells.set(at(&format!("B{}", r + 1)), Cell::value(age));
         }
-        sheet
-            .cells
-            .set(at("D1"), Cell::value(Value::text("Formula")));
+        sheet.cells.set(at("D1"), Cell::value(Value::text("Formula")));
         let host_wb = |criterion: &str| {
             let mut book = book.clone();
             // A criteria cell is read by its value first (a blank one matches everything): give it
@@ -1123,18 +997,12 @@ mod fuel_tests {
             book
         };
         let run = |criterion: &str| {
-            let mut pass = Stored {
-                book: host_wb(criterion),
-            };
+            let mut pass = Stored { book: host_wb(criterion) };
             let mut ev = Evaluator::new(&mut pass, 0, CellRef::new(9, 9));
             ev.work = 100_000;
             ev.value(&gridcraft_formula::parser::parse("=DCOUNT(A1:B3,\"age\",D1:D2)").unwrap())
         };
-        assert_eq!(
-            run("=B2>0"),
-            Value::number(2.0),
-            "a cheap criterion counts every record"
-        );
+        assert_eq!(run("=B2>0"), Value::number(2.0), "a cheap criterion counts every record");
         assert!(is_calc(&run("=Step60>0")), "{:?}", run("=Step60>0"));
     }
 
@@ -1142,19 +1010,10 @@ mod fuel_tests {
     fn names_that_double_at_each_step_run_out_of_work() {
         // Step1 = Step0+Step0, Step2 = Step1+Step1, ...: Step60 would evaluate Step0 2^60 times.
         let mut book = Workbook::default();
-        let name = |name: String, formula: String| gridcraft_model::DefinedName {
-            name,
-            scope: None,
-            formula,
-            comment: String::new(),
-            hidden: false,
-        };
+        let name = |name: String, formula: String| gridcraft_model::DefinedName { name, scope: None, formula, comment: String::new(), hidden: false };
         book.names.push(name("Step0".into(), "1".into()));
         for i in 1..=60 {
-            book.names.push(name(
-                format!("Step{i}"),
-                format!("Step{}+Step{}", i - 1, i - 1),
-            ));
+            book.names.push(name(format!("Step{i}"), format!("Step{}+Step{}", i - 1, i - 1)));
         }
         let (v, _) = eval_work(book.clone(), EVAL_WORK, "=Step5");
         assert_eq!(v, Value::number(32.0));
@@ -1202,10 +1061,6 @@ mod fuel_tests {
         assert_eq!(r, Value::number(3.0));
         // A flat helper map keeps working (3 of 3 invokes inside the budget).
         let r = eval_with(3, "=MAP({1,2,3},LAMBDA(x,x*2))");
-        assert!(
-            matches!(r, Value::Array(_))
-                && !matches!(&r, Value::Array(a) if a.data.iter().any(|v| matches!(v, Value::Error(_)))),
-            "{r:?}"
-        );
+        assert!(matches!(r, Value::Array(_)) && !matches!(&r, Value::Array(a) if a.data.iter().any(|v| matches!(v, Value::Error(_)))), "{r:?}");
     }
 }

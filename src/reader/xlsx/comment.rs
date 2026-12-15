@@ -1,7 +1,13 @@
-use quick_xml::{Reader, events::Event};
+use quick_xml::{
+    Reader,
+    events::Event,
+};
 
 use crate::{
-    structs::{Comment, Worksheet},
+    structs::{
+        Comment,
+        Worksheet,
+    },
     xml_read_loop,
 };
 

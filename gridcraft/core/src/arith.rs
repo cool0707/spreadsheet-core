@@ -6,11 +6,7 @@ const SNAP: f64 = 1.0 / 562_949_953_421_312.0;
 /// The power of two at the bottom of `x`'s binade (`x` with its mantissa cleared); 0 for zero,
 /// subnormal and non-finite values.
 fn binade(x: f64) -> f64 {
-    if x.is_finite() {
-        f64::from_bits(x.to_bits() & 0x7FF0_0000_0000_0000)
-    } else {
-        0.0
-    }
+    if x.is_finite() { f64::from_bits(x.to_bits() & 0x7FF0_0000_0000_0000) } else { 0.0 }
 }
 
 /// `x + y` as Excel computes it at the root of a formula or as the last addition of a `SUM`:
@@ -22,20 +18,14 @@ fn binade(x: f64) -> f64 {
 pub fn snap_add(x: f64, y: f64) -> f64 {
     let s = x + y;
     let opposite = (x > 0.0 && y < 0.0) || (x < 0.0 && y > 0.0);
-    if opposite && s.abs() < binade(x) * SNAP {
-        0.0
-    } else {
-        s
-    }
+    if opposite && s.abs() < binade(x) * SNAP { 0.0 } else { s }
 }
 
 /// The sum of `values` left to right, each addition rounded, with the LAST addition snapped.
 /// This is `SUM`'s arithmetic: `SUM(a, -b)` is 0 for a near-cancellation, but `SUM(a, -b, 0)` keeps
 /// the residue because its last addition is residue + 0.
 pub fn sum_snapped(values: &[f64]) -> f64 {
-    let Some((last, head)) = values.split_last() else {
-        return 0.0;
-    };
+    let Some((last, head)) = values.split_last() else { return 0.0 };
     snap_add(head.iter().fold(0.0, |acc, v| acc + v), *last)
 }
 
@@ -54,10 +44,7 @@ mod tests {
         // The left operand's binade decides (observed on Windows Excel 16.0.20430, excel-probe-4.00044 to 00046):
         // 0.4999999999999998 - 0.5000000000000002 keeps -4.44e-16 (threshold 2^-51 is not beaten),
         // the other way round it is 0 (threshold 2^-50).
-        assert_eq!(
-            snap_add(0.4999999999999998, -0.5000000000000002),
-            -4.440892098500626e-16
-        );
+        assert_eq!(snap_add(0.4999999999999998, -0.5000000000000002), -4.440892098500626e-16);
         assert_eq!(snap_add(0.5000000000000002, -0.4999999999999998), 0.0);
     }
 

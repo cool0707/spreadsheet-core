@@ -1,15 +1,22 @@
 // a:picLocks
 use std::io::Cursor;
 
-use quick_xml::{Reader, Writer, events::BytesStart};
+use quick_xml::{
+    Reader,
+    Writer,
+    events::BytesStart,
+};
 
-use crate::{reader::driver::get_attribute_value, writer::driver::write_start_tag};
+use crate::{
+    reader::driver::get_attribute_value,
+    writer::driver::write_start_tag,
+};
 
 #[derive(Clone, Default, Debug)]
 pub struct PictureLocks {
     no_change_aspect: bool,
     /// The other locks (`noGrp`, `noCrop`...), as read.
-    unknown: crate::tree::Unknown,
+    unknown:          crate::tree::Unknown,
 }
 
 impl PictureLocks {

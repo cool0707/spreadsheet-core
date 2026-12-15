@@ -2,14 +2,21 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use super::super::Transform2D;
 use crate::{
     reader::driver::xml_read_loop,
-    writer::driver::{write_end_tag, write_start_tag},
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
@@ -17,7 +24,7 @@ pub struct GroupShapeProperties {
     transform2d: Option<Transform2D>,
     /// What it has that is not read: fills, effects, `a:scene3d`,
     /// `a:extLst`, `bwMode`.
-    unknown: crate::tree::Unknown,
+    unknown:     crate::tree::Unknown,
 }
 
 impl GroupShapeProperties {

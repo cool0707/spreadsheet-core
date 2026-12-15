@@ -9,11 +9,22 @@
 //! formats, the page setup (black and white, print area), grouped rows,
 //! a picture, furigana, names, custom XML.
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Read},
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+    io::{
+        Cursor,
+        Read,
+    },
 };
 
-use umya_spreadsheet::{ObjectId, Workbook, reader, writer};
+use umya_spreadsheet::{
+    ObjectId,
+    Workbook,
+    reader,
+    writer,
+};
 
 fn file(name: &str) -> Vec<u8> {
     std::fs::read(format!("./tests/test_files/{name}")).unwrap()
@@ -572,11 +583,11 @@ fn smartart_survives_a_round_trip() {
     let edit = umya_spreadsheet::structs::drawing::spreadsheet::ObjectEdit {
         place: Some(
             umya_spreadsheet::structs::drawing::spreadsheet::ObjectPlace::At {
-                col: 1,
-                row: 40,
-                dx: 0.0,
-                dy: 0.0,
-                width: None,
+                col:    1,
+                row:    40,
+                dx:     0.0,
+                dy:     0.0,
+                width:  None,
                 height: None,
             },
         ),

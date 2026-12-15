@@ -53,11 +53,23 @@
 //! use when the part is written, but those its writer says it declares
 //! itself ([`WrittenScope`]).
 
-use std::{cell::RefCell, fmt, io};
+use std::{
+    cell::RefCell,
+    fmt,
+    io,
+};
 
-use quick_xml::{Reader, Writer, events::BytesStart};
+use quick_xml::{
+    Reader,
+    Writer,
+    events::BytesStart,
+};
 
-use super::{Context, Node, Tree};
+use super::{
+    Context,
+    Node,
+    Tree,
+};
 
 thread_local! {
     /// The namespaces declared around what is being read, for each scope
@@ -312,7 +324,7 @@ fn namespaces_at(tree: &Tree, node: Node) -> Context {
 #[derive(Clone, PartialEq)]
 struct Child {
     after: Option<(Box<str>, u32)>,
-    tree: Tree,
+    tree:  Tree,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -321,7 +333,7 @@ struct Data {
     /// The namespaces of the prefixes of `attributes`: (`xmlns:a14`, its
     /// name), declared where they are written when the part does not.
     namespaces: Vec<(Box<str>, Box<str>)>,
-    children: Vec<Child>,
+    children:   Vec<Child>,
 }
 
 /// What an element has that its struct does not read. See the module.
@@ -569,8 +581,8 @@ impl Unknown {
     pub(crate) fn writer(&self) -> UnknownWriter<'_> {
         UnknownWriter {
             children: self.0.as_ref().map_or(&[], |d| &d.children),
-            written: 0,
-            counts: Vec::new(),
+            written:  0,
+            counts:   Vec::new(),
         }
     }
 }
@@ -578,13 +590,13 @@ impl Unknown {
 /// Reads the children a struct does not know. See the module.
 #[derive(Default)]
 pub(crate) struct UnknownReader {
-    data: Data,
+    data:      Data,
     /// The last child the struct knows, and which one of its name it is.
-    last: Option<(Box<str>, u32)>,
+    last:      Option<(Box<str>, u32)>,
     /// The child just seen, a known one until [`Self::keep`] is given it.
     candidate: Option<Box<str>>,
     /// How many children of each name the struct knew so far.
-    counts: Vec<(Box<str>, u32)>,
+    counts:    Vec<(Box<str>, u32)>,
 }
 
 impl UnknownReader {
@@ -652,7 +664,7 @@ impl UnknownReader {
             kept.append(root, copy);
             self.data.children.push(Child {
                 after: self.last.clone(),
-                tree: kept,
+                tree:  kept,
             });
         }
     }
@@ -678,8 +690,8 @@ impl UnknownReader {
 pub(crate) struct UnknownWriter<'a> {
     children: &'a [Child],
     /// The children are written in order: those before this one are.
-    written: usize,
-    counts: Vec<(&'a str, u32)>,
+    written:  usize,
+    counts:   Vec<(&'a str, u32)>,
 }
 
 impl UnknownWriter<'_> {
@@ -743,11 +755,11 @@ impl UnknownWriter<'_> {
 /// goes after the one it was read after.
 pub(crate) struct OrderedWriter<'a> {
     children: &'a [Child],
-    order: &'static [&'static str],
+    order:    &'static [&'static str],
     /// Where each child goes: twice the place of its name in `order`, or
     /// that of the one it was after and one more.
-    keys: Vec<usize>,
-    done: Vec<bool>,
+    keys:     Vec<usize>,
+    done:     Vec<bool>,
 }
 
 impl Unknown {

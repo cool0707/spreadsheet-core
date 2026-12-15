@@ -2,25 +2,37 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
-use super::{Glow, OuterShadow, Reflection, SoftEdge};
+use super::{
+    Glow,
+    OuterShadow,
+    Reflection,
+    SoftEdge,
+};
 use crate::{
     reader::driver::xml_read_loop,
-    writer::driver::{write_end_tag, write_start_tag},
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct EffectList {
-    glow: Option<Box<Glow>>,
+    glow:         Option<Box<Glow>>,
     outer_shadow: Option<Box<OuterShadow>>,
-    reflection: Option<Box<Reflection>>,
-    soft_edge: Option<Box<SoftEdge>>,
+    reflection:   Option<Box<Reflection>>,
+    soft_edge:    Option<Box<SoftEdge>>,
     /// The effects not modelled above (`a:innerShdw`, `a:blur`,
     /// `a:prstShdw`, `a:fillOverlay`), as read.
-    unknown: crate::tree::Unknown,
+    unknown:      crate::tree::Unknown,
 }
 
 impl EffectList {

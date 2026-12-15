@@ -35,16 +35,12 @@ pub struct DateTime {
 /// back as days (an i128 so the i32 extremes can't overflow). 1970-01-01 is `num_days_from_ce`
 /// 719_163; the result matches the proleptic Gregorian count the old hand-rolled code gave.
 pub fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
-    let (cycles, year) = (
-        i128::from(i64::from(y).div_euclid(400)),
-        i64::from(y).rem_euclid(400),
-    );
+    let (cycles, year) = (i128::from(i64::from(y).div_euclid(400)), i64::from(y).rem_euclid(400));
     i32::try_from(year)
         .ok()
         .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, m, d))
         .and_then(|date| {
-            let days =
-                i128::from(chrono::Datelike::num_days_from_ce(&date)) - 719_163 + cycles * 146_097;
+            let days = i128::from(chrono::Datelike::num_days_from_ce(&date)) - 719_163 + cycles * 146_097;
             i64::try_from(days).ok()
         })
         .unwrap_or(0)
@@ -86,17 +82,10 @@ pub fn serial_in_system(sys: DateSystem, serial_1900: f64) -> f64 {
 pub fn civil_from_days(z: i64) -> (i32, u32, u32) {
     use chrono::Datelike;
     let (cycles, rest) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    match i32::try_from(rest + 719_163)
-        .ok()
-        .and_then(chrono::NaiveDate::from_num_days_from_ce_opt)
-    {
+    match i32::try_from(rest + 719_163).ok().and_then(chrono::NaiveDate::from_num_days_from_ce_opt) {
         Some(d) => {
             let y = i128::from(d.year()) + i128::from(cycles) * 400;
-            (
-                i32::try_from(y).unwrap_or(if y < 0 { i32::MIN } else { i32::MAX }),
-                d.month(),
-                d.day(),
-            )
+            (i32::try_from(y).unwrap_or(if y < 0 { i32::MIN } else { i32::MAX }), d.month(), d.day())
         }
         // Unreachable: `rest + 719_163` is always a valid CE day.
         None => (1970, 1, 1),
@@ -125,14 +114,7 @@ pub fn days_in_month(y: i32, m: u32) -> u32 {
     }
     let y = i64::from(y).rem_euclid(400) as i32;
     let first = |y: i32, m: u32| chrono::NaiveDate::from_ymd_opt(y, m, 1);
-    match (
-        first(y, m),
-        if m == 12 {
-            first(y + 1, 1)
-        } else {
-            first(y, m + 1)
-        },
-    ) {
+    match (first(y, m), if m == 12 { first(y + 1, 1) } else { first(y, m + 1) }) {
         (Some(a), Some(b)) => u32::try_from((b - a).num_days()).unwrap_or(0),
         _ => 0,
     }
@@ -141,11 +123,7 @@ pub fn days_in_month(y: i32, m: u32) -> u32 {
 /// Days in a month of a date system's calendar: like [`days_in_month`], except that February
 /// 1900 has 29 days in the 1900 system (serial 60 is the fictitious 1900-02-29).
 pub fn days_in_month_in(sys: DateSystem, y: i32, m: u32) -> u32 {
-    if sys == DateSystem::D1900 && y == 1900 && m == 2 {
-        29
-    } else {
-        days_in_month(y, m)
-    }
+    if sys == DateSystem::D1900 && y == 1900 && m == 2 { 29 } else { days_in_month(y, m) }
 }
 
 /// Last serial that is a valid date in a date system: 9999-12-31 (2958465 in the 1900 system, 2957003 in the 1904 system).
@@ -162,17 +140,11 @@ pub fn max_serial(sys: DateSystem) -> i64 {
 /// `None` before the epoch or after 9999-12-31.
 pub fn serial_from_ymd(sys: DateSystem, year: i64, month: i64, day: i64) -> Option<f64> {
     // DATE(): years 0–1899 are added to 1900.
-    let y = if (0..1900).contains(&year) {
-        year + 1900
-    } else {
-        year
-    };
+    let y = if (0..1900).contains(&year) { year + 1900 } else { year };
     let m0 = month.checked_sub(1)?;
     let y = y.checked_add(m0.div_euclid(12))?;
     let m = m0.rem_euclid(12) + 1;
-    if !(1900..=9999).contains(&y) && sys == DateSystem::D1900
-        || !(1904..=9999).contains(&y) && sys == DateSystem::D1904
-    {
+    if !(1900..=9999).contains(&y) && sys == DateSystem::D1900 || !(1904..=9999).contains(&y) && sys == DateSystem::D1904 {
         return None;
     }
     let first = days_from_civil(y as i32, m as u32, 1);
@@ -210,11 +182,7 @@ pub fn iso_ymd(sys: DateSystem, year: i32, month: u32, day: u32) -> (i32, u32, u
 /// 1904 system takes 1899-12-30 as the date part of a time (serial 0). `None` for an invalid date,
 /// or one before the epoch or after 9999-12-31.
 pub fn serial_from_iso_ymd(sys: DateSystem, year: i64, month: i64, day: i64) -> Option<f64> {
-    let (y, m, d) = (
-        i32::try_from(year).ok()?,
-        u32::try_from(month).ok()?,
-        u32::try_from(day).ok()?,
-    );
+    let (y, m, d) = (i32::try_from(year).ok()?, u32::try_from(month).ok()?, u32::try_from(day).ok()?);
     match (sys, y, m, d) {
         (DateSystem::D1900, 1900, 2, 29) => return Some(60.0),
         (DateSystem::D1904, 1899, 12, 30) => return Some(0.0),
@@ -228,9 +196,7 @@ pub fn serial_from_iso_ymd(sys: DateSystem, year: i64, month: i64, day: i64) -> 
         DateSystem::D1904 => UNIX_1904_01_01,
     };
     let serial = days_from_civil(y, m, d) - base;
-    (0..=max_serial(sys))
-        .contains(&serial)
-        .then_some(serial as f64)
+    (0..=max_serial(sys)).contains(&serial).then_some(serial as f64)
 }
 
 /// Date/time from a serial. `None` for negative or too-large serials.
@@ -285,29 +251,9 @@ pub fn time_fraction(h: f64, m: f64, s: f64) -> f64 {
     (h * 3600.0 + m * 60.0 + s) / 86400.0
 }
 
-pub const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-pub const WEEKDAYS: [&str; 7] = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-];
+pub const MONTHS: [&str; 12] =
+    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+pub const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 #[cfg(test)]
 mod tests {
@@ -364,12 +310,7 @@ mod tests {
             assert_eq!(civil_from_days(z), (y, m, d), "{z}");
         }
         // The extremes must not overflow or panic (i128 intermediates).
-        let _ = (
-            days_from_civil(i32::MAX, 12, 31),
-            days_from_civil(i32::MIN, 1, 1),
-            civil_from_days(i64::MAX),
-            civil_from_days(i64::MIN),
-        );
+        let _ = (days_from_civil(i32::MAX, 12, 31), days_from_civil(i32::MIN, 1, 1), civil_from_days(i64::MAX), civil_from_days(i64::MIN));
     }
 
     #[test]
@@ -405,30 +346,15 @@ mod tests {
         assert_eq!(serial_from_ymd(s, 2000, 1, 1), Some(36526.0));
         assert_eq!(serial_from_ymd(s, 2026, 10, 7), Some(46302.0));
         assert_eq!(serial_from_ymd(s, 9999, 12, 31), Some(2958465.0));
-        assert_eq!(
-            serial_from_ymd(DateSystem::D1904, 9999, 12, 31),
-            Some(2957003.0)
-        );
+        assert_eq!(serial_from_ymd(DateSystem::D1904, 9999, 12, 31), Some(2957003.0));
         assert_eq!(serial_from_ymd(DateSystem::D1904, 9999, 12, 32), None);
         assert!(datetime_from_serial(DateSystem::D1904, 2957003.5).is_some());
         assert!(datetime_from_serial(DateSystem::D1904, 2957004.0).is_none());
-        assert_eq!(
-            serial_from_ymd(s, 2020, 13, 1),
-            serial_from_ymd(s, 2021, 1, 1)
-        );
-        assert_eq!(
-            serial_from_ymd(s, 2020, 3, 0),
-            serial_from_ymd(s, 2020, 2, 29)
-        );
-        assert_eq!(
-            serial_from_ymd(s, 120, 1, 1),
-            serial_from_ymd(s, 2020, 1, 1)
-        );
+        assert_eq!(serial_from_ymd(s, 2020, 13, 1), serial_from_ymd(s, 2021, 1, 1));
+        assert_eq!(serial_from_ymd(s, 2020, 3, 0), serial_from_ymd(s, 2020, 2, 29));
+        assert_eq!(serial_from_ymd(s, 120, 1, 1), serial_from_ymd(s, 2020, 1, 1));
         assert_eq!(serial_from_ymd(DateSystem::D1904, 1904, 1, 1), Some(0.0));
-        assert_eq!(
-            serial_from_ymd(DateSystem::D1904, 2000, 1, 1),
-            Some(35064.0)
-        );
+        assert_eq!(serial_from_ymd(DateSystem::D1904, 2000, 1, 1), Some(35064.0));
     }
 
     #[test]
@@ -450,20 +376,12 @@ mod tests {
         assert_eq!(serial_from_ymd(s, 1900, 1, -1), None);
         assert_eq!(serial_from_ymd(s, 1900, 0, 1), None);
         // Later years keep the real calendar.
-        assert_eq!(
-            serial_from_ymd(s, 1901, 2, 29),
-            serial_from_ymd(s, 1901, 3, 1)
-        );
+        assert_eq!(serial_from_ymd(s, 1901, 2, 29), serial_from_ymd(s, 1901, 3, 1));
         assert_eq!(serial_from_ymd(s, 1904, 2, 29), Some(1521.0));
         // Every serial up to 1900-12-31 comes back from its own year, month and day.
         for serial in 0..=366 {
-            let d = datetime_from_serial(s, serial as f64)
-                .ok_or_else(|| std::io::Error::other("serial should convert"))?;
-            assert_eq!(
-                serial_from_ymd(s, d.year as i64, d.month as i64, d.day as i64),
-                Some(serial as f64),
-                "{d:?}"
-            );
+            let d = datetime_from_serial(s, serial as f64).ok_or_else(|| std::io::Error::other("serial should convert"))?;
+            assert_eq!(serial_from_ymd(s, d.year as i64, d.month as i64, d.day as i64), Some(serial as f64), "{d:?}");
         }
         assert_eq!(days_in_month_in(s, 1900, 2), 29);
         assert_eq!(days_in_month_in(s, 1901, 2), 28);
@@ -492,21 +410,14 @@ mod tests {
     fn roundtrip() -> Result<(), std::io::Error> {
         let s = DateSystem::D1900;
         for serial in [1.0, 59.0, 60.0, 61.0, 36526.0, 46302.0, 2958465.0] {
-            let d = datetime_from_serial(s, serial)
-                .ok_or_else(|| std::io::Error::other("serial should convert"))?;
-            assert_eq!(
-                serial_from_ymd(s, d.year as i64, d.month as i64, d.day as i64),
-                Some(serial)
-            );
+            let d = datetime_from_serial(s, serial).ok_or_else(|| std::io::Error::other("serial should convert"))?;
+            assert_eq!(serial_from_ymd(s, d.year as i64, d.month as i64, d.day as i64), Some(serial));
         }
-        let d = datetime_from_serial(s, 60.0)
-            .ok_or_else(|| std::io::Error::other("leap-day serial should convert"))?;
+        let d = datetime_from_serial(s, 60.0).ok_or_else(|| std::io::Error::other("leap-day serial should convert"))?;
         assert_eq!((d.year, d.month, d.day), (1900, 2, 29));
-        let d = datetime_from_serial(s, 46302.75)
-            .ok_or_else(|| std::io::Error::other("time serial should convert"))?;
+        let d = datetime_from_serial(s, 46302.75).ok_or_else(|| std::io::Error::other("time serial should convert"))?;
         assert_eq!((d.hour, d.minute, d.weekday), (18, 0, 3)); // 2026-10-07 is a Wednesday
-        let d = datetime_from_serial(s, 1.0)
-            .ok_or_else(|| std::io::Error::other("first serial should convert"))?;
+        let d = datetime_from_serial(s, 1.0).ok_or_else(|| std::io::Error::other("first serial should convert"))?;
         assert_eq!(d.weekday, 0); // 1900-01-01 was a Sunday in Excel's calendar
         Ok(())
     }
@@ -515,21 +426,12 @@ mod tests {
     fn iso_dates_count_real_days() {
         let s = DateSystem::D1900;
         // Excel writes serial 0 (a time's date part) as 1899-12-30 and serial 1 as 1899-12-31.
-        for (serial, ymd) in [
-            (0, (1899, 12, 30)),
-            (1, (1899, 12, 31)),
-            (2, (1900, 1, 1)),
-            (60, (1900, 2, 28)),
-            (61, (1900, 3, 1)),
-            (46302, (2026, 10, 7)),
-        ] {
+        for (serial, ymd) in
+            [(0, (1899, 12, 30)), (1, (1899, 12, 31)), (2, (1900, 1, 1)), (60, (1900, 2, 28)), (61, (1900, 3, 1)), (46302, (2026, 10, 7))]
+        {
             let d = datetime_from_serial(s, serial as f64).unwrap();
             assert_eq!(iso_ymd(s, d.year, d.month, d.day), ymd, "{serial}");
-            assert_eq!(
-                serial_from_iso_ymd(s, ymd.0 as i64, ymd.1 as i64, ymd.2 as i64),
-                Some(serial as f64),
-                "{serial}"
-            );
+            assert_eq!(serial_from_iso_ymd(s, ymd.0 as i64, ymd.1 as i64, ymd.2 as i64), Some(serial as f64), "{serial}");
         }
         assert_eq!(serial_from_iso_ymd(s, 1900, 2, 29), Some(60.0));
         assert_eq!(serial_from_iso_ymd(s, 1899, 12, 29), None);

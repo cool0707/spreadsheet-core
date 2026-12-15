@@ -11,19 +11,35 @@
 //! surface charts, series whose values are written in the chart) is not
 //! read ([`ChartSpec::read`] gives None), and is kept as it was read.
 
-use std::{collections::HashMap, fmt::Write as _};
+use std::{
+    collections::HashMap,
+    fmt::Write as _,
+};
 
-use gridcraft_core::{CellRef, RangeRef};
+use gridcraft_core::{
+    CellRef,
+    RangeRef,
+};
 
 use crate::{
-    Workbook, Worksheet,
+    Workbook,
+    Worksheet,
     structs::{
-        CellRawValue, ObjectId,
+        CellRawValue,
+        ObjectId,
         drawing::spreadsheet::{
-            AddError, AddObject, EditError, NewObject, ObjectName, ObjectPlace,
+            AddError,
+            AddObject,
+            EditError,
+            NewObject,
+            ObjectName,
+            ObjectPlace,
         },
     },
-    tree::{Element, Tree},
+    tree::{
+        Element,
+        Tree,
+    },
 };
 
 const C_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
@@ -297,7 +313,7 @@ const KINDS: &[(ChartKind, &str, i32, &str, &str)] = &[
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Group {
     Bar {
-        across: bool,
+        across:  bool,
         three_d: bool,
     },
     Line {
@@ -315,13 +331,13 @@ enum Group {
         three_d: bool,
     },
     Scatter {
-        lines: bool,
+        lines:   bool,
         markers: bool,
-        smooth: bool,
+        smooth:  bool,
     },
     Radar {
         markers: bool,
-        filled: bool,
+        filled:  bool,
     },
     Bubble,
 }
@@ -409,19 +425,19 @@ impl ChartKind {
         use ChartKind as K;
         match self {
             K::Column | K::ColumnStacked | K::ColumnStacked100 => Group::Bar {
-                across: false,
+                across:  false,
                 three_d: false,
             },
             K::Bar | K::BarStacked | K::BarStacked100 => Group::Bar {
-                across: true,
+                across:  true,
                 three_d: false,
             },
             K::Column3D | K::ColumnStacked3D | K::ColumnStacked1003D => Group::Bar {
-                across: false,
+                across:  false,
                 three_d: true,
             },
             K::Bar3D | K::BarStacked3D | K::BarStacked1003D => Group::Bar {
-                across: true,
+                across:  true,
                 three_d: true,
             },
             K::Line | K::LineStacked | K::LineStacked100 => Group::Line {
@@ -444,41 +460,41 @@ impl ChartKind {
             K::Area | K::AreaStacked | K::AreaStacked100 => Group::Area { three_d: false },
             K::Area3D | K::AreaStacked3D | K::AreaStacked1003D => Group::Area { three_d: true },
             K::Scatter => Group::Scatter {
-                lines: false,
+                lines:   false,
                 markers: true,
-                smooth: false,
+                smooth:  false,
             },
             K::ScatterLines => Group::Scatter {
-                lines: true,
+                lines:   true,
                 markers: true,
-                smooth: false,
+                smooth:  false,
             },
             K::ScatterLinesNoMarkers => Group::Scatter {
-                lines: true,
+                lines:   true,
                 markers: false,
-                smooth: false,
+                smooth:  false,
             },
             K::ScatterSmooth => Group::Scatter {
-                lines: true,
+                lines:   true,
                 markers: true,
-                smooth: true,
+                smooth:  true,
             },
             K::ScatterSmoothNoMarkers => Group::Scatter {
-                lines: true,
+                lines:   true,
                 markers: false,
-                smooth: true,
+                smooth:  true,
             },
             K::Radar => Group::Radar {
                 markers: false,
-                filled: false,
+                filled:  false,
             },
             K::RadarMarkers => Group::Radar {
                 markers: true,
-                filled: false,
+                filled:  false,
             },
             K::RadarFilled => Group::Radar {
                 markers: false,
-                filled: true,
+                filled:  true,
             },
             K::Bubble => Group::Bubble,
         }
@@ -545,9 +561,9 @@ pub enum Categories {
 /// (`Sheet1!$B$2:$B$5`) and, in a bubble chart, of the sizes of its bubbles.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChartSeries {
-    pub name: Option<SeriesName>,
-    pub cats: Option<Categories>,
-    pub vals: String,
+    pub name:  Option<SeriesName>,
+    pub cats:  Option<Categories>,
+    pub vals:  String,
     pub sizes: Option<String>,
 }
 
@@ -564,16 +580,16 @@ pub enum ChartTitle {
 /// A chart, as far as it is made and changed here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChartSpec {
-    pub kind: ChartKind,
-    pub series: Vec<ChartSeries>,
-    pub title: ChartTitle,
+    pub kind:           ChartKind,
+    pub series:         Vec<ChartSeries>,
+    pub title:          ChartTitle,
     /// Where the legend is (`b`, `t`, `l`, `r`, `tr`; empty: where Excel
     /// puts the legend of a new chart of the kind); None: no legend.
-    pub legend: Option<String>,
+    pub legend:         Option<String>,
     /// The title of the axis of the categories (of the x values).
     pub category_title: Option<String>,
     /// The title of the axis of the values.
-    pub value_title: Option<String>,
+    pub value_title:    Option<String>,
 }
 
 impl ChartSpec {
@@ -596,7 +612,7 @@ impl ChartSpec {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChartPoint {
     pub number: Option<f64>,
-    pub text: String,
+    pub text:   String,
     pub format: String,
 }
 
@@ -656,7 +672,7 @@ impl ChartSpec {
         };
         let group = match g.name() {
             "barChart" | "bar3DChart" => Group::Bar {
-                across: g.val("barDir") == Some("bar"),
+                across:  g.val("barDir") == Some("bar"),
                 three_d: g.name() == "bar3DChart",
             },
             "lineChart" => Group::Line {
@@ -688,9 +704,9 @@ impl ChartSpec {
                     // (A chart without series has none of them: what Excel
                     // adds as a scatter chart.)
                     Group::Scatter {
-                        lines: false,
+                        lines:   false,
                         markers: true,
-                        smooth: false,
+                        smooth:  false,
                     }
                 } else {
                     Group::Scatter {
@@ -1475,18 +1491,18 @@ pub fn series_of_source(
     if kind.bubble() {
         for pair in data.chunks(2) {
             out.push(ChartSeries {
-                name: name_of(pair[0]),
-                cats: cats(pair[0]),
-                vals: along(pair[0]),
+                name:  name_of(pair[0]),
+                cats:  cats(pair[0]),
+                vals:  along(pair[0]),
                 sizes: pair.get(1).map(|l| along(*l)),
             });
         }
     } else {
         for line in data {
             out.push(ChartSeries {
-                name: name_of(line),
-                cats: cats(line),
-                vals: along(line),
+                name:  name_of(line),
+                cats:  cats(line),
+                vals:  along(line),
                 sizes: None,
             });
         }
@@ -1538,7 +1554,7 @@ impl Workbook {
                             CellRawValue::Numeric(n) => Some(*n),
                             _ => None,
                         },
-                        text: cell.formatted_value(),
+                        text:   cell.formatted_value(),
                         format: cell
                             .style()
                             .number_format()

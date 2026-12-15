@@ -3,7 +3,10 @@
 //! of the model, and a workbook read and written once more is as it was.
 use std::io::Cursor;
 
-use umya_spreadsheet::{reader, writer};
+use umya_spreadsheet::{
+    reader,
+    writer,
+};
 
 fn write(book: &umya_spreadsheet::Workbook) -> Vec<u8> {
     let mut out = Vec::new();

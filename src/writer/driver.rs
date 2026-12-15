@@ -1,13 +1,21 @@
 use std::{
     borrow::Cow,
     io,
-    io::{Cursor, Write},
+    io::{
+        Cursor,
+        Write,
+    },
 };
 
 use quick_xml::{
     Writer,
     escape::partial_escape,
-    events::{BytesEnd, BytesStart, BytesText, Event},
+    events::{
+        BytesEnd,
+        BytesStart,
+        BytesText,
+        Event,
+    },
 };
 
 pub(crate) fn write_start_tag<'a, S>(
@@ -33,7 +41,7 @@ pub(crate) fn write_start_tag<'a, S>(
                 .replace('\n', "&#xA;")
                 .replace('\r', "&#xD;");
             elem.push_attribute(quick_xml::events::attributes::Attribute {
-                key: quick_xml::name::QName(key.as_bytes()),
+                key:   quick_xml::name::QName(key.as_bytes()),
                 value: Cow::Owned(escaped.into_bytes()),
             });
         } else {

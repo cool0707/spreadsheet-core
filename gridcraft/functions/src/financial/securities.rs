@@ -1,10 +1,5 @@
-use super::day_count::{
-    basis_arg, coup_daybs, coup_days, coup_daysnc, coupons, date, day_count, freq_arg,
-    shift_months, year_basis, year_frac, ymd,
-};
-use super::{
-    Arg, CellError, Ctx, DateSystem, R, Value, days_in_month, has, num, num_val, opt_bool,
-};
+use super::day_count::{basis_arg, coup_daybs, coup_days, coup_daysnc, coupons, date, day_count, freq_arg, shift_months, year_basis, year_frac, ymd};
+use super::{Arg, CellError, Ctx, DateSystem, R, Value, days_in_month, has, num, num_val, opt_bool};
 
 // ---------------------------------------------------------------------------------------------
 // Securities
@@ -44,11 +39,7 @@ pub(super) fn accrint(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         }
         Ok(j)
     };
-    let start = if calc_method || settle <= first {
-        issue
-    } else {
-        cd(index_of(settle)?)?
-    };
+    let start = if calc_method || settle <= first { issue } else { cd(index_of(settle)?)? };
     let mut j = index_of(start)?;
     let mut sum = 0.0;
     let mut guard = 0;
@@ -89,13 +80,7 @@ pub(super) fn accrintm(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 /// settlement, maturity, value, value, [basis] for discount securities.
 fn disc_args(a: &[Arg]) -> R<(f64, f64, f64, f64, u32)> {
-    let (s, m, x, y, b) = (
-        date(a, 0)?,
-        date(a, 1)?,
-        num(a, 2)?,
-        num(a, 3)?,
-        basis_arg(a, 4)?,
-    );
+    let (s, m, x, y, b) = (date(a, 0)?, date(a, 1)?, num(a, 2)?, num(a, 3)?, basis_arg(a, 4)?);
     if s >= m || x <= 0.0 || y <= 0.0 {
         return Err(CellError::Num);
     }
@@ -182,14 +167,7 @@ pub(super) fn tbilleq(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 /// settlement, maturity, issue, rate, value, [basis].
 fn mat_terms(a: &[Arg], sys: DateSystem) -> R<(f64, f64, f64, f64, f64)> {
-    let (s, m, issue, rate, x, b) = (
-        date(a, 0)?,
-        date(a, 1)?,
-        date(a, 2)?,
-        num(a, 3)?,
-        num(a, 4)?,
-        basis_arg(a, 5)?,
-    );
+    let (s, m, issue, rate, x, b) = (date(a, 0)?, date(a, 1)?, date(a, 2)?, num(a, 3)?, num(a, 4)?, basis_arg(a, 5)?);
     if s >= m || issue >= s || rate < 0.0 || x < 0.0 {
         return Err(CellError::Num);
     }
@@ -229,13 +207,7 @@ fn bond(sys: DateSystem, settle: f64, mat: f64, freq: f64, basis: u32) -> R<Bond
     if e <= 0.0 {
         return Err(CellError::Num);
     }
-    Ok(Bond {
-        n: c.num,
-        e,
-        a,
-        dsc,
-        freq,
-    })
+    Ok(Bond { n: c.num, e, a, dsc, freq })
 }
 
 fn bond_price(b: &Bond, rate: f64, yld: f64, red: f64) -> f64 {
@@ -357,11 +329,7 @@ fn normal_length(start: f64, end: f64, freq: f64, basis: u32) -> f64 {
 
 /// Days of `[from, to]` under a basis, or 0 when the span is empty.
 fn span(sys: DateSystem, from: f64, to: f64, basis: u32) -> R<f64> {
-    if to > from {
-        day_count(sys, from, to, basis)
-    } else {
-        Ok(0.0)
-    }
+    if to > from { day_count(sys, from, to, basis) } else { Ok(0.0) }
 }
 
 /// The odd-first-period terms that ODDFPRICE and ODDFYIELD share.
@@ -379,15 +347,7 @@ struct OddFirst {
     freq: f64,
 }
 
-fn odd_first(
-    sys: DateSystem,
-    settle: f64,
-    mat: f64,
-    issue: f64,
-    first: f64,
-    freq: f64,
-    basis: u32,
-) -> R<OddFirst> {
+fn odd_first(sys: DateSystem, settle: f64, mat: f64, issue: f64, first: f64, freq: f64, basis: u32) -> R<OddFirst> {
     if !(mat > first && first > settle && settle > issue) {
         return Err(CellError::Num);
     }
@@ -422,14 +382,7 @@ fn odd_first(
     }
     let nq = nq.ok_or(CellError::Num)?;
     let n = coupons(sys, first, mat, freq)?.num;
-    Ok(OddFirst {
-        n,
-        nq,
-        frac,
-        dc,
-        acc,
-        freq,
-    })
+    Ok(OddFirst { n, nq, frac, dc, acc, freq })
 }
 
 fn odd_first_price(t: &OddFirst, rate: f64, yld: f64, red: f64) -> f64 {
@@ -493,14 +446,7 @@ pub(super) fn oddfyield(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 }
 
 /// Σ DCi/NLi, Σ Ai/NLi and Σ DSCi/NLi over an odd last period.
-fn odd_last(
-    sys: DateSystem,
-    settle: f64,
-    mat: f64,
-    last: f64,
-    freq: f64,
-    basis: u32,
-) -> R<(f64, f64, f64)> {
+fn odd_last(sys: DateSystem, settle: f64, mat: f64, last: f64, freq: f64, basis: u32) -> R<(f64, f64, f64)> {
     if !(mat > settle && settle > last) {
         return Err(CellError::Num);
     }

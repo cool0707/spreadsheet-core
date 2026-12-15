@@ -3,9 +3,16 @@
 //! relative to the workbook (`../../報告書/List.xlsx`) from there, and without
 //! it from where the file is opened, so that its formulas would refer to
 //! other files.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{reader, writer};
+use umya_spreadsheet::{
+    reader,
+    writer,
+};
 
 const SAVED: &str = "<mc:AlternateContent \
                      xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice \

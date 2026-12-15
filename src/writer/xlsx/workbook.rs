@@ -2,20 +2,46 @@ use std::io;
 
 use quick_xml::{
     Writer,
-    events::{BytesDecl, Event},
+    events::{
+        BytesDecl,
+        Event,
+    },
 };
 
 use super::{
     XlsxError,
-    driver::{write_end_tag, write_new_line, write_start_tag},
+    driver::{
+        write_end_tag,
+        write_new_line,
+        write_start_tag,
+    },
 };
 use crate::{
     helper::const_str::{
-        JSA_PROJECT_NS, MC_IGNORABLE_WB, MC_NS, PERSION_NS, PKG_WORKBOOK, PKG_WORKBOOK_RELS,
-        REL_OFC_NS, SHARED_STRINGS_NS, SHEET_MAIN_NS, SHEET_METADATA_NS, SHEET_MS_REVISION_NS,
-        STYLES_NS, THEME_NS, VBA_PROJECT_NS, WORKSHEET_NS, X15_NS, XR2_NS, XR6_NS, XR10_NS,
+        JSA_PROJECT_NS,
+        MC_IGNORABLE_WB,
+        MC_NS,
+        PERSION_NS,
+        PKG_WORKBOOK,
+        PKG_WORKBOOK_RELS,
+        REL_OFC_NS,
+        SHARED_STRINGS_NS,
+        SHEET_MAIN_NS,
+        SHEET_METADATA_NS,
+        SHEET_MS_REVISION_NS,
+        STYLES_NS,
+        THEME_NS,
+        VBA_PROJECT_NS,
+        WORKSHEET_NS,
+        X15_NS,
+        XR2_NS,
+        XR6_NS,
+        XR10_NS,
     },
-    structs::{Workbook, WriterManager},
+    structs::{
+        Workbook,
+        WriterManager,
+    },
     writer::relationships::PartRelationships,
 };
 
@@ -27,9 +53,9 @@ use crate::{
 )]
 pub(crate) struct WorkbookParts {
     pub(crate) shared_strings: bool,
-    pub(crate) cell_metadata: bool,
-    pub(crate) calc_chain: bool,
-    pub(crate) rich_data: bool,
+    pub(crate) cell_metadata:  bool,
+    pub(crate) calc_chain:     bool,
+    pub(crate) rich_data:      bool,
 }
 
 /// Writes the workbook and its relationships.
@@ -234,7 +260,10 @@ fn write_kept(wb: &Workbook, writer: &mut Writer<io::Cursor<Vec<u8>>>, name: &st
 /// project written as an `.xlsx`, nor a template written as a workbook),
 /// its macro-enabled form when it has a VBA project.
 fn workbook_type(wb: &Workbook) -> &str {
-    use crate::helper::const_str::{WORKBOOK_MACRO_TYPE, WORKBOOK_TYPE};
+    use crate::helper::const_str::{
+        WORKBOOK_MACRO_TYPE,
+        WORKBOOK_TYPE,
+    };
     const TEMPLATE: &str =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml";
     const TEMPLATE_MACRO: &str = "application/vnd.ms-excel.template.macroEnabled.main+xml";

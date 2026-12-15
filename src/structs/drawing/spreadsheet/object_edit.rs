@@ -12,27 +12,67 @@
 use std::fmt;
 
 use super::{
-    ConnectionShape, DrawingAnchor, DrawingItem, EditAsValues, GroupItem, GroupShape, MarkerType,
-    NonVisualDrawingProperties, Picture, Shape, ShapeProperties, TextBody, TwoCellAnchor,
+    ConnectionShape,
+    DrawingAnchor,
+    DrawingItem,
+    EditAsValues,
+    GroupItem,
+    GroupShape,
+    MarkerType,
+    NonVisualDrawingProperties,
+    Picture,
+    Shape,
+    ShapeProperties,
+    TextBody,
+    TwoCellAnchor,
     WorksheetDrawing,
 };
 use crate::{
     drawingml::sizes::Sizes,
     structs::{
-        ObjectId, ShapeId,
+        ObjectId,
+        ShapeId,
         drawing::{
-            BodyProperties, EffectList, Glow, NoFill, OuterShadow, Outline, Paragraph,
-            ParagraphProperties, PercentageType, PresetColor, Reflection, RgbColorModelHex, Run,
-            RunProperties, SchemeColor, SchemeColorValues, ShapeGuide, SolidFill,
-            TextAlignmentTypeValues, TextFontType, TextWrappingValues, Transform2D,
+            BodyProperties,
+            EffectList,
+            Glow,
+            NoFill,
+            OuterShadow,
+            Outline,
+            Paragraph,
+            ParagraphProperties,
+            PercentageType,
+            PresetColor,
+            Reflection,
+            RgbColorModelHex,
+            Run,
+            RunProperties,
+            SchemeColor,
+            SchemeColorValues,
+            ShapeGuide,
+            SolidFill,
+            TextAlignmentTypeValues,
+            TextFontType,
+            TextWrappingValues,
+            Transform2D,
         },
     },
-    tree::{Node, Tree},
+    tree::{
+        Node,
+        Tree,
+    },
 };
 
 mod add;
 pub use self::add::{
-    AddError, AddObject, CHART_SIZE, CopyOf, NewObject, ObjectName, picture_info, shape_size,
+    AddError,
+    AddObject,
+    CHART_SIZE,
+    CopyOf,
+    NewObject,
+    ObjectName,
+    picture_info,
+    shape_size,
 };
 use crate::drawingml::EMU_PT;
 pub use crate::drawingml::EMU_PX;
@@ -48,18 +88,18 @@ pub enum ObjectPlace {
     Cells {
         from_col: u32,
         from_row: u32,
-        to_col: u32,
-        to_row: u32,
+        to_col:   u32,
+        to_row:   u32,
     },
     /// At (`dx`, `dy`) pixels from the top left of the cell (`col`, `row`),
     /// `width` and `height` pixels large: one given, the other in proportion
     /// to the object's size; none, the object's size.
     At {
-        col: u32,
-        row: u32,
-        dx: f64,
-        dy: f64,
-        width: Option<f64>,
+        col:    u32,
+        row:    u32,
+        dx:     f64,
+        dy:     f64,
+        width:  Option<f64>,
         height: Option<f64>,
     },
 }
@@ -82,74 +122,74 @@ pub enum Order {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Effect {
     /// The color (`RRGGBB`).
-    pub color: Option<String>,
+    pub color:        Option<String>,
     /// The transparency (%).
     pub transparency: Option<f64>,
     /// The size: of a glow, its radius (pt); of a reflection, how far it
     /// reaches (%).
-    pub size: Option<f64>,
+    pub size:         Option<f64>,
     /// The blur (pt).
-    pub blur: Option<f64>,
+    pub blur:         Option<f64>,
     /// The angle (degrees).
-    pub angle: Option<f64>,
+    pub angle:        Option<f64>,
     /// The distance (pt).
-    pub distance: Option<f64>,
+    pub distance:     Option<f64>,
 }
 
 /// What is changed of an object (`None`: as it is).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObjectEdit {
     /// Moved and sized.
-    pub place: Option<ObjectPlace>,
+    pub place:         Option<ObjectPlace>,
     /// Its text (a shape's), one paragraph a line.
-    pub text: Option<String>,
+    pub text:          Option<String>,
     /// Its fill: a color (`RRGGBB`) or none.
-    pub fill: Option<Option<String>>,
+    pub fill:          Option<Option<String>>,
     /// The color of its line, or none.
-    pub line: Option<Option<String>>,
+    pub line:          Option<Option<String>>,
     /// The width of its line (pt).
-    pub line_width: Option<f64>,
+    pub line_width:    Option<f64>,
     /// Its rotation (degrees, clockwise).
-    pub rotation: Option<f64>,
-    pub flip_h: Option<bool>,
-    pub flip_v: Option<bool>,
+    pub rotation:      Option<f64>,
+    pub flip_h:        Option<bool>,
+    pub flip_v:        Option<bool>,
     /// The values of the adjustment handles of a preset shape, by name
     /// (`adj`, `adj1`…).
-    pub adjust: Option<Vec<(String, i64)>>,
-    pub order: Option<Order>,
+    pub adjust:        Option<Vec<(String, i64)>>,
+    pub order:         Option<Order>,
     /// Deleted (the rest is not changed).
-    pub delete: bool,
+    pub delete:        bool,
     /// The vertical alignment of its text (`t`, `ctr`, `b`…).
-    pub text_anchor: Option<String>,
+    pub text_anchor:   Option<String>,
     /// The text wrapped in the shape.
-    pub text_wrap: Option<bool>,
+    pub text_wrap:     Option<bool>,
     /// The margins of the text (pt): left, top, right, bottom.
-    pub inset: Option<[Option<f64>; 4]>,
+    pub inset:         Option<[Option<f64>; 4]>,
     /// The text let out of the shape or not (`overflow`, `clip`).
     pub horz_overflow: Option<String>,
     pub vert_overflow: Option<String>,
     /// The shape sized to its text.
     pub text_auto_fit: Option<bool>,
     /// 影 (`outerShdw`): set, or (`Some(None)`) taken away.
-    pub shadow: Option<Option<Effect>>,
+    pub shadow:        Option<Option<Effect>>,
     /// 光彩 (`glow`).
-    pub glow: Option<Option<Effect>>,
+    pub glow:          Option<Option<Effect>>,
     /// 反射 (`reflection`).
-    pub reflection: Option<Option<Effect>>,
+    pub reflection:    Option<Option<Effect>>,
     /// オブジェクトの位置関係: how it moves and sizes with the cells.
-    pub placement: Option<EditAsValues>,
+    pub placement:     Option<EditAsValues>,
     /// オブジェクトを印刷する.
-    pub print: Option<bool>,
+    pub print:         Option<bool>,
     /// ロック.
-    pub locked: Option<bool>,
+    pub locked:        Option<bool>,
     /// テキストをロックする (a shape's).
-    pub lock_text: Option<bool>,
+    pub lock_text:     Option<bool>,
     /// Its new name.
-    pub rename: Option<String>,
-    pub hidden: Option<bool>,
+    pub rename:        Option<String>,
+    pub hidden:        Option<bool>,
     /// The macro it runs when clicked (`Module1.run`; `Some(None)`: none).
     /// Written as Excel writes it (`[0]!Module1.run`).
-    pub macro_name: Option<Option<String>>,
+    pub macro_name:    Option<Option<String>>,
 }
 
 impl ObjectEdit {
@@ -1860,8 +1900,8 @@ fn group_names(g: &GroupShape, out: &mut Vec<String>) {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct MirrorSettings<'a> {
     pub(crate) placement: Option<&'a EditAsValues>,
-    pub(crate) print: Option<bool>,
-    pub(crate) locked: Option<bool>,
+    pub(crate) print:     Option<bool>,
+    pub(crate) locked:    Option<bool>,
     pub(crate) lock_text: Option<bool>,
 }
 
@@ -2067,9 +2107,9 @@ impl WorksheetDrawing {
 /// Excel's).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MirrorFormat<'a> {
-    pub(crate) style: Option<&'a crate::structs::control_edit::BoxStyle>,
-    pub(crate) valign: Option<&'a str>,
-    pub(crate) inset: Option<[Option<f64>; 4]>,
+    pub(crate) style:      Option<&'a crate::structs::control_edit::BoxStyle>,
+    pub(crate) valign:     Option<&'a str>,
+    pub(crate) inset:      Option<[Option<f64>; 4]>,
     pub(crate) inset_auto: Option<bool>,
 }
 
@@ -2184,15 +2224,15 @@ fn format_text(body: &mut TextBody, f: &MirrorFormat<'_>) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedObject {
     /// Its id (`cNvPr/@id`).
-    pub id: ObjectId,
+    pub id:      ObjectId,
     /// Its name (`cNvPr/@name`).
-    pub name: String,
+    pub name:    String,
     /// The text of a shape (its paragraphs a line each); empty for the
     /// others.
-    pub text: String,
+    pub text:    String,
     /// The cell its top left corner is in (column, row; from 0), of an
     /// anchor of cells.
-    pub from: Option<(u32, u32)>,
+    pub from:    Option<(u32, u32)>,
     /// The control (form or `ActiveX`) it is the mirror of: the number of
     /// its VML shape (the same as `id`, as Excel writes the mirrors).
     pub control: Option<ShapeId>,

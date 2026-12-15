@@ -92,11 +92,7 @@ impl CellError {
     }
     pub fn parse(s: &str) -> Option<CellError> {
         let u = s.to_ascii_uppercase();
-        CellError::ALL
-            .iter()
-            .chain([CellError::Circ].iter())
-            .find(|e| e.as_str() == u)
-            .copied()
+        CellError::ALL.iter().chain([CellError::Circ].iter()).find(|e| e.as_str() == u).copied()
     }
 }
 
@@ -127,38 +123,22 @@ impl Array {
     }
     pub fn filled(rows: usize, cols: usize, v: Value) -> Array {
         let (rows, cols) = (rows.max(1), cols.max(1));
-        Array {
-            rows,
-            cols,
-            data: vec![v; rows.saturating_mul(cols)],
-        }
+        Array { rows, cols, data: vec![v; rows.saturating_mul(cols)] }
     }
     pub fn scalar(v: Value) -> Array {
-        Array {
-            rows: 1,
-            cols: 1,
-            data: vec![v],
-        }
+        Array { rows: 1, cols: 1, data: vec![v] }
     }
     pub fn column(v: Vec<Value>) -> Array {
         if v.is_empty() {
             return Array::scalar(Value::Error(CellError::Calc));
         }
-        Array {
-            rows: v.len(),
-            cols: 1,
-            data: v,
-        }
+        Array { rows: v.len(), cols: 1, data: v }
     }
     pub fn row(v: Vec<Value>) -> Array {
         if v.is_empty() {
             return Array::scalar(Value::Error(CellError::Calc));
         }
-        Array {
-            rows: 1,
-            cols: v.len(),
-            data: v,
-        }
+        Array { rows: 1, cols: v.len(), data: v }
     }
     pub fn get(&self, r: usize, c: usize) -> Option<&Value> {
         if r >= self.rows || c >= self.cols {
@@ -171,9 +151,7 @@ impl Array {
     pub fn get_broadcast(&self, r: usize, c: usize) -> Value {
         let rr = if self.rows == 1 { 0 } else { r };
         let cc = if self.cols == 1 { 0 } else { c };
-        self.get(rr, cc)
-            .cloned()
-            .unwrap_or(Value::Error(CellError::NA))
+        self.get(rr, cc).cloned().unwrap_or(Value::Error(CellError::NA))
     }
     pub fn transpose(&self) -> Array {
         let mut data = Vec::with_capacity(self.data.len());
@@ -182,11 +160,7 @@ impl Array {
                 data.push(self.get(r, c).cloned().unwrap_or(Value::Empty));
             }
         }
-        Array {
-            rows: self.cols,
-            cols: self.rows,
-            data,
-        }
+        Array { rows: self.cols, cols: self.rows, data }
     }
     pub fn iter(&self) -> impl Iterator<Item = &Value> {
         self.data.iter()
@@ -257,11 +231,7 @@ impl Value {
 
     /// A number, or `#NUM!` when it is NaN or infinite (Excel never stores those).
     pub fn number(v: f64) -> Value {
-        if v.is_finite() {
-            Value::Number(if v == 0.0 { 0.0 } else { v })
-        } else {
-            Value::Error(CellError::Num)
-        }
+        if v.is_finite() { Value::Number(if v == 0.0 { 0.0 } else { v }) } else { Value::Error(CellError::Num) }
     }
     pub fn text(s: impl Into<Arc<str>>) -> Value {
         Value::Text(s.into())
@@ -279,25 +249,13 @@ impl Value {
         matches!(self, Value::Text(_))
     }
     pub fn as_error(&self) -> Option<CellError> {
-        if let Value::Error(e) = self {
-            Some(*e)
-        } else {
-            None
-        }
+        if let Value::Error(e) = self { Some(*e) } else { None }
     }
     pub fn as_f64(&self) -> Option<f64> {
-        if let Value::Number(n) = self {
-            Some(*n)
-        } else {
-            None
-        }
+        if let Value::Number(n) = self { Some(*n) } else { None }
     }
     pub fn as_text(&self) -> Option<&str> {
-        if let Value::Text(t) = self {
-            Some(t)
-        } else {
-            None
-        }
+        if let Value::Text(t) = self { Some(t) } else { None }
     }
     /// Top-left element of an array, the value itself otherwise.
     pub fn scalar(&self) -> Value {
@@ -320,11 +278,7 @@ impl Value {
             Value::Bool(b) => Ok(if *b { 1.0 } else { 0.0 }),
             Value::Text(t) => crate::parse::parse_number_text_in(t, sys).ok_or(CellError::Value),
             Value::Error(e) => Err(*e),
-            Value::Array(a) => a
-                .data
-                .first()
-                .map(|v| v.to_number_in(sys))
-                .unwrap_or(Ok(0.0)),
+            Value::Array(a) => a.data.first().map(|v| v.to_number_in(sys)).unwrap_or(Ok(0.0)),
         }
     }
     /// Coercion to text as `&` does it.
@@ -335,11 +289,7 @@ impl Value {
             Value::Bool(b) => Ok(if *b { "TRUE".into() } else { "FALSE".into() }),
             Value::Text(t) => Ok(t.to_string()),
             Value::Error(e) => Err(*e),
-            Value::Array(a) => a
-                .data
-                .first()
-                .map(Value::to_text)
-                .unwrap_or(Ok(String::new())),
+            Value::Array(a) => a.data.first().map(Value::to_text).unwrap_or(Ok(String::new())),
         }
     }
     /// Coercion to a boolean as `IF` does it.
@@ -405,11 +355,7 @@ pub fn compare(a: &Value, b: &Value) -> Ordering {
 /// noise such as `0.1+0.2` versus `0.3` counts as equal.
 pub fn compare_numbers(a: f64, b: f64) -> Ordering {
     fn round15(x: f64) -> f64 {
-        if !x.is_finite() || x == 0.0 {
-            x
-        } else {
-            format!("{x:.14e}").parse().unwrap_or(x)
-        }
+        if !x.is_finite() || x == 0.0 { x } else { format!("{x:.14e}").parse().unwrap_or(x) }
     }
     if a == b {
         return Ordering::Equal;
@@ -419,9 +365,7 @@ pub fn compare_numbers(a: f64, b: f64) -> Ordering {
     if (a - b).abs() > a.abs().max(b.abs()) * 1e-13 {
         return a.partial_cmp(&b).unwrap_or(Ordering::Equal);
     }
-    round15(a)
-        .partial_cmp(&round15(b))
-        .unwrap_or(Ordering::Equal)
+    round15(a).partial_cmp(&round15(b)).unwrap_or(Ordering::Equal)
 }
 
 /// Case-insensitive text order in three levels, as Excel's collation sorts: first by letters and
@@ -470,20 +414,15 @@ fn ignorable(c: char) -> bool {
 /// sorts before all of them. Measured in Excel 16.0 (build 20527, en-US) with one mark on a letter.
 /// U+06D6 and U+06D7 sort as letters in Excel, so they are not listed.
 const ARABIC_MARK_ORDER: [char; 48] = [
-    '\u{06EC}', '\u{0611}', '\u{0612}', '\u{0613}', '\u{0614}', '\u{06DB}', '\u{0656}', '\u{0657}',
-    '\u{0610}', '\u{06EB}', '\u{0615}', '\u{06D9}', '\u{06E4}', '\u{06E1}', '\u{06DA}', '\u{06DC}',
-    '\u{06EA}', '\u{06E3}', '\u{06D8}', '\u{0655}', '\u{065F}', '\u{0654}', '\u{06E7}', '\u{0653}',
-    '\u{06E8}', '\u{06ED}', '\u{06E2}', '\u{0658}', '\u{064B}', '\u{064C}', '\u{064D}', '\u{064E}',
-    '\u{064F}', '\u{0650}', '\u{0652}', '\u{0651}', '\u{0670}', '\u{0659}', '\u{065A}', '\u{065B}',
-    '\u{065C}', '\u{065D}', '\u{065E}', '\u{0616}', '\u{0617}', '\u{0618}', '\u{0619}', '\u{061A}',
+    '\u{06EC}', '\u{0611}', '\u{0612}', '\u{0613}', '\u{0614}', '\u{06DB}', '\u{0656}', '\u{0657}', '\u{0610}', '\u{06EB}', '\u{0615}', '\u{06D9}',
+    '\u{06E4}', '\u{06E1}', '\u{06DA}', '\u{06DC}', '\u{06EA}', '\u{06E3}', '\u{06D8}', '\u{0655}', '\u{065F}', '\u{0654}', '\u{06E7}', '\u{0653}',
+    '\u{06E8}', '\u{06ED}', '\u{06E2}', '\u{0658}', '\u{064B}', '\u{064C}', '\u{064D}', '\u{064E}', '\u{064F}', '\u{0650}', '\u{0652}', '\u{0651}',
+    '\u{0670}', '\u{0659}', '\u{065A}', '\u{065B}', '\u{065C}', '\u{065D}', '\u{065E}', '\u{0616}', '\u{0617}', '\u{0618}', '\u{0619}', '\u{061A}',
 ];
 
 /// Rank of an Arabic mark that letter order skips (its index in `ARABIC_MARK_ORDER`).
 fn arabic_mark_rank(c: char) -> Option<u16> {
-    ARABIC_MARK_ORDER
-        .iter()
-        .position(|&m| m == c)
-        .and_then(|i| u16::try_from(i).ok())
+    ARABIC_MARK_ORDER.iter().position(|&m| m == c).and_then(|i| u16::try_from(i).ok())
 }
 
 /// Digit script of `c` (0 ASCII, 1 Arabic-Indic, 2 Extended Arabic-Indic) and its ASCII digit.
@@ -499,13 +438,7 @@ fn digit(c: char) -> Option<(u16, char)> {
 
 /// The characters that decide text order before any tie-break.
 fn primary_chars(s: &str) -> impl Iterator<Item = char> + '_ {
-    lowercase_chars(s).filter_map(|c| {
-        if ignorable(c) || arabic_mark_rank(c).is_some() {
-            None
-        } else {
-            Some(digit(c).map_or(c, |(_, d)| d))
-        }
-    })
+    lowercase_chars(s).filter_map(|c| if ignorable(c) || arabic_mark_rank(c).is_some() { None } else { Some(digit(c).map_or(c, |(_, d)| d)) })
 }
 
 /// The second level, for text whose primary characters are equal: per letter, its digit script and
@@ -553,8 +486,7 @@ pub fn number_to_text(n: f64) -> String {
     let sci = format!("{:.14e}", n);
     let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
     let mag: i32 = exp.parse().unwrap_or(0);
-    let sig = mant.bytes().filter(u8::is_ascii_digit).count()
-        - mant.bytes().rev().take_while(|&b| b == b'0').count();
+    let sig = mant.bytes().filter(u8::is_ascii_digit).count() - mant.bytes().rev().take_while(|&b| b == b'0').count();
     // Characters after `0.` for |n| < 1: the leading zeros, then the significant digits.
     let decimals_below_one = -mag - 1 + sig as i32;
     if !(-9..15).contains(&mag) || decimals_below_one > 19 {
@@ -594,9 +526,7 @@ fn trimmed_decimal(s: &str) -> &str {
 /// Scientific text like `1.23456789012346E+15` with up to `sig` significant digits.
 pub fn sci_text(n: f64, sig: usize) -> String {
     let s = format!("{:.*e}", sig.saturating_sub(1), n);
-    let Some((mant, exp)) = s.split_once('e') else {
-        return s;
-    };
+    let Some((mant, exp)) = s.split_once('e') else { return s };
     sci_text_from_parts(mant, exp.parse().unwrap_or(0))
 }
 
@@ -657,19 +587,10 @@ mod tests {
         ] {
             assert!(!loaded(bad).is_well_formed(), "{bad}");
         }
-        let ok = Value::from(
-            Array::new(
-                1,
-                2,
-                vec![number(1.0), Value::from(Array::scalar(number(2.0)))],
-            )
-            .unwrap(),
-        );
+        let ok = Value::from(Array::new(1, 2, vec![number(1.0), Value::from(Array::scalar(number(2.0)))]).unwrap());
         let back = loaded(&serde_json::to_string(&ok).unwrap());
         assert_eq!(back, ok, "what is saved loads back unchanged");
-        assert!(
-            back.is_well_formed() && number(1.0).is_well_formed() && Value::Empty.is_well_formed()
-        );
+        assert!(back.is_well_formed() && number(1.0).is_well_formed() && Value::Empty.is_well_formed());
     }
 
     #[test]
@@ -699,24 +620,15 @@ mod tests {
         assert_eq!(number_to_text(6.92361330972509e-5), "0.0000692361330972509");
         assert_eq!(number_to_text(2.41377759972715e-4), "0.000241377759972715");
         assert_eq!(number_to_text(1.28233995888454e-6), "1.28233995888454E-06");
-        assert_eq!(
-            number_to_text(-4.48088972789593e-6),
-            "-4.48088972789593E-06"
-        );
+        assert_eq!(number_to_text(-4.48088972789593e-6), "-4.48088972789593E-06");
         assert_eq!(number_to_text(5.98317105631764e-7), "5.98317105631764E-07");
-        assert_eq!(
-            number_to_text(-2.99158552811404e-7),
-            "-2.99158552811404E-07"
-        );
+        assert_eq!(number_to_text(-2.99158552811404e-7), "-2.99158552811404E-07");
         // Just below powers of ten: the 21-character limit, and the rounded magnitude.
         assert_eq!(number_to_text(9.99999999999999e-5), "0.0000999999999999999");
         assert_eq!(number_to_text(9.99999999999999e-6), "9.99999999999999E-06");
         assert_eq!(number_to_text(9.9999999999999e-6), "0.0000099999999999999");
         assert_eq!(number_to_text(9.99999999999999e-9), "9.99999999999999E-09");
-        assert_eq!(
-            number_to_text(-9.99999999999999e-9),
-            "-9.99999999999999E-09"
-        );
+        assert_eq!(number_to_text(-9.99999999999999e-9), "-9.99999999999999E-09");
         assert_eq!(number_to_text(9.99999999999999e-10), "9.99999999999999E-10");
         assert_eq!(number_to_text(9.999999999999999e-6), "0.00001");
         assert_eq!(number_to_text(0.00001), "0.00001");
@@ -753,44 +665,20 @@ mod tests {
 
     #[test]
     fn comparisons() {
-        assert_eq!(
-            compare(&Value::from("abc"), &Value::from("ABC")),
-            Ordering::Equal
-        );
-        assert_eq!(
-            compare(&Value::Number(5.0), &Value::from("1")),
-            Ordering::Less
-        );
-        assert_eq!(
-            compare(&Value::from("z"), &Value::Bool(false)),
-            Ordering::Less
-        );
+        assert_eq!(compare(&Value::from("abc"), &Value::from("ABC")), Ordering::Equal);
+        assert_eq!(compare(&Value::Number(5.0), &Value::from("1")), Ordering::Less);
+        assert_eq!(compare(&Value::from("z"), &Value::Bool(false)), Ordering::Less);
         assert_eq!(compare(&Value::Empty, &Value::Number(0.0)), Ordering::Equal);
-        assert_eq!(
-            sort_compare(&Value::Empty, &Value::Number(1.0)),
-            Ordering::Greater
-        );
+        assert_eq!(sort_compare(&Value::Empty, &Value::Number(1.0)), Ordering::Greater);
     }
 
     #[test]
     fn cap_text_uses_utf16_units_without_splitting_surrogate_pairs() {
         let face = "😀";
-        assert_eq!(
-            cap_text("x".repeat(MAX_TEXT_CHARS)),
-            "x".repeat(MAX_TEXT_CHARS)
-        );
-        assert_eq!(
-            cap_text("x".repeat(MAX_TEXT_CHARS + 1)),
-            "x".repeat(MAX_TEXT_CHARS)
-        );
-        assert_eq!(
-            cap_text(format!("{}{}", "x".repeat(MAX_TEXT_CHARS - 2), face)),
-            format!("{}{}", "x".repeat(MAX_TEXT_CHARS - 2), face)
-        );
-        assert_eq!(
-            cap_text(format!("{}{}", "x".repeat(MAX_TEXT_CHARS - 1), face)),
-            "x".repeat(MAX_TEXT_CHARS - 1)
-        );
+        assert_eq!(cap_text("x".repeat(MAX_TEXT_CHARS)), "x".repeat(MAX_TEXT_CHARS));
+        assert_eq!(cap_text("x".repeat(MAX_TEXT_CHARS + 1)), "x".repeat(MAX_TEXT_CHARS));
+        assert_eq!(cap_text(format!("{}{}", "x".repeat(MAX_TEXT_CHARS - 2), face)), format!("{}{}", "x".repeat(MAX_TEXT_CHARS - 2), face));
+        assert_eq!(cap_text(format!("{}{}", "x".repeat(MAX_TEXT_CHARS - 1), face)), "x".repeat(MAX_TEXT_CHARS - 1));
         assert_eq!(cap_text(face.repeat(16_384)), face.repeat(16_383));
     }
 
@@ -800,10 +688,7 @@ mod tests {
         assert_eq!(compare_text("بيت", "بَاب"), Ordering::Greater);
         assert_eq!(compare_text("كِتاب", "كتب"), Ordering::Less);
         assert_eq!(compare_text("رحمٰن", "رحمي"), Ordering::Less);
-        assert_eq!(
-            compare(&Value::from("بَاب"), &Value::from("بيت")),
-            Ordering::Less
-        );
+        assert_eq!(compare(&Value::from("بَاب"), &Value::from("بيت")), Ordering::Less);
     }
 
     #[test]
@@ -926,13 +811,7 @@ mod tests {
             "ب\u{064F}ت\u{064E}",
             "ب\u{0650}ت\u{0650}",
         ]);
-        assert_sorts_to(&[
-            "مـحـمـد",
-            "محم\u{0651}د",
-            "م\u{064E}حمد",
-            "م\u{064F}ح\u{064E}م\u{064E}\u{0651}د",
-            "محمدي",
-        ]);
+        assert_sorts_to(&["مـحـمـد", "محم\u{0651}د", "م\u{064E}حمد", "م\u{064F}ح\u{064E}م\u{064E}\u{0651}د", "محمدي"]);
     }
 
     #[test]
@@ -958,50 +837,20 @@ mod tests {
             "ب\u{064E}\u{06CC}",
         ]);
         // And an earlier digit script outranks a later mark.
-        assert_sorts_to(&[
-            "12",
-            "1٢",
-            "١2",
-            "١٢",
-            "1ب",
-            "1ب\u{064E}",
-            "1ب\u{0650}",
-            "١ب",
-            "١ب\u{064E}",
-            "١ب\u{0650}",
-            "۱ب",
-            "۱ب\u{064E}",
-        ]);
-        assert_sorts_to(&[
-            "ب1ب",
-            "ب1ب\u{064E}",
-            "ب١ب",
-            "ب\u{064E}ب",
-            "بب1",
-            "بب١",
-            "ب\u{064E}ب1",
-        ]);
+        assert_sorts_to(&["12", "1٢", "١2", "١٢", "1ب", "1ب\u{064E}", "1ب\u{0650}", "١ب", "١ب\u{064E}", "١ب\u{0650}", "۱ب", "۱ب\u{064E}"]);
+        assert_sorts_to(&["ب1ب", "ب1ب\u{064E}", "ب١ب", "ب\u{064E}ب", "بب1", "بب١", "ب\u{064E}ب1"]);
     }
 
     #[test]
     fn excel_skips_invisible_format_characters() {
-        for c in [
-            '\u{00AD}', '\u{034F}', '\u{061C}', '\u{200C}', '\u{200D}', '\u{200E}', '\u{200F}',
-            '\u{202A}', '\u{202B}',
-        ]
-        .into_iter()
-        .chain([
-            '\u{202C}', '\u{202D}', '\u{202E}', '\u{2060}', '\u{2066}', '\u{2067}', '\u{2068}',
-            '\u{2069}', '\u{FEFF}',
-        ]) {
+        for c in ['\u{00AD}', '\u{034F}', '\u{061C}', '\u{200C}', '\u{200D}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}']
+            .into_iter()
+            .chain(['\u{202C}', '\u{202D}', '\u{202E}', '\u{2060}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}', '\u{FEFF}'])
+        {
             let s = format!("{c}b");
             assert_eq!(compare_text(&s, "a"), Ordering::Greater, "{s:?}");
             assert_eq!(compare_text(&s, "ba"), Ordering::Less, "{s:?}");
-            assert_eq!(
-                compare_text(&format!("ب{c}\u{064E}اب"), "باب\u{064B}"),
-                Ordering::Greater,
-                "{c:?}"
-            );
+            assert_eq!(compare_text(&format!("ب{c}\u{064E}اب"), "باب\u{064B}"), Ordering::Greater, "{c:?}");
         }
         // Not even as a tie-break: a leading mark doesn't push text past marked or other-script forms.
         assert_sorts_to(&["\u{200F}باب", "ب\u{064B}اب", "ب\u{064E}اب", "ب\u{0670}اب"]);
@@ -1034,10 +883,7 @@ mod tests {
         let e = 0.1 + 0.2;
         assert_eq!(sort_compare(&num(0.3), &num(e)), Ordering::Less);
         assert_eq!(sort_compare(&num(e), &num(0.3)), Ordering::Greater);
-        assert_eq!(
-            sort_compare(&num(100.0), &num(100.0 + 1e-14)),
-            Ordering::Less
-        );
+        assert_eq!(sort_compare(&num(100.0), &num(100.0 + 1e-14)), Ordering::Less);
         assert_eq!(sort_compare(&num(0.0), &num(-0.0)), Ordering::Equal);
         assert_eq!(sort_compare(&num(1.0), &Value::from("a")), Ordering::Less);
         // `=` keeps its 15-digit comparison.
@@ -1046,8 +892,7 @@ mod tests {
 
     #[test]
     fn arrays() -> Result<(), std::io::Error> {
-        let a = Array::new(2, 2, vec![1.0.into(), 2.0.into(), 3.0.into(), 4.0.into()])
-            .ok_or_else(|| std::io::Error::other("valid array"))?;
+        let a = Array::new(2, 2, vec![1.0.into(), 2.0.into(), 3.0.into(), 4.0.into()]).ok_or_else(|| std::io::Error::other("valid array"))?;
         assert_eq!(a.transpose().get(0, 1), Some(&Value::Number(3.0)));
         assert!(Array::new(2, 2, vec![]).is_none());
         let row = Array::row(vec![1.0.into(), 2.0.into()]);

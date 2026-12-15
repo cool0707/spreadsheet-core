@@ -2,10 +2,23 @@
 //! repairs each of these by dropping the dangling reference. They used to
 //! panic in the reader.
 
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{Comment, Hyperlink, reader, writer};
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+use umya_spreadsheet::{
+    Comment,
+    Hyperlink,
+    reader,
+    writer,
+};
+use zip::{
+    ZipArchive,
+    ZipWriter,
+    write::SimpleFileOptions,
+};
 
 fn write(book: &umya_spreadsheet::Workbook) -> Vec<u8> {
     let mut out = Vec::new();

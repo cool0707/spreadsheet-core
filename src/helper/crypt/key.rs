@@ -58,8 +58,15 @@
 
 use std::cmp::Ordering;
 
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::{Digest, Sha512};
+use hmac::{
+    Hmac,
+    KeyInit,
+    Mac,
+};
+use sha2::{
+    Digest,
+    Sha512,
+};
 
 use super::utils::hash_concatenated;
 

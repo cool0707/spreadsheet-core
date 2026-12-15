@@ -1,13 +1,21 @@
 //! Threaded comments must keep their authors, their replies, whether they
 //! are resolved and their mentions when a workbook is saved, and the note
 //! Excel writes in their place its `xr:uid`.
-use std::io::{Cursor, Read};
+use std::io::{
+    Cursor,
+    Read,
+};
 
 use umya_spreadsheet::{
-    Comment, Workbook, reader,
+    Comment,
+    Workbook,
+    reader,
     structs::office2019::{
         person::Person,
-        threaded_comment::{Mention, ThreadedComment},
+        threaded_comment::{
+            Mention,
+            ThreadedComment,
+        },
     },
     writer,
 };
@@ -44,9 +52,9 @@ fn threaded_comments_round_trip() {
     let mut book = umya_spreadsheet::new_file();
     book.persons_mut().push(Person {
         display_name: "山田 & 太郎".into(),
-        id: "{P1}".into(),
-        user_id: "山田 & 太郎".into(),
-        provider_id: "None".into(),
+        id:           "{P1}".into(),
+        user_id:      "山田 & 太郎".into(),
+        provider_id:  "None".into(),
     });
     let ws = book.sheet_mut(0).unwrap();
     let mut first = comment("B2", "{C1}", "{P1}", "最初 <a>");
@@ -55,10 +63,10 @@ fn threaded_comments_round_trip() {
     let mut reply = comment("B2", "{C2}", "{P1}", "@山田 & 太郎 返信");
     reply.set_parent_id("{C1}");
     reply.mentions_mut().push(Mention {
-        person_id: "{P1}".into(),
-        id: "{M1}".into(),
+        person_id:   "{P1}".into(),
+        id:          "{M1}".into(),
         start_index: 0,
-        length: 8,
+        length:      8,
     });
     ws.add_threaded_comments(reply);
     let mut note = Comment::default();
@@ -100,10 +108,10 @@ fn threaded_comments_round_trip() {
     assert_eq!(
         list[1].mentions(),
         &[Mention {
-            person_id: "{P1}".into(),
-            id: "{M1}".into(),
+            person_id:   "{P1}".into(),
+            id:          "{M1}".into(),
             start_index: 0,
-            length: 8,
+            length:      8,
         }]
     );
     assert_eq!(ws.comments()[0].uid(), "{C1}");

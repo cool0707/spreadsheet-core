@@ -2,9 +2,17 @@
 //! `.xltx`, ...), which Excel checks: it does not open an `.xlsm` whose
 //! workbook part is that of an `.xlsx`. A workbook is written with the type it
 //! was read with, the macro-enabled form of it when it has a VBA project.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{Workbook, reader, writer};
+use umya_spreadsheet::{
+    Workbook,
+    reader,
+    writer,
+};
 
 const SHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const MACRO: &str = "application/vnd.ms-excel.sheet.macroEnabled.main+xml";

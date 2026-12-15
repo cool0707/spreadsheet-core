@@ -2,8 +2,14 @@ use std::io;
 
 use super::XlsxError;
 use crate::{
-    helper::const_str::{OLE_OBJECT_NS, PACKAGE_NS},
-    structs::{Worksheet, WriterManager},
+    helper::const_str::{
+        OLE_OBJECT_NS,
+        PACKAGE_NS,
+    },
+    structs::{
+        Worksheet,
+        WriterManager,
+    },
 };
 
 /// Writes what the OLE objects of the sheet embed; returns, for each, the

@@ -19,16 +19,25 @@
 //! - Base64 encoding for binary data storage
 //! - Secure password hashing
 
-use std::{io::Write, path::Path};
+use std::{
+    io::Write,
+    path::Path,
+};
 
-use crate::structs::{SheetProtection, WorkbookProtection};
+use crate::structs::{
+    SheetProtection,
+    WorkbookProtection,
+};
 
 pub(crate) mod algo;
 pub(crate) mod constants;
 pub(crate) mod key;
 pub(crate) mod utils;
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD,
+};
 use utils::generate_random_bytes;
 
 /// A password hashed as Excel hashes the passwords of protections and of
@@ -325,7 +334,10 @@ mod tests {
     use std::fs;
 
     use hex_literal::hex;
-    use sha2::{Digest, Sha256};
+    use sha2::{
+        Digest,
+        Sha256,
+    };
 
     use super::*;
     use crate::helper::utils::assert_sha256;
@@ -598,7 +610,10 @@ mod password_tests {
     /// false) compute it: the steps are hashes of hashes.
     #[test]
     fn the_spins_hash_the_hash_before() {
-        use sha2::{Digest, Sha512};
+        use sha2::{
+            Digest,
+            Sha512,
+        };
         let salt = [7u8; 16];
         let password: Vec<u8> = "pw".encode_utf16().flat_map(u16::to_le_bytes).collect();
         let mut h = Sha512::new();
@@ -623,10 +638,7 @@ mod excel_hashes {
     /// passwords this crate set).
     #[test]
     fn a_password_excel_hashed() {
-        let (hash, salt) = (
-            "oEel/MXQ7ogqdYEfdCMWm3A47Xs66hnxE2RA70nta8PLtoFSlDr3yldy42MGdjw26yKVjCTQ8sdLdCWEQRdSVw==",
-            "N8DvRKm4um4fiNmvLew+bg==",
-        );
+        let (hash, salt) = ("oEel/MXQ7ogqdYEfdCMWm3A47Xs66hnxE2RA70nta8PLtoFSlDr3yldy42MGdjw26yKVjCTQ8sdLdCWEQRdSVw==", "N8DvRKm4um4fiNmvLew+bg==");
         assert!(super::check_password(
             "password", "SHA-512", hash, salt, 100_000
         ));

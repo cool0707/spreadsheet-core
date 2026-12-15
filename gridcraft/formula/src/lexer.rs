@@ -63,21 +63,9 @@ fn is_word_char(c: char) -> bool {
 /// reference and not a name ending in a dot.
 fn is_range_end(w: &str) -> bool {
     let s = w.strip_prefix('$').unwrap_or(w);
-    let (letters, rest) = s.split_at(
-        s.find(|c: char| !c.is_ascii_alphabetic())
-            .unwrap_or(s.len()),
-    );
-    let digits = if letters.is_empty() {
-        rest
-    } else {
-        rest.strip_prefix('$').unwrap_or(rest)
-    };
-    letters.len() <= 3
-        && if digits.is_empty() {
-            !letters.is_empty() && rest.is_empty()
-        } else {
-            digits.bytes().all(|b| b.is_ascii_digit())
-        }
+    let (letters, rest) = s.split_at(s.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(s.len()));
+    let digits = if letters.is_empty() { rest } else { rest.strip_prefix('$').unwrap_or(rest) };
+    letters.len() <= 3 && if digits.is_empty() { !letters.is_empty() && rest.is_empty() } else { digits.bytes().all(|b| b.is_ascii_digit()) }
 }
 
 /// Whether `c` can start the second end of a range after `:.` (`A1:.E10`, `A:.$C`, `1:.5`).
@@ -93,43 +81,19 @@ fn char_at(chars: &[(usize, char)], index: usize) -> Option<char> {
     chars.get(index).map(|c| c.1)
 }
 
-fn emit(
-    src: &str,
-    chars: &[(usize, char)],
-    out: &mut Vec<Token>,
-    tok: Tok,
-    start: usize,
-    end_index: usize,
-) {
-    out.push(Token {
-        tok,
-        start,
-        end: byte_pos(src, chars, end_index),
-    });
+fn emit(src: &str, chars: &[(usize, char)], out: &mut Vec<Token>, tok: Tok, start: usize, end_index: usize) {
+    out.push(Token { tok, start, end: byte_pos(src, chars, end_index) });
 }
 
-fn quoted(
-    src: &str,
-    chars: &[(usize, char)],
-    i: usize,
-    start: usize,
-    out: &mut Vec<Token>,
-) -> Result<usize, LexError> {
+fn quoted(src: &str, chars: &[(usize, char)], i: usize, start: usize, out: &mut Vec<Token>) -> Result<usize, LexError> {
     let quote = char_at(chars, i).unwrap_or_default();
     let mut value = String::new();
     let mut j = i + 1;
     loop {
         match char_at(chars, j) {
             None => {
-                let msg = if quote == '"' {
-                    "unterminated text"
-                } else {
-                    "unterminated sheet name"
-                };
-                return Err(LexError {
-                    msg: msg.into(),
-                    pos: start,
-                });
+                let msg = if quote == '"' { "unterminated text" } else { "unterminated sheet name" };
+                return Err(LexError { msg: msg.into(), pos: start });
             }
             Some(c) if c == quote && char_at(chars, j + 1) == Some(quote) => {
                 value.push(quote);
@@ -150,10 +114,7 @@ fn quoted(
         return Ok(j);
     }
     if char_at(chars, j) != Some('!') {
-        return Err(LexError {
-            msg: "expected ! after sheet name".into(),
-            pos: byte_pos(src, chars, j),
-        });
+        return Err(LexError { msg: "expected ! after sheet name".into(), pos: byte_pos(src, chars, j) });
     }
     let (first, last) = match value.split_once(':') {
         Some((first, last)) => (first.to_string(), Some(last.to_string())),
@@ -171,24 +132,16 @@ fn error_literal(
     out: &mut Vec<Token>,
 ) -> Result<usize, LexError> {
     let rest = src.get(start..).unwrap_or("");
-    let (error, len) = error_prefix(rest).ok_or_else(|| LexError {
-        msg: "unknown error literal".into(),
-        pos: start,
-    })?;
+    let (error, len) = error_prefix(rest).ok_or_else(|| LexError { msg: "unknown error literal".into(), pos: start })?;
     let mut end = i + len;
     // `#REF!$A$1`, `#REF!A1:B2`: what Excel writes for a reference to a sheet that is gone. The
     // cells it names mean nothing any more: the whole is the error.
-    if error == gridcraft_core::CellError::Ref
-        && char_at(chars, end).is_some_and(|c| c == '$' || c.is_ascii_alphanumeric())
-    {
+    if error == gridcraft_core::CellError::Ref && char_at(chars, end).is_some_and(|c| c == '$' || c.is_ascii_alphanumeric()) {
         let mut j = end;
         while char_at(chars, j).is_some_and(|c| c == '$' || c == ':' || c.is_ascii_alphanumeric()) {
             j += 1;
         }
-        let tail: String = chars
-            .get(end..j)
-            .map(|s| s.iter().map(|c| c.1).collect())
-            .unwrap_or_default();
+        let tail: String = chars.get(end..j).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default();
         let (a, b) = tail.split_once(':').unwrap_or((&tail, &tail));
         if is_range_end(a) && is_range_end(b) {
             end = j;
@@ -203,12 +156,7 @@ fn error_literal(
 /// keep the `[1]`; `[1]!Name` is a name (a word) of that workbook.
 fn external(chars: &[(usize, char)], i: usize) -> Option<(usize, Tok)> {
     let ch = |index| char_at(chars, index);
-    let text = |a: usize, b: usize| -> String {
-        chars
-            .get(a..b)
-            .map(|s| s.iter().map(|c| c.1).collect())
-            .unwrap_or_default()
-    };
+    let text = |a: usize, b: usize| -> String { chars.get(a..b).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default() };
     let mut j = i + 1;
     while ch(j).is_some_and(|c| c.is_ascii_digit()) {
         j += 1;
@@ -226,9 +174,7 @@ fn external(chars: &[(usize, char)], i: usize) -> Option<(usize, Tok)> {
     };
     if ch(after) == Some('!') {
         let end = word_end(after + 1);
-        return (end > after + 1
-            && ch(after + 1).is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '\\')))
-        .then(|| (end, Tok::Word(text(i, end))));
+        return (end > after + 1 && ch(after + 1).is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '\\'))).then(|| (end, Tok::Word(text(i, end))));
     }
     let end = word_end(after);
     if end == after {
@@ -238,12 +184,7 @@ fn external(chars: &[(usize, char)], i: usize) -> Option<(usize, Tok)> {
         Some('!') => Some((end + 1, Tok::Sheet(text(i, end), None))),
         Some(':') => {
             let last = word_end(end + 1);
-            (last > end + 1 && ch(last) == Some('!')).then(|| {
-                (
-                    last + 1,
-                    Tok::Sheet(text(i, end), Some(text(end + 1, last))),
-                )
-            })
+            (last > end + 1 && ch(last) == Some('!')).then(|| (last + 1, Tok::Sheet(text(i, end), Some(text(end + 1, last)))))
         }
         _ => None,
     }
@@ -260,12 +201,7 @@ fn structured_ref(
     let mut j = i;
     loop {
         match char_at(chars, j) {
-            None => {
-                return Err(LexError {
-                    msg: "unbalanced [".into(),
-                    pos: start,
-                });
-            }
+            None => return Err(LexError { msg: "unbalanced [".into(), pos: start }),
             Some('\'') => j += 2,
             Some('[') => {
                 depth += 1;
@@ -281,20 +217,12 @@ fn structured_ref(
             Some(_) => j += 1,
         }
     }
-    let inner = src
-        .get(byte_pos(src, chars, i + 1)..byte_pos(src, chars, j.saturating_sub(1)))
-        .unwrap_or("");
+    let inner = src.get(byte_pos(src, chars, i + 1)..byte_pos(src, chars, j.saturating_sub(1))).unwrap_or("");
     emit(src, chars, out, Tok::Struct(inner.to_string()), start, j);
     Ok(j)
 }
 
-fn number(
-    src: &str,
-    chars: &[(usize, char)],
-    i: usize,
-    start: usize,
-    out: &mut Vec<Token>,
-) -> Result<usize, LexError> {
+fn number(src: &str, chars: &[(usize, char)], i: usize, start: usize, out: &mut Vec<Token>) -> Result<usize, LexError> {
     let ch = |index| char_at(chars, index);
     let mut j = i;
     while ch(j).is_some_and(|c| c.is_ascii_digit()) {
@@ -317,10 +245,7 @@ fn number(
         }
     };
     if is_row_ref {
-        let word = chars
-            .get(i..j)
-            .map(|s| s.iter().map(|c| c.1).collect())
-            .unwrap_or_default();
+        let word = chars.get(i..j).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default();
         emit(src, chars, out, Tok::Word(word), start, j);
         return Ok(j);
     }
@@ -343,37 +268,22 @@ fn number(
         }
     }
     let text = src.get(start..byte_pos(src, chars, j)).unwrap_or("");
-    let value: f64 = text.parse().map_err(|_| LexError {
-        msg: format!("bad number `{text}`"),
-        pos: start,
-    })?;
+    let value: f64 =
+        text.parse().map_err(|_| LexError { msg: format!("bad number `{text}`"), pos: start })?;
     if !value.is_finite() {
-        return Err(LexError {
-            msg: format!("number too large `{text}`"),
-            pos: start,
-        });
+        return Err(LexError { msg: format!("number too large `{text}`"), pos: start });
     }
     emit(src, chars, out, Tok::Number(value), start, j);
     Ok(j)
 }
 
-fn word(
-    src: &str,
-    chars: &[(usize, char)],
-    array_depth: usize,
-    i: usize,
-    start: usize,
-    out: &mut Vec<Token>,
-) -> usize {
+fn word(src: &str, chars: &[(usize, char)], array_depth: usize, i: usize, start: usize, out: &mut Vec<Token>) -> usize {
     let ch = |index| char_at(chars, index);
     let mut j = i;
     while ch(j).is_some_and(|c| is_word_char(c) && !(array_depth > 0 && c == ',')) {
         j += 1;
     }
-    let value: String = chars
-        .get(i..j)
-        .map(|s| s.iter().map(|c| c.1).collect())
-        .unwrap_or_default();
+    let value: String = chars.get(i..j).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default();
     if ch(j) == Some('!') {
         emit(src, chars, out, Tok::Sheet(value, None), start, j + 1);
         j + 1
@@ -382,18 +292,8 @@ fn word(
         while ch(end).is_some_and(|c| is_word_char(c) && !(array_depth > 0 && c == ',')) {
             end += 1;
         }
-        let last: String = chars
-            .get(j + 1..end)
-            .map(|s| s.iter().map(|c| c.1).collect())
-            .unwrap_or_default();
-        emit(
-            src,
-            chars,
-            out,
-            Tok::Sheet(value, Some(last)),
-            start,
-            end + 1,
-        );
+        let last: String = chars.get(j + 1..end).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default();
+        emit(src, chars, out, Tok::Sheet(value, Some(last)), start, end + 1);
         end + 1
     } else if ch(j) == Some('(') {
         emit(src, chars, out, Tok::Func(value), start, j + 1);
@@ -404,19 +304,8 @@ fn word(
     } else if value.eq_ignore_ascii_case("FALSE") && ch(j) != Some('[') {
         emit(src, chars, out, Tok::Bool(false), start, j);
         j
-    } else if value.len() > 1
-        && value.ends_with('.')
-        && ch(j) == Some(':')
-        && is_range_end(value.get(..value.len() - 1).unwrap_or(""))
-    {
-        emit(
-            src,
-            chars,
-            out,
-            Tok::Word(value[..value.len() - 1].to_string()),
-            start,
-            j - 1,
-        );
+    } else if value.len() > 1 && value.ends_with('.') && ch(j) == Some(':') && is_range_end(value.get(..value.len() - 1).unwrap_or("")) {
+        emit(src, chars, out, Tok::Word(value[..value.len() - 1].to_string()), start, j - 1);
         j - 1
     } else {
         emit(src, chars, out, Tok::Word(value), start, j);
@@ -424,13 +313,7 @@ fn word(
     }
 }
 
-fn sheet_range_end(
-    chars: &[(usize, char)],
-    array_depth: usize,
-    value: &str,
-    colon: usize,
-    out: &[Token],
-) -> bool {
+fn sheet_range_end(chars: &[(usize, char)], array_depth: usize, value: &str, colon: usize, out: &[Token]) -> bool {
     let ch = |index| char_at(chars, index);
     let mut end = colon + 1;
     while ch(end).is_some_and(|c| is_word_char(c) && !(array_depth > 0 && c == ',')) {
@@ -464,13 +347,7 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
     while i < n {
         let start = pos_of(i);
         let Some(c) = ch(i) else { break };
-        let push = |out: &mut Vec<Token>, tok: Tok, end_i: usize| {
-            out.push(Token {
-                tok,
-                start,
-                end: pos_of(end_i),
-            })
-        };
+        let push = |out: &mut Vec<Token>, tok: Tok, end_i: usize| out.push(Token { tok, start, end: pos_of(end_i) });
         match c {
             ' ' | '\t' | '\n' | '\r' => {
                 let mut j = i;
@@ -481,10 +358,7 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
                 i = j;
             }
             '"' | '\'' => i = quoted(src, &chars, i, start, &mut out)?,
-            '#' if out
-                .last()
-                .is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Word(_))) =>
-            {
+            '#' if out.last().is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Word(_))) => {
                 // Spill range operator right after a reference: `A1#`.
                 push(&mut out, Tok::Op("#"), i + 1);
                 i += 1;
@@ -493,26 +367,17 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
                 i = error_literal(src, &chars, i, start, &mut out)?;
             }
             '[' if src[start..].starts_with(crate::WORKBOOK_NAME_PREFIX)
-                && ch(i + crate::WORKBOOK_NAME_PREFIX.len())
-                    .is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '\\')) =>
+                && ch(i + crate::WORKBOOK_NAME_PREFIX.len()).is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '\\')) =>
             {
                 // Preserve the workbook qualifier as part of the defined name, not a sheet.
                 let mut end = i + crate::WORKBOOK_NAME_PREFIX.len() + 1;
                 while ch(end).is_some_and(is_word_char) {
                     end += 1;
                 }
-                push(
-                    &mut out,
-                    Tok::Word(src[start..pos_of(end)].to_string()),
-                    end,
-                );
+                push(&mut out, Tok::Word(src[start..pos_of(end)].to_string()), end);
                 i = end;
             }
-            '[' if !out
-                .last()
-                .is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Word(_)))
-                && external(&chars, i).is_some() =>
-            {
+            '[' if !out.last().is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Word(_))) && external(&chars, i).is_some() => {
                 // Another workbook, as files write it without quotes: `[1]Sheet1!A1`,
                 // `[1]Sheet1:Sheet3!A1`, `[1]!Name`. The workbook's number stays part of the
                 // sheet's (or the name's) name, as it does in the quoted spelling.
@@ -533,9 +398,7 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
                     i += 2;
                 }
             }
-            c if c.is_ascii_digit()
-                || (c == '.' && ch(i + 1).is_some_and(|d| d.is_ascii_digit())) =>
-            {
+            c if c.is_ascii_digit() || (c == '.' && ch(i + 1).is_some_and(|d| d.is_ascii_digit())) => {
                 i = number(src, &chars, i, start, &mut out)?;
             }
             '(' => {
@@ -601,18 +464,9 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
                 i += len;
             }
             c if is_word_char(c) => i = word(src, &chars, array_depth, i, start, &mut out),
-            other => {
-                return Err(LexError {
-                    msg: format!("unexpected character `{other}`"),
-                    pos: start,
-                });
-            }
+            other => return Err(LexError { msg: format!("unexpected character `{other}`"), pos: start }),
         }
     }
-    out.push(Token {
-        tok: Tok::Eof,
-        start: src.len(),
-        end: src.len(),
-    });
+    out.push(Token { tok: Tok::Eof, start: src.len(), end: src.len() });
     Ok(out)
 }

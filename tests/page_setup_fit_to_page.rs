@@ -1,7 +1,14 @@
 //! The "fit to page" print scaling flag must survive an XLSX round trip.
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
-use umya_spreadsheet::{reader, writer};
+use umya_spreadsheet::{
+    reader,
+    writer,
+};
 
 fn sheet_xml(bytes: &[u8]) -> String {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();

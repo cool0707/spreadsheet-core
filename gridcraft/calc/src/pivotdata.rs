@@ -37,50 +37,25 @@ fn item_matches(item: &PivotItemRef, v: &Value, exact: bool) -> bool {
 }
 
 /// Whether `cell` is the value field asked for with exactly these items.
-fn cell_matches(
-    cell: &PivotDataCell,
-    data_field: &str,
-    pairs: &[(String, Value)],
-    exact: bool,
-) -> bool {
+fn cell_matches(cell: &PivotDataCell, data_field: &str, pairs: &[(String, Value)], exact: bool) -> bool {
     (same_text(&cell.data_field, data_field) || same_text(&cell.source_col, data_field))
         && cell.items.len() == pairs.len()
-        && pairs.iter().all(|(f, v)| {
-            cell.items
-                .iter()
-                .any(|it| same_text(&it.field, f) && item_matches(it, v, exact))
-        })
+        && pairs.iter().all(|(f, v)| cell.items.iter().any(|it| same_text(&it.field, f) && item_matches(it, v, exact)))
 }
 
 fn is_axis_field(pt: &PivotTable, field: &str) -> bool {
-    pt.rows
-        .iter()
-        .chain(pt.columns.iter())
-        .any(|f| same_text(&f.source_col, field))
+    pt.rows.iter().chain(pt.columns.iter()).any(|f| same_text(&f.source_col, field))
 }
 
 /// The value cell whose value field and items are exactly those asked for. Text items hit the
 /// hash index; numbers and booleans also match by value, which a miss falls back to scanning for.
 /// A number prefers the item of that value: two numeric items can show the same label (0.6 and 1
 /// formatted as `0`), so a label hit counts only when no item has the exact value.
-fn find<'a>(
-    cells: &'a PivotLookup,
-    data_field: &str,
-    pairs: &[(String, Value)],
-) -> Option<&'a PivotDataCell> {
-    let labels: Option<Vec<(&str, String, bool)>> = pairs
-        .iter()
-        .map(|(f, v)| {
-            v.to_text()
-                .ok()
-                .map(|t| (f.as_str(), t, matches!(v, Value::Bool(_))))
-        })
-        .collect();
+fn find<'a>(cells: &'a PivotLookup, data_field: &str, pairs: &[(String, Value)]) -> Option<&'a PivotDataCell> {
+    let labels: Option<Vec<(&str, String, bool)>> =
+        pairs.iter().map(|(f, v)| v.to_text().ok().map(|t| (f.as_str(), t, matches!(v, Value::Bool(_))))).collect();
     let hit = labels.as_ref().and_then(|labels| {
-        let refs: Vec<(&str, &str, bool)> = labels
-            .iter()
-            .map(|(f, t, b)| (*f, t.as_str(), *b))
-            .collect();
+        let refs: Vec<(&str, &str, bool)> = labels.iter().map(|(f, t, b)| (*f, t.as_str(), *b)).collect();
         cells.find(data_field, &refs)
     });
     if pairs.iter().all(|(_, v)| matches!(v, Value::Text(_))) {
@@ -93,10 +68,7 @@ fn find<'a>(
     all.iter()
         .find(|cell| cell_matches(cell, data_field, pairs, true))
         .or(hit)
-        .or_else(|| {
-            all.iter()
-                .find(|cell| cell_matches(cell, data_field, pairs, false))
-        })
+        .or_else(|| all.iter().find(|cell| cell_matches(cell, data_field, pairs, false)))
 }
 
 impl Evaluator<'_> {
@@ -115,9 +87,7 @@ impl Evaluator<'_> {
     }
 
     fn pivot_value(&mut self, args: &[Expr]) -> Result<Value, CellError> {
-        let (Some(field_expr), Some(table_expr)) = (args.first(), args.get(1)) else {
-            return Err(CellError::Value);
-        };
+        let (Some(field_expr), Some(table_expr)) = (args.first(), args.get(1)) else { return Err(CellError::Value) };
         let rest = args.get(2..).unwrap_or_default();
         if rest.len() % 2 != 0 || rest.len() / 2 > MAX_PAIRS {
             return Err(CellError::Ref);
@@ -130,9 +100,7 @@ impl Evaluator<'_> {
         };
         let mut pairs: Vec<(String, Value)> = Vec::with_capacity(rest.len() / 2);
         for pair in rest.chunks(2) {
-            let (Some(f), Some(i)) = (pair.first(), pair.get(1)) else {
-                return Err(CellError::Ref);
-            };
+            let (Some(f), Some(i)) = (pair.first(), pair.get(1)) else { return Err(CellError::Ref) };
             let field = self.scalar_arg(f)?.to_text()?;
             let item = self.scalar_arg(i)?;
             if pairs.iter().any(|(g, _)| same_text(g, &field)) {
@@ -143,30 +111,17 @@ impl Evaluator<'_> {
         // xljs: the report is asked of the book, which answers the cell of it that shows the
         // value; the value is the one the sheet shows, so the formula and the report cell always
         // agree.
-        let at = self
-            .pass
-            .book()
-            .pivot_data(area.sheet, area.range, &data_field, &pairs)?;
+        let at = self.pass.book().pivot_data(area.sheet, area.range, &data_field, &pairs)?;
         Ok(self.pass.book().value(area.sheet, at))
     }
 }
 
 /// xljs: [`crate::BookInfo::pivot_data`] of the model's workbook: the cell of the report at `range`
 /// of `sheet` that shows the value of `data_field` for the items of `pairs`.
-pub(crate) fn workbook_pivot_cell(
-    book: &Workbook,
-    sheet_index: usize,
-    range: RangeRef,
-    data_field: &str,
-    pairs: &[(String, Value)],
-) -> Result<CellRef, CellError> {
+pub(crate) fn workbook_pivot_cell(book: &Workbook, sheet_index: usize, range: RangeRef, data_field: &str, pairs: &[(String, Value)]) -> Result<CellRef, CellError> {
     {
         let sheet = book.sheet(sheet_index).ok_or(CellError::Ref)?;
-        let pt = sheet
-            .pivots
-            .iter()
-            .find(|p| p.last_range.is_some_and(|r| r.intersects(&range)))
-            .ok_or(CellError::Ref)?;
+        let pt = sheet.pivots.iter().find(|p| p.last_range.is_some_and(|r| r.intersects(&range))).ok_or(CellError::Ref)?;
         // A report filter field may be named when the report shows exactly that one item.
         let mut axis_pairs = Vec::with_capacity(pairs.len());
         for (field, item) in pairs {
@@ -174,11 +129,7 @@ pub(crate) fn workbook_pivot_cell(
                 axis_pairs.push((field.clone(), item.clone()));
                 continue;
             }
-            let filter = pt
-                .filters
-                .iter()
-                .find(|f| same_text(&f.source_col, field))
-                .ok_or(CellError::Ref)?;
+            let filter = pt.filters.iter().find(|f| same_text(&f.source_col, field)).ok_or(CellError::Ref)?;
             let shown = match filter.selected.as_deref() {
                 Some([one]) => item.to_text().is_ok_and(|t| same_text(&t, one)),
                 _ => false,
@@ -189,10 +140,7 @@ pub(crate) fn workbook_pivot_cell(
         }
         let cell = find(&pt.data_index, data_field, &axis_pairs).ok_or(CellError::Ref)?;
         let report = pt.last_range.ok_or(CellError::Ref)?;
-        let at = CellRef::new(
-            report.start.row.saturating_add(cell.row),
-            report.start.col.saturating_add(cell.col),
-        );
+        let at = CellRef::new(report.start.row.saturating_add(cell.row), report.start.col.saturating_add(cell.col));
         if !report.contains(at) {
             return Err(CellError::Ref);
         }

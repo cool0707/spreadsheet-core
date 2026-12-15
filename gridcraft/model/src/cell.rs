@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use crate::style::StyleId;
 use gridcraft_core::{RangeRef, Value};
 use gridcraft_formula::{Expr, Shift, shape};
+use crate::style::StyleId;
 
 /// A parsed formula. `text` is the canonical formula text without the leading `=`.
 // xljs: `PartialEq` is written out below (a shared tree is compared as the formula's own).
@@ -34,30 +34,12 @@ impl Formula {
     pub fn new(text: &str) -> Formula {
         let body = text.strip_prefix('=').unwrap_or(text);
         match gridcraft_formula::parse(body) {
-            Ok(e) => Formula {
-                text: gridcraft_formula::print(&e),
-                expr: Some(Arc::new(e)),
-                shift: Shift::NONE,
-                array: None,
-                dynamic: false,
-            },
-            Err(_) => Formula {
-                text: body.to_string(),
-                expr: None,
-                shift: Shift::NONE,
-                array: None,
-                dynamic: false,
-            },
+            Ok(e) => Formula { text: gridcraft_formula::print(&e), expr: Some(Arc::new(e)), shift: Shift::NONE, array: None, dynamic: false },
+            Err(_) => Formula { text: body.to_string(), expr: None, shift: Shift::NONE, array: None, dynamic: false },
         }
     }
     pub fn from_expr(e: Expr) -> Formula {
-        Formula {
-            text: gridcraft_formula::print(&e),
-            expr: Some(Arc::new(e)),
-            shift: Shift::NONE,
-            array: None,
-            dynamic: false,
-        }
+        Formula { text: gridcraft_formula::print(&e), expr: Some(Arc::new(e)), shift: Shift::NONE, array: None, dynamic: false }
     }
     /// xljs: the tree as it is held, with the shift that makes it this formula's: nothing is
     /// copied. The evaluator and the collection of precedents read it so. `None`: the text did
@@ -65,18 +47,13 @@ impl Formula {
     pub fn shared(&self) -> Option<(Arc<Expr>, Shift)> {
         match &self.expr {
             Some(e) => Some((Arc::clone(e), self.shift)),
-            None => gridcraft_formula::parse(&self.text)
-                .ok()
-                .map(|e| (Arc::new(e), Shift::NONE)),
+            None => gridcraft_formula::parse(&self.text).ok().map(|e| (Arc::new(e), Shift::NONE)),
         }
     }
     /// The parsed expression, re-parsing when no tree is cached.
     pub fn expr(&self) -> Option<Expr> {
         // xljs: a shared tree is moved to this formula.
-        self.expr
-            .as_deref()
-            .map(|e| shape::moved(e, self.shift))
-            .or_else(|| gridcraft_formula::parse(&self.text).ok())
+        self.expr.as_deref().map(|e| shape::moved(e, self.shift)).or_else(|| gridcraft_formula::parse(&self.text).ok())
     }
     /// The parsed expression without copying it (re-parses when no tree is cached).
     pub fn expr_arc(&self) -> Option<Arc<Expr>> {
@@ -84,9 +61,7 @@ impl Formula {
         if !self.shift.is_none() {
             return self.expr().map(Arc::new);
         }
-        self.expr
-            .clone()
-            .or_else(|| gridcraft_formula::parse(&self.text).ok().map(Arc::new))
+        self.expr.clone().or_else(|| gridcraft_formula::parse(&self.text).ok().map(Arc::new))
     }
     /// Runs `f` on the parsed expression, borrowing the cached tree or, when none is cached,
     /// a freshly parsed one that is dropped afterwards. Unlike [`expr`](Self::expr) it never copies
@@ -127,26 +102,14 @@ pub struct Cell {
 
 impl Cell {
     pub fn value(v: Value) -> Cell {
-        Cell {
-            value: v,
-            formula: None,
-            style: StyleId::DEFAULT,
-        }
+        Cell { value: v, formula: None, style: StyleId::DEFAULT }
     }
     pub fn formula(f: Formula) -> Cell {
-        Cell {
-            value: Value::Empty,
-            formula: Some(Arc::new(f)),
-            style: StyleId::DEFAULT,
-        }
+        Cell { value: Value::Empty, formula: Some(Arc::new(f)), style: StyleId::DEFAULT }
     }
     /// A value cell with this style.
     pub fn styled(v: Value, style: StyleId) -> Cell {
-        Cell {
-            value: v,
-            formula: None,
-            style,
-        }
+        Cell { value: v, formula: None, style }
     }
     /// No value, no formula and the default style: storing it is pointless.
     pub fn is_blank(&self) -> bool {

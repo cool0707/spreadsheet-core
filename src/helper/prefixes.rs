@@ -6,8 +6,13 @@
 use std::borrow::Cow;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesEnd, BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesEnd,
+        BytesStart,
+        Event,
+    },
 };
 
 use crate::tree::WELL_KNOWN;
@@ -29,8 +34,8 @@ fn is_office_prefix(prefix: &[u8]) -> bool {
 /// default namespace), its name, and the prefix it is written with (empty:
 /// the default namespace).
 struct Binding {
-    read: Vec<u8>,
-    uri: Vec<u8>,
+    read:    Vec<u8>,
+    uri:     Vec<u8>,
     written: Vec<u8>,
 }
 

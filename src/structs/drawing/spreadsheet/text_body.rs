@@ -1,24 +1,35 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
-use super::super::{BodyProperties, ListStyle, Paragraph};
+use super::super::{
+    BodyProperties,
+    ListStyle,
+    Paragraph,
+};
 use crate::{
     reader::driver::xml_read_loop,
-    writer::driver::{write_end_tag, write_start_tag},
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct TextBody {
     body_properties: BodyProperties,
-    list_style: ListStyle,
-    paragraph: Vec<Paragraph>,
+    list_style:      ListStyle,
+    paragraph:       Vec<Paragraph>,
     /// Read from a file without `a:lstStyle`: it is written only if it has
     /// something. (A new one is written with it, as Excel does.)
-    no_list_style: bool,
+    no_list_style:   bool,
 }
 
 impl TextBody {

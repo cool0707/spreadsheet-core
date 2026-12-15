@@ -86,9 +86,18 @@ mod stomp;
 
 pub use self::{
     error::VbaError,
-    forms::{export_user_form, import_user_form, read_user_forms},
+    forms::{
+        export_user_form,
+        import_user_form,
+        read_user_forms,
+    },
     project_bin::{
-        BuiltProject, ProjectModule, VbaProject, build_project, read_project_bin, verify_modules,
+        BuiltProject,
+        ProjectModule,
+        VbaProject,
+        build_project,
+        read_project_bin,
+        verify_modules,
         write_project_bin,
     },
 };
@@ -130,9 +139,9 @@ pub enum ModuleKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VbaModule {
     /// Module name (a VBA identifier, at most 31 characters).
-    pub name: String,
+    pub name:   String,
     /// What kind of module this is.
-    pub kind: ModuleKind,
+    pub kind:   ModuleKind,
     /// Full module text as stored in the module stream, decoded to UTF-8,
     /// including leading `Attribute VB_...` lines.
     pub source: String,
@@ -142,16 +151,16 @@ pub struct VbaModule {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VbaProjectInfo {
     /// Project name (`PROJECTNAME`).
-    pub name: String,
+    pub name:            String,
     /// Windows code page of all MBCS text in the project.
-    pub codepage: u16,
+    pub codepage:        u16,
     /// The modules, in the order of the `dir` stream.
-    pub modules: Vec<VbaModule>,
+    pub modules:         Vec<VbaModule>,
     /// The project is protected: its `DPB` value carries a password, its
     /// `CMG` value says it is locked (by the user, the host or the editor),
     /// or one of the two cannot be decrypted (Office calls such a project
     /// "unviewable"). [`build_project`] refuses protected projects.
-    pub is_protected: bool,
+    pub is_protected:    bool,
     /// Modules whose stored source does not match their compiled p-code
     /// ("VBA stomping"). Best effort: only a mismatch between the p-code
     /// line table and the number of source lines is detected; empty when
@@ -170,12 +179,12 @@ pub struct VbaProjectInfo {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserForm {
     /// Name of the form (module name and name of the designer storage).
-    pub name: String,
+    pub name:     String,
     /// Code pane text of the form, without `Attribute` lines.
-    pub code: String,
+    pub code:     String,
     /// Designer streams, keyed by their path relative to the form storage
     /// (`"f"`, `"o"`, `"\u{1}CompObj"`, `"\u{3}VBFrame"`, `"i01/f"`, ...).
-    pub streams: BTreeMap<String, Vec<u8>>,
+    pub streams:  BTreeMap<String, Vec<u8>>,
     /// Storages below (and including, as `""`) the form storage with their
     /// CLSID in wire byte order.
     pub storages: BTreeMap<String, [u8; 16]>,
@@ -198,24 +207,24 @@ pub struct ProjectEdit {
     /// Modules to create or replace (standard, class, document; the code
     /// of an *existing* form may be replaced too). `source` is the full
     /// module text including `Attribute` lines.
-    pub upsert: Vec<VbaModule>,
+    pub upsert:         Vec<VbaModule>,
     /// Names of standard or class modules to delete (never documents or
     /// forms). Names that do not exist are ignored.
-    pub remove: Vec<String>,
+    pub remove:         Vec<String>,
     /// Modules to rename, `(old, new)`: a document module whose sheet got
     /// another code name. Names that do not exist are ignored.
-    pub rename: Vec<(String, String)>,
+    pub rename:         Vec<(String, String)>,
     /// When set, document modules whose name is not listed are deleted (the
     /// modules of sheets that were removed from the workbook).
     pub keep_documents: Option<Vec<String>>,
     /// Code page to store the project in. `None` keeps the existing one (a
     /// new project uses 932). Changing it re-encodes every module.
-    pub codepage: Option<u16>,
+    pub codepage:       Option<u16>,
     /// New project name; `None` keeps the existing one (`VBAProject` for a
     /// new project).
-    pub project_name: Option<String>,
+    pub project_name:   Option<String>,
     /// User forms to create or replace (code and designer storage).
-    pub forms: Vec<UserForm>,
+    pub forms:          Vec<UserForm>,
 }
 
 /// What a document module belongs to; it decides the `VB_Base` attribute of
@@ -236,5 +245,5 @@ pub struct DocumentSpec {
     /// Code name of the workbook or sheet.
     pub code_name: String,
     /// What the code name belongs to.
-    pub kind: DocumentKind,
+    pub kind:      DocumentKind,
 }

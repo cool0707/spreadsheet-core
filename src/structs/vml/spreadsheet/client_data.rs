@@ -3,30 +3,46 @@ use std::io::Cursor;
 use quick_xml::Writer;
 
 use super::{
-    Anchor, AutoFill, AutoSizePicture, ClipboardFormat, CommentColumnTarget, CommentRowTarget,
-    MoveWithCells, ObjectValues, ResizeWithCells, Visible,
+    Anchor,
+    AutoFill,
+    AutoSizePicture,
+    ClipboardFormat,
+    CommentColumnTarget,
+    CommentRowTarget,
+    MoveWithCells,
+    ObjectValues,
+    ResizeWithCells,
+    Visible,
 };
 use crate::{
     structs::EnumValue,
-    tree::{Node, Tree, Unknown, UnknownReader},
-    writer::driver::{write_end_tag, write_start_tag},
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+        UnknownReader,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct ClientData {
-    object_type: EnumValue<ObjectValues>,
-    move_with_cells: Option<MoveWithCells>,
-    resize_with_cells: Option<ResizeWithCells>,
-    anchor: Anchor,
-    auto_fill: Option<AutoFill>,
-    comment_row_target: Option<CommentRowTarget>,
+    object_type:           EnumValue<ObjectValues>,
+    move_with_cells:       Option<MoveWithCells>,
+    resize_with_cells:     Option<ResizeWithCells>,
+    anchor:                Anchor,
+    auto_fill:             Option<AutoFill>,
+    comment_row_target:    Option<CommentRowTarget>,
     comment_column_target: Option<CommentColumnTarget>,
-    visible: Option<Visible>,
-    clipboard_format: Option<ClipboardFormat>,
-    auto_size_picture: Option<AutoSizePicture>,
+    visible:               Option<Visible>,
+    clipboard_format:      Option<ClipboardFormat>,
+    auto_size_picture:     Option<AutoSizePicture>,
     /// The attributes and children it does not read (the alignment of the
     /// text of a note, what a control has...).
-    unknown: Unknown,
+    unknown:               Unknown,
 }
 
 impl ClientData {

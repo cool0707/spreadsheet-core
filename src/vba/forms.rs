@@ -3,11 +3,20 @@
 //! pair that `VBComponents.Import` of the VBA editor reads, and reading the
 //! pair that `VBComponent.Export` writes.
 
-use std::{collections::BTreeMap, fmt::Write};
+use std::{
+    collections::BTreeMap,
+    fmt::Write,
+};
 
 use super::{
-    FormFiles, ModuleKind, UserForm,
-    cfbio::{self, Node, Tree},
+    FormFiles,
+    ModuleKind,
+    UserForm,
+    cfbio::{
+        self,
+        Node,
+        Tree,
+    },
     codepage,
     error::VbaError,
     project_bin::VbaProject,

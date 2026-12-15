@@ -12,11 +12,17 @@
 
 use std::{
     collections::BTreeMap,
-    io::{Cursor, Read},
+    io::{
+        Cursor,
+        Read,
+    },
     path::Path,
 };
 
-use umya_spreadsheet::{reader, writer};
+use umya_spreadsheet::{
+    reader,
+    writer,
+};
 
 /// The workbooks of `tests/test_files`, by name.
 fn workbooks() -> Vec<(String, Vec<u8>)> {

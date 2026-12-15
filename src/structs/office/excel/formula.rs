@@ -1,9 +1,20 @@
 // xm:f
-use std::{io::Cursor, vec};
+use std::{
+    io::Cursor,
+    vec,
+};
 
-use quick_xml::{Reader, Writer, events::BytesStart};
+use quick_xml::{
+    Reader,
+    Writer,
+    events::BytesStart,
+};
 
-use crate::writer::driver::{write_end_tag, write_start_tag, write_text_node};
+use crate::writer::driver::{
+    write_end_tag,
+    write_start_tag,
+    write_text_node,
+};
 
 /// A formula of the extensions of 2010 (`xm:f`: `Sheet1!$A$1:$A$5`,
 /// `OFFSET(Sheet1!$A$1,0,0,5)`, a name).

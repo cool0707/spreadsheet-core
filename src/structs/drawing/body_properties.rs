@@ -2,18 +2,34 @@
 use std::io::Cursor;
 
 use quick_xml::{
-    Reader, Writer,
-    events::{BytesStart, Event},
+    Reader,
+    Writer,
+    events::{
+        BytesStart,
+        Event,
+    },
 };
 
 use super::{
-    super::{BooleanValue, EnumValue, Int32Value},
-    AdjustValueList, ShapeAutoFit, TextWrappingValues,
+    super::{
+        BooleanValue,
+        EnumValue,
+        Int32Value,
+    },
+    AdjustValueList,
+    ShapeAutoFit,
+    TextWrappingValues,
 };
 use crate::{
     StringValue,
-    reader::driver::{get_attribute_value, xml_read_loop},
-    writer::driver::{write_end_tag, write_start_tag},
+    reader::driver::{
+        get_attribute_value,
+        xml_read_loop,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 /// Attributes as read: (name, value).
@@ -21,25 +37,25 @@ type Attributes = Vec<(Box<str>, Box<str>)>;
 
 #[derive(Clone, Default, Debug)]
 pub struct BodyProperties {
-    vert_overflow: StringValue,
-    horz_overflow: StringValue,
-    rtl_col: StringValue,
-    anchor: StringValue,
-    wrap: EnumValue<TextWrappingValues>,
-    rotation: Int32Value,
-    left_inset: Int32Value,
-    top_inset: Int32Value,
-    right_inset: Int32Value,
-    bottom_inset: Int32Value,
+    vert_overflow:         StringValue,
+    horz_overflow:         StringValue,
+    rtl_col:               StringValue,
+    anchor:                StringValue,
+    wrap:                  EnumValue<TextWrappingValues>,
+    rotation:              Int32Value,
+    left_inset:            Int32Value,
+    top_inset:             Int32Value,
+    right_inset:           Int32Value,
+    bottom_inset:          Int32Value,
     use_paragraph_spacing: BooleanValue,
-    shape_auto_fit: Option<ShapeAutoFit>,
+    shape_auto_fit:        Option<ShapeAutoFit>,
     /// `a:prstTxWarp` (the warp of WordArt): the preset and its adjust values.
-    preset_text_warp: Option<(Box<str>, AdjustValueList)>,
+    preset_text_warp:      Option<(Box<str>, AdjustValueList)>,
     /// `a:noAutofit` / `a:normAutofit` (with its attributes), as read.
-    other_auto_fit: Option<(Box<str>, Attributes)>,
+    other_auto_fit:        Option<(Box<str>, Attributes)>,
     /// The children not modelled above (`a:scene3d`, `a:sp3d`, `a:flatTx`,
     /// `a:extLst`), as read.
-    unknown: crate::tree::Unknown,
+    unknown:               crate::tree::Unknown,
 }
 
 impl BodyProperties {

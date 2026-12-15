@@ -6,13 +6,22 @@
 use std::{
     collections::hash_map::RandomState,
     fmt::Write,
-    hash::{BuildHasher, Hasher},
-    sync::atomic::{AtomicU64, Ordering},
+    hash::{
+        BuildHasher,
+        Hasher,
+    },
+    sync::atomic::{
+        AtomicU64,
+        Ordering,
+    },
 };
 
 // `web_time`: the browser's clock on wasm32, where `std::time::SystemTime::now`
 // panics.
-use web_time::{SystemTime, UNIX_EPOCH};
+use web_time::{
+    SystemTime,
+    UNIX_EPOCH,
+};
 
 /// Encryption version mandated by the specification.
 const VERSION: u8 = 2;
@@ -133,12 +142,12 @@ pub(crate) struct Protection {
     /// `CMG` bit 1: the host application protects the project.
     pub host_protected: bool,
     /// `CMG` bit 2: the VBA editor protects the project.
-    pub vbe_protected: bool,
+    pub vbe_protected:  bool,
     /// `DPB` holds a password (hash or legacy plain text).
-    pub has_password: bool,
+    pub has_password:   bool,
     /// `CMG` or `DPB` is present but cannot be decrypted. Office reports
     /// such a project as unviewable, so it is treated as protected.
-    pub undecodable: bool,
+    pub undecodable:    bool,
 }
 
 impl Protection {

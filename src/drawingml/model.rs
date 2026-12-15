@@ -5,16 +5,29 @@
 //! The controls of a sheet are read so by
 //! [`controls_of`](super::controls::controls_of).
 
-use std::{borrow::Cow, collections::HashMap};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+};
 
 use crate::{
     helper::const_str::IMAGE_NS,
     structs::{
-        Workbook, Worksheet,
-        drawing::{ColorScheme, spreadsheet::HeldParts},
+        Workbook,
+        Worksheet,
+        drawing::{
+            ColorScheme,
+            spreadsheet::HeldParts,
+        },
     },
-    tree::{Element, Tree},
-    writer::{relationships::PartRelationships, xlsx::vml_drawing},
+    tree::{
+        Element,
+        Tree,
+    },
+    writer::{
+        relationships::PartRelationships,
+        xlsx::vml_drawing,
+    },
 };
 
 /// What the relationship ids in a tree of the model refer to, by id.
@@ -25,7 +38,7 @@ pub type Relationships<'a> = HashMap<String, Relationship<'a>>;
 pub struct Relationship<'a> {
     /// The type of the relationship (`.../relationships/image`).
     pub rel_type: String,
-    pub target: Target<'a>,
+    pub target:   Target<'a>,
 }
 
 /// What a relationship goes to.
@@ -44,9 +57,9 @@ pub struct RelatedPart<'a> {
     /// Its name: as read (`xl/diagrams/data1.xml`), or as the model will
     /// write it (`xl/media/image1.png`). Not that of a part of a file: two
     /// parts may have the same.
-    pub name: String,
+    pub name:          String,
     /// Its content as it will be written.
-    pub data: Cow<'a, [u8]>,
+    pub data:          Cow<'a, [u8]>,
     /// What its own relationship ids refer to.
     pub relationships: Relationships<'a>,
 }
@@ -55,8 +68,8 @@ impl RelatedPart<'_> {
     /// Without borrowing the model.
     fn into_owned(self) -> RelatedPart<'static> {
         RelatedPart {
-            name: self.name,
-            data: Cow::Owned(self.data.into_owned()),
+            name:          self.name,
+            data:          Cow::Owned(self.data.into_owned()),
             relationships: self
                 .relationships
                 .into_iter()
@@ -84,7 +97,7 @@ impl RelatedPart<'_> {
 #[derive(Clone, Debug)]
 pub struct TreeParts<'a> {
     /// Read as [`Tree::read`] reads a part.
-    pub tree: Tree,
+    pub tree:          Tree,
     /// By the ids the tree names them (`r:embed`, `r:id`, `o:relid`...): each
     /// id is one relationship.
     pub relationships: Relationships<'a>,
@@ -99,8 +112,8 @@ impl Worksheet {
             .into_iter()
             .find(|m| m.image_name() == name)?;
         Some(RelatedPart {
-            name: format!("xl/media/{name}"),
-            data: Cow::Borrowed(media.image_data()),
+            name:          format!("xl/media/{name}"),
+            data:          Cow::Borrowed(media.image_data()),
             relationships: HashMap::new(),
         })
     }
@@ -158,7 +171,7 @@ impl Worksheet {
         let renamed = drawing.add_part_relationships(&mut rels, &mut held).ok()?;
         drawing.write_to(&mut writer, &mut rels, &renamed);
         Some(TreeParts {
-            tree: Tree::read(&writer.into_inner().into_inner())?,
+            tree:          Tree::read(&writer.into_inner().into_inner())?,
             relationships: self.related(&rels, &held),
         })
     }
@@ -181,7 +194,7 @@ impl Worksheet {
     pub fn vml_parts(&self) -> Option<TreeParts<'_>> {
         let (xml, rels) = vml_drawing::xml_with_relationships(self)?;
         Some(TreeParts {
-            tree: Tree::read_lenient(&xml)?,
+            tree:          Tree::read_lenient(&xml)?,
             relationships: self.related(&rels, &HeldParts::default()),
         })
     }
@@ -225,11 +238,11 @@ pub struct SheetDrawing {
     /// The parts referred to, by the names they have in the model (a
     /// picture's: `xl/media/image1.png`; a second part of the same name
     /// gets a number in front: `1/xl/media/image1.png`).
-    files: HashMap<String, Vec<u8>>,
+    files:   HashMap<String, Vec<u8>>,
     /// The relationships of the drawing (under [`SheetDrawing::DRAWING`])
     /// and of the parts: id -> (type, part).
-    rels: HashMap<String, HashMap<String, (String, String)>>,
-    theme: HashMap<String, String>,
+    rels:    HashMap<String, HashMap<String, (String, String)>>,
+    theme:   HashMap<String, String>,
 }
 
 impl SheetDrawing {

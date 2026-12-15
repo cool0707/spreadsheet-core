@@ -4,7 +4,11 @@
 //! anchored to the sheet, in a workbook; changed, written and
 //! read back.
 
-use std::io::{Cursor, Read, Write};
+use std::io::{
+    Cursor,
+    Read,
+    Write,
+};
 
 use umya_spreadsheet::{
     ObjectId,
@@ -13,7 +17,13 @@ use umya_spreadsheet::{
     structs::{
         Workbook,
         drawing::spreadsheet::{
-            EditAsValues, EditError, Effect, ObjectEdit, ObjectPlace, Order, Which,
+            EditAsValues,
+            EditError,
+            Effect,
+            ObjectEdit,
+            ObjectPlace,
+            Order,
+            Which,
         },
     },
     tree::Tree,
@@ -118,8 +128,8 @@ fn a_shape_is_moved_and_sized_over_cells() {
         place: Some(ObjectPlace::Cells {
             from_col: 2,
             from_row: 3,
-            to_col: 4,
-            to_row: 3,
+            to_col:   4,
+            to_row:   3,
         }),
         ..Default::default()
     };
@@ -141,11 +151,11 @@ fn a_shape_is_moved_keeping_its_size_or_proportion() {
     let mut book = book();
     let e = ObjectEdit {
         place: Some(ObjectPlace::At {
-            col: 0,
-            row: 0,
-            dx: 10.0,
-            dy: 5.0,
-            width: Some(64.0),
+            col:    0,
+            row:    0,
+            dx:     10.0,
+            dy:     5.0,
+            width:  Some(64.0),
             height: None,
         }),
         ..Default::default()
@@ -426,8 +436,8 @@ fn a_chart_is_moved_and_written_as_read() {
         place: Some(ObjectPlace::Cells {
             from_col: 0,
             from_row: 0,
-            to_col: 1,
-            to_row: 1,
+            to_col:   1,
+            to_row:   1,
         }),
         rename: Some("Chart".into()),
         ..Default::default()
@@ -456,11 +466,11 @@ fn an_object_anchored_to_the_sheet_is_moved_and_formatted() {
     let mut book = book();
     let e = ObjectEdit {
         place: Some(ObjectPlace::At {
-            col: 1,
-            row: 1,
-            dx: 0.0,
-            dy: 0.0,
-            width: None,
+            col:    1,
+            row:    1,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
             height: None,
         }),
         hidden: Some(true),
@@ -520,11 +530,11 @@ fn an_object_of_a_group_is_moved_and_its_groups_grow() {
     // out of the group, which is made larger to hold it.
     let e = ObjectEdit {
         place: Some(ObjectPlace::At {
-            col: 4,
-            row: 1,
-            dx: 0.0,
-            dy: 0.0,
-            width: Some(64.0),
+            col:    4,
+            row:    1,
+            dx:     0.0,
+            dy:     0.0,
+            width:  Some(64.0),
             height: Some(128.0),
         }),
         fill: Some(Some("0000FF".into())),
@@ -654,11 +664,11 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
     assert!(a.contains("<a:t>後</a:t>"), "{a}");
     let moved = ObjectEdit {
         place: Some(ObjectPlace::At {
-            col: 0,
-            row: 3,
-            dx: 0.0,
-            dy: 0.0,
-            width: None,
+            col:    0,
+            row:    3,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
             height: None,
         }),
         ..Default::default()
@@ -722,11 +732,11 @@ fn objects_anchored_to_the_sheet_with_relationships_are_formatted_and_moved() {
     // The picture of the group moved: the group grows.
     let moved = ObjectEdit {
         place: Some(ObjectPlace::At {
-            col: 0,
-            row: 8,
-            dx: 0.0,
-            dy: 0.0,
-            width: None,
+            col:    0,
+            row:    8,
+            dx:     0.0,
+            dy:     0.0,
+            width:  None,
             height: None,
         }),
         ..Default::default()
@@ -845,8 +855,8 @@ fn the_choice_and_the_fallback_are_changed_alike() {
         place: Some(ObjectPlace::Cells {
             from_col: 2,
             from_row: 3,
-            to_col: 4,
-            to_row: 3,
+            to_col:   4,
+            to_row:   3,
         }),
         text: Some("New".into()),
         rename: Some("Renamed".into()),
@@ -923,8 +933,8 @@ fn a_chart_moved_keeps_its_part_as_read_and_takes_another() {
         place: Some(ObjectPlace::Cells {
             from_col: 0,
             from_row: 0,
-            to_col: 1,
-            to_row: 1,
+            to_col:   1,
+            to_row:   1,
         }),
         ..Default::default()
     };

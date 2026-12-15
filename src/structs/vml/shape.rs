@@ -3,42 +3,62 @@ use std::io::Cursor;
 use quick_xml::Writer;
 
 use super::{
-    Fill, ImageData, Path, Shadow, Stroke, TextBox, office::InsetMarginValues,
+    Fill,
+    ImageData,
+    Path,
+    Shadow,
+    Stroke,
+    TextBox,
+    office::InsetMarginValues,
     spreadsheet::ClientData,
 };
 use crate::{
-    structs::{EnumValue, Int32Value, Relationships, StringValue, TrueFalseValue},
-    tree::{Node, Tree, Unknown, UnknownReader},
-    writer::driver::{write_end_tag, write_start_tag},
+    structs::{
+        EnumValue,
+        Int32Value,
+        Relationships,
+        StringValue,
+        TrueFalseValue,
+    },
+    tree::{
+        Node,
+        Tree,
+        Unknown,
+        UnknownReader,
+    },
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
 pub struct Shape {
-    style: StringValue,
-    r_type: StringValue,
-    filled: TrueFalseValue,
-    fill_color: StringValue,
-    stroked: TrueFalseValue,
-    stroke_color: StringValue,
-    stroke_weight: StringValue,
-    inset_mode: EnumValue<InsetMarginValues>,
-    fill: Option<Box<Fill>>,
-    image_data: Option<Box<ImageData>>,
-    stroke: Option<Box<Stroke>>,
-    shadow: Option<Box<Shadow>>,
-    path: Option<Box<Path>>,
-    text_box: Option<Box<TextBox>>,
-    client_data: ClientData,
+    style:           StringValue,
+    r_type:          StringValue,
+    filled:          TrueFalseValue,
+    fill_color:      StringValue,
+    stroked:         TrueFalseValue,
+    stroke_color:    StringValue,
+    stroke_weight:   StringValue,
+    inset_mode:      EnumValue<InsetMarginValues>,
+    fill:            Option<Box<Fill>>,
+    image_data:      Option<Box<ImageData>>,
+    stroke:          Option<Box<Stroke>>,
+    shadow:          Option<Box<Shadow>>,
+    path:            Option<Box<Path>>,
+    text_box:        Option<Box<TextBox>>,
+    client_data:     ClientData,
     optional_number: Int32Value,
     coordinate_size: StringValue,
     /// Its number as read (4097 of `_x0000_s4097`): a frame of a note keeps
     /// it, which Excel names it by (`Comment 4`).
-    shape_id_read: Option<u32>,
+    shape_id_read:   Option<u32>,
     /// Whether it had its number in `o:spid` too.
-    has_spid: bool,
+    has_spid:        bool,
     /// The attributes and children it does not read (`o:allowincell`,
     /// `o:lock`...).
-    unknown: Unknown,
+    unknown:         Unknown,
 }
 
 /// The attributes of a shape the model reads (`id` and `o:spid`: its number,

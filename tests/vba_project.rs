@@ -3,12 +3,21 @@
 
 mod vba_support;
 
-use std::io::{Cursor, Write};
+use std::io::{
+    Cursor,
+    Write,
+};
 
 use umya_spreadsheet::{
     reader,
     vba::{
-        DocumentKind, DocumentSpec, ModuleKind, ProjectEdit, VbaError, VbaProject, build_project,
+        DocumentKind,
+        DocumentSpec,
+        ModuleKind,
+        ProjectEdit,
+        VbaError,
+        VbaProject,
+        build_project,
         write_project_bin,
     },
     writer,
@@ -106,11 +115,11 @@ fn new_project() -> Vec<u8> {
     let documents = [
         DocumentSpec {
             code_name: "ThisWorkbook".into(),
-            kind: DocumentKind::Workbook,
+            kind:      DocumentKind::Workbook,
         },
         DocumentSpec {
             code_name: "Sheet1".into(),
-            kind: DocumentKind::Worksheet,
+            kind:      DocumentKind::Worksheet,
         },
     ];
     let edit = ProjectEdit {
@@ -190,7 +199,10 @@ fn a_missing_module_stream_is_reported() {
 /// replaced: it was dropped, and Excel then took the macros for unsigned.
 #[test]
 fn the_signature_of_the_project_is_kept() {
-    use std::io::{Cursor, Read};
+    use std::io::{
+        Cursor,
+        Read,
+    };
     let path = "./tests/test_files/vba/rust_xlsxwriter_macro04_signed.xlsm";
     let original = std::fs::read(path).unwrap();
     let part = |file: &[u8], name: &str| -> Option<Vec<u8>> {

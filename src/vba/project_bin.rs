@@ -2,17 +2,45 @@
 
 // `web_time`: the browser's clock on wasm32, where `std::time::SystemTime::now`
 // panics.
-use web_time::{SystemTime, UNIX_EPOCH};
+use web_time::{
+    SystemTime,
+    UNIX_EPOCH,
+};
 
 use super::{
-    DocumentSpec, ModuleKind, ProjectEdit, UserForm, VbaModule, VbaProjectInfo,
-    cfbio::{self, Node, Tree},
-    codepage, compression,
-    crypto::{self, Protection},
-    dir::{self, DirModule, DirStream},
-    error::{VbaError, format_err},
-    project::{self, ProjectProperties, same_name},
-    source, stomp,
+    DocumentSpec,
+    ModuleKind,
+    ProjectEdit,
+    UserForm,
+    VbaModule,
+    VbaProjectInfo,
+    cfbio::{
+        self,
+        Node,
+        Tree,
+    },
+    codepage,
+    compression,
+    crypto::{
+        self,
+        Protection,
+    },
+    dir::{
+        self,
+        DirModule,
+        DirStream,
+    },
+    error::{
+        VbaError,
+        format_err,
+    },
+    project::{
+        self,
+        ProjectProperties,
+        same_name,
+    },
+    source,
+    stomp,
 };
 
 /// `_VBA_PROJECT` without a performance cache (\[MS-OVBA\] 2.3.4.1):
@@ -27,14 +55,14 @@ const DEFAULT_PROJECT_NAME: &str = "VBAProject";
 /// A module of a [`VbaProject`].
 #[derive(Clone, Debug)]
 pub struct ProjectModule {
-    pub(crate) kind: ModuleKind,
+    pub(crate) kind:       ModuleKind,
     /// Name of the stream inside the VBA storage, as stored.
-    pub(crate) stream: String,
+    pub(crate) stream:     String,
     /// Decompressed source in the project code page.
     pub(crate) raw_source: Vec<u8>,
     /// `raw_source` decoded to UTF-8.
-    pub(crate) source: String,
-    pub(crate) record: DirModule,
+    pub(crate) source:     String,
+    pub(crate) record:     DirModule,
 }
 
 impl ProjectModule {
@@ -65,14 +93,14 @@ impl ProjectModule {
 /// hand out, and what [`build_project`] rewrites.
 #[derive(Clone, Debug)]
 pub struct VbaProject {
-    pub(crate) tree: Tree,
+    pub(crate) tree:         Tree,
     /// Name of the VBA storage as stored (normally `VBA`).
-    pub(crate) vba_storage: String,
-    pub(crate) dir: DirStream,
+    pub(crate) vba_storage:  String,
+    pub(crate) dir:          DirStream,
     pub(crate) project_text: Option<String>,
-    pub(crate) protection: Protection,
-    pub(crate) modules: Vec<ProjectModule>,
-    pub(crate) stomped: Vec<String>,
+    pub(crate) protection:   Protection,
+    pub(crate) modules:      Vec<ProjectModule>,
+    pub(crate) stomped:      Vec<String>,
 }
 
 fn find_child<'a>(
@@ -265,18 +293,18 @@ impl VbaProject {
     #[must_use]
     pub fn info(&self) -> VbaProjectInfo {
         VbaProjectInfo {
-            name: self.dir.name.clone(),
-            codepage: self.dir.codepage,
-            modules: self
+            name:            self.dir.name.clone(),
+            codepage:        self.dir.codepage,
+            modules:         self
                 .modules
                 .iter()
                 .map(|m| VbaModule {
-                    name: m.record.name.clone(),
-                    kind: m.kind,
+                    name:   m.record.name.clone(),
+                    kind:   m.kind,
                     source: m.source.clone(),
                 })
                 .collect(),
-            is_protected: self.protection.is_protected(),
+            is_protected:    self.protection.is_protected(),
             stomped_modules: self.stomped.clone(),
         }
     }
@@ -323,16 +351,16 @@ pub fn read_project_bin(bin: &[u8]) -> Result<VbaProjectInfo, VbaError> {
 
 /// A module of the project that is about to be written.
 struct PlannedModule {
-    name: String,
-    kind: ModuleKind,
-    stream: String,
+    name:         String,
+    kind:         ModuleKind,
+    stream:       String,
     /// Source bytes in the target code page.
-    bytes: Vec<u8>,
-    docstring: String,
+    bytes:        Vec<u8>,
+    docstring:    String,
     help_context: u32,
-    procedural: bool,
-    readonly: bool,
-    private: bool,
+    procedural:   bool,
+    readonly:     bool,
+    private:      bool,
 }
 
 fn validate_module_name(name: &str) -> Result<(), VbaError> {
@@ -417,16 +445,16 @@ pub fn write_project_bin(
 #[derive(Clone, Debug)]
 pub struct BuiltProject {
     /// The new `vbaProject.bin`.
-    pub bytes: Vec<u8>,
+    pub bytes:             Vec<u8>,
     /// Every module of the new project with the text that was stored
     /// (after `Attribute` completion, CR LF normalisation and the round trip
     /// through the code page).
-    pub modules: Vec<VbaModule>,
+    pub modules:           Vec<VbaModule>,
     /// Modules that received trailing blank lines because their last chunk
     /// could not be stored otherwise: the format cannot store a final chunk
     /// that is both shorter than 4096 bytes and incompressible, so blank
     /// lines, which VBA ignores, fill it up.
-    pub padded: Vec<String>,
+    pub padded:            Vec<String>,
     /// User forms whose designer storage differs from the previous one
     /// (or is new).
     pub changed_designers: Vec<String>,
@@ -616,15 +644,15 @@ pub fn build_project(
                 let text = source::document_source(&doc.code_name, doc.kind);
                 let what = format!("source of module `{}`", doc.code_name);
                 let module = PlannedModule {
-                    name: doc.code_name.clone(),
-                    kind: ModuleKind::Document,
-                    stream: doc.code_name.clone(),
-                    bytes: codepage::encode(cp, &text, &what)?,
-                    docstring: String::new(),
+                    name:         doc.code_name.clone(),
+                    kind:         ModuleKind::Document,
+                    stream:       doc.code_name.clone(),
+                    bytes:        codepage::encode(cp, &text, &what)?,
+                    docstring:    String::new(),
                     help_context: 0,
-                    procedural: false,
-                    readonly: false,
-                    private: false,
+                    procedural:   false,
+                    readonly:     false,
+                    private:      false,
                 };
                 if loaded.is_none() {
                     // New project: documents first, in the given order.
@@ -705,15 +733,15 @@ pub fn build_project(
                 base,
             );
             modules.push(PlannedModule {
-                name: upsert.name.clone(),
-                kind: upsert.kind,
-                stream: upsert.name.clone(),
-                bytes: codepage::encode(cp, &text, &what)?,
-                docstring: String::new(),
+                name:         upsert.name.clone(),
+                kind:         upsert.kind,
+                stream:       upsert.name.clone(),
+                bytes:        codepage::encode(cp, &text, &what)?,
+                docstring:    String::new(),
                 help_context: 0,
-                procedural: upsert.kind == ModuleKind::Standard,
-                readonly: false,
-                private: false,
+                procedural:   upsert.kind == ModuleKind::Standard,
+                readonly:     false,
+                private:      false,
             });
             previous_source.push(None);
         }
@@ -788,15 +816,15 @@ pub fn build_project(
             }
             let text = user_form_header(&form.name) + &body;
             modules.push(PlannedModule {
-                name: form.name.clone(),
-                kind: ModuleKind::Form,
-                stream: form.name.clone(),
-                bytes: codepage::encode(cp, &text, &what)?,
-                docstring: String::new(),
+                name:         form.name.clone(),
+                kind:         ModuleKind::Form,
+                stream:       form.name.clone(),
+                bytes:        codepage::encode(cp, &text, &what)?,
+                docstring:    String::new(),
                 help_context: 0,
-                procedural: false,
-                readonly: false,
-                private: false,
+                procedural:   false,
+                readonly:     false,
+                private:      false,
             });
             previous_source.push(None);
         }
@@ -825,15 +853,15 @@ pub fn build_project(
     let records: Vec<DirModule> = modules
         .iter()
         .map(|m| DirModule {
-            name: m.name.clone(),
-            stream_name: m.stream.clone(),
+            name:             m.name.clone(),
+            stream_name:      m.stream.clone(),
             stream_name_mbcs: m.stream.clone(),
-            docstring: m.docstring.clone(),
-            offset: 0,
-            help_context: m.help_context,
-            procedural: m.procedural,
-            readonly: m.readonly,
-            private: m.private,
+            docstring:        m.docstring.clone(),
+            offset:           0,
+            help_context:     m.help_context,
+            procedural:       m.procedural,
+            readonly:         m.readonly,
+            private:          m.private,
         })
         .collect();
     let (mut dir_stream, mut references) = if let Some(project) = loaded {
@@ -999,8 +1027,8 @@ pub fn build_project(
             )));
         }
         built_modules.push(VbaModule {
-            name: module.name,
-            kind: module.kind,
+            name:   module.name,
+            kind:   module.kind,
             source: codepage::decode(cp, &stored)?,
         });
         tree.nodes
@@ -1052,11 +1080,11 @@ fn msforms_reference() -> Vec<dir::ReferencePart> {
                  Microsoft Forms 2.0 Object Library";
     vec![
         dir::ReferencePart::Name {
-            name: name.as_bytes().to_vec(),
+            name:    name.as_bytes().to_vec(),
             unicode: Some(codepage::utf16le(name)),
         },
         dir::ReferencePart::Registered {
-            libid: libid.as_bytes().to_vec(),
+            libid:     libid.as_bytes().to_vec(),
             reserved1: 0,
             reserved2: 0,
         },

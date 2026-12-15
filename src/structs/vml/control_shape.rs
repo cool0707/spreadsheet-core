@@ -10,8 +10,17 @@ use std::io::Cursor;
 use quick_xml::Writer;
 
 use crate::{
-    structs::{MediaObject, Relationships, ShapeId},
-    tree::{Context, Node, ReadOptions, Tree},
+    structs::{
+        MediaObject,
+        Relationships,
+        ShapeId,
+    },
+    tree::{
+        Context,
+        Node,
+        ReadOptions,
+        Tree,
+    },
 };
 
 /// The elements of `x:ClientData` that hold a formula: the cell the control
@@ -27,12 +36,12 @@ const FORMULAS: [&str; 5] = [
 #[derive(Clone, Debug, Default)]
 pub struct VmlControlShape {
     /// The `v:shape` as it was read.
-    tree: Tree,
+    tree:     Tree,
     /// Its number (`_x0000_s2049` → 2049).
     shape_id: ShapeId,
     /// The pictures it refers to (what Excel shows in place of an `ActiveX`
     /// control), each with the element whose `o:relid` names it.
-    images: Vec<(Node, MediaObject)>,
+    images:   Vec<(Node, MediaObject)>,
 }
 
 impl VmlControlShape {
@@ -415,7 +424,10 @@ impl VmlControlShape {
     /// The plain text of the text box `tb` as Excel reads it (see
     /// [`super::text`]): a line a paragraph (`div`), else all that is in it.
     fn plain(&self, tb: Node) -> String {
-        use super::text::{Piece, Reader};
+        use super::text::{
+            Piece,
+            Reader,
+        };
         let tree = &self.tree;
         let divs: Vec<Node> = tree
             .child_elements(tb)

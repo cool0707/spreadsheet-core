@@ -85,33 +85,19 @@ fn parse_xy(y: &Value, x: Option<&Value>) -> R<Xy> {
         Some(xv) => {
             let xa = as_array(xv);
             if xa.rows == ya.rows && xa.cols == ya.cols {
-                (
-                    xa.data
-                        .iter()
-                        .map(|v| strict_num(v).map(|f| vec![f]))
-                        .collect::<R<Vec<_>>>()?,
-                    1,
-                )
+                (xa.data.iter().map(|v| strict_num(v).map(|f| vec![f])).collect::<R<Vec<_>>>()?, 1)
             } else if !y_is_row && xa.rows == n {
                 check_regression_size(n, xa.cols)?;
                 let mut rows = Vec::with_capacity(n);
                 for r in 0..n {
-                    rows.push(
-                        (0..xa.cols)
-                            .map(|c| strict_num(xa.get(r, c).unwrap_or(&Value::Empty)))
-                            .collect::<R<Vec<_>>>()?,
-                    );
+                    rows.push((0..xa.cols).map(|c| strict_num(xa.get(r, c).unwrap_or(&Value::Empty))).collect::<R<Vec<_>>>()?);
                 }
                 (rows, xa.cols)
             } else if y_is_row && xa.cols == n {
                 check_regression_size(n, xa.rows)?;
                 let mut rows = Vec::with_capacity(n);
                 for c in 0..n {
-                    rows.push(
-                        (0..xa.rows)
-                            .map(|r| strict_num(xa.get(r, c).unwrap_or(&Value::Empty)))
-                            .collect::<R<Vec<_>>>()?,
-                    );
+                    rows.push((0..xa.rows).map(|r| strict_num(xa.get(r, c).unwrap_or(&Value::Empty))).collect::<R<Vec<_>>>()?);
                 }
                 (rows, xa.rows)
             } else {
@@ -119,14 +105,7 @@ fn parse_xy(y: &Value, x: Option<&Value>) -> R<Xy> {
             }
         }
     };
-    Ok(Xy {
-        y: yv,
-        x: xs,
-        k,
-        y_is_row,
-        y_rows: ya.rows,
-        y_cols: ya.cols,
-    })
+    Ok(Xy { y: yv, x: xs, k, y_is_row, y_rows: ya.rows, y_cols: ya.cols })
 }
 
 struct Fit {
@@ -202,11 +181,7 @@ fn qr_solve(mut cols: Vec<Vec<f64>>, mut y: Vec<f64>, xm: &[f64], constant: &[bo
             dropped[j] = true;
             continue;
         }
-        let sign = if tail.first().is_some_and(|t| *t < 0.0) {
-            -1.0
-        } else {
-            1.0
-        };
+        let sign = if tail.first().is_some_and(|t| *t < 0.0) { -1.0 } else { 1.0 };
         let mut v: Vec<f64> = tail.to_vec();
         if let Some(h) = v.first_mut() {
             *h += sign * alpha;
@@ -228,46 +203,21 @@ fn qr_solve(mut cols: Vec<Vec<f64>>, mut y: Vec<f64>, xm: &[f64], constant: &[bo
     for i in (0..r).rev() {
         let mut t = y.get(i).copied().unwrap_or(0.0);
         for jj in i + 1..r {
-            t -= r_cols
-                .get(jj)
-                .and_then(|rc| rc.get(i))
-                .copied()
-                .unwrap_or(0.0)
-                * c.get(jj).copied().unwrap_or(0.0);
+            t -= r_cols.get(jj).and_then(|rc| rc.get(i)).copied().unwrap_or(0.0) * c.get(jj).copied().unwrap_or(0.0);
         }
         if let Some(ci) = c.get_mut(i) {
-            *ci = t / r_cols
-                .get(i)
-                .and_then(|rc| rc.get(i))
-                .copied()
-                .unwrap_or(f64::NAN);
+            *ci = t / r_cols.get(i).and_then(|rc| rc.get(i)).copied().unwrap_or(f64::NAN);
         }
     }
-    let ssresid = y
-        .get(r..n)
-        .unwrap_or(&[])
-        .iter()
-        .map(|v| v * v)
-        .sum::<f64>();
+    let ssresid = y.get(r..n).unwrap_or(&[]).iter().map(|v| v * v).sum::<f64>();
     // R^-1 (upper triangular), row i of the inverse at rinv[i].
-    let rij = |i: usize, j: usize| {
-        r_cols
-            .get(j)
-            .and_then(|rc| rc.get(i))
-            .copied()
-            .unwrap_or(0.0)
-    };
+    let rij = |i: usize, j: usize| r_cols.get(j).and_then(|rc| rc.get(i)).copied().unwrap_or(0.0);
     let mut rinv = vec![vec![0.0; r]; r];
     for t in 0..r {
         for i in (0..=t).rev() {
             let mut v = if i == t { 1.0 } else { 0.0 };
             for jj in i + 1..=t {
-                v -= rij(i, jj)
-                    * rinv
-                        .get(jj)
-                        .and_then(|row| row.get(t))
-                        .copied()
-                        .unwrap_or(0.0);
+                v -= rij(i, jj) * rinv.get(jj).and_then(|row| row.get(t)).copied().unwrap_or(0.0);
             }
             if let Some(cell) = rinv.get_mut(i).and_then(|row| row.get_mut(t)) {
                 *cell = v / rij(i, i);
@@ -287,40 +237,20 @@ fn qr_solve(mut cols: Vec<Vec<f64>>, mut y: Vec<f64>, xm: &[f64], constant: &[bo
         }
     }
     // xm' (S R'R S)^-1 xm = |R^-T S^-1 xm|².
-    let w: Vec<f64> = kept
-        .iter()
-        .map(|&j| xm.get(j).copied().unwrap_or(0.0) / scale.get(j).copied().unwrap_or(1.0))
-        .collect();
+    let w: Vec<f64> = kept.iter().map(|&j| xm.get(j).copied().unwrap_or(0.0) / scale.get(j).copied().unwrap_or(1.0)).collect();
     let quad = (0..r)
         .map(|t| {
-            (0..=t)
-                .map(|i| {
-                    rinv.get(i)
-                        .and_then(|row| row.get(t))
-                        .copied()
-                        .unwrap_or(0.0)
-                        * w.get(i).copied().unwrap_or(0.0)
-                })
-                .sum::<f64>()
-                .powi(2)
+            (0..=t).map(|i| rinv.get(i).and_then(|row| row.get(t)).copied().unwrap_or(0.0) * w.get(i).copied().unwrap_or(0.0)).sum::<f64>().powi(2)
         })
         .sum::<f64>();
-    QrFit {
-        coef,
-        dropped,
-        ssresid,
-        diag,
-        quad,
-    }
+    QrFit { coef, dropped, ssresid, diag, quad }
 }
 
 /// Applies the Householder reflection `I - 2vv'` on rows `at..` of `x`.
 fn apply_reflector(at: usize, v: &[f64], x: &mut [f64]) {
     let Some(tail) = x.get_mut(at..) else { return };
     let dot: f64 = v.iter().zip(tail.iter()).map(|(a, b)| a * b).sum();
-    tail.iter_mut()
-        .zip(v)
-        .for_each(|(t, a)| *t -= 2.0 * dot * a);
+    tail.iter_mut().zip(v).for_each(|(t, a)| *t -= 2.0 * dot * a);
 }
 
 fn regress(y: &[f64], x: &[Vec<f64>], k: usize, constant: bool) -> R<Fit> {
@@ -331,32 +261,16 @@ fn regress(y: &[f64], x: &[Vec<f64>], k: usize, constant: bool) -> R<Fit> {
     check_regression_size(n, k)?;
     let nf = n as f64;
     let (xm, ym) = if constant {
-        let xm: Vec<f64> = (0..k)
-            .map(|j| {
-                x.iter()
-                    .map(|r| r.get(j).copied().unwrap_or(0.0))
-                    .sum::<f64>()
-                    / nf
-            })
-            .collect();
+        let xm: Vec<f64> = (0..k).map(|j| x.iter().map(|r| r.get(j).copied().unwrap_or(0.0)).sum::<f64>() / nf).collect();
         (xm, y.iter().sum::<f64>() / nf)
     } else {
         (vec![0.0; k], 0.0)
     };
     // (Centred) predictor columns and response.
-    let cols: Vec<Vec<f64>> = (0..k)
-        .map(|j| {
-            x.iter()
-                .map(|r| r.get(j).copied().unwrap_or(0.0) - xm.get(j).copied().unwrap_or(0.0))
-                .collect()
-        })
-        .collect();
+    let cols: Vec<Vec<f64>> =
+        (0..k).map(|j| x.iter().map(|r| r.get(j).copied().unwrap_or(0.0) - xm.get(j).copied().unwrap_or(0.0)).collect()).collect();
     let yc: Vec<f64> = y.iter().map(|v| v - ym).collect();
-    let sstot: f64 = if constant {
-        yc.iter().map(|v| v * v).sum()
-    } else {
-        y.iter().map(|v| v * v).sum()
-    };
+    let sstot: f64 = if constant { yc.iter().map(|v| v * v).sum() } else { y.iter().map(|v| v * v).sum() };
     // Only centring leaves rounding residue behind; without an intercept a constant column is data.
     // Constant means every raw value is the same double: distinct values, however close, vary.
     let constant_cols: Vec<bool> = (0..k)
@@ -366,31 +280,13 @@ fn regress(y: &[f64], x: &[Vec<f64>], k: usize, constant: bool) -> R<Fit> {
             constant && first.is_some_and(|f| col.all(|v| v == f))
         })
         .collect();
-    let QrFit {
-        coef,
-        dropped,
-        ssresid,
-        diag,
-        quad,
-    } = qr_solve(cols, yc, &xm, &constant_cols);
-    let b = if constant {
-        ym - coef.iter().zip(&xm).map(|(c, m)| c * m).sum::<f64>()
-    } else {
-        0.0
-    };
+    let QrFit { coef, dropped, ssresid, diag, quad } = qr_solve(cols, yc, &xm, &constant_cols);
+    let b = if constant { ym - coef.iter().zip(&xm).map(|(c, m)| c * m).sum::<f64>() } else { 0.0 };
     let used = dropped.iter().filter(|d| !**d).count() + usize::from(constant);
     let df = nf - used as f64;
     let ssreg = sstot - ssresid;
-    let r2 = if sstot == 0.0 {
-        Err(CellError::Num)
-    } else {
-        Ok(ssreg / sstot)
-    };
-    let sey2 = if df > 0.0 {
-        Ok(ssresid / df)
-    } else {
-        Err(CellError::Num)
-    };
+    let r2 = if sstot == 0.0 { Err(CellError::Num) } else { Ok(ssreg / sstot) };
+    let sey2 = if df > 0.0 { Ok(ssresid / df) } else { Err(CellError::Num) };
     let sey = sey2.map(f64::sqrt);
     let v1 = if constant { nf - df - 1.0 } else { nf - df };
     let f = match sey2 {
@@ -398,32 +294,10 @@ fn regress(y: &[f64], x: &[Vec<f64>], k: usize, constant: bool) -> R<Fit> {
         _ => Err(CellError::Num),
     };
     let s2 = sey2.unwrap_or(f64::NAN);
-    let se: Vec<f64> = (0..k)
-        .map(|i| {
-            if dropped.get(i).copied().unwrap_or(true) {
-                0.0
-            } else {
-                (diag.get(i).copied().unwrap_or(0.0) * s2).sqrt()
-            }
-        })
-        .collect();
-    let se_b = if constant {
-        Some((s2 * (1.0 / nf + quad)).sqrt())
-    } else {
-        None
-    };
-    Ok(Fit {
-        coef,
-        b,
-        se,
-        se_b,
-        r2,
-        sey,
-        f,
-        df,
-        ssreg,
-        ssresid,
-    })
+    let se: Vec<f64> =
+        (0..k).map(|i| if dropped.get(i).copied().unwrap_or(true) { 0.0 } else { (diag.get(i).copied().unwrap_or(0.0) * s2).sqrt() }).collect();
+    let se_b = if constant { Some((s2 * (1.0 / nf + quad)).sqrt()) } else { None };
+    Ok(Fit { coef, b, se, se_b, r2, sey, f, df, ssreg, ssresid })
 }
 
 fn const_arg(a: &[Arg], i: usize) -> R<bool> {
@@ -431,11 +305,7 @@ fn const_arg(a: &[Arg], i: usize) -> R<bool> {
 }
 
 fn opt_value(a: &[Arg], i: usize) -> Option<&Value> {
-    if has(a, i) {
-        a.get(i).map(|x| &x.value)
-    } else {
-        None
-    }
+    if has(a, i) { a.get(i).map(|x| &x.value) } else { None }
 }
 
 pub(super) fn linest_impl(a: &[Arg], log: bool) -> R<Value> {
@@ -463,11 +333,8 @@ pub(super) fn linest_impl(a: &[Arg], log: bool) -> R<Value> {
             data.push(Value::number(*s));
         }
         data.push(fit.se_b.map(Value::number).unwrap_or(na.clone()));
-        let rows: [[Value; 2]; 3] = [
-            [rv(fit.r2), rv(fit.sey)],
-            [rv(fit.f), Value::number(fit.df)],
-            [Value::number(fit.ssreg), Value::number(fit.ssresid)],
-        ];
+        let rows: [[Value; 2]; 3] =
+            [[rv(fit.r2), rv(fit.sey)], [rv(fit.f), Value::number(fit.df)], [Value::number(fit.ssreg), Value::number(fit.ssresid)]];
         for [p, q] in rows {
             data.push(p);
             if cols > 1 {
@@ -504,27 +371,19 @@ pub(super) fn trend_impl(a: &[Arg], log: bool) -> R<Value> {
         Some(nv) => {
             let na = as_array(nv);
             if xy.k == 1 {
-                let data = na
-                    .data
-                    .iter()
-                    .map(|v| strict_num(v).map(|x| predict(&[x])))
-                    .collect::<R<Vec<_>>>()?;
+                let data = na.data.iter().map(|v| strict_num(v).map(|x| predict(&[x]))).collect::<R<Vec<_>>>()?;
                 array_val(na.rows, na.cols, data)
             } else if !xy.y_is_row && na.cols == xy.k {
                 let mut data = Vec::with_capacity(na.rows);
                 for r in 0..na.rows {
-                    let row = (0..na.cols)
-                        .map(|c| strict_num(na.get(r, c).unwrap_or(&Value::Empty)))
-                        .collect::<R<Vec<_>>>()?;
+                    let row = (0..na.cols).map(|c| strict_num(na.get(r, c).unwrap_or(&Value::Empty))).collect::<R<Vec<_>>>()?;
                     data.push(predict(&row));
                 }
                 array_val(na.rows, 1, data)
             } else if xy.y_is_row && na.rows == xy.k {
                 let mut data = Vec::with_capacity(na.cols);
                 for c in 0..na.cols {
-                    let row = (0..na.rows)
-                        .map(|r| strict_num(na.get(r, c).unwrap_or(&Value::Empty)))
-                        .collect::<R<Vec<_>>>()?;
+                    let row = (0..na.rows).map(|r| strict_num(na.get(r, c).unwrap_or(&Value::Empty))).collect::<R<Vec<_>>>()?;
                     data.push(predict(&row));
                 }
                 array_val(1, na.cols, data)

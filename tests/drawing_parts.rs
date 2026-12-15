@@ -3,17 +3,26 @@
 //! the file is read here, part by part.
 use std::{
     collections::HashMap,
-    io::{Cursor, Read},
+    io::{
+        Cursor,
+        Read,
+    },
 };
 
 use umya_spreadsheet::{
     Workbook,
     drawingml::{
-        model::{Relationships, Target},
+        model::{
+            Relationships,
+            Target,
+        },
         package::Package,
     },
     reader,
-    tree::{Element, Tree},
+    tree::{
+        Element,
+        Tree,
+    },
     writer,
 };
 
@@ -66,7 +75,10 @@ impl Files {
 
 /// The length of `data` and a hash of it.
 fn digest(data: &[u8]) -> String {
-    use std::hash::{Hash, Hasher};
+    use std::hash::{
+        Hash,
+        Hasher,
+    };
     let mut h = std::collections::hash_map::DefaultHasher::new();
     data.hash(&mut h);
     format!("{} {:016x}", data.len(), h.finish())
@@ -125,7 +137,10 @@ fn read(bytes: &[u8]) -> Workbook {
 /// of the workbook written.
 #[test]
 fn the_drawings_read_from_the_model_are_those_of_the_workbook_written() {
-    use umya_spreadsheet::drawingml::controls::{Control, controls_of};
+    use umya_spreadsheet::drawingml::controls::{
+        Control,
+        controls_of,
+    };
     let mut seen = 0;
     let mut related = 0;
     let mut pictures = 0;

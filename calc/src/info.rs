@@ -7,24 +7,16 @@ use std::borrow::Cow;
 use gridcraft_calc::{BookInfo, NameInfo, PhoneticInfo, PhoneticKind, PhoneticSpan, TableInfo};
 use gridcraft_core::{CellRef, DateSystem, RangeRef};
 use gridcraft_model::{CalcMode, CalcSettings};
-use umya_spreadsheet::{
-    AutoFilter, CalculateModeValues, DefinedName, PhoneticType, Protection, Range, Style, Table,
-    Workbook, Worksheet,
-};
+use umya_spreadsheet::{AutoFilter, CalculateModeValues, DefinedName, PhoneticType, Protection, Range, Style, Table, Workbook, Worksheet};
 
 use crate::value::coord;
 
 /// The range of the workbook as the engine's. `None`: a whole row or column, or nothing, which
 /// the engine's range has no form for.
 pub fn range_of(r: &Range) -> Option<RangeRef> {
-    let start = CellRef::new(
-        r.coordinate_start_row()?.num().checked_sub(1)?,
-        r.coordinate_start_col()?.num().checked_sub(1)?,
-    );
+    let start = CellRef::new(r.coordinate_start_row()?.num().checked_sub(1)?, r.coordinate_start_col()?.num().checked_sub(1)?);
     let end = match (r.coordinate_end_row(), r.coordinate_end_col()) {
-        (Some(row), Some(col)) => {
-            CellRef::new(row.num().checked_sub(1)?, col.num().checked_sub(1)?)
-        }
+        (Some(row), Some(col)) => CellRef::new(row.num().checked_sub(1)?, col.num().checked_sub(1)?),
         (None, None) => start,
         _ => return None,
     };
@@ -44,11 +36,7 @@ pub fn filters(f: &AutoFilter) -> bool {
 
 /// The name of a table as formulas use it.
 pub fn table_name(t: &Table) -> &str {
-    if t.display_name().is_empty() {
-        t.name()
-    } else {
-        t.display_name()
-    }
+    if t.display_name().is_empty() { t.name() } else { t.display_name() }
 }
 
 /// The whole table, header and totals rows included.
@@ -82,22 +70,16 @@ pub fn tables(ws: &Worksheet) -> impl Iterator<Item = (usize, &Table)> + '_ {
 /// filter while it filters, or a data row of a table whose filter does. Other rows were hidden
 /// by hand.
 pub fn filter_hides(ws: &Worksheet, row: u32) -> bool {
-    ws.auto_filter().is_some_and(|f| {
-        filters(f) && range_of(f.range()).is_some_and(|r| row > r.start.row && row <= r.end.row)
-    }) || tables(ws).any(|(_, t)| {
-        filters(t.auto_filter())
-            && table_info(0, 0, t)
-                .data_range()
-                .is_some_and(|r| row >= r.start.row && row <= r.end.row)
-    })
+    ws.auto_filter().is_some_and(|f| filters(f) && range_of(f.range()).is_some_and(|r| row > r.start.row && row <= r.end.row))
+        || tables(ws).any(|(_, t)| {
+            filters(t.auto_filter()) && table_info(0, 0, t).data_range().is_some_and(|r| row >= r.start.row && row <= r.end.row)
+        })
 }
 
 /// Whether a name of the workbook is one of Excel's own (the print area, the print titles...):
 /// those are not names to formulas.
 pub fn builtin_name(name: &str) -> bool {
-    name.as_bytes()
-        .get(..6)
-        .is_some_and(|head| head.eq_ignore_ascii_case(b"_xlnm."))
+    name.as_bytes().get(..6).is_some_and(|head| head.eq_ignore_ascii_case(b"_xlnm."))
 }
 
 /// The names of the workbook that formulas can use, in the order of the workbook, each with the
@@ -106,16 +88,10 @@ pub fn builtin_name(name: &str) -> bool {
 /// two of the workbook) that are the same are both here: the first is the one formulas see.
 pub fn names(book: &Workbook) -> impl Iterator<Item = (Option<usize>, &DefinedName)> + '_ {
     let sheets = book.sheet_count();
-    book.defined_names()
-        .iter()
-        .filter(|d| !d.name().is_empty() && !builtin_name(d.name()))
-        .map(move |d| {
-            let scope = d
-                .has_local_sheet_id()
-                .then(|| d.local_sheet_id() as usize)
-                .filter(|s| *s < sheets);
-            (scope, d)
-        })
+    book.defined_names().iter().filter(|d| !d.name().is_empty() && !builtin_name(d.name())).map(move |d| {
+        let scope = d.has_local_sheet_id().then(|| d.local_sheet_id() as usize).filter(|s| *s < sheets);
+        (scope, d)
+    })
 }
 
 /// The definition of a name as the engine parses it: without `_xlfn.` and the other prefixes of
@@ -149,8 +125,7 @@ pub fn style_at(ws: &Worksheet, c: CellRef) -> Option<&Style> {
     if let Some(row) = ws.row_dimension(c.row + 1) {
         return Some(row.style());
     }
-    ws.column_dimension_by_number(c.col + 1)
-        .map(|col| col.style())
+    ws.column_dimension_by_number(c.col + 1).map(|col| col.style())
 }
 
 /// The workbook without its cells: what [`BookInfo`] asks, answered from the workbook. Its own
@@ -167,10 +142,7 @@ impl<'a> Info<'a> {
 
     /// The number of the sheet called `name` (ASCII letters in either case).
     pub fn sheet_index(&self, name: &str) -> Option<usize> {
-        self.0
-            .sheet_collection()
-            .iter()
-            .position(|ws| ws.name().eq_ignore_ascii_case(name))
+        self.0.sheet_collection().iter().position(|ws| ws.name().eq_ignore_ascii_case(name))
     }
 
     pub fn sheet_name(&self, sheet: usize) -> Option<&'a str> {
@@ -179,11 +151,7 @@ impl<'a> Info<'a> {
 
     /// The name `name` as a formula of the sheet `sheet` sees it: the sheet's own, or else the
     /// workbook's; with the sheet it belongs to.
-    pub fn defined_name(
-        &self,
-        name: &str,
-        sheet: usize,
-    ) -> Option<(Option<usize>, &'a DefinedName)> {
+    pub fn defined_name(&self, name: &str, sheet: usize) -> Option<(Option<usize>, &'a DefinedName)> {
         let mut of_workbook = None;
         for (scope, d) in names(self.0) {
             if !d.name().eq_ignore_ascii_case(name) {
@@ -201,31 +169,20 @@ impl<'a> Info<'a> {
     /// The same as the engine reads it.
     pub fn name(&self, name: &str, sheet: usize) -> Option<NameInfo<'a>> {
         let (scope, d) = self.defined_name(name, sheet)?;
-        Some(NameInfo {
-            formula: Cow::Owned(name_formula(d)),
-            scope,
-        })
+        Some(NameInfo { formula: Cow::Owned(name_formula(d)), scope })
     }
 
     /// The table called `name` (ASCII letters in either case), the first of the first sheet that
     /// has one.
     pub fn table(&self, name: &str) -> Option<TableInfo> {
-        self.0
-            .sheet_collection()
-            .iter()
-            .enumerate()
-            .find_map(|(si, ws)| {
-                tables(ws)
-                    .find(|(_, t)| table_name(t).eq_ignore_ascii_case(name))
-                    .map(|(ti, t)| table_info(si, ti, t))
-            })
+        self.0.sheet_collection().iter().enumerate().find_map(|(si, ws)| {
+            tables(ws).find(|(_, t)| table_name(t).eq_ignore_ascii_case(name)).map(|(ti, t)| table_info(si, ti, t))
+        })
     }
 
     /// The table that holds the cell.
     pub fn table_at(&self, sheet: usize, c: CellRef) -> Option<TableInfo> {
-        tables(self.ws(sheet)?)
-            .find(|(_, t)| table_range(t).contains(c))
-            .map(|(ti, t)| table_info(sheet, ti, t))
+        tables(self.ws(sheet)?).find(|(_, t)| table_range(t).contains(c)).map(|(ti, t)| table_info(sheet, ti, t))
     }
 
     /// The table of the workbook an answer of [`Info::table`] or [`Info::table_at`] is of.
@@ -234,53 +191,35 @@ impl<'a> Info<'a> {
     }
 
     pub fn in_table(&self, sheet: usize, c: CellRef) -> bool {
-        self.ws(sheet)
-            .is_some_and(|ws| tables(ws).any(|(_, t)| table_range(t).contains(c)))
+        self.ws(sheet).is_some_and(|ws| tables(ws).any(|(_, t)| table_range(t).contains(c)))
     }
 
     pub fn merged_in(&self, sheet: usize, range: RangeRef) -> bool {
-        self.ws(sheet)
-            .is_some_and(|ws| merges(ws).any(|m| m.intersects(&range)))
+        self.ws(sheet).is_some_and(|ws| merges(ws).any(|m| m.intersects(&range)))
     }
 
     pub fn row_hidden(&self, sheet: usize, row: u32) -> bool {
-        self.ws(sheet).is_some_and(|ws| {
-            ws.row_dimension(row + 1)
-                .is_some_and(umya_spreadsheet::Row::hidden)
-        })
+        self.ws(sheet).is_some_and(|ws| ws.row_dimension(row + 1).is_some_and(umya_spreadsheet::Row::hidden))
     }
 
     pub fn col_hidden(&self, sheet: usize, col: u32) -> bool {
-        self.ws(sheet).is_some_and(|ws| {
-            ws.column_dimension_by_number(col + 1)
-                .is_some_and(|c| c.hidden())
-        })
+        self.ws(sheet).is_some_and(|ws| ws.column_dimension_by_number(col + 1).is_some_and(|c| c.hidden()))
     }
 
     /// Whether the row is hidden by a filter ([`filter_hides`]).
     pub fn row_filtered(&self, sheet: usize, row: u32) -> bool {
-        self.ws(sheet).is_some_and(|ws| {
-            ws.row_dimension(row + 1)
-                .is_some_and(umya_spreadsheet::Row::hidden)
-                && filter_hides(ws, row)
-        })
+        self.ws(sheet).is_some_and(|ws| ws.row_dimension(row + 1).is_some_and(umya_spreadsheet::Row::hidden) && filter_hides(ws, row))
     }
 
     /// The number format code of the cell ([`style_at`]); `General` without one, `""` for a sheet
     /// that does not exist.
     pub fn number_format(&self, sheet: usize, c: CellRef) -> &'a str {
         let Some(ws) = self.ws(sheet) else { return "" };
-        style_at(ws, c)
-            .and_then(|s| s.numbering_format())
-            .map_or("General", |f| f.format_code())
+        style_at(ws, c).and_then(|s| s.numbering_format()).map_or("General", |f| f.format_code())
     }
 
     pub fn date_system(&self) -> DateSystem {
-        if self.0.date1904() {
-            DateSystem::D1904
-        } else {
-            DateSystem::D1900
-        }
+        if self.0.date1904() { DateSystem::D1904 } else { DateSystem::D1900 }
     }
 
     /// How the workbook is calculated, from its calculation properties (`calcPr`): when
@@ -293,12 +232,7 @@ impl<'a> Info<'a> {
             CalculateModeValues::AutoNoTable => CalcMode::AutomaticExceptTables,
             CalculateModeValues::Manual => CalcMode::Manual,
         };
-        let mut calc = CalcSettings {
-            mode,
-            iterative: options.iterate(),
-            precision_as_displayed: !options.full_precision(),
-            ..Default::default()
-        };
+        let mut calc = CalcSettings { mode, iterative: options.iterate(), precision_as_displayed: !options.full_precision(), ..Default::default() };
         calc.set_max_iterations(options.iterate_count());
         calc.set_max_change(options.iterate_delta());
         calc
@@ -310,38 +244,22 @@ impl<'a> Info<'a> {
     pub fn column_width(&self, sheet: usize, col: u32) -> f64 {
         let font = self.0.font_metrics();
         match self.ws(sheet) {
-            Some(ws)
-                if ws
-                    .column_dimension_by_number(col + 1)
-                    .is_some_and(|c| c.hidden()) =>
-            {
-                0.0
-            }
+            Some(ws) if ws.column_dimension_by_number(col + 1).is_some_and(|c| c.hidden()) => 0.0,
             Some(ws) => ws.column_width(col + 1, font),
             None => font.column_width_of_px(font.default_width_px(0)),
         }
     }
 
     pub fn sheet_protected(&self, sheet: usize) -> bool {
-        self.ws(sheet)
-            .is_some_and(|ws| ws.sheet_protection().is_some_and(|p| p.sheet()))
+        self.ws(sheet).is_some_and(|ws| ws.sheet_protection().is_some_and(|p| p.sheet()))
     }
 
     pub fn cell_locked(&self, sheet: usize, c: CellRef) -> bool {
-        self.ws(sheet).is_some_and(|ws| {
-            style_at(ws, c)
-                .and_then(|s| s.protection())
-                .is_none_or(locked)
-        })
+        self.ws(sheet).is_some_and(|ws| style_at(ws, c).and_then(|s| s.protection()).is_none_or(locked))
     }
 
     pub fn formula_hidden(&self, sheet: usize, c: CellRef) -> bool {
-        self.ws(sheet).is_some_and(|ws| {
-            style_at(ws, c)
-                .and_then(|s| s.protection())
-                .cloned()
-                .is_some_and(|mut p| p.hidden())
-        })
+        self.ws(sheet).is_some_and(|ws| style_at(ws, c).and_then(|s| s.protection()).cloned().is_some_and(|mut p| p.hidden()))
     }
 
     /// The furigana of the cell, read from the cell: the readings its string has (`rPh`; none
@@ -352,25 +270,14 @@ impl<'a> Info<'a> {
     /// Excel 2021 shows them.
     pub fn phonetic(&self, sheet: usize, c: CellRef) -> Option<PhoneticInfo<'static>> {
         let ws = self.ws(sheet)?;
-        let text = ws
-            .cell_collection()
-            .get(coord(c))
-            .map(|cell| cell.cell_value())
-            .filter(|v| !v.is_formula());
+        let text = ws.cell_collection().get(coord(c)).map(|cell| cell.cell_value()).filter(|v| !v.is_formula());
         let spans: Vec<PhoneticSpan<'static>> = text
             .map(|v| v.phonetic_runs())
             .unwrap_or_default()
             .into_iter()
-            .map(|(start, end, reading)| PhoneticSpan {
-                start,
-                end,
-                reading: Cow::Owned(reading),
-            })
+            .map(|(start, end, reading)| PhoneticSpan { start, end, reading: Cow::Owned(reading) })
             .collect();
-        if spans.is_empty()
-            && text.and_then(|v| v.phonetic_properties()).is_none()
-            && ws.phonetic_properties().is_none()
-        {
+        if spans.is_empty() && text.and_then(|v| v.phonetic_properties()).is_none() && ws.phonetic_properties().is_none() {
             return None;
         }
         let shown = match text {
@@ -387,10 +294,7 @@ impl<'a> Info<'a> {
     }
 
     pub fn table_column(&self, table: &TableInfo, name: &str) -> Option<usize> {
-        self.table_of(table)?
-            .columns()
-            .iter()
-            .position(|c| c.name().eq_ignore_ascii_case(name))
+        self.table_of(table)?.columns().iter().position(|c| c.name().eq_ignore_ascii_case(name))
     }
 }
 
@@ -405,9 +309,7 @@ macro_rules! book_info {
             self.info().sheet_index(name)
         }
         fn sheet_name(&self, sheet: usize) -> Option<std::borrow::Cow<'_, str>> {
-            self.info()
-                .sheet_name(sheet)
-                .map(std::borrow::Cow::Borrowed)
+            self.info().sheet_name(sheet).map(std::borrow::Cow::Borrowed)
         }
         #[inline]
         fn date_system(&self) -> gridcraft_core::DateSystem {
@@ -422,11 +324,7 @@ macro_rules! book_info {
         fn table(&self, name: &str) -> Option<gridcraft_calc::TableInfo> {
             self.info().table(name)
         }
-        fn table_at(
-            &self,
-            sheet: usize,
-            c: gridcraft_core::CellRef,
-        ) -> Option<gridcraft_calc::TableInfo> {
+        fn table_at(&self, sheet: usize, c: gridcraft_core::CellRef) -> Option<gridcraft_calc::TableInfo> {
             self.info().table_at(sheet, c)
         }
         fn table_column(&self, table: &gridcraft_calc::TableInfo, name: &str) -> Option<usize> {
@@ -452,11 +350,7 @@ macro_rules! book_info {
         fn sheet_protected(&self, sheet: usize) -> bool {
             self.info().sheet_protected(sheet)
         }
-        fn number_format(
-            &self,
-            sheet: usize,
-            c: gridcraft_core::CellRef,
-        ) -> std::borrow::Cow<'_, str> {
+        fn number_format(&self, sheet: usize, c: gridcraft_core::CellRef) -> std::borrow::Cow<'_, str> {
             std::borrow::Cow::Borrowed(self.info().number_format(sheet, c))
         }
         fn cell_locked(&self, sheet: usize, c: gridcraft_core::CellRef) -> bool {
@@ -465,11 +359,7 @@ macro_rules! book_info {
         fn formula_hidden(&self, sheet: usize, c: gridcraft_core::CellRef) -> bool {
             self.info().formula_hidden(sheet, c)
         }
-        fn phonetic(
-            &self,
-            sheet: usize,
-            c: gridcraft_core::CellRef,
-        ) -> Option<gridcraft_calc::PhoneticInfo<'_>> {
+        fn phonetic(&self, sheet: usize, c: gridcraft_core::CellRef) -> Option<gridcraft_calc::PhoneticInfo<'_>> {
             self.info().phonetic(sheet, c)
         }
     };
