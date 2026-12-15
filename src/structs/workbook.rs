@@ -12,6 +12,7 @@ use crate::{
         RichData,
         CellValue,
         DefinedName,
+        Font,
         Properties,
         Stylesheet,
         WorkbookProtection,
@@ -430,6 +431,23 @@ impl Workbook {
     /// `Style::set_format_id` takes).
     pub fn hyperlink_style(&mut self) -> u32 {
         self.stylesheet.hyperlink_style()
+    }
+
+    /// The font of the number `id` among the fonts of the stylesheet (a
+    /// `fontId`: `PhoneticProperties::font_id`, the font Excel draws
+    /// furigana in), the first as the Normal style's font is set. None when
+    /// the stylesheet has no such font.
+    #[must_use]
+    pub fn font_by_id(&self, id: u32) -> Option<Font> {
+        self.stylesheet.font_by_id(id)
+    }
+
+    /// The number of `font` among the fonts of the stylesheet (a `fontId`),
+    /// added when it has none like it, as Excel adds the font of
+    /// ふりがなの設定. (The first font, the Normal style's, is not given:
+    /// it changes with the Normal style.)
+    pub fn font_id_of(&mut self, font: &Font) -> u32 {
+        self.stylesheet.font_id_of(font)
     }
 
     /// (This method is crate only.)

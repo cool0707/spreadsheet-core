@@ -124,6 +124,28 @@ impl Stylesheet {
         self.fonts.font().first().map_or("", |f| f.scheme())
     }
 
+    /// The font of the number `id` of the stylesheet (a `fontId`, as
+    /// `phoneticPr` gives the font of furigana), the first one as the Normal
+    /// style's font is set.
+    pub(crate) fn font_by_id(&self, id: u32) -> Option<super::Font> {
+        let mut font = self.fonts.font().get(id as usize)?.clone();
+        if let (0, Some((name, size))) = (id, &self.default_font) {
+            font.set_name(name.to_string()).set_size(*size);
+        }
+        Some(font)
+    }
+
+    /// The number of `font` in the stylesheet (a `fontId`), added when it has
+    /// none like it.
+    pub(crate) fn font_id_of(&mut self, font: &super::Font) -> u32 {
+        if let Some(id) = (1..self.fonts.font().len()).find(|i| self.fonts.font()[*i] == *font) {
+            return u32::try_from(id).unwrap_or(u32::MAX);
+        }
+        let id = u32::try_from(self.fonts.font().len()).unwrap_or(u32::MAX);
+        self.fonts.set_font(font.clone());
+        id
+    }
+
     pub(crate) fn set_default_font(&mut self, name: &str, size: f64) {
         self.default_font = Some((name.into(), size));
     }
