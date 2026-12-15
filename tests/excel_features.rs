@@ -345,6 +345,80 @@ fn furigana_can_be_set_and_read() {
     );
 }
 
+/// The font of furigana (ふりがなの設定's font): a font of the stylesheet,
+/// by its number (`phoneticPr fontId`), added when there is none like it.
+#[test]
+fn the_font_of_furigana_is_a_font_of_the_stylesheet() {
+    let mut book = umya_spreadsheet::new_file();
+    let first = book.font_by_id(0).unwrap();
+    assert!(book.font_by_id(1_000).is_none());
+    // The second font is the default furigana's (`fontId="1"`), as in Excel's
+    // workbooks.
+    let mut furigana = first.clone();
+    furigana.set_size(6.0);
+    let default = book.font_id_of(&furigana);
+    let mut font = first.clone();
+    font.set_name("ＭＳ 明朝").set_size(8.0).set_bold(true);
+    let id = book.font_id_of(&font);
+    assert!(id > default && default >= 1);
+    // The same font again: the same number.
+    assert_eq!(book.font_id_of(&font), id);
+    assert_eq!(book.font_by_id(id).unwrap(), font);
+    let sheet = book.sheet_mut(0).unwrap();
+    sheet.cell_mut("A1").set_value("東京");
+    let mut props = umya_spreadsheet::PhoneticProperties::default();
+    props.set_font_id(id);
+    sheet
+        .cell_mut("A1")
+        .cell_value_mut()
+        .set_phonetic_runs(&[(0, 2, "トウキョウ".to_string())], None);
+    sheet
+        .cell_mut("A1")
+        .cell_value_mut()
+        .set_phonetic_properties(Some(&props));
+
+    let bytes = write(&book);
+    let p = parts(&bytes);
+    assert!(
+        p["xl/sharedStrings.xml"].contains(&format!("<phoneticPr fontId=\"{id}\"/>")),
+        "{}",
+        p["xl/sharedStrings.xml"]
+    );
+    assert!(p["xl/styles.xml"].contains("ＭＳ 明朝"));
+    let book = read(&bytes);
+    let props = book
+        .sheet(0)
+        .unwrap()
+        .cell("A1")
+        .unwrap()
+        .cell_value()
+        .phonetic_properties()
+        .unwrap();
+    let font = book.font_by_id(props.font_id()).unwrap();
+    assert_eq!(
+        (font.name(), font.size(), font.bold()),
+        ("ＭＳ 明朝", 8.0, true)
+    );
+
+    // A text without readings keeps a font of its own too.
+    let mut book = book;
+    let sheet = book.sheet_mut(0).unwrap();
+    sheet.cell_mut("A2").set_value("大阪");
+    sheet
+        .cell_mut("A2")
+        .cell_value_mut()
+        .set_phonetic_properties(Some(&props));
+    let book = read(&write(&book));
+    let a2 = book
+        .sheet(0)
+        .unwrap()
+        .cell("A2")
+        .unwrap()
+        .cell_value()
+        .phonetic_properties();
+    assert_eq!(a2.map(|p| p.font_id()), Some(id));
+}
+
 /// The ActiveX controls of a sheet (`xl/activeX`, the `control` of the
 /// sheet's `controls`) were dropped while the sheet kept referring to them:
 /// the `r:id` of the control pointed at no relationship.
