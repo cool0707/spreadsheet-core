@@ -140,8 +140,9 @@ impl Sizes {
                 out.insert(r.row_num(), fonts.of(f).row_height);
             }
         }
-        // (The cells come by rows: the tallest of a row is looked up in the map once, not for
-        // each of its cells, which was most of what an edit of a cell of a large sheet took.)
+        // (The cells come by rows: the tallest of a row is looked up in the map
+        // once, not for each of its cells, which was most of what an edit of a
+        // cell of a large sheet took.)
         let mut tallest: Option<(u32, f64)> = None;
         let put = |out: &mut BTreeMap<u32, f64>, (row, pt): (u32, f64)| {
             let at = out.entry(row).or_insert(normal);
