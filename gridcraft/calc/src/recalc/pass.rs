@@ -368,6 +368,13 @@ impl<B: BookRead> BookPass<'_, B> {
         (self.suspend.is_none() && self.circular_reads == circular).then_some(data)
     }
 
+    /// Whether the pass calculates the formula at `k` (or has): one it does not holds its value
+    /// for the whole pass.
+    #[inline]
+    fn in_pass(&self, k: Key) -> bool {
+        self.pending.contains(&k) || self.results.contains_key(&k)
+    }
+
     /// xljs: the spilled values the book stores inside `range` (`BookRead::walk_spilled`), for a
     /// range read: the tests count the values it looks at in `spill_visits`.
     fn stored_spill_in(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(CellRef, &Value) -> bool) {
@@ -757,9 +764,13 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         // Sparse walk: only stored cells; formula cells that are (or were) dirty go
         // through `compute`, constants are copied straight from the store.
         let mut formulas: Vec<(usize, CellRef)> = Vec::new();
+        // (A formula the pass does not calculate holds its value, which the walk has at hand:
+        // not looked up again one by one, most cells of a range a formula reads being such when
+        // one cell changed. A spill of the pass over it is laid over the values below.)
+        let (pending, results) = (&self.pending, &self.results);
         book.walk(sheet, range, &mut |c, cell| {
             let i = (c.row - range.start.row) as usize * w + (c.col - range.start.col) as usize;
-            if cell.formula.is_some() {
+            if cell.formula.is_some() && (pending.contains(&(sheet, c)) || results.contains_key(&(sheet, c))) {
                 formulas.push((i, c));
             } else if let Some(slot) = out.get_mut(i) {
                 *slot = cell.value.clone();
@@ -894,8 +905,9 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         // Formula cells first, in row-major order like `range_values`: reading one
         // calculates it and the pass remembers the value, so
         // the walk below gets the same value again without this method holding any.
+        // (Those the pass calculates: the others hold their values.)
         book.walk(sheet, range, &mut |c, cell| {
-            if cell.formula.is_some() {
+            if cell.formula.is_some() && self.in_pass((sheet, c)) {
                 let _ = self.cell_value(sheet, c);
             }
             true
@@ -905,7 +917,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         if self.range_has_spill(sheet, range) {
             return false;
         }
-        book.walk(sheet, range, &mut |c, cell| if cell.formula.is_some() { f(&self.cell_value(sheet, c)) } else { f(cell.value) });
+        book.walk(sheet, range, &mut |c, cell| if cell.formula.is_some() && self.in_pass((sheet, c)) { f(&self.cell_value(sheet, c)) } else { f(cell.value) });
         true
     }
     fn range_nonempty_bounds(&mut self, sheet: usize, range: RangeRef) -> Option<Option<RangeRef>> {

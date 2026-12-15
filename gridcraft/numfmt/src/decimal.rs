@@ -21,6 +21,36 @@ pub(crate) fn decimal_digits(a: f64) -> ([u8; 15], i32) {
     if !a.is_finite() || a <= 0.0 {
         return (digits, 0);
     }
+    // The shortest decimal that reads back as `a`, when it has 15 digits or fewer, is `a` rounded
+    // to 15 digits: it is within half a unit of the double's last bit of `a` (a relative 1.2E-16),
+    // and the 15-digit decimals are more than a relative 1E-15 apart, so none is nearer and there
+    // is no tie. Most numbers of a sheet are such (integers, prices, what was typed), and the
+    // shortest digits take a fraction of the time the exact ones below do. (Not of a subnormal
+    // number, whose last bit is a larger part of it.)
+    let mut short = StackStr::default();
+    if a >= f64::MIN_POSITIVE && write!(short, "{a:e}").is_ok() {
+        let (mant, exp) = short.as_str().split_once('e').unwrap_or((short.as_str(), "0"));
+        if mant.len() <= 16 {
+            let mut n = 0;
+            for b in mant.bytes().filter(u8::is_ascii_digit) {
+                if let Some(slot) = digits.get_mut(n) {
+                    *slot = b - b'0';
+                }
+                n += 1;
+            }
+            if n <= 15
+                && let Ok(exp) = exp.parse()
+            {
+                return (digits, exp);
+            }
+        }
+    }
+    decimal_digits_exact(a)
+}
+
+/// [`decimal_digits`] from the exact value of the double.
+fn decimal_digits_exact(a: f64) -> ([u8; 15], i32) {
+    let mut digits = [0u8; 15];
     // 16 digits, rounded. Unless the 16th is a 5 it decides the 15th exactly (4 or less rounds
     // down, 6 or more up), so one format serves almost every number.
     let mut d16 = [0u8; 16];
@@ -304,6 +334,32 @@ fn significant(s: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shortest_digits_are_the_exact_ones_rounded() {
+        // (Numbers as sheets hold them: integers, decimals typed, and what sums and products
+        // of them give, whose shortest digits are often 16 or 17.)
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut numbers = vec![1.0, 0.1, 0.3, 0.1 + 0.2, 1e15, 999999999999999.0, 1e-7, 5e-324];
+        numbers.extend([1234567890123455.0, 123456789012345.5, 0.5, 1e300, 9.99999999999999e22]);
+        for _ in 0..20_000 {
+            let n = next();
+            let int = (n >> 20) as f64;
+            let scale = 10f64.powi((n % 19) as i32 - 9);
+            numbers.extend([int, int * scale, (n % 100_000) as f64 / 100.0, int / 3.0]);
+            numbers.push((n % 1000) as f64 * 1.08);
+            numbers.push(f64::from_bits(n >> 2));
+        }
+        for a in numbers {
+            assert_eq!(decimal_digits(a), decimal_digits_exact(a), "{a:e}");
+        }
+    }
 
     #[test]
     fn rounding() {
