@@ -25,6 +25,16 @@ pub struct CellValue {
     /// written back while the cell still has that text.
     pub(crate) phonetic:  Option<(Box<str>, Box<str>)>,
 }
+
+/// The furigana of a cell's text (its `rPh` and `phoneticPr`) with the text
+/// they are of, as [`CellValue::furigana`] takes them out of a cell and
+/// [`CellValue::set_furigana`] gives them to another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Furigana {
+    text: Box<str>,
+    raw:  Box<str>,
+}
+
 impl CellValue {
     #[inline]
     #[must_use]
@@ -388,6 +398,26 @@ impl CellValue {
         Some(crate::structs::PhoneticProperties::parse(tag))
     }
 
+    /// How the furigana of the text are shown, as Excel 2021 shows them
+    /// (`PHONETIC`, `Range.Phonetic`): as the text says (`phoneticPr`);
+    /// readings without a `phoneticPr` in half-width katakana, not aligned
+    /// (Excel writes them so when it saves them again); a text without
+    /// readings as its sheet says (`sheet`), else the default.
+    #[must_use]
+    pub fn phonetic_shown(&self, sheet: Option<&crate::structs::PhoneticProperties>) -> crate::structs::PhoneticProperties {
+        use crate::structs::{PhoneticAlignment, PhoneticProperties, PhoneticType};
+        if let Some(own) = self.phonetic_properties() {
+            return own;
+        }
+        if self.phonetic().is_some_and(|raw| raw.contains("<rPh")) {
+            let mut half = PhoneticProperties::default();
+            half.set_phonetic_type(PhoneticType::HalfwidthKatakana);
+            half.set_alignment(PhoneticAlignment::NoControl);
+            return half;
+        }
+        sheet.copied().unwrap_or_default()
+    }
+
     /// Sets how the furigana of the text are shown, keeping its furigana
     /// (`None`: the default, and no settings of its own when it has no
     /// furigana). A cell without text takes none.
@@ -438,6 +468,41 @@ impl CellValue {
         );
         raw.push_str(&props.to_xml());
         self.phonetic = Some((text.into(), raw.into()));
+        self
+    }
+
+    /// The furigana of the text and how they are shown, as they are, to give
+    /// a cell its text is moved or copied to ([`CellValue::set_furigana`]).
+    /// None when the cell has none.
+    #[must_use]
+    pub fn furigana(&self) -> Option<Furigana> {
+        let raw = self.phonetic()?;
+        let (text, _) = self.phonetic.as_ref()?;
+        Some(Furigana {
+            text: text.clone(),
+            raw:  raw.into(),
+        })
+    }
+
+    /// Gives the cell the furigana of another (a copy or a move, which Excel
+    /// makes with them): they are kept while the cell has the text they are
+    /// of. None removes them.
+    pub fn set_furigana(&mut self, value: Option<&Furigana>) -> &mut Self {
+        self.phonetic = value.map(|f| (f.text.clone(), f.raw.clone()));
+        self
+    }
+
+    /// A value written over the cell, as Excel 2021 writes one (`Value`,
+    /// `Formula`, typing): the readings of the old text go, even when the
+    /// text is the same; how they are shown (`phoneticPr`, `Phonetic.
+    /// CharacterType`) stays when the cell held text and gets text again
+    /// (`text`), and goes for a number, a formula or nothing.
+    pub fn forget_readings(&mut self, text: Option<&str>) -> &mut Self {
+        let kept = match text {
+            Some(t) if self.formula.is_none() => self.phonetic_properties().map(|p| (Box::<str>::from(t), p.to_xml().into())),
+            _ => None,
+        };
+        self.phonetic = kept;
         self
     }
 

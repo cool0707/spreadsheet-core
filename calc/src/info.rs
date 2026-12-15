@@ -277,17 +277,18 @@ impl<'a> Info<'a> {
             .into_iter()
             .map(|(start, end, reading)| PhoneticSpan { start, end, reading: Cow::Owned(reading) })
             .collect();
-        let own = text.and_then(|v| v.phonetic_properties());
-        let shown = if spans.is_empty() { own.or_else(|| ws.phonetic_properties().copied()) } else { own };
-        if spans.is_empty() && shown.is_none() {
+        if spans.is_empty() && text.and_then(|v| v.phonetic_properties()).is_none() && ws.phonetic_properties().is_none() {
             return None;
         }
-        let kind = match shown.map(|p| p.phonetic_type()) {
-            None => PhoneticKind::HalfwidthKatakana,
-            Some(PhoneticType::FullwidthKatakana) => PhoneticKind::FullwidthKatakana,
-            Some(PhoneticType::HalfwidthKatakana) => PhoneticKind::HalfwidthKatakana,
-            Some(PhoneticType::Hiragana) => PhoneticKind::Hiragana,
-            Some(PhoneticType::NoConversion) => PhoneticKind::NoConversion,
+        let shown = match text {
+            Some(v) => v.phonetic_shown(ws.phonetic_properties()),
+            None => ws.phonetic_properties().copied().unwrap_or_default(),
+        };
+        let kind = match shown.phonetic_type() {
+            PhoneticType::FullwidthKatakana => PhoneticKind::FullwidthKatakana,
+            PhoneticType::HalfwidthKatakana => PhoneticKind::HalfwidthKatakana,
+            PhoneticType::Hiragana => PhoneticKind::Hiragana,
+            PhoneticType::NoConversion => PhoneticKind::NoConversion,
         };
         Some(PhoneticInfo { spans, kind })
     }
