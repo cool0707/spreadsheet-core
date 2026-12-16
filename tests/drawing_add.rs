@@ -206,7 +206,7 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
 fn connectors_are_put_with_their_geometry_and_arrowheads() {
     let mut book = book();
     let d = book.sheet_mut(0).unwrap().worksheet_drawing_mut();
-    for (kind, _, _, _) in CONNECTORS {
+    for (kind, ..) in CONNECTORS {
         d.add_object(
             &sizes(),
             &AddObject {
@@ -294,14 +294,20 @@ fn freeforms_and_vertical_text_boxes_are_put_as_excel_draws_them() {
     );
     assert!(open.contains("<a:noFill/>"), "{open}");
     // 40 × 40 px from B2 (its own size).
-    assert!(open.contains("<a:ext cx=\"381000\" cy=\"381000\"/>"), "{open}");
+    assert!(
+        open.contains("<a:ext cx=\"381000\" cy=\"381000\"/>"),
+        "{open}"
+    );
     let closed = of("closed");
     assert_eq!(closed.matches("<a:cubicBezTo>").count(), 3, "{closed}");
     assert!(closed.contains("<a:close/></a:path>"), "{closed}");
     assert!(!closed.contains("<a:noFill/>"), "{closed}");
     let vertical = of("vertical");
     assert!(vertical.contains(r#"vert="eaVert""#), "{vertical}");
-    assert!(vertical.contains(r#"<xdr:cNvSpPr txBox="1"/>"#), "{vertical}");
+    assert!(
+        vertical.contains(r#"<xdr:cNvSpPr txBox="1"/>"#),
+        "{vertical}"
+    );
     // Read back as written.
     let again = reader::xlsx::read_reader(Cursor::new(file.clone())).unwrap();
     assert_eq!(anchors(&written(&again)), all);

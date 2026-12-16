@@ -2,9 +2,12 @@
 //! グラフ), and duplicated as its 複製 duplicates them. See
 //! [`WorksheetDrawing::add_object`] and [`WorksheetDrawing::duplicate_object`].
 
-use std::collections::{
-    HashMap,
-    HashSet,
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    fmt::Write as _,
 };
 
 use super::{
@@ -458,13 +461,7 @@ fn new_shape(b: Bx, id: u32, name: &str, prst: &str, text: &str) -> Shape {
 
 /// A text box as Excel puts it, saying `text`; `vertical`: its text written
 /// down the box (縦書きテキスト ボックス, `vert="eaVert"`).
-fn new_text_box(
-    b: Bx,
-    id: u32,
-    name: &str,
-    text: &str,
-    vertical: bool,
-) -> Result<Shape, AddError> {
+fn new_text_box(b: Bx, id: u32, name: &str, text: &str, vertical: bool) -> Result<Shape, AddError> {
     let mut sp = Shape::default();
     let nv = sp.non_visual_shape_properties_mut();
     nv.set_text_box(true);
@@ -526,29 +523,31 @@ fn new_freeform(
     let n = points.len();
     if smooth {
         // A curve through the points (Catmull-Rom, as cubic Béziers); a
-        // closed one goes round.
-        let at = |i: isize| -> (f64, f64) {
+        // closed one goes round. (`at(i, d)`: the point `d` after the `i`th,
+        // `d` from -1 to 2.)
+        let at = |i: usize, d: usize| -> (f64, f64) {
             if closed {
-                points[i.rem_euclid(n as isize) as usize]
+                points[(i + n + d - 1) % n]
             } else {
-                points[i.clamp(0, n as isize - 1) as usize]
+                points[(i + d).saturating_sub(1).min(n - 1)]
             }
         };
         let segments = if closed { n } else { n - 1 };
-        for i in 0..segments as isize {
-            let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        for i in 0..segments {
+            let (p0, p1, p2, p3) = (at(i, 0), at(i, 1), at(i, 2), at(i, 3));
             let c1 = (p1.0 + (p2.0 - p0.0) / 6.0, p1.1 + (p2.1 - p0.1) / 6.0);
             let c2 = (p2.0 - (p3.0 - p1.0) / 6.0, p2.1 - (p3.1 - p1.1) / 6.0);
-            path.push_str(&format!(
+            let _ = write!(
+                path,
                 "<a:cubicBezTo>{}{}{}</a:cubicBezTo>",
                 pt(c1),
                 pt(c2),
                 pt(p2)
-            ));
+            );
         }
     } else {
         for &p in &points[1..] {
-            path.push_str(&format!("<a:lnTo>{}</a:lnTo>", pt(p)));
+            let _ = write!(path, "<a:lnTo>{}</a:lnTo>", pt(p));
         }
     }
     if closed {
@@ -1025,10 +1024,8 @@ impl WorksheetDrawing {
         match &add.object {
             NewObject::Shape { kind, text, flip } => match kind.as_str() {
                 k if CONNECTORS.iter().any(|c| c.0 == k) => {
-                    let &(_, prst, head, tail) = CONNECTORS
-                        .iter()
-                        .find(|c| c.0 == k)
-                        .ok_or(AddError::Xml)?;
+                    let &(_, prst, head, tail) =
+                        CONNECTORS.iter().find(|c| c.0 == k).ok_or(AddError::Xml)?;
                     anchor.set_connection_shape(new_connector(
                         b,
                         id,
