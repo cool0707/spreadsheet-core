@@ -261,9 +261,82 @@ What differs from the GridCraft commit above, besides the cuts.
   found by bisection. A cover is made only of columns that hold constants alone and no spilled
   value (it reads rows the formula did not name, and must calculate nothing for them); other
   columns are read as before.
+- **"Equal to" criteria by an index.** A kept range was still tested cell by cell by every
+  COUNTIF or SUMIF that reads it, so a count or a sum by the key of each row
+  (`COUNTIF($A$2:$A$20001,A2)` filled down) took time as the square of the rows.
+  `functions/src/block.rs` (`Equal`, `EqKey`, `Block::equal`): the positions in the block, in
+  rising order, of each value an "equal to" criterion picks, made at the first use and extended
+  with the block (`Block::extend`). A number is keyed by its 15 digits, as `compare_numbers`
+  rounds it, and text that reads as a number by that number too; text by its chars, each
+  lowercased as `wildcard_match` lowers it (worked out once for each distinct text); logicals;
+  errors by their code. A block that holds an array has none. `functions/src/criteria.rs` (`Criterion::eq_key`): the key of a criterion
+  with `=` (or none) and a number, a logical, an error or text without wildcards; a cell has the
+  key exactly when the criterion matches it. `functions/src/math/criteria.rs` (`indexed`):
+  COUNTIF counts the positions inside its range (by bisection), SUMIF and AVERAGEIF go through
+  them in the order the scan meets them, and the *IFS functions set their mask from them; other
+  criteria are tested as before. `calc/src/block_tests.rs`
+  (`equal_criteria_answer_as_a_test_of_each_cell_does`) compares every cell with the blocks and
+  without; `timings` (release build, the median of three runs, before → after): 20,000 rows each
+  with a COUNTIF and a SUMIF by its own key 6,763 → 252 ms, 100 SUMIFS of two criteria over
+  60,000 rows 71 → 51 ms, 100 COUNTIF+SUMIF 120 → 67 ms.
+- **The walk of the formulas to calculate again, their order, and SUMIF's numbers.** After an
+  edit, `Calc::dirty_closure` lists what reads the changed cells through the range indexes of the
+  graph (`Intervals::query_untaken`, which skips the subtrees an earlier query of the walk took
+  whole). The leaves past the last entry (the tree's size is a power of two) were never counted
+  as taken, so the last subtree, and the root, never were either, and each of the 20,000 queries
+  of a column went down to it again; they are now (`recalc/graph.rs`, `walk_untaken`).
+  `Calc::run` puts the formulas in row-major order with an unstable sort: a key compares as
+  (sheet, row, column), and equal keys are one cell, so the order is the same without the stable
+  sort's buffer. SUMIF and AVERAGEIF through the index make their list of numbers as long as the
+  cells the criterion picks at once (`functions/src/math/criteria.rs`, `if_numbers`).
+  `timings` (`calc/src/block_tests.rs`, `edits`: 20,000 rows each with a VLOOKUP, an amount, and
+  a COUNTIF and a SUMIF by its own key; release build, the median of three runs of the median of
+  five edits, before → after): an edit of a price 161 → 134 ms, of a key 100 → 81 ms.
+- **The lookup of a function's name and the hashing of the indexes.** Each call looked its name
+  up with a new upper-case copy and SipHash; a name already in canonical form (upper-case letters,
+  digits, `.` and `_`, no `_xlfn.` prefix) is now looked up as it is, and the function table and
+  the indexes of a kept range (`functions/src/block.rs`: exact, typed, equal) hash with
+  `functions/src/hash.rs` (a multiply-rotate hash of eight bytes at a time, ending with the
+  length, and mixed at the end so that numbers ending in zero bits spread over the low bits).
+  Instructions counted by callgrind in the same `timings` (before → after): the edits 4.81 → 4.52
+  billion (the lookups 235 → 86 million), the recalculations of the whole book 9.78 → 9.40
+  billion.
 
 `NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
 calculation: a host answers `BookInfo::calc_settings` from the workbook's `calcPr`.
+
+**What is calculated at every calculation.** Excel makes INDIRECT, OFFSET, TODAY and CELL
+volatile; here they are not, and a formula with a defined name, a table or a LAMBDA isn't either:
+
+- INDIRECT, OFFSET, names, tables, LAMBDAs, and SUMIF's sum range of a size only known when it
+  runs (`Found::dynamic`): while a recalculation evaluates such a formula, the pass notes every
+  reference it comes to (`Pass::reference`, from `Evaluator::eval`) and every range it reads
+  (`BookPass::note`), and the graph keeps them beside the references written in the formula
+  (`Graph::learn`, which changes only the index entries of what it learnt). It is then calculated
+  again when one of them, or one of the cells its arguments read, changes, as a formula that had
+  the references written in it. OFFSET's base reference gives a place and is not one of them. A
+  formula is calculated at every calculation until it has been evaluated once (after it is written
+  or the graph rebuilt), and from then on when it reads more than 4,096 areas. A host rebuilds the
+  graph when a sheet, a name or a table changes (as for the references written in formulas).
+- TODAY (`Volatility::Today`): again when an edit comes on another date than the last one (the
+  first calculation after a workbook is read counts as one).
+- A workbook read with the values its file saved (rebuilt, not calculated) knows none of what its
+  formulas of the first kind read, nor the date its TODAY formulas were calculated on: its first
+  calculation evaluates all of them. `Calc::learn_pending(book, most)`, which a host calls while it
+  is idle after reading one, evaluates `most` of them at a time without writing their values: it
+  learns what the first ones read, then, once they are all learnt, looks at the TODAY formulas, and
+  when every one holds what it gives today they count as calculated today (one that differs, or
+  another date by then, leaves them to the first calculation). It answers how many are left.
+- NOW, RAND, RANDBETWEEN, RANDARRAY, INFO, CELL of anything but the address, row, column,
+  contents or type of a cell, and a formula too large to list its references
+  (`Volatility::Always`): at every calculation, as in Excel.
+
+`timings` (`calc/src/block_tests.rs`, `dynamic_edits`: 20,000 rows each with
+`=INDIRECT("A"&ROW())*2`, `=SUM(OFFSET(A2,0,0,1,2))` and `=TODAY()-B2`; release build, before →
+after): an edit of a cell none of them reads 160 → 0.00 ms, of a cell one row reads 155 → 0.01 ms;
+the first calculation, which learns what they read, 830 → 913 million instructions. Read again with
+its values, its first edit took 189 ms; after `learn_pending` (256 at a time, 235 times, 176 ms in
+all), 0.01 ms.
 
 ## Names
 

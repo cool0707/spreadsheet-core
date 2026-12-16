@@ -1,5 +1,5 @@
 use super::RangeRef;
-use crate::eval::Area;
+use crate::eval::{Area, Found, Volatility};
 use gridcraft_core::CellRef;
 use std::collections::BTreeSet;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -36,8 +36,31 @@ pub type Key = (usize, CellRef);
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Node {
+    /// The references written in the formula (the first `fixed`), then those it came to when
+    /// it was last evaluated (when it is `dynamic`).
     pub(super) areas: Vec<Area>,
+    fixed: usize,
+    /// It reads references only known while it is evaluated (INDIRECT, OFFSET, names, ...).
     pub(super) dynamic: bool,
+    pub(super) volatile: Volatility,
+    /// xljs: a `dynamic` formula's references have been learnt (it was evaluated since it was
+    /// written). Until then it is calculated whenever anything is.
+    learnt: bool,
+}
+
+impl Node {
+    pub(super) fn of(found: Found) -> Node {
+        Node { fixed: found.areas.len(), areas: found.areas, dynamic: found.dynamic, volatile: found.volatile, learnt: false }
+    }
+}
+
+/// xljs: the most areas a formula's evaluation may be learnt to read; past it the formula is
+/// calculated whenever anything is.
+pub(super) const MAX_LEARNT: usize = 4096;
+
+/// The order references a formula read are kept in.
+pub(super) fn area_order(a: &Area) -> (usize, CellRef, CellRef) {
+    (a.sheet, a.range.start, a.range.end)
 }
 
 /// Ranges wider than this many columns go to the per-sheet wide index instead of per-column ones.
@@ -178,6 +201,15 @@ impl<T: Copy + Ord> Intervals<T> {
         if taken.get(node).copied().unwrap_or(true) {
             return true;
         }
+        // xljs: leaves past the last entry (the tree's size is a power of two) hold nothing, so
+        // they are all reported: without this the last subtree was never taken, and every later
+        // query went down to it again.
+        if lo >= self.items.len() {
+            if let Some(slot) = taken.get_mut(node) {
+                *slot = true;
+            }
+            return true;
+        }
         if lo >= p || self.max_end.get(node).is_none_or(|m| *m < a) {
             return false;
         }
@@ -233,6 +265,12 @@ pub struct Graph {
     /// sheet → row intervals of wider ranges, with their columns: (first, last, dependent)
     wide_deps: HashMap<usize, Intervals<(u32, u32, Key)>>,
     pub(super) dynamic: HashSet<Key>,
+    /// xljs: the `dynamic` formulas whose references are not learnt yet.
+    pub(super) unlearnt: HashSet<Key>,
+    /// xljs: the formulas calculated at every calculation (NOW, RAND, ...).
+    pub(super) volatile: HashSet<Key>,
+    /// xljs: the formulas calculated again when the date changes (TODAY).
+    pub(super) today: HashSet<Key>,
     /// Range indexes changed since the last [`Graph::settle`].
     unsettled_cols: HashSet<(usize, u32)>,
     unsettled_wide: HashSet<usize>,
@@ -275,7 +313,26 @@ impl Graph {
 
     pub(super) fn insert(&mut self, k: Key, node: Node) {
         self.remove(k);
-        let (cells, cols, wide) = Self::entries(&node.areas);
+        self.add_entries(k, Self::entries(&node.areas));
+        if node.dynamic {
+            self.dynamic.insert(k);
+            if !node.learnt {
+                self.unlearnt.insert(k);
+            }
+        }
+        match node.volatile {
+            Volatility::None => {}
+            Volatility::Today => {
+                self.today.insert(k);
+            }
+            Volatility::Always => {
+                self.volatile.insert(k);
+            }
+        }
+        self.nodes.insert(k, node);
+    }
+
+    fn add_entries(&mut self, k: Key, (cells, cols, wide): Entries) {
         for c in cells {
             self.cell_deps.entry(c).or_default().insert(k);
         }
@@ -287,15 +344,9 @@ impl Graph {
             self.wide_deps.entry(s).or_default().insert(r.start.row, r.end.row, (r.start.col, r.end.col, k));
             self.unsettled_wide.insert(s);
         }
-        if node.dynamic {
-            self.dynamic.insert(k);
-        }
-        self.nodes.insert(k, node);
     }
 
-    pub(super) fn remove(&mut self, k: Key) {
-        let Some(old) = self.nodes.remove(&k) else { return };
-        let (cells, cols, wide) = Self::entries(&old.areas);
+    fn remove_entries(&mut self, k: Key, (cells, cols, wide): Entries) {
         for c in cells {
             if let Some(v) = self.cell_deps.get_mut(&c) {
                 v.remove(&k);
@@ -316,7 +367,72 @@ impl Graph {
                 self.unsettled_wide.insert(s);
             }
         }
+    }
+
+    /// xljs: the index entries of a formula's learnt references that its written ones don't
+    /// have already (each entry is held once per formula).
+    fn learnt_entries(node: &Node) -> Entries {
+        let (fixed, learnt) = node.areas.split_at(node.fixed.min(node.areas.len()));
+        let (mut cells, mut cols, mut wide) = Self::entries(learnt);
+        if !fixed.is_empty() {
+            let (c0, c1, c2) = Self::entries(fixed);
+            cells.retain(|c| c0.binary_search(c).is_err());
+            cols.retain(|c| c1.binary_search(c).is_err());
+            wide.retain(|w| !c2.contains(w));
+        }
+        (cells, cols, wide)
+    }
+
+    pub(super) fn remove(&mut self, k: Key) {
+        self.take(k);
+    }
+
+    /// xljs: what a `dynamic` formula read when it was evaluated (`None`: more than
+    /// [`MAX_LEARNT`] areas), sorted by [`area_order`] without duplicates: it is calculated
+    /// again when one of them changes, as when one of the references written in it does.
+    pub(super) fn learn(&mut self, k: Key, read: Option<Vec<Area>>) {
+        let Some(node) = self.nodes.get_mut(&k) else { return };
+        if !node.dynamic {
+            return;
+        }
+        if node.learnt
+            && let Some(read) = &read
+            && node.areas.get(node.fixed..) == Some(read.as_slice())
+        {
+            return;
+        }
+        // Only the entries of what it read change.
+        let before = if node.learnt { Self::learnt_entries(node) } else { Entries::default() };
+        node.areas.truncate(node.fixed);
+        node.learnt = true;
+        let volatile = match read {
+            Some(read) => {
+                node.areas.extend(read);
+                false
+            }
+            None => {
+                node.volatile = Volatility::Always;
+                true
+            }
+        };
+        let after = Self::learnt_entries(node);
+        self.unlearnt.remove(&k);
+        if volatile {
+            self.volatile.insert(k);
+        }
+        self.remove_entries(k, before);
+        self.add_entries(k, after);
+    }
+
+    /// Takes a formula out of the graph.
+    fn take(&mut self, k: Key) -> Option<Node> {
+        let old = self.nodes.remove(&k)?;
+        self.remove_entries(k, Self::entries(&old.areas));
         self.dynamic.remove(&k);
+        self.unlearnt.remove(&k);
+        self.volatile.remove(&k);
+        self.today.remove(&k);
+        Some(old)
     }
 
     /// Tidies the range indexes changed by `insert`/`remove` (queries stay correct without it,

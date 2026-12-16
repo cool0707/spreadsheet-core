@@ -12,8 +12,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
-use std::collections::HashMap;
 use std::sync::OnceLock;
+
+use crate::hash::HashMap;
 
 use gridcraft_core::{Array, CellError, DateSystem, Value};
 
@@ -50,6 +51,8 @@ pub(crate) mod dynamic;
 pub(crate) mod engineering;
 pub(crate) mod ets;
 pub(crate) mod financial;
+// xljs: a fast hash for the registry and the indexes of a kept block.
+pub(crate) mod hash;
 pub(crate) mod info;
 pub(crate) mod lift;
 pub(crate) mod lookup;
@@ -253,7 +256,7 @@ fn registry() -> &'static (Vec<FnSpec>, HashMap<&'static str, usize>) {
         for s in &mut v {
             s.value_args = lift::value_args(s.name);
         }
-        let mut map = HashMap::with_capacity(v.len());
+        let mut map = HashMap::with_capacity_and_hasher(v.len(), Default::default());
         for (i, s) in v.iter().enumerate() {
             map.entry(s.name).or_insert(i);
         }
@@ -264,6 +267,12 @@ fn registry() -> &'static (Vec<FnSpec>, HashMap<&'static str, usize>) {
 /// Looks a function up by name (case-insensitive; `_xlfn.`- and `_xlws.`-free names). A
 /// `_xludf.` name is user-defined and never found.
 pub fn lookup(name: &str) -> Option<&'static FnSpec> {
+    let (v, map) = registry();
+    // xljs: a name as the parser leaves it (in capitals, without a prefix) is looked up as it is,
+    // without a copy: the evaluator looks up the function of every call.
+    if !name.starts_with('_') && name.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'.' || b == b'_') {
+        return map.get(name).and_then(|&i| v.get(i));
+    }
     let mut n = name.trim().to_ascii_uppercase();
     loop {
         if let Some(r) = n.strip_prefix("_XLFN.") {
@@ -274,7 +283,6 @@ pub fn lookup(name: &str) -> Option<&'static FnSpec> {
             break;
         }
     }
-    let (v, map) = registry();
     map.get(n.as_str()).and_then(|&i| v.get(i))
 }
 

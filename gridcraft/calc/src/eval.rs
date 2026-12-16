@@ -20,7 +20,7 @@ mod special;
 use array::{binary_scalar_snapped, map_unary};
 pub use array::{binary_values, zip2};
 pub use format::r1c1_to_a1;
-pub use special::{SPECIAL_FUNCTIONS, is_known_function, precedents, precedents_shifted, resized_sum_range};
+pub use special::{Found, SPECIAL_FUNCTIONS, Volatility, is_known_function, precedents, precedents_shifted, resized_sum_range};
 
 /// Largest array a reference may expand to.
 pub const MAX_CELLS: u64 = 16_000_000;
@@ -190,6 +190,10 @@ pub trait Pass {
     }
     /// Called when a formula's evaluation runs past the stack budget.
     fn stack_exhausted(&mut self) {}
+    /// xljs: the formula being evaluated came to a reference (written in it, or made by
+    /// INDIRECT, OFFSET, INDEX, a name, a table, `:`...). A recalculation learns from it what a
+    /// formula whose references are known only while it is evaluated reads.
+    fn reference(&mut self, _areas: &[Area]) {}
     /// xljs: a call to a function that is neither a worksheet function nor a name holding a
     /// LAMBDA (a user-defined function). `None`: there is none of that name (`#NAME?`).
     fn user_function(&mut self, _call: &crate::UserCall) -> Option<Value> {
@@ -533,6 +537,10 @@ impl<'h> Evaluator<'h> {
         }
         let r = self.eval_inner(e);
         self.depth -= 1;
+        // xljs: every reference is made here (`Expr::Ref` is resolved in `eval_inner` only).
+        if let Ev::R(areas) = &r {
+            self.pass.reference(areas);
+        }
         r
     }
 

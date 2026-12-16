@@ -233,7 +233,7 @@ assert_eq!(book.sheet(0).unwrap().cell("A3").unwrap().value(), "50");
   // spreadsheet_calc::save_formulas(&mut book, functions, &mut names);
   ```
 
-  名前・テーブル・結合セル・フィルター・行の非表示・書式を変えたときに、アダプタへ知らせることはない（そのつどブックから答える）。エンジンの依存関係は、シート・名前・テーブルを変えたら作り直す（`Calc::rebuild`）。
+  名前・テーブル・結合セル・フィルター・行の非表示・書式を変えたときに、アダプタへ知らせることはない（そのつどブックから答える）。エンジンの依存関係は、シート・名前・テーブルを変えたら作り直す（`Calc::rebuild`）。INDIRECT・OFFSET・名前・テーブルを使う数式は、評価したときに読んだ範囲を依存関係として覚え、それが変わったときだけ計算し直す（Excel のように毎回は計算しない）。TODAY は日付が変わったときだけ、NOW・RAND などは毎回計算し直す。ファイルの値のまま読んだブック（計算せずに `Calc::rebuild` したもの）は、まだ読んだ範囲を覚えていない数式と TODAY の数式を最初の計算ですべて評価するため、ホストは空き時間に `Calc::learn_pending` を呼んで少しずつ覚えさせられる（値は書き込まない。TODAY はすべてが今日の値と同じときだけ今日計算済みとみなす）。
 - 乱数の種（`Calc::seed`）、`NOW()`・`TODAY()` の時刻（`Calc::fixed_now`）、ホストが定義する関数（`Calc::user_functions`）、計算で値の変わったセルの一覧（`Calc::changes`）、`LENB` などが全角を 2 バイトと数えるか（`Calc::dbcs`。日本語の Excel なら `true`）も設定できる。
 - 作り・変えたところ・更新の手順は [gridcraft/README.md](gridcraft/README.md)。
 

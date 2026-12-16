@@ -185,6 +185,54 @@ fn criteria_answer_as_a_test_of_each_cell_does() {
 }
 
 #[test]
+fn equal_criteria_answer_as_a_test_of_each_cell_does() {
+    // The index of a kept block answers "equal to" criteria: numbers at 15 digits, text that reads
+    // as a number, text in any case (and outside ASCII), logicals, errors, over one column, two
+    // columns and windows that grow.
+    let mut book = records();
+    put(&mut book, "A13", "=0.1+0.2");
+    put(&mut book, "A14", "0.3");
+    put(&mut book, "A15", "'0.3");
+    put(&mut book, "A16", "=1/3");
+    put(&mut book, "A17", "-0");
+    put(&mut book, "A18", "FALSE");
+    put(&mut book, "A19", "=NA()");
+    let criteria = [
+        "\"item03\"", "\"ITEM03\"", "\"=item05\"", "\"Item16\"", "\"nothing\"", "42", "\"42\"", "\"=42\"", "TRUE", "\"true\"", "FALSE", "0.3",
+        "0.1+0.2", "\"0.3\"", "1/3", "0.333333333333333", "0.3333333333333", "0", "-0", "\"äpfel\"", "\"ÄPFEL\"", "\"ｉtem\"", "\"abc\"", "\"ABC\"",
+        "\"#N/A\"", "#DIV/0!", "A8", "A9", "A12", "A20", "\"a*c\"", "\"a~*c\"", "\"\"", "\"=\"", "G1",
+    ];
+    for (i, c) in criteria.iter().enumerate() {
+        let r = i + 1;
+        put(&mut book, &format!("H{r}"), &format!("=COUNTIF($A$2:$A$41,{c})"));
+        put(&mut book, &format!("I{r}"), &format!("=SUMIF($A$2:$A$41,{c},$C$2:$C$41)"));
+        put(&mut book, &format!("J{r}"), &format!("=AVERAGEIF($A$2:$A$41,{c},$D$2)"));
+        put(&mut book, &format!("K{r}"), &format!("=COUNTIF($A$2:$B$41,{c})+SUMIF($A$2:$B$41,{c},$C$2:$D$41)"));
+        put(&mut book, &format!("L{r}"), &format!("=COUNTIFS($A$2:$A$41,{c},$E$2:$E$41,\"1\")"));
+        put(&mut book, &format!("M{r}"), &format!("=SUMIFS($C$2:$C$41,$A$2:$A$41,{c},$B$2:$B$41,\"north\")"));
+        put(&mut book, &format!("N{r}"), &format!("=COUNTIF($E$2:$E$41,{c})+SUMIF($E$2:$E$41,{c})"));
+    }
+    // Windows: a range that grows and one that moves down with its formula.
+    for r in 2..=41u32 {
+        put(&mut book, &format!("P{r}"), &format!("=COUNTIF($A$2:A{r},A{r})+COUNTIF(E{r}:E{},E{r})", r + 30));
+        put(&mut book, &format!("Q{r}"), &format!("=SUMIF($A$2:A{r},A{r},$C$2:C{r})+SUMIF(B{r}:B{},B{r},C{r}:C{})", r + 30, r + 30));
+    }
+    let (shown, kept) = both(&book, "H1:N35");
+    assert!(kept >= 6, "{kept} blocks kept");
+    // Item03 is in rows 3, 20 and 37 (in any case); "42" is the number 42 and the text '42.
+    assert_eq!(value(&shown, "H1"), Value::Number(3.0));
+    assert_eq!(value(&shown, "H2"), Value::Number(3.0));
+    assert_eq!(value(&shown, "H6"), Value::Number(2.0));
+    assert_eq!(value(&shown, "H7"), Value::Number(2.0));
+    // At 15 digits 0.1+0.2 is 0.3, and the text '0.3 reads as it.
+    assert_eq!(value(&shown, "H12"), Value::Number(4.0));
+    assert_eq!(value(&shown, "H13"), Value::Number(4.0));
+    assert_eq!(value(&shown, "H20"), Value::Number(2.0));
+    let (moving, _) = both_covered(&book, "P2:Q41");
+    assert!(moving.iter().filter(|(_, v)| matches!(v, Value::Number(_))).count() > 60);
+}
+
+#[test]
 fn a_block_of_formulas_is_kept_with_their_results() {
     // D is a formula on C, which reads the lookups' own column back for some rows.
     let mut book = records();
@@ -507,6 +555,16 @@ fn timings() {
         formula(&mut book, at(i + 1, 7), &format!("=COUNTIF($B$2:$B${last},\"Cat{:02}\")+SUMIF($C:$C,\"Region{}\",$D:$D)", i % 20, i % 5));
     }
     timed("COUNTIF+SUMIF x100", &mut book);
+    // A count and a sum by the key of each row, over all the rows.
+    const PER_ROW: u32 = 20_000;
+    let mut book = table(PER_ROW);
+    for r in 1..=PER_ROW {
+        formula(&mut book, at(r, 5), &format!("=COUNTIF($B$2:$B${0},B{1})", PER_ROW + 1, r + 1));
+        formula(&mut book, at(r, 6), &format!("=SUMIF($E$2:$E${0},E{1},$D$2:$D${0})", PER_ROW + 1, r + 1));
+    }
+    timed("COUNTIF+SUMIF of each row x20000", &mut book);
+    edits();
+    dynamic_edits();
     let mut book = table(ROWS);
     for r in 1..=ROWS {
         formula(&mut book, at(r, 5), &format!("=D{0}*E{0}", r + 1));
@@ -518,4 +576,108 @@ fn timings() {
         formula(&mut book, at(i + 1, 9), &format!("=VLOOKUP(\"K{:06}\",$A$2:$H${last},7,FALSE)", 1 + (i * 199) % ROWS));
     }
     timed("row formulas + VLOOKUP x300 of a formula column", &mut book);
+}
+
+/// Edits of a workbook of 20,000 rows, each with a VLOOKUP into a table of 1,000 prices, an amount,
+/// and a COUNTIF and a SUMIF by its own key over all the rows: a price (every VLOOKUP, amount and
+/// SUMIF again) and a key (every COUNTIF and SUMIF again).
+fn edits() {
+    const ROWS: u32 = 20_000;
+    let last = ROWS + 1;
+    let mut book = Workbook::new();
+    if let Some(sheet) = book.sheet_mut(0) {
+        let cells = &mut sheet.cells;
+        for k in 0..1000u32 {
+            cells.set(at(k + 1, 7), Cell::value(Value::Number(f64::from(1001 + k))));
+            cells.set(at(k + 1, 9), Cell::value(Value::Number(f64::from(100 + (k * 37) % 900))));
+        }
+        for r in 2..=last {
+            cells.set(at(r - 1, 0), Cell::value(Value::Number(f64::from(1001 + ((r - 2) * 7919) % 1000))));
+            cells.set(at(r - 1, 1), Cell::value(Value::Number(f64::from(1 + (r * 13) % 20))));
+        }
+    }
+    for r in 2..=last {
+        formula(&mut book, at(r - 1, 2), &format!("=VLOOKUP(A{r},$H$2:$J$1001,3,FALSE)"));
+        formula(&mut book, at(r - 1, 3), &format!("=B{r}*C{r}"));
+        formula(&mut book, at(r - 1, 4), &format!("=COUNTIF($A$2:$A${last},A{r})"));
+        formula(&mut book, at(r - 1, 5), &format!("=SUMIF($A$2:$A${last},A{r},$D$2:$D${last})"));
+    }
+    let mut calc = Calc::new();
+    calc.rebuild(&book);
+    calc.recalc_all(&mut book);
+    for (c, name) in [("J2", "a price"), ("A2", "a key")] {
+        let mut ms = Vec::new();
+        for i in 0..5u32 {
+            put(&mut book, c, &(1500 + i).to_string());
+            let t = Instant::now();
+            calc.cells_changed(&mut book, &[(0, a1(c))]);
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        ms.sort_by(f64::total_cmp);
+        println!("an edit of {name} under 20,000 rows of COUNTIF and SUMIF: {:.1} ms (the median of 5)", ms[2]);
+    }
+}
+
+#[test]
+#[ignore = "a measurement"]
+fn dynamic_timings() {
+    dynamic_edits();
+}
+
+/// xljs: edits of a workbook of 20,000 rows, each with an INDIRECT, an OFFSET and a TODAY: a cell
+/// none of them reads, and a cell one row's formulas read.
+fn dynamic_edits() {
+    const ROWS: u32 = 20_000;
+    let mut book = Workbook::new();
+    if let Some(sheet) = book.sheet_mut(0) {
+        let cells = &mut sheet.cells;
+        for r in 2..=ROWS + 1 {
+            cells.set(at(r - 1, 0), Cell::value(Value::Number(f64::from(r))));
+            cells.set(at(r - 1, 1), Cell::value(Value::Number(f64::from(40_000 + r))));
+        }
+    }
+    for r in 2..=ROWS + 1 {
+        formula(&mut book, at(r - 1, 2), "=INDIRECT(\"A\"&ROW())*2");
+        formula(&mut book, at(r - 1, 3), &format!("=SUM(OFFSET(A{r},0,0,1,2))"));
+        formula(&mut book, at(r - 1, 4), &format!("=TODAY()-B{r}"));
+    }
+    let mut calc = Calc::new();
+    calc.rebuild(&book);
+    let t = Instant::now();
+    calc.recalc_all(&mut book);
+    println!("20,000 rows of INDIRECT, OFFSET and TODAY: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+    // Read again with its values: what they read learnt while idle, 256 at a time, before the
+    // first edit; else that edit calculates them all.
+    for idle in [false, true] {
+        let mut read = Calc::new();
+        read.rebuild(&book);
+        let t = Instant::now();
+        let mut steps = 0;
+        while idle && read.learn_pending(&book, 256) > 0 {
+            steps += 1;
+        }
+        let learnt = t.elapsed().as_secs_f64() * 1000.0;
+        put(&mut book, "H1", "1");
+        let t = Instant::now();
+        read.cells_changed(&mut book, &[(0, a1("H1"))]);
+        let first = t.elapsed().as_secs_f64() * 1000.0;
+        if idle {
+            println!("learnt while idle in {steps} steps, {learnt:.1} ms; then the first edit: {first:.2} ms");
+        } else {
+            println!("the first edit of the workbook read again with its values: {first:.1} ms");
+        }
+    }
+    for (c, name) in [("H1", "a cell none of them reads"), ("A2", "a cell one row reads")] {
+        let mut ms = Vec::new();
+        for i in 0..5u32 {
+            put(&mut book, c, &(1500 + i).to_string());
+            let t = Instant::now();
+            calc.cells_changed(&mut book, &[(0, a1(c))]);
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        ms.sort_by(f64::total_cmp);
+        println!("an edit of {name} beside 20,000 rows of INDIRECT, OFFSET and TODAY: {:.2} ms (the median of 5)", ms[2]);
+    }
+    let row = book.sheet(0).map(|s| (s.value(a1("C2")), s.value(a1("D2"))));
+    assert_eq!(row, Some((Value::Number(3008.0), Value::Number(1504.0 + 40_002.0))));
 }

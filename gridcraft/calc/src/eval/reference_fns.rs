@@ -21,7 +21,17 @@ impl<'h> Evaluator<'h> {
         if args.len() < 3 || args.len() > 5 {
             return err(CellError::Value);
         }
-        let base = match self.eval(&args[0]) {
+        // xljs: a reference written as the base gives a place, not values the formula reads:
+        // it is not made through `eval`, which tells the recalculation of the references a
+        // formula comes to (`Pass::reference`).
+        let base = match &args[0] {
+            Expr::Ref(r) => match self.reference_areas(r) {
+                Ok(a) => Ev::R(a),
+                Err(x) => err(x),
+            },
+            e => self.eval(e),
+        };
+        let base = match base {
             Ev::R(a) if a.len() == 1 => a[0],
             Ev::V(Value::Error(e)) => return err(e),
             _ => return err(CellError::Value),
