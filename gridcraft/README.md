@@ -279,6 +279,19 @@ What differs from the GridCraft commit above, besides the cuts.
   without; `timings` (release build, the median of three runs, before → after): 20,000 rows each
   with a COUNTIF and a SUMIF by its own key 6,763 → 252 ms, 100 SUMIFS of two criteria over
   60,000 rows 71 → 51 ms, 100 COUNTIF+SUMIF 120 → 67 ms.
+- **The walk of the formulas to calculate again, their order, and SUMIF's numbers.** After an
+  edit, `Calc::dirty_closure` lists what reads the changed cells through the range indexes of the
+  graph (`Intervals::query_untaken`, which skips the subtrees an earlier query of the walk took
+  whole). The leaves past the last entry (the tree's size is a power of two) were never counted
+  as taken, so the last subtree, and the root, never were either, and each of the 20,000 queries
+  of a column went down to it again; they are now (`recalc/graph.rs`, `walk_untaken`).
+  `Calc::run` puts the formulas in row-major order with an unstable sort: a key compares as
+  (sheet, row, column), and equal keys are one cell, so the order is the same without the stable
+  sort's buffer. SUMIF and AVERAGEIF through the index make their list of numbers as long as the
+  cells the criterion picks at once (`functions/src/math/criteria.rs`, `if_numbers`).
+  `timings` (`calc/src/block_tests.rs`, `edits`: 20,000 rows each with a VLOOKUP, an amount, and
+  a COUNTIF and a SUMIF by its own key; release build, the median of three runs of the median of
+  five edits, before → after): an edit of a price 161 → 134 ms, of a key 100 → 81 ms.
 
 `NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
 calculation: a host answers `BookInfo::calc_settings` from the workbook's `calcPr`.

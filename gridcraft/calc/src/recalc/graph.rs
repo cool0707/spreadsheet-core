@@ -178,6 +178,15 @@ impl<T: Copy + Ord> Intervals<T> {
         if taken.get(node).copied().unwrap_or(true) {
             return true;
         }
+        // xljs: leaves past the last entry (the tree's size is a power of two) hold nothing, so
+        // they are all reported: without this the last subtree was never taken, and every later
+        // query went down to it again.
+        if lo >= self.items.len() {
+            if let Some(slot) = taken.get_mut(node) {
+                *slot = true;
+            }
+            return true;
+        }
         if lo >= p || self.max_end.get(node).is_none_or(|m| *m < a) {
             return false;
         }

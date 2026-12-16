@@ -141,28 +141,29 @@ fn if_numbers(a: &[Arg]) -> R<Vec<f64>> {
     let range = ArgRows::of(crate::util::arg(a, 0)?);
     let c = Criterion::parse_arg(&crate::util::arg(a, 1)?.value.scalar())?;
     let sum_range = if has(a, 2) { Some(ArgRows::of(crate::util::arg(a, 2)?)) } else { None };
-    let mut out = Vec::new();
-    let mut take = |r: usize, col: usize| -> R<()> {
+    // The number to add for the cell at (`r`, `col`) of the criteria range, if any.
+    let take = |r: usize, col: usize| -> R<Option<f64>> {
         let target = match &sum_range {
             Some(s) => s.get(r, col),
             None => range.get(r, col),
         };
         match target {
-            Some(Value::Number(n)) => out.push(*n),
-            Some(Value::Error(e)) => return Err(*e),
-            _ => {}
+            Some(Value::Number(n)) => Ok(Some(*n)),
+            Some(Value::Error(e)) => Err(*e),
+            _ => Ok(None),
         }
-        Ok(())
     };
     // xljs: an "equal to" criterion goes through the cells the kept block's index gives, in the
-    // order the scan below meets them.
+    // order the scan below meets them (at most as many numbers as cells).
     if let Some(hits) = indexed(&range, &c) {
         let cols = range.cols.max(1);
+        let mut out = Vec::with_capacity(hits.len());
         for i in hits {
-            take(i / cols, i % cols)?;
+            out.extend(take(i / cols, i % cols)?);
         }
         return Ok(out);
     }
+    let mut out = Vec::new();
     // xljs: the cells that meet the criterion through `keep_matching`.
     let mut mask = vec![true; range.len()];
     keep_matching(&range, &c, &mut mask);
@@ -171,7 +172,7 @@ fn if_numbers(a: &[Arg]) -> R<Vec<f64>> {
             if range.get(r, col).is_none() || !mask.get(r * range.cols + col).copied().unwrap_or(false) {
                 continue;
             }
-            take(r, col)?;
+            out.extend(take(r, col)?);
         }
     }
     Ok(out)

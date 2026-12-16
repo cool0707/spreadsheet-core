@@ -637,7 +637,10 @@ impl Calc {
                 }
             }
             // Row-major order is a good topological guess; on-demand evaluation fixes the rest.
-            dirty.sort_by_key(|(s, c)| (*s, c.row, c.col));
+            // xljs: a key is (sheet, row, column) in that order of comparison, and equal keys are
+            // the same cell: an unstable sort gives the same order, without the stable one's
+            // buffer.
+            dirty.sort_unstable();
             let mut exprs: HashMap<Key, std::sync::Arc<Expr>> = HashMap::with_capacity_and_hasher(dirty.len(), Default::default());
             let mut shifts: HashMap<Key, gridcraft_formula::Shift> = HashMap::default();
             // xljs: the formulas through `BookRead`.
@@ -684,7 +687,7 @@ impl Calc {
                 dynamic_again = false;
                 spill_changes.extend(self.graph.dynamic.iter().copied());
             }
-            spill_changes.sort_by_key(|(s, c)| (*s, c.row, c.col));
+            spill_changes.sort_unstable();
             spill_changes.dedup();
             if spill_changes.is_empty() {
                 break;

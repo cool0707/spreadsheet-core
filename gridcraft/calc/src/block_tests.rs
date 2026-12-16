@@ -563,6 +563,7 @@ fn timings() {
         formula(&mut book, at(r, 6), &format!("=SUMIF($E$2:$E${0},E{1},$D$2:$D${0})", PER_ROW + 1, r + 1));
     }
     timed("COUNTIF+SUMIF of each row x20000", &mut book);
+    edits();
     let mut book = table(ROWS);
     for r in 1..=ROWS {
         formula(&mut book, at(r, 5), &format!("=D{0}*E{0}", r + 1));
@@ -574,4 +575,44 @@ fn timings() {
         formula(&mut book, at(i + 1, 9), &format!("=VLOOKUP(\"K{:06}\",$A$2:$H${last},7,FALSE)", 1 + (i * 199) % ROWS));
     }
     timed("row formulas + VLOOKUP x300 of a formula column", &mut book);
+}
+
+/// Edits of a workbook of 20,000 rows, each with a VLOOKUP into a table of 1,000 prices, an amount,
+/// and a COUNTIF and a SUMIF by its own key over all the rows: a price (every VLOOKUP, amount and
+/// SUMIF again) and a key (every COUNTIF and SUMIF again).
+fn edits() {
+    const ROWS: u32 = 20_000;
+    let last = ROWS + 1;
+    let mut book = Workbook::new();
+    if let Some(sheet) = book.sheet_mut(0) {
+        let cells = &mut sheet.cells;
+        for k in 0..1000u32 {
+            cells.set(at(k + 1, 7), Cell::value(Value::Number(f64::from(1001 + k))));
+            cells.set(at(k + 1, 9), Cell::value(Value::Number(f64::from(100 + (k * 37) % 900))));
+        }
+        for r in 2..=last {
+            cells.set(at(r - 1, 0), Cell::value(Value::Number(f64::from(1001 + ((r - 2) * 7919) % 1000))));
+            cells.set(at(r - 1, 1), Cell::value(Value::Number(f64::from(1 + (r * 13) % 20))));
+        }
+    }
+    for r in 2..=last {
+        formula(&mut book, at(r - 1, 2), &format!("=VLOOKUP(A{r},$H$2:$J$1001,3,FALSE)"));
+        formula(&mut book, at(r - 1, 3), &format!("=B{r}*C{r}"));
+        formula(&mut book, at(r - 1, 4), &format!("=COUNTIF($A$2:$A${last},A{r})"));
+        formula(&mut book, at(r - 1, 5), &format!("=SUMIF($A$2:$A${last},A{r},$D$2:$D${last})"));
+    }
+    let mut calc = Calc::new();
+    calc.rebuild(&book);
+    calc.recalc_all(&mut book);
+    for (c, name) in [("J2", "a price"), ("A2", "a key")] {
+        let mut ms = Vec::new();
+        for i in 0..5u32 {
+            put(&mut book, c, &(1500 + i).to_string());
+            let t = Instant::now();
+            calc.cells_changed(&mut book, &[(0, a1(c))]);
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        ms.sort_by(f64::total_cmp);
+        println!("an edit of {name} under 20,000 rows of COUNTIF and SUMIF: {:.1} ms (the median of 5)", ms[2]);
+    }
 }
