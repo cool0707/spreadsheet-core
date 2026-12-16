@@ -472,9 +472,30 @@ fn new_text_box(b: Bx, id: u32, name: &str, text: &str) -> Result<Shape, AddErro
     Ok(sp)
 }
 
-/// A straight connector as Excel puts it: a line, or (`arrow`) one with an
-/// arrowhead at its end.
-fn new_connector(b: Bx, id: u32, name: &str, arrow: bool, flip: (bool, bool)) -> ConnectionShape {
+/// The connectors Excel's 挿入 > 図形 > 線 puts, by the kind an edit names:
+/// their preset geometry and whether they have an arrowhead at their start
+/// and at their end.
+pub const CONNECTORS: [(&str, &str, bool, bool); 9] = [
+    ("line", "line", false, false),
+    ("arrow", "straightConnector1", false, true),
+    ("doubleArrow", "straightConnector1", true, true),
+    ("elbowConnector", "bentConnector3", false, false),
+    ("elbowArrow", "bentConnector3", false, true),
+    ("elbowDoubleArrow", "bentConnector3", true, true),
+    ("curvedConnector", "curvedConnector3", false, false),
+    ("curvedArrow", "curvedConnector3", false, true),
+    ("curvedDoubleArrow", "curvedConnector3", true, true),
+];
+
+/// A connector as Excel puts it: one of [`CONNECTORS`] (`prst`, with
+/// arrowheads at its start and end as `head` and `tail` say).
+fn new_connector(
+    b: Bx,
+    id: u32,
+    name: &str,
+    (prst, head, tail): (&str, bool, bool),
+    flip: (bool, bool),
+) -> ConnectionShape {
     let mut cxn = ConnectionShape::default();
     named(
         cxn.non_visual_connection_shape_properties_mut()
@@ -482,13 +503,20 @@ fn new_connector(b: Bx, id: u32, name: &str, arrow: bool, flip: (bool, bool)) ->
         id,
         name,
     );
-    let prst = if arrow { "straightConnector1" } else { "line" };
     let mut pr = properties(b, prst, flip);
-    if arrow {
-        let mut end = TailEnd::default();
-        end.set_type("triangle");
+    if head || tail {
+        let triangle = || {
+            let mut end = TailEnd::default();
+            end.set_type("triangle");
+            end
+        };
         let mut ln = Outline::default();
-        ln.set_tail_end(end);
+        if head {
+            ln.set_head_end(triangle());
+        }
+        if tail {
+            ln.set_tail_end(triangle());
+        }
         pr.set_outline(ln);
     }
     cxn.set_shape_properties(pr);
@@ -898,9 +926,18 @@ impl WorksheetDrawing {
         anchor.set_from_marker(from).set_to_marker(to);
         match &add.object {
             NewObject::Shape { kind, text, flip } => match kind.as_str() {
-                "line" | "arrow" => {
-                    let arrow = kind == "arrow";
-                    anchor.set_connection_shape(new_connector(b, id, &name, arrow, *flip));
+                k if CONNECTORS.iter().any(|c| c.0 == k) => {
+                    let &(_, prst, head, tail) = CONNECTORS
+                        .iter()
+                        .find(|c| c.0 == k)
+                        .ok_or(AddError::Xml)?;
+                    anchor.set_connection_shape(new_connector(
+                        b,
+                        id,
+                        &name,
+                        (prst, head, tail),
+                        *flip,
+                    ));
                 }
                 "textBox" => {
                     anchor.set_shape(new_text_box(b, id, &name, text)?);

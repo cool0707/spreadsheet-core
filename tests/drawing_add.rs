@@ -18,6 +18,7 @@ use umya_spreadsheet::{
         drawing::spreadsheet::{
             AddError,
             AddObject,
+            CONNECTORS,
             ListedObject,
             NewObject,
             ObjectEdit,
@@ -199,6 +200,39 @@ fn a_shape_is_put_as_excel_puts_it_over_the_others() {
         .edit_object(&sizes(), Which::Id(ObjectId(3)), &e)
         .unwrap();
     assert!(anchors(&written(&again))[2].contains("<a:t>C</a:t>"));
+}
+
+#[test]
+fn connectors_are_put_with_their_geometry_and_arrowheads() {
+    let mut book = book();
+    let d = book.sheet_mut(0).unwrap().worksheet_drawing_mut();
+    for (kind, _, _, _) in CONNECTORS {
+        d.add_object(
+            &sizes(),
+            &AddObject {
+                object: NewObject::Shape {
+                    kind: kind.into(),
+                    text: String::new(),
+                    flip: (false, false),
+                },
+                place:  Some(at(1, 1)),
+                name:   ObjectName::Given(kind.into()),
+                id:     None,
+            },
+        )
+        .unwrap();
+    }
+    let all = anchors(&written(&book));
+    for (kind, prst, head, tail) in CONNECTORS {
+        let a = all
+            .iter()
+            .find(|a| a.contains(&format!(r#"name="{kind}"/>"#)))
+            .unwrap_or_else(|| panic!("{kind}: {all:#?}"));
+        assert!(a.contains("<xdr:cxnSp "), "{a}");
+        assert!(a.contains(&format!(r#"<a:prstGeom prst="{prst}">"#)), "{a}");
+        assert_eq!(a.contains(r#"<a:headEnd type="triangle"/>"#), head, "{a}");
+        assert_eq!(a.contains(r#"<a:tailEnd type="triangle"/>"#), tail, "{a}");
+    }
 }
 
 #[test]
