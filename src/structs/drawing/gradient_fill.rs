@@ -39,9 +39,32 @@ pub struct GradientFill {
     gradient_stop_list:   GradientStopList,
     linear_gradient_fill: Option<Box<LinearGradientFill>>,
     tile_rectangle:       Option<Box<TileRectangle>>,
+    path:                 Option<GradientPath>,
+}
+
+/// The path of a gradient that spreads from a place (`a:path`, 放射 / 四角 /
+/// パス): `circle`, `rect` or `shape`, and where it starts (`a:fillToRect`:
+/// from the left, top, right and bottom, in 1/1000 %).
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct GradientPath {
+    pub path:         String,
+    pub fill_to_rect: Option<[i32; 4]>,
 }
 
 impl GradientFill {
+    /// The path it spreads along (`a:path`), when it is not linear.
+    #[inline]
+    #[must_use]
+    pub fn path(&self) -> Option<&GradientPath> {
+        self.path.as_ref()
+    }
+
+    #[inline]
+    pub fn set_path(&mut self, value: Option<GradientPath>) -> &mut GradientFill {
+        self.path = value;
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn flip(&self) -> &TileFlipValues {
@@ -143,6 +166,18 @@ impl GradientFill {
                 b"a:gsLst" => {
                     self.gradient_stop_list.set_attributes(reader, e);
                 }
+                b"a:path" => {
+                    self.path = Some(GradientPath {
+                        path: get_attribute(e, b"path").unwrap_or_default(),
+                        fill_to_rect: None,
+                    });
+                }
+                b"a:fillToRect" => {
+                    let v = |k: &[u8]| get_attribute(e, k).and_then(|v| v.parse().ok()).unwrap_or(0);
+                    if let Some(p) = &mut self.path {
+                        p.fill_to_rect = Some([v(b"l"), v(b"t"), v(b"r"), v(b"b")]);
+                    }
+                }
                 _ => (),
                 }
             },
@@ -172,6 +207,34 @@ impl GradientFill {
         // a:lin
         if let Some(v) = &self.linear_gradient_fill {
             v.write_to(writer);
+        }
+
+        // a:path
+        if let Some(p) = &self.path {
+            let attrs: crate::structs::AttrCollection = if p.path.is_empty() {
+                vec![]
+            } else {
+                vec![("path", p.path.as_str()).into()]
+            };
+            match p.fill_to_rect {
+                Some([l, t, r, b]) => {
+                    write_start_tag(writer, "a:path", attrs, false);
+                    let (l, t, r, b) = (l.to_string(), t.to_string(), r.to_string(), b.to_string());
+                    write_start_tag(
+                        writer,
+                        "a:fillToRect",
+                        vec![
+                            ("l", l.as_str()).into(),
+                            ("t", t.as_str()).into(),
+                            ("r", r.as_str()).into(),
+                            ("b", b.as_str()).into(),
+                        ],
+                        true,
+                    );
+                    write_end_tag(writer, "a:path");
+                }
+                None => write_start_tag(writer, "a:path", attrs, true),
+            }
         }
 
         // a:tileRect

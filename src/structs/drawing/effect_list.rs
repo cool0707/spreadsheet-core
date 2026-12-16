@@ -115,6 +115,11 @@ impl EffectList {
         self.soft_edge = Some(Box::new(value));
     }
 
+    #[inline]
+    pub fn remove_soft_edge(&mut self) {
+        self.soft_edge = None;
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,

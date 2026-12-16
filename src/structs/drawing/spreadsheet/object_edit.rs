@@ -137,6 +137,48 @@ pub struct Effect {
     pub distance:     Option<f64>,
 }
 
+/// 塗りつぶし (グラデーション): its stops (where, in %, and the color
+/// `RRGGBB`), from the first, and its kind: linear at `angle` (degrees,
+/// clockwise from left to right), or spreading from the center (`path`:
+/// `circle` 放射, `rect` 四角, `shape` パス).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gradient {
+    pub stops: Vec<(f64, String)>,
+    pub angle: f64,
+    pub path:  Option<String>,
+}
+
+/// 3-D 書式 > 面取り: 上 (`a:bevelT`): its kind (`circle`, `relaxedInset`,
+/// `cross`, `coolSlant`, `angle`, `softRound`, `convex`, `slope`, `divot`,
+/// `riblet`, `hardEdge`, `artDeco`), its width and height (pt).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bevel3d {
+    pub kind:   String,
+    pub width:  f64,
+    pub height: f64,
+}
+
+/// The characters of a shape's text, all of them (as Excel's ホーム > フォント
+/// on a shape selected): what is given changed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextFont {
+    /// The font (latin and East Asian).
+    pub name:      Option<String>,
+    /// The size (pt).
+    pub size:      Option<f64>,
+    pub bold:      Option<bool>,
+    pub italic:    Option<bool>,
+    pub underline: Option<bool>,
+    /// `RRGGBB`.
+    pub color:     Option<String>,
+}
+
+impl TextFont {
+    fn is_empty(&self) -> bool {
+        *self == TextFont::default()
+    }
+}
+
 /// A segment of the path of a freeform, its points in EMU of the path's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathSegment {
@@ -165,8 +207,14 @@ pub struct ObjectEdit {
     pub text:          Option<String>,
     /// Its fill: a color (`RRGGBB`) or none.
     pub fill:          Option<Option<String>>,
+    /// Its fill a gradient (塗りつぶし (グラデーション)), in place of the one
+    /// it has.
+    pub gradient:      Option<Gradient>,
     /// The color of its line, or none.
     pub line:          Option<Option<String>>,
+    /// 実線/点線 of its line (`a:prstDash`: `solid`, `sysDot`, `sysDash`,
+    /// `dash`, `dashDot`, `lgDash`, `lgDashDot`, `lgDashDotDot`).
+    pub line_dash:     Option<String>,
     /// The width of its line (pt).
     pub line_width:    Option<f64>,
     /// Its rotation (degrees, clockwise).
@@ -200,6 +248,12 @@ pub struct ObjectEdit {
     pub glow:          Option<Option<Effect>>,
     /// 反射 (`reflection`).
     pub reflection:    Option<Option<Effect>>,
+    /// ぼかし (`softEdge`): its size (pt), or taken away.
+    pub soft_edge:     Option<Option<f64>>,
+    /// 3-D 書式: 面取り (上), or taken away (with the scene it is seen in).
+    pub bevel:         Option<Option<Bevel3d>>,
+    /// The characters of its text.
+    pub font:          Option<TextFont>,
     /// オブジェクトの位置関係: how it moves and sizes with the cells.
     pub placement:     Option<EditAsValues>,
     /// オブジェクトを印刷する.
@@ -219,7 +273,9 @@ pub struct ObjectEdit {
 impl ObjectEdit {
     fn styled(&self) -> bool {
         self.fill.is_some()
+            || self.gradient.is_some()
             || self.line.is_some()
+            || self.line_dash.is_some()
             || self.line_width.is_some()
             || self.rotation.is_some()
             || self.flip_h.is_some()
@@ -230,7 +286,11 @@ impl ObjectEdit {
     }
 
     fn effects(&self) -> bool {
-        self.shadow.is_some() || self.glow.is_some() || self.reflection.is_some()
+        self.shadow.is_some()
+            || self.glow.is_some()
+            || self.reflection.is_some()
+            || self.soft_edge.is_some()
+            || self.bevel.is_some()
     }
 
     fn text_boxed(&self) -> bool {
@@ -240,6 +300,7 @@ impl ObjectEdit {
             || self.horz_overflow.is_some()
             || self.vert_overflow.is_some()
             || self.text_auto_fit.is_some()
+            || self.font.as_ref().is_some_and(|f| !f.is_empty())
     }
 }
 
@@ -291,6 +352,8 @@ pub enum EditError {
     NoTransform,
     /// Its effects are written as a combination (`effectDag`).
     EffectDag,
+    /// Not a dash of a line (`prstDash`).
+    Dash,
     /// A macro cannot be assigned to it (a group).
     NoMacro,
     /// In a group: its placement, printing, locking and order are the
@@ -324,6 +387,10 @@ impl fmt::Display for EditError {
             Self::NoFormat => "cannot read its format",
             Self::NoTransform => "cannot read its position and size (xfrm)",
             Self::EffectDag => "its effects are written as a combination (effectDag)",
+            Self::Dash => {
+                "not a dash of a line (solid, sysDot, sysDash, dash, dashDot, lgDash, lgDashDot, \
+                 lgDashDotDot)"
+            }
             Self::NoMacro => "a macro cannot be assigned to it",
             Self::InGroup => {
                 "in a group: its placement, printing, locking and order are the group's"
@@ -900,17 +967,18 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
         return Ok(());
     }
     let kind = obj.kind();
-    let line = edit.line.is_some() || edit.line_width.is_some();
+    let line = edit.line.is_some() || edit.line_width.is_some() || edit.line_dash.is_some();
+    let fills = edit.fill.is_some() || edit.gradient.is_some();
     let turn = edit.rotation.is_some() || edit.flip_h.is_some() || edit.flip_v.is_some();
     if (edit.adjust.is_some() || edit.path.is_some())
         && !matches!(kind, Kind::Shape | Kind::Connector)
     {
         return Err(EditError::NotShape);
     }
-    if kind == Kind::Group && (edit.effects() || edit.fill.is_some() || line) {
+    if kind == Kind::Group && (edit.effects() || fills || line) {
         return Err(EditError::Group);
     }
-    if edit.fill.is_some() && kind == Kind::Connector {
+    if fills && kind == Kind::Connector {
         return Err(EditError::Line);
     }
     if turn {
@@ -980,6 +1048,10 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
             }
         }
     }
+    if let Some(g) = &edit.gradient {
+        pr.remove_fill();
+        pr.set_gradient_fill(gradient_fill(g));
+    }
     if line {
         if pr.outline().is_none() {
             pr.set_outline(Outline::default());
@@ -987,6 +1059,11 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
         if let Some(ln) = pr.outline_mut() {
             if let Some(pt) = edit.line_width {
                 ln.set_width(u32::try_from(emu_pt(pt).max(0)).unwrap_or(u32::MAX));
+            }
+            if let Some(d) = &edit.line_dash {
+                let mut dash = super::super::PresetDash::default();
+                dash.set_val(d.parse().map_err(|()| EditError::Dash)?);
+                ln.set_preset_dash(dash);
             }
             if let Some(color) = &edit.line {
                 ln.remove_fill();
@@ -1004,8 +1081,118 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
     if edit.effects() {
         effects(pr, edit);
     }
+    if let Some(b) = &edit.bevel {
+        bevel(pr, b.as_ref());
+    }
     Ok(())
 }
+
+/// A gradient fill as Excel writes one: its stops, linear at its angle or
+/// spreading from the center along its path, turning with the shape.
+#[allow(clippy::cast_possible_truncation)]
+fn gradient_fill(g: &Gradient) -> super::super::GradientFill {
+    use super::super::{
+        GradientFill,
+        GradientPath,
+        GradientStop,
+        LinearGradientFill,
+    };
+    let mut fill = GradientFill::default();
+    fill.set_rotate_with_shape(true);
+    for (pos, color) in &g.stops {
+        let mut rgb = RgbColorModelHex::default();
+        rgb.set_val(color.as_str());
+        let mut stop = GradientStop::default();
+        stop.set_position((pos.clamp(0.0, 100.0) * 1000.0).round() as i32);
+        stop.set_rgb_color_model_hex(rgb);
+        fill.gradient_stop_list_mut().add_gradient_stop(stop);
+    }
+    if let Some(p) = &g.path {
+        fill.set_path(Some(GradientPath {
+            path:         p.clone(),
+            fill_to_rect: Some([50_000, 50_000, 50_000, 50_000]),
+        }));
+    } else {
+        let mut lin = LinearGradientFill::default();
+        lin.set_angle(angle(g.angle) as i32);
+        lin.set_scaled(true);
+        fill.set_linear_gradient_fill(lin);
+    }
+    fill
+}
+
+/// 面取り (上) set, with the scene Excel puts it in (when there is none), or
+/// taken away; the rest of the shape's 3-D (its depth, contour, material)
+/// stays, and the scene with it, or with a rotation of its own.
+fn bevel(pr: &mut ShapeProperties, b: Option<&Bevel3d>) {
+    let pt = |v: f64| emu_pt(v).max(0).to_string();
+    // The `a:sp3d` kept without its top bevel, as written (without the
+    // namespace declared).
+    let rest = pr.unknown().child("a:sp3d").map(|t| {
+        let mut xml = t.to_xml().replace(&format!(" xmlns:a=\"{A}\""), "");
+        if let Some(s) = xml.find("<a:bevelT") {
+            let end = xml[s..].find("/>").map_or(xml.len(), |e| s + e + 2).min(
+                xml[s..]
+                    .find("</a:bevelT>")
+                    .map_or(usize::MAX, |e| s + e + 11),
+            );
+            xml.replace_range(s..end, "");
+        }
+        // (One element alone: opened, to take the bevel in.)
+        if xml.ends_with("/>") && !xml.contains("</a:sp3d>") {
+            xml.truncate(xml.len() - 2);
+            xml.push_str("></a:sp3d>");
+        }
+        xml
+    });
+    let bare = |xml: &str| xml.starts_with("<a:sp3d/>") || xml.starts_with("<a:sp3d></a:sp3d>");
+    pr.unknown_mut().remove_children("a:sp3d");
+    let Some(b) = b else {
+        if let Some(xml) = rest.filter(|x| !bare(x)) {
+            if let Ok(t) = add::kept(&xml) {
+                pr.unknown_mut().add_child(t);
+            }
+        } else {
+            let rotated = pr
+                .unknown()
+                .child("a:scene3d")
+                .is_some_and(|t| t.to_xml().contains("<a:rot"));
+            if !rotated {
+                pr.unknown_mut().remove_children("a:scene3d");
+            }
+        }
+        return;
+    };
+    let top = format!(
+        r#"<a:bevelT w="{}" h="{}"{}/>"#,
+        pt(b.width),
+        pt(b.height),
+        if b.kind.is_empty() || b.kind == "circle" {
+            String::new()
+        } else {
+            format!(r#" prst="{}""#, b.kind)
+        }
+    );
+    let sp3d = match rest {
+        Some(xml) if !bare(&xml) => match xml.find('>') {
+            Some(s) => format!("{}{top}{}", &xml[..=s], &xml[s + 1..]),
+            None => format!("<a:sp3d>{top}</a:sp3d>"),
+        },
+        _ => format!("<a:sp3d>{top}</a:sp3d>"),
+    };
+    if pr.unknown().child("a:scene3d").is_none() {
+        if let Ok(t) = add::kept(
+            r#"<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>"#,
+        ) {
+            pr.unknown_mut().add_child(t);
+        }
+    }
+    if let Ok(t) = add::kept(&sp3d) {
+        pr.unknown_mut().add_child(t);
+    }
+}
+
+const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 /// A solid fill of a color (`RRGGBB`).
 fn solid(color: &str) -> SolidFill {
@@ -1059,6 +1246,15 @@ fn effects(pr: &mut ShapeProperties, edit: &ObjectEdit) {
             }
         }
         Some(None) => list.remove_reflection(),
+        None => {}
+    }
+    match edit.soft_edge {
+        Some(Some(pt)) => {
+            let mut soft = super::super::SoftEdge::default();
+            soft.set_radius(emu_pt(pt).max(0));
+            list.set_soft_edge(soft);
+        }
+        Some(None) => list.remove_soft_edge(),
         None => {}
     }
 }
@@ -1271,6 +1467,9 @@ fn text_box(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
     let Some(body) = sp.text_body_mut() else {
         return Ok(());
     };
+    if let Some(f) = &edit.font {
+        set_font(body, f);
+    }
     let pr = body.body_properties_mut();
     if let Some(a) = &edit.text_anchor {
         pr.set_anchor(a.as_str());
@@ -1307,6 +1506,50 @@ fn text_box(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
         pr.set_sized_to_text(on);
     }
     Ok(())
+}
+
+/// The characters of a text body (its runs and the ends of its paragraphs)
+/// given the font.
+#[allow(clippy::cast_possible_truncation)]
+fn set_font(body: &mut TextBody, f: &TextFont) {
+    let flag = |on: bool| if on { "1" } else { "0" };
+    let set = |rpr: &mut RunProperties| {
+        if let Some(p) = f.size {
+            rpr.set_sz(((p * 100.0).round() as i64).to_string());
+        }
+        if let Some(b) = f.bold {
+            rpr.set_bold(flag(b));
+        }
+        if let Some(i) = f.italic {
+            rpr.set_italic(flag(i));
+        }
+        if let Some(u) = f.underline {
+            rpr.unknown_mut()
+                .set_attribute("u", Some(if u { "sng" } else { "none" }));
+        }
+        if let Some(color) = &f.color {
+            rpr.remove_fill();
+            rpr.set_solid_fill(solid(color));
+        }
+        if let Some(face) = &f.name {
+            let mut font = TextFontType::default();
+            font.set_typeface(face.as_str());
+            rpr.remove_fonts();
+            rpr.set_latin_font(font.clone());
+            rpr.set_east_asian_font(font);
+        }
+    };
+    for p in body.paragraph_mut() {
+        for r in p.run_mut() {
+            set(r.run_properties_mut());
+        }
+        if p.end_para_run_properties().is_none() && p.run().is_empty() {
+            p.set_end_para_run_properties(new_run_properties());
+        }
+        if let Some(end) = p.end_para_run_properties_mut() {
+            set(end);
+        }
+    }
 }
 
 // Groups.

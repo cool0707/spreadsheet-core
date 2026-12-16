@@ -17,12 +17,15 @@ use umya_spreadsheet::{
     structs::{
         Workbook,
         drawing::spreadsheet::{
+            Bevel3d,
             EditAsValues,
             EditError,
             Effect,
+            Gradient,
             ObjectEdit,
             ObjectPlace,
             Order,
+            TextFont,
             Which,
         },
     },
@@ -286,6 +289,82 @@ fn effects_are_set_and_taken_away() {
     assert!(
         a.contains(r#"dir="5400000" algn="tl" rotWithShape="0"><a:prstClr val="black"><a:alpha val="40000"/></a:prstClr>"#),
         "{a}"
+    );
+}
+
+#[test]
+fn gradients_dashes_soft_edges_bevels_and_fonts_are_set() {
+    let mut book = book();
+    let e = ObjectEdit {
+        gradient: Some(Gradient {
+            stops: vec![(0.0, "FF0000".into()), (100.0, "0000FF".into())],
+            angle: 90.0,
+            path:  None,
+        }),
+        line_dash: Some("sysDot".into()),
+        soft_edge: Some(Some(5.0)),
+        bevel: Some(Some(Bevel3d {
+            kind:   "circle".into(),
+            width:  6.0,
+            height: 6.0,
+        })),
+        font: Some(TextFont {
+            name: Some("Meiryo".into()),
+            size: Some(18.0),
+            bold: Some(true),
+            underline: Some(true),
+            color: Some("00FF00".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    for part in [
+        r#"<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="1"/></a:gradFill><a:ln"#,
+        r#"<a:prstDash val="sysDot"/>"#,
+        r#"<a:effectLst><a:softEdge rad="63500"/></a:effectLst><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d><a:bevelT w="76200" h="76200"/></a:sp3d></xdr:spPr>"#,
+        r#"sz="1800" b="1" u="sng"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/></a:rPr><a:t>Old</a:t>"#,
+    ] {
+        assert!(a.contains(part), "{part}\n{a}");
+    }
+    assert!(
+        !a.contains("<a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill><a:ln"),
+        "{a}"
+    );
+
+    // A gradient from the center; the soft edge and the bevel taken away (with
+    // the scene).
+    let e = ObjectEdit {
+        gradient: Some(Gradient {
+            stops: vec![(0.0, "FFFFFF".into()), (100.0, "000000".into())],
+            angle: 0.0,
+            path:  Some("circle".into()),
+        }),
+        soft_edge: Some(None),
+        bevel: Some(None),
+        ..Default::default()
+    };
+    edit(&mut book, Which::Name("Rect 2"), &e).unwrap();
+    let a = anchor_of(&book, "Rect 2");
+    assert!(
+        a.contains(r#"</a:gsLst><a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path></a:gradFill>"#),
+        "{a}"
+    );
+    assert!(
+        !a.contains("softEdge") && !a.contains("scene3d") && !a.contains("sp3d"),
+        "{a}"
+    );
+    assert_eq!(
+        edit(
+            &mut book,
+            Which::Name("Rect 2"),
+            &ObjectEdit {
+                line_dash: Some("wavy".into()),
+                ..Default::default()
+            }
+        ),
+        Err(EditError::Dash)
     );
 }
 
