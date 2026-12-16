@@ -30,8 +30,38 @@ pub fn resized_sum_range(sum: RangeRef, height: u32, width: u32) -> RangeRef {
 /// Most expression nodes [`precedents`] visits before giving up and marking the formula dynamic.
 const MAX_PRECEDENT_NODES: usize = 1_000_000;
 
+/// How a formula's value can change while no cell it reads does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Volatility {
+    /// Only when a cell it reads changes.
+    #[default]
+    None,
+    /// xljs: TODAY: also when the date changes.
+    Today,
+    /// NOW, RAND, RANDBETWEEN, RANDARRAY, INFO, CELL of what a cell's value doesn't tell: at
+    /// every calculation.
+    Always,
+}
+
+/// xljs: what [`precedents_shifted`] finds of a formula.
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    /// The references written in it, with their sheets resolved.
+    pub areas: Vec<Area>,
+    /// It reads references only known while it is evaluated (INDIRECT, OFFSET, names, tables,
+    /// LAMBDAs): the recalculation learns them each time it evaluates the formula.
+    pub dynamic: bool,
+    pub volatile: Volatility,
+}
+
+/// The `info_type`s of CELL whose answer follows from the reference and its value alone.
+fn cell_of_value(info: &str) -> bool {
+    ["address", "col", "row", "contents", "type"].iter().any(|t| t.eq_ignore_ascii_case(info))
+}
+
 /// Collects the static references of an expression with their sheets resolved; `dynamic` is
-/// set when the formula uses INDIRECT/OFFSET/names/tables whose targets can change.
+/// set when the formula uses INDIRECT/OFFSET/names/tables whose targets can change, or a
+/// function whose value changes by itself (NOW, RAND, ...).
 ///
 /// Every node is visited once (#2183: range-operator chains used to re-walk shared operands,
 /// costing 2^k for k operands), with an explicit stack, so a flat chain as long as Excel allows
@@ -39,12 +69,13 @@ const MAX_PRECEDENT_NODES: usize = 1_000_000;
 /// is conservative: `dynamic` is set so the formula recalculates every time.
 // xljs: of any book (it was `&Workbook`).
 pub fn precedents(book: &dyn crate::BookInfo, sheet: usize, e: &Expr) -> (Vec<Area>, bool) {
-    precedents_shifted(book, sheet, e, gridcraft_formula::Shift::NONE)
+    let found = precedents_shifted(book, sheet, e, gridcraft_formula::Shift::NONE);
+    (found.areas, found.dynamic || found.volatile != Volatility::None)
 }
 
 /// xljs: [`precedents`] of a formula that is `shift` away from the one the tree was written for
 /// (a tree shared by formulas of one shape).
-pub fn precedents_shifted(book: &dyn crate::BookInfo, sheet: usize, e: &Expr, shift: gridcraft_formula::Shift) -> (Vec<Area>, bool) {
+pub fn precedents_shifted(book: &dyn crate::BookInfo, sheet: usize, e: &Expr, shift: gridcraft_formula::Shift) -> Found {
     let mut lambdas = false;
     e.walk(&mut |x| {
         if let Expr::Call(n, _) = x
@@ -53,9 +84,9 @@ pub fn precedents_shifted(book: &dyn crate::BookInfo, sheet: usize, e: &Expr, sh
             lambdas = true;
         }
     });
-    let mut c = Precedents { book, sheet, shift, out: Vec::new(), dynamic: false, boxes: Vec::new(), lambdas };
+    let mut c = Precedents { book, sheet, shift, out: Vec::new(), dynamic: false, volatile: Volatility::None, boxes: Vec::new(), lambdas };
     c.collect(e);
-    (c.out, c.dynamic)
+    Found { areas: c.out, dynamic: c.dynamic, volatile: c.volatile }
 }
 
 /// Grows the per-sheet bounding box in `boxes` to cover `area`.
@@ -83,6 +114,7 @@ struct Precedents<'w> {
     shift: gridcraft_formula::Shift,
     out: Vec<Area>,
     dynamic: bool,
+    volatile: Volatility,
     /// Per-sheet bounding boxes, one list per range operator (`A1:INDEX(…)`) met so far.
     boxes: Vec<Vec<Area>>,
     /// xljs: the formula has a LET or a LAMBDA (whose variables may hold a LAMBDA to call).
@@ -135,6 +167,7 @@ impl Precedents<'_> {
             nodes = nodes.saturating_add(1);
             if nodes > MAX_PRECEDENT_NODES {
                 self.dynamic = true;
+                self.volatile = Volatility::Always;
                 return;
             }
             self.visit(x, boxes, &mut pending);
@@ -179,10 +212,28 @@ impl Precedents<'_> {
                 }
                 _ => self.dynamic = true,
             },
-            Expr::Call(n, _)
-                if matches!(n.as_str(), "INDIRECT" | "OFFSET" | "NOW" | "TODAY" | "RAND" | "RANDBETWEEN" | "RANDARRAY" | "CELL" | "INFO") =>
-            {
-                self.dynamic = true
+            // xljs: INDIRECT and OFFSET are volatile in Excel. Here the references they come to
+            // are learnt when the formula is evaluated, and it is calculated again when one of
+            // them or one of its arguments changes, as a formula that wrote those references.
+            Expr::Call(n, _) if matches!(n.as_str(), "INDIRECT" | "OFFSET") => {
+                self.dynamic = true;
+                // xljs: OFFSET's base reference gives a place, not values it reads.
+                if let Expr::Call(_, args) = x
+                    && n == "OFFSET"
+                    && matches!(args.first(), Some(Expr::Ref(_)))
+                {
+                    pending.extend(args.iter().skip(1).rev().map(|e| PrecedentStep::Visit(e, boxes)));
+                    return;
+                }
+            }
+            // xljs: TODAY changes only with the date.
+            Expr::Call(n, _) if n == "TODAY" => self.volatile = self.volatile.max(Volatility::Today),
+            // xljs: CELL of a reference's address, row, column, value or type of value depends
+            // on the reference only.
+            Expr::Call(n, args)
+                if n == "CELL" && args.len() == 2 && matches!(args.first(), Some(Expr::Text(t)) if cell_of_value(t)) => {}
+            Expr::Call(n, _) if matches!(n.as_str(), "NOW" | "RAND" | "RANDBETWEEN" | "RANDARRAY" | "CELL" | "INFO") => {
+                self.volatile = Volatility::Always
             }
             Expr::Name(_) | Expr::Struct(_) => self.dynamic = true,
             // xljs: a call of a name that is no worksheet function: a LAMBDA a defined name or a

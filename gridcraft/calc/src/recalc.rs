@@ -48,6 +48,9 @@ pub struct Calc {
     rng: u64,
     /// Fixed "now" for deterministic tests; `None` = system clock.
     pub fixed_now: Option<f64>,
+    /// xljs: the date (a serial number) the formulas with TODAY were last calculated on; they
+    /// are calculated again when an edit comes on another one.
+    today: Option<f64>,
     /// Cells whose formulas have errors from cycles.
     pub circular: Vec<Key>,
     /// How many formulas the last calculation evaluated, which the tests and the story read.
@@ -175,6 +178,7 @@ impl Default for Calc {
             graph: Graph::default(),
             rng: 0x9E37_79B9_7F4A_7C15,
             fixed_now: None,
+            today: None,
             circular: vec![],
             #[cfg(any(test, feature = "story"))]
             last_recalc_cells: 0,
@@ -282,9 +286,9 @@ impl Calc {
                 }
                 if let Some(f) = cell.formula
                     // xljs: the tree as it is held (formulas of one shape may share it).
-                    && let Some((areas, dynamic)) = f.shared().map(|(e, shift)| precedents_shifted(book, si, &e, shift))
+                    && let Some(found) = f.shared().map(|(e, shift)| precedents_shifted(book, si, &e, shift))
                 {
-                    self.graph.insert((si, c), Node { areas, dynamic });
+                    self.graph.insert((si, c), Node::of(found));
                     if *cell.value == Value::Error(CellError::Circ) {
                         circ.push((si, c));
                     }
@@ -408,6 +412,7 @@ impl Calc {
             book.clear_spills(i);
         }
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
+        self.today = Some(self.now().floor());
         self.standing = Standing { held: true, keys: held, areas };
         self.run(book, all, true);
         self.standing = Standing::default();
@@ -443,8 +448,8 @@ impl Calc {
             }
             let precedent = expr.map(|(e, shift)| precedents_shifted(&*book, k.0, &e, shift));
             match precedent {
-                Some((areas, dynamic)) => {
-                    self.graph.insert(k, Node { areas, dynamic });
+                Some(found) => {
+                    self.graph.insert(k, Node::of(found));
                 }
                 None => {
                     self.graph.remove(k);
@@ -547,13 +552,19 @@ impl Calc {
                 areas.push((k.0, r));
             }
         }
-        let dirty = self.dirty_closure(book, &seeds, &areas);
+        // xljs: TODAY is calculated again on another day.
+        let day = self.now().floor();
+        let new_day = self.today != Some(day);
+        self.today = Some(day);
+        let dirty = self.dirty_closure(book, &seeds, &areas, new_day);
         self.run(book, dirty, false);
     }
 
     /// The formulas to recalculate after `seeds` and every cell of `areas` changed: the seeds
-    /// that are formulas, and everything that reads them, directly or through other formulas.
-    fn dirty_closure<B: BookRead>(&self, book: &B, seeds: &[Key], areas: &[(usize, RangeRef)]) -> Vec<Key> {
+    /// that are formulas, and everything that reads them, directly or through other formulas;
+    /// with them the volatile formulas, those whose references are not learnt yet, and (on a
+    /// `new_day`) those with TODAY.
+    fn dirty_closure<B: BookRead>(&self, book: &B, seeds: &[Key], areas: &[(usize, RangeRef)], new_day: bool) -> Vec<Key> {
         let mut seen: HashSet<Key> = HashSet::default();
         let mut queue: VecDeque<Key> = VecDeque::new();
         // Each range-index entry is listed once in the whole walk: many changed cells under one
@@ -589,7 +600,8 @@ impl Calc {
                 }
             }
         }
-        for k in &self.graph.dynamic {
+        let today = if new_day { Some(&self.graph.today) } else { None };
+        for k in self.graph.volatile.iter().chain(&self.graph.unlearnt).chain(today.into_iter().flatten()) {
             if seen.insert(*k) {
                 queue.push_back(*k);
             }
@@ -608,7 +620,7 @@ impl Calc {
 
     /// Evaluates the dirty set and writes results (and spills) back.
     fn run<B: BookWrite>(&mut self, book: &mut B, mut dirty: Vec<Key>, full: bool) {
-        let mut dynamic_again = !self.graph.dynamic.is_empty();
+        let mut dynamic_again = true;
         #[cfg(any(test, feature = "story"))]
         {
             self.last_recalc_cells = 0;
@@ -656,8 +668,12 @@ impl Calc {
             }
             let now = self.now();
             let mut rng = self.rng;
-            let (results, spills, cycles) = {
-                let mut pass = BookPass::new(&*book, &exprs, &mut rng, now).with_user(self.user_functions.clone()).with_shifts(shifts).with_dbcs(self.dbcs);
+            let (results, spills, cycles, learnt) = {
+                let mut pass = BookPass::new(&*book, &exprs, &mut rng, now)
+                    .with_user(self.user_functions.clone())
+                    .with_shifts(shifts)
+                    .with_dbcs(self.dbcs)
+                    .learning(&self.graph.dynamic);
                 pass.standing = Some(&self.standing);
                 let calc = book.calc_settings();
                 pass.iterate = calc.iterative;
@@ -667,8 +683,17 @@ impl Calc {
                 if pass.iterate && !pass.members.is_empty() {
                     pass.iterate_loops(&dirty, calc.max_iterations, calc.max_change);
                 }
-                (pass.results, pass.spills, pass.cycles)
+                (pass.results, pass.spills, pass.cycles, pass.learnt)
             };
+            // xljs: what the formulas with INDIRECT, OFFSET and the like read is known before the
+            // spills are laid out, so that those that read a spill area are calculated again as
+            // any formula that reads it.
+            if !learnt.is_empty() {
+                for (k, read) in learnt {
+                    self.graph.learn(k, read);
+                }
+                self.graph.settle();
+            }
             self.rng = rng;
             #[cfg(any(test, feature = "story"))]
             {
@@ -681,18 +706,19 @@ impl Calc {
             }
             self.circular.extend(cycles);
             let mut spill_changes = self.write_back(book, &dirty, results, &spills);
-            // Formulas with references only known while evaluating (INDIRECT, OFFSET) may have read
-            // a spill area before it was laid out: they are evaluated once more.
+            // Formulas with references only known while evaluating whose references are not
+            // learnt (too many) may have read a spill area before it was laid out: they are
+            // evaluated once more.
             if dynamic_again && !spills.is_empty() {
                 dynamic_again = false;
-                spill_changes.extend(self.graph.dynamic.iter().copied());
+                spill_changes.extend(self.graph.dynamic.iter().filter(|k| self.graph.volatile.contains(k) || self.graph.unlearnt.contains(k)).copied());
             }
             spill_changes.sort_unstable();
             spill_changes.dedup();
             if spill_changes.is_empty() {
                 break;
             }
-            dirty = self.dirty_closure(book, &spill_changes, &[]);
+            dirty = self.dirty_closure(book, &spill_changes, &[], false);
         }
         // Loops among formulas the run did not evaluate stay listed while they are still formulas.
         // Iterative calculation reports none.
@@ -1284,7 +1310,7 @@ pub(crate) mod tests {
                 if let Some(sh) = book.sheet_mut(0) {
                     sh.cells.set(k.1, Cell::formula(Formula::new("=1")));
                 }
-                calc.graph.insert(k, Node { areas, dynamic: false });
+                calc.graph.insert(k, Node::of(crate::eval::Found { areas, ..Default::default() }));
                 keys.push(k);
                 if rng(&mut s).is_multiple_of(7) {
                     calc.graph.settle();
@@ -1307,7 +1333,7 @@ pub(crate) mod tests {
                     (0, RangeRef::new(start, CellRef::new(start.row + pick(&mut s, 30), start.col + pick(&mut s, 80))))
                 })
                 .collect();
-            let got: HashSet<Key> = calc.dirty_closure(&book, &seeds, &areas).into_iter().collect();
+            let got: HashSet<Key> = calc.dirty_closure(&book, &seeds, &areas, false).into_iter().collect();
             // The walk before: every area cell is a seed, and every cell lists all its dependents.
             let mut all = seeds.clone();
             for (si, r) in &areas {

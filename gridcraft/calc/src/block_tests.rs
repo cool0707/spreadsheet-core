@@ -564,6 +564,7 @@ fn timings() {
     }
     timed("COUNTIF+SUMIF of each row x20000", &mut book);
     edits();
+    dynamic_edits();
     let mut book = table(ROWS);
     for r in 1..=ROWS {
         formula(&mut book, at(r, 5), &format!("=D{0}*E{0}", r + 1));
@@ -615,4 +616,47 @@ fn edits() {
         ms.sort_by(f64::total_cmp);
         println!("an edit of {name} under 20,000 rows of COUNTIF and SUMIF: {:.1} ms (the median of 5)", ms[2]);
     }
+}
+
+#[test]
+#[ignore = "a measurement"]
+fn dynamic_timings() {
+    dynamic_edits();
+}
+
+/// xljs: edits of a workbook of 20,000 rows, each with an INDIRECT, an OFFSET and a TODAY: a cell
+/// none of them reads, and a cell one row's formulas read.
+fn dynamic_edits() {
+    const ROWS: u32 = 20_000;
+    let mut book = Workbook::new();
+    if let Some(sheet) = book.sheet_mut(0) {
+        let cells = &mut sheet.cells;
+        for r in 2..=ROWS + 1 {
+            cells.set(at(r - 1, 0), Cell::value(Value::Number(f64::from(r))));
+            cells.set(at(r - 1, 1), Cell::value(Value::Number(f64::from(40_000 + r))));
+        }
+    }
+    for r in 2..=ROWS + 1 {
+        formula(&mut book, at(r - 1, 2), "=INDIRECT(\"A\"&ROW())*2");
+        formula(&mut book, at(r - 1, 3), &format!("=SUM(OFFSET(A{r},0,0,1,2))"));
+        formula(&mut book, at(r - 1, 4), &format!("=TODAY()-B{r}"));
+    }
+    let mut calc = Calc::new();
+    calc.rebuild(&book);
+    let t = Instant::now();
+    calc.recalc_all(&mut book);
+    println!("20,000 rows of INDIRECT, OFFSET and TODAY: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+    for (c, name) in [("H1", "a cell none of them reads"), ("A2", "a cell one row reads")] {
+        let mut ms = Vec::new();
+        for i in 0..5u32 {
+            put(&mut book, c, &(1500 + i).to_string());
+            let t = Instant::now();
+            calc.cells_changed(&mut book, &[(0, a1(c))]);
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        ms.sort_by(f64::total_cmp);
+        println!("an edit of {name} beside 20,000 rows of INDIRECT, OFFSET and TODAY: {:.2} ms (the median of 5)", ms[2]);
+    }
+    let row = book.sheet(0).map(|s| (s.value(a1("C2")), s.value(a1("D2"))));
+    assert_eq!(row, Some((Value::Number(3008.0), Value::Number(1504.0 + 40_002.0))));
 }

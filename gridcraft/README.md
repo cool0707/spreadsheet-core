@@ -305,6 +305,29 @@ What differs from the GridCraft commit above, besides the cuts.
 `NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
 calculation: a host answers `BookInfo::calc_settings` from the workbook's `calcPr`.
 
+**What is calculated at every calculation.** Excel makes INDIRECT, OFFSET, TODAY and CELL
+volatile; here they are not, and a formula with a defined name, a table or a LAMBDA isn't either:
+
+- INDIRECT, OFFSET, names, tables, LAMBDAs, and SUMIF's sum range of a size only known when it
+  runs (`Found::dynamic`): while a recalculation evaluates such a formula, the pass notes every
+  reference it comes to (`Pass::reference`, from `Evaluator::eval`) and every range it reads
+  (`BookPass::note`), and the graph keeps them beside the references written in the formula
+  (`Graph::learn`, which changes only the index entries of what it learnt). It is then calculated
+  again when one of them, or one of the cells its arguments read, changes, as a formula that had
+  the references written in it. OFFSET's base reference gives a place and is not one of them. A
+  formula is calculated at every calculation until it has been evaluated once (after it is written
+  or the graph rebuilt), and from then on when it reads more than 4,096 areas. A host rebuilds the
+  graph when a sheet, a name or a table changes (as for the references written in formulas).
+- TODAY (`Volatility::Today`): again when an edit comes on another date than the last one.
+- NOW, RAND, RANDBETWEEN, RANDARRAY, INFO, CELL of anything but the address, row, column,
+  contents or type of a cell, and a formula too large to list its references
+  (`Volatility::Always`): at every calculation, as in Excel.
+
+`timings` (`calc/src/block_tests.rs`, `dynamic_edits`: 20,000 rows each with
+`=INDIRECT("A"&ROW())*2`, `=SUM(OFFSET(A2,0,0,1,2))` and `=TODAY()-B2`; release build, before →
+after): an edit of a cell none of them reads 160 → 0.00 ms, of a cell one row reads 155 → 0.01 ms;
+the first calculation, which learns what they read, 830 → 913 million instructions.
+
 ## Names
 
 The names the engine has now, for a host written against the earlier ones.

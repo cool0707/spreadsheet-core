@@ -3961,3 +3961,165 @@ fn getpivotdata_reads_the_report_cell_its_index_names() {
     t.set("A6", r#"=GETPIVOTDATA("Sales",E1,"Region","West")"#);
     assert_eq!(t.get("A6"), Value::Error(CellError::Ref));
 }
+
+// ---- xljs: INDIRECT, OFFSET, names and TODAY are not volatile ----
+
+impl T {
+    /// How many formulas the edit of `at` to `input` evaluated.
+    fn evaluated(&mut self, at: &str, input: &str) -> usize {
+        self.set(at, input);
+        self.calc.last_recalc_cells
+    }
+}
+
+#[test]
+fn indirect_is_calculated_again_only_when_what_it_reads_changes() {
+    let mut t = T::new();
+    t.set("A1", "1");
+    t.set("A2", "2");
+    t.set("B1", "A1");
+    t.set("C1", "=INDIRECT(B1)*10");
+    t.set("D1", "=C1+1");
+    assert_eq!((t.num("C1"), t.num("D1")), (10.0, 11.0));
+    // A cell it doesn't read: nothing is calculated.
+    assert_eq!(t.evaluated("E9", "5"), 0);
+    // The cell it came to: it and what reads it.
+    assert_eq!(t.evaluated("A1", "3"), 2);
+    assert_eq!((t.num("C1"), t.num("D1")), (30.0, 31.0));
+    // Its argument: it comes to another cell...
+    t.set("B1", "A2");
+    assert_eq!((t.num("C1"), t.num("D1")), (20.0, 21.0));
+    // ...which it now reads, and the one before it doesn't.
+    assert_eq!(t.evaluated("A1", "7"), 0);
+    assert_eq!(t.evaluated("A2", "4"), 2);
+    assert_eq!(t.num("D1"), 41.0);
+    // A range, on another sheet too.
+    t.book.sheets.push(std::sync::Arc::new(gridcraft_model::Sheet::new("Data")));
+    t.calc.rebuild(&t.book);
+    t.set("F1", "=SUM(INDIRECT(\"Data!B1:B3\"))");
+    if let Some(data) = t.book.sheet_mut(1) {
+        data.set_value(c("B2"), Value::Number(5.0));
+    }
+    t.calc.cells_changed(&mut t.book, &[(1, c("B2"))]);
+    assert_eq!(t.num("F1"), 5.0);
+    assert_eq!(t.calc.last_recalc_cells, 1);
+    if let Some(data) = t.book.sheet_mut(1) {
+        data.set_value(c("B9"), Value::Number(5.0));
+    }
+    t.calc.cells_changed(&mut t.book, &[(1, c("B9"))]);
+    assert_eq!(t.calc.last_recalc_cells, 0);
+}
+
+#[test]
+fn indirect_of_a_whole_column_reads_past_the_used_range() {
+    let mut t = T::new();
+    t.set("A1", "1");
+    t.set("C1", "=SUM(INDIRECT(\"A:A\"))");
+    t.set("C2", "=MAX(INDIRECT(\"A:A\")*1)");
+    assert_eq!((t.num("C1"), t.num("C2")), (1.0, 1.0));
+    t.set("A900", "5");
+    assert_eq!((t.num("C1"), t.num("C2")), (6.0, 5.0));
+}
+
+#[test]
+fn offset_is_calculated_again_only_when_what_it_reads_changes() {
+    let mut t = T::new();
+    for r in 1..=5 {
+        t.set(&format!("A{r}"), &r.to_string());
+    }
+    t.set("B1", "2");
+    t.set("C1", "=SUM(OFFSET(A1,B1,0,2,1))");
+    assert_eq!(t.num("C1"), 7.0);
+    assert_eq!(t.evaluated("A1", "10"), 0);
+    assert_eq!(t.evaluated("A4", "10"), 1);
+    assert_eq!(t.num("C1"), 13.0);
+    t.set("B1", "0");
+    assert_eq!(t.num("C1"), 12.0);
+    assert_eq!(t.evaluated("A1", "1"), 1);
+    assert_eq!(t.num("C1"), 3.0);
+    assert_eq!(t.evaluated("A4", "4"), 0);
+    // ROWS of it reads no cell, but is calculated again with the reference.
+    t.set("D1", "=ROWS(OFFSET(A1,0,0,B1+1,1))");
+    assert_eq!(t.num("D1"), 1.0);
+    t.set("B1", "2");
+    assert_eq!(t.num("D1"), 3.0);
+}
+
+#[test]
+fn indirect_reads_a_spill_laid_out_in_the_same_calculation() {
+    let mut t = T::new();
+    t.set("A1", "2");
+    t.set("C1", "=SUM(INDIRECT(\"B1:B5\"))");
+    t.set("B1", "=SEQUENCE(A1)");
+    assert_eq!(t.num("C1"), 3.0);
+    t.set("A1", "4");
+    assert_eq!(t.num("C1"), 10.0);
+    t.set("A1", "1");
+    assert_eq!(t.num("C1"), 1.0);
+}
+
+#[test]
+fn a_name_is_read_as_the_cells_it_refers_to() {
+    let mut t = T::new();
+    t.book.names.push(gridcraft_model::DefinedName {
+        name: "Rate".into(),
+        scope: None,
+        formula: "Sheet1!$A$1".into(),
+        comment: String::new(),
+        hidden: false,
+    });
+    t.calc.rebuild(&t.book);
+    t.set("A1", "2");
+    t.set("B1", "=Rate*3");
+    assert_eq!(t.num("B1"), 6.0);
+    assert_eq!(t.evaluated("A2", "1"), 0);
+    assert_eq!(t.evaluated("A1", "5"), 1);
+    assert_eq!(t.num("B1"), 15.0);
+}
+
+#[test]
+fn today_is_calculated_again_on_another_day_only() {
+    let mut t = T::new();
+    t.calc.fixed_now = Some(46000.25);
+    t.set("A1", "=TODAY()");
+    t.set("B1", "=NOW()");
+    t.set("C1", "=RAND()");
+    assert_eq!(t.num("A1"), 46000.0);
+    // The same day: NOW and RAND only.
+    t.calc.fixed_now = Some(46000.75);
+    assert_eq!(t.evaluated("E1", "1"), 2);
+    assert_eq!(t.num("B1"), 46000.75);
+    // The next one: TODAY too.
+    t.calc.fixed_now = Some(46001.1);
+    assert_eq!(t.evaluated("E1", "2"), 3);
+    assert_eq!(t.num("A1"), 46001.0);
+}
+
+#[test]
+fn cell_of_an_address_or_a_value_is_not_volatile() {
+    let mut t = T::new();
+    t.set("A1", "5");
+    t.set("B1", "=CELL(\"contents\",A1)");
+    t.set("B2", "=CELL(\"address\",A1)");
+    t.set("B3", "=CELL(\"width\",A1)");
+    assert_eq!(t.num("B1"), 5.0);
+    // CELL("width") still is.
+    assert_eq!(t.evaluated("E1", "1"), 1);
+    assert_eq!(t.evaluated("A1", "6"), 3);
+    assert_eq!(t.num("B1"), 6.0);
+}
+
+#[test]
+fn a_formula_read_through_indirect_before_it_is_calculated() {
+    // C1 comes before the formula it reads in the order of calculation.
+    let mut t = T::new();
+    t.set("A1", "1");
+    t.set("C1", "=INDIRECT(\"D5\")+1");
+    t.set("D5", "=A1*2");
+    assert_eq!(t.num("C1"), 3.0);
+    t.set("A1", "4");
+    assert_eq!(t.num("C1"), 9.0);
+    // A loop through it is still one.
+    t.set("D5", "=C1");
+    assert_eq!(t.get("C1"), Value::Error(CellError::Circ));
+}

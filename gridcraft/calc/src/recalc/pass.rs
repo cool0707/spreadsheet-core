@@ -1,5 +1,6 @@
 use super::blocks::{Blocks, Covered, Known, MAX_COVER_CELLS, MIN_CELLS};
-use super::graph::{HashMap, HashSet, Key};
+use super::graph::{HashMap, HashSet, Key, MAX_LEARNT, area_order};
+use crate::eval::Area;
 use super::{Evaluator, Pass, Workbook, stack_position};
 use crate::book::BookRead;
 use crate::spill_index::{Covering, SpillIndex};
@@ -102,6 +103,31 @@ pub(super) struct BookPass<'a, B: BookRead = Workbook> {
     /// xljs: reads of a formula in progress so far (circular references), which a block's read
     /// must not have met to be kept.
     circular_reads: u64,
+    /// xljs: the formulas whose references are learnt while they are evaluated
+    /// (`Graph::dynamic`).
+    learn: Option<&'a HashSet<Key>>,
+    /// xljs: what each formula being evaluated (innermost last) has referred to so far, while
+    /// one whose references are learnt is.
+    reading: Vec<Reading>,
+    /// xljs: the references each formula of `learn` evaluated came to, sorted by `area_order`
+    /// without duplicates (`None`: more than `MAX_LEARNT`).
+    pub(super) learnt: HashMap<Key, Option<Vec<Area>>>,
+}
+
+/// xljs: what a formula being evaluated has referred to so far.
+enum Reading {
+    /// Its references are not learnt.
+    Off,
+    On(Vec<Area>),
+    /// More than `MAX_LEARNT`.
+    Over,
+}
+
+/// Sorts `read` and drops its duplicates; past [`MAX_LEARNT`] areas, `None`.
+fn distinct(mut read: Vec<Area>) -> Option<Vec<Area>> {
+    read.sort_unstable_by_key(area_order);
+    read.dedup();
+    (read.len() <= MAX_LEARNT).then_some(read)
 }
 
 impl<'a, B: BookRead> BookPass<'a, B> {
@@ -147,7 +173,36 @@ impl<'a, B: BookRead> BookPass<'a, B> {
             shifts: HashMap::default(),
             blocks: Blocks::default(),
             circular_reads: 0,
+            learn: None,
+            reading: Vec::new(),
+            learnt: HashMap::default(),
         }
+    }
+
+    /// xljs: the formula being evaluated refers to `area`, or reads it (a range the function
+    /// works out itself, as SUMIF's sum range, is read without a reference to it).
+    #[inline]
+    fn note(&mut self, area: Area) {
+        let Some(reading) = self.reading.last_mut() else { return };
+        let Reading::On(read) = reading else { return };
+        // (The cells of a range read one by one after the range.)
+        if read.last().is_some_and(|l| l.sheet == area.sheet && l.range.contains_range(&area.range)) {
+            return;
+        }
+        read.push(area);
+        // Kept to the areas it reads, however many times it reads them.
+        if read.len() > 4 * MAX_LEARNT {
+            *reading = match distinct(std::mem::take(read)) {
+                Some(kept) => Reading::On(kept),
+                None => Reading::Over,
+            };
+        }
+    }
+
+    /// xljs: learns what the formulas `learn` read (`learnt`).
+    pub(super) fn learning(mut self, learn: &'a HashSet<Key>) -> Self {
+        self.learn = (!learn.is_empty()).then_some(learn);
+        self
     }
 
     /// xljs: the functions the host defines.
@@ -493,12 +548,19 @@ impl<B: BookRead> BookPass<'_, B> {
         }
         let expr = std::sync::Arc::clone(expr);
         let outer_out_of_stack = std::mem::replace(&mut self.out_of_stack, false);
+        // xljs: what it refers to is learnt, or (inside one that is) kept apart.
+        let learning = self.learn.is_some_and(|l| l.contains(&k));
+        let reads = learning || !self.reading.is_empty();
+        if reads {
+            self.reading.push(if learning { Reading::On(Vec::new()) } else { Reading::Off });
+        }
         let v = {
             // xljs: under the formula's shift.
             let shift = self.shifts.get(&k).copied().unwrap_or_default();
             let mut ev = Evaluator::new(self, k.0, k.1).shifted(shift);
             ev.value_root(&expr)
         };
+        let read = if reads { self.reading.pop() } else { None };
         let out_of_stack = std::mem::replace(&mut self.out_of_stack, outer_out_of_stack);
         if out_of_stack && self.depth > 1 && self.suspend.is_none() {
             // It ran out of the stack left below the formulas that read it: it is calculated
@@ -532,6 +594,26 @@ impl<B: BookRead> BookPass<'_, B> {
         self.depth -= 1;
         self.in_progress.remove(&k);
         self.pending.remove(&k);
+        // xljs: (an evaluation abandoned above is done again, and learnt then.)
+        match read {
+            Some(Reading::On(read)) => {
+                let read = distinct(read);
+                // Iterative calculation evaluates it more than once: all it read counts.
+                let all = match (self.learnt.remove(&k), read) {
+                    (None, read) => read,
+                    (Some(Some(mut before)), Some(read)) => {
+                        before.extend(read);
+                        distinct(before)
+                    }
+                    _ => None,
+                };
+                self.learnt.insert(k, all);
+            }
+            Some(Reading::Over) => {
+                self.learnt.insert(k, None);
+            }
+            _ => {}
+        }
         if self.iterate {
             self.stack.pop();
             if self.taint {
@@ -701,6 +783,11 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
     fn stack_exhausted(&mut self) {
         self.out_of_stack = true;
     }
+    fn reference(&mut self, areas: &[Area]) {
+        for a in areas {
+            self.note(*a);
+        }
+    }
     fn user_function(&mut self, call: &crate::UserCall) -> Option<Value> {
         self.user.call(call)
     }
@@ -708,6 +795,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         self.dbcs
     }
     fn spill_range(&mut self, sheet: usize, anchor: CellRef) -> Option<RangeRef> {
+        self.note(Area { sheet, range: RangeRef::new(anchor, anchor) });
         let k = (sheet, anchor);
         if !(self.pending.contains(&k) || self.results.contains_key(&k)) {
             return self.book.spill_area(sheet, anchor);
@@ -730,6 +818,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         (!blocked).then_some(range)
     }
     fn cell_value(&mut self, sheet: usize, c: CellRef) -> Value {
+        self.note(Area { sheet, range: RangeRef::new(c, c) });
         let k = (sheet, c);
         if self.pending.contains(&k) || self.results.contains_key(&k) {
             return self.compute(k);
@@ -751,6 +840,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         self.book.value(sheet, c)
     }
     fn range_values(&mut self, sheet: usize, range: RangeRef) -> Vec<Value> {
+        self.note(Area { sheet, range });
         let (h, w) = (range.height() as usize, range.width() as usize);
         #[cfg(test)]
         {
@@ -838,6 +928,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
     }
     // xljs: the array of a range read before in this pass (`blocks.rs`).
     fn block(&mut self, sheet: usize, range: RangeRef) -> Option<std::sync::Arc<gridcraft_functions::Block>> {
+        self.note(Area { sheet, range });
         if self.iterate || range.count() < MIN_CELLS || sheet >= self.book.sheet_count() {
             return None;
         }
@@ -867,6 +958,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
     }
     // xljs: the range as rows of the cover of its columns (`blocks.rs`).
     fn window(&mut self, sheet: usize, range: RangeRef) -> Option<gridcraft_functions::Window> {
+        self.note(Area { sheet, range });
         if self.iterate || range.count() < MIN_CELLS || sheet >= self.book.sheet_count() {
             return None;
         }
@@ -898,6 +990,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         gridcraft_functions::Window::of(block, 0, h)
     }
     fn visit_range(&mut self, sheet: usize, range: RangeRef, f: &mut dyn FnMut(&Value) -> bool) -> bool {
+        self.note(Area { sheet, range });
         if sheet >= self.book.sheet_count() {
             return false;
         }
@@ -921,6 +1014,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         true
     }
     fn range_nonempty_bounds(&mut self, sheet: usize, range: RangeRef) -> Option<Option<RangeRef>> {
+        self.note(Area { sheet, range });
         if self.iterate || self.range_has_spill(sheet, range) {
             return None;
         }
@@ -954,6 +1048,7 @@ impl<B: BookRead> Pass for BookPass<'_, B> {
         plain.then_some(bounds)
     }
     fn range_sum(&mut self, sheet: usize, range: RangeRef) -> Option<(f64, u64)> {
+        self.note(Area { sheet, range });
         // Constants can't change during a pass, so a block's result stays valid for it. Spills
         // found in this pass (and iteration, which tracks what a read depends on) go the long way.
         if self.iterate || self.spills.keys().any(|a| a.0 == sheet) {
