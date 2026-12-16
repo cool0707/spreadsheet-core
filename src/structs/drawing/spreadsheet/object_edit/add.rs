@@ -336,7 +336,7 @@ pub struct CopyOf<'a> {
 
 /// What the model keeps as read of an object made here (`xml`), its
 /// prefixes those of the root of the drawing the crate writes.
-fn kept(xml: &str) -> Result<Tree, AddError> {
+pub(super) fn kept(xml: &str) -> Result<Tree, AddError> {
     let mut tree = Tree::parse(xml.as_bytes()).map_err(|_| AddError::Xml)?;
     tree.set_context(Context::new([
         ("xdr", SHEET_DRAWING_NS),
