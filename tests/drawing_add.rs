@@ -19,11 +19,14 @@ use umya_spreadsheet::{
             AddError,
             AddObject,
             CONNECTORS,
+            EditError,
+            FreeformPath,
             ListedObject,
             NewObject,
             ObjectEdit,
             ObjectName,
             ObjectPlace,
+            PathSegment,
             Which,
             picture_info,
         },
@@ -236,7 +239,7 @@ fn connectors_are_put_with_their_geometry_and_arrowheads() {
 }
 
 #[test]
-fn freeforms_and_vertical_text_boxes_are_put_as_excel_draws_them() {
+fn freeforms_and_vertical_text_boxes_are_put_as_excel_draws_them_and_freeforms_edited() {
     let mut book = book();
     let d = book.sheet_mut(0).unwrap().worksheet_drawing_mut();
     let mut add = |object: NewObject, name: &str| {
@@ -276,6 +279,51 @@ fn freeforms_and_vertical_text_boxes_are_put_as_excel_draws_them() {
         },
         "vertical",
     );
+    // 頂点の編集: the points of the open one moved (its box with them), a curve
+    // put in; the others not freeforms, or given too many paths.
+    let path = |segments: Vec<PathSegment>| FreeformPath {
+        width: 476_250,
+        height: 381_000,
+        segments,
+    };
+    let moved = ObjectEdit {
+        place: Some(ObjectPlace::At {
+            col:    1,
+            row:    1,
+            dx:     0.0,
+            dy:     0.0,
+            width:  Some(50.0),
+            height: Some(40.0),
+        }),
+        path: Some(vec![path(vec![
+            PathSegment::MoveTo(0, 381_000),
+            PathSegment::CubicTo([(95_250, 0), (285_750, 0), (476_250, 190_500)]),
+            PathSegment::LineTo(381_000, 285_750),
+        ])]),
+        ..Default::default()
+    };
+    d.edit_object(&sizes(), Which::Name("open"), &moved)
+        .unwrap();
+    assert_eq!(
+        d.edit_object(&sizes(), Which::Name("vertical"), &moved),
+        Err(EditError::NotFreeform)
+    );
+    let twice = ObjectEdit {
+        path: Some(vec![path(vec![PathSegment::MoveTo(0, 0)]); 2]),
+        ..Default::default()
+    };
+    assert_eq!(
+        d.edit_object(&sizes(), Which::Name("closed"), &twice),
+        Err(EditError::PathCount)
+    );
+    let unmoved = ObjectEdit {
+        path: Some(vec![path(vec![PathSegment::LineTo(0, 0)])]),
+        ..Default::default()
+    };
+    assert_eq!(
+        d.edit_object(&sizes(), Which::Name("closed"), &unmoved),
+        Err(EditError::PathCount)
+    );
     let file = written(&book);
     let all = anchors(&file);
     let of = |name: &str| {
@@ -288,14 +336,15 @@ fn freeforms_and_vertical_text_boxes_are_put_as_excel_draws_them() {
     assert!(!open.contains("<a:prstGeom"), "{open}");
     assert!(
         open.contains(
-            r#"<a:pathLst><a:path w="381000" h="381000"><a:moveTo><a:pt x="0" y="381000"/></a:moveTo><a:lnTo><a:pt x="190500" y="0"/></a:lnTo><a:lnTo><a:pt x="381000" y="285750"/></a:lnTo></a:path></a:pathLst>"#
+            r#"<a:pathLst><a:path w="476250" h="381000"><a:moveTo><a:pt x="0" y="381000"/></a:moveTo><a:cubicBezTo><a:pt x="95250" y="0"/><a:pt x="285750" y="0"/><a:pt x="476250" y="190500"/></a:cubicBezTo><a:lnTo><a:pt x="381000" y="285750"/></a:lnTo></a:path></a:pathLst>"#
         ),
         "{open}"
     );
+    assert_eq!(open.matches("<a:custGeom>").count(), 1, "{open}");
     assert!(open.contains("<a:noFill/>"), "{open}");
-    // 40 × 40 px from B2 (its own size).
+    // Its new box: 50 × 40 px.
     assert!(
-        open.contains("<a:ext cx=\"381000\" cy=\"381000\"/>"),
+        open.contains("<a:ext cx=\"476250\" cy=\"381000\"/>"),
         "{open}"
     );
     let closed = of("closed");

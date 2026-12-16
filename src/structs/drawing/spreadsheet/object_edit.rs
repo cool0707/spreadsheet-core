@@ -137,6 +137,25 @@ pub struct Effect {
     pub distance:     Option<f64>,
 }
 
+/// A segment of the path of a freeform, its points in EMU of the path's box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathSegment {
+    MoveTo(i64, i64),
+    LineTo(i64, i64),
+    /// A cubic Bézier curve: its two control points, then its end.
+    CubicTo([(i64, i64); 3]),
+    Close,
+}
+
+/// A path of a freeform (`a:path` of its `a:custGeom`): its box (`w`, `h`,
+/// in EMU) and its segments.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FreeformPath {
+    pub width:    i64,
+    pub height:   i64,
+    pub segments: Vec<PathSegment>,
+}
+
 /// What is changed of an object (`None`: as it is).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObjectEdit {
@@ -157,6 +176,10 @@ pub struct ObjectEdit {
     /// The values of the adjustment handles of a preset shape, by name
     /// (`adj`, `adj1`…).
     pub adjust:        Option<Vec<(String, i64)>>,
+    /// The paths of a freeform (`a:custGeom`), in place of those it has
+    /// (頂点の編集): as many as it has, each keeping whether it is filled
+    /// and stroked. Its guides, handles and connection sites go.
+    pub path:          Option<Vec<FreeformPath>>,
     pub order:         Option<Order>,
     /// Deleted (the rest is not changed).
     pub delete:        bool,
@@ -202,6 +225,7 @@ impl ObjectEdit {
             || self.flip_h.is_some()
             || self.flip_v.is_some()
             || self.adjust.is_some()
+            || self.path.is_some()
             || self.effects()
     }
 
@@ -250,6 +274,11 @@ pub enum EditError {
     NotShape,
     /// It is not a preset shape (`prstGeom`): no adjustment handles.
     NotPreset,
+    /// It is not a freeform (`custGeom`): no points to edit.
+    NotFreeform,
+    /// The paths given are not as many as the freeform has, or one is
+    /// empty or does not begin with a move.
+    PathCount,
     /// A chart: its format and rotation are not changed.
     Chart,
     /// A group: its fill, line and effects are those of its objects.
@@ -285,6 +314,10 @@ impl fmt::Display for EditError {
             Self::NoTextBox => "it has no text, so no text box settings",
             Self::NotShape => "it is not a shape, so it has no adjustment handles",
             Self::NotPreset => "it is not a preset shape, so it has no adjustment handles",
+            Self::NotFreeform => "it is not a freeform, so it has no points to edit",
+            Self::PathCount => {
+                "the paths must be as many as the freeform has, each beginning with a move"
+            }
             Self::Chart => "a chart: its format and rotation cannot be changed",
             Self::Group => "a group: its fill, line and effects are those of its objects",
             Self::Line => "a line has no fill",
@@ -832,7 +865,7 @@ fn edit_model(a: &mut DrawingAnchor, sizes: &Sizes, edit: &ObjectEdit) -> Result
             return Err(EditError::NoText);
         }
         if edit.styled() {
-            return Err(if edit.adjust.is_some() {
+            return Err(if edit.adjust.is_some() || edit.path.is_some() {
                 EditError::NotShape
             } else {
                 EditError::Chart
@@ -869,7 +902,9 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
     let kind = obj.kind();
     let line = edit.line.is_some() || edit.line_width.is_some();
     let turn = edit.rotation.is_some() || edit.flip_h.is_some() || edit.flip_v.is_some();
-    if edit.adjust.is_some() && !matches!(kind, Kind::Shape | Kind::Connector) {
+    if (edit.adjust.is_some() || edit.path.is_some())
+        && !matches!(kind, Kind::Shape | Kind::Connector)
+    {
         return Err(EditError::NotShape);
     }
     if kind == Kind::Group && (edit.effects() || edit.fill.is_some() || line) {
@@ -928,6 +963,11 @@ fn style(obj: &mut Obj<'_>, edit: &ObjectEdit) -> Result<(), EditError> {
                 list.add_shape_guide_collection(g);
             }
         }
+    }
+    if let Some(paths) = &edit.path {
+        let geom = freeform_geometry(pr.unknown().child("a:custGeom"), paths)?;
+        pr.unknown_mut().remove_children("a:custGeom");
+        pr.unknown_mut().add_child(geom);
     }
     if let Some(fill) = &edit.fill {
         pr.remove_fill();
@@ -2313,4 +2353,68 @@ impl WorksheetDrawing {
         }
         moved
     }
+}
+
+/// The geometry of a freeform (`custGeom`, as it is: `old`) with the paths
+/// `paths` in place of its own, each with the fill and stroke of the one it
+/// takes the place of.
+fn freeform_geometry(old: Option<&Tree>, paths: &[FreeformPath]) -> Result<Tree, EditError> {
+    use std::fmt::Write as _;
+    let old = old.ok_or(EditError::NotFreeform)?;
+    let olds: Vec<_> = old
+        .top()
+        .and_then(|g| g.child("pathLst"))
+        .map(|l| l.children("path").collect())
+        .unwrap_or_default();
+    if olds.len() != paths.len()
+        || paths
+            .iter()
+            .any(|p| !matches!(p.segments.first(), Some(PathSegment::MoveTo(..))))
+    {
+        return Err(EditError::PathCount);
+    }
+    let pt = |(x, y): (i64, i64)| format!(r#"<a:pt x="{x}" y="{y}"/>"#);
+    let mut list = String::new();
+    for (path, was) in paths.iter().zip(olds) {
+        let _ = write!(
+            list,
+            r#"<a:path w="{}" h="{}""#,
+            path.width.max(1),
+            path.height.max(1)
+        );
+        for name in ["fill", "stroke", "extrusionOk"] {
+            if let Some(v) = was
+                .attr(name)
+                .filter(|v| v.chars().all(|c| c.is_ascii_alphanumeric()))
+            {
+                let _ = write!(list, r#" {name}="{v}""#);
+            }
+        }
+        list.push('>');
+        for s in &path.segments {
+            match *s {
+                PathSegment::MoveTo(x, y) => {
+                    let _ = write!(list, "<a:moveTo>{}</a:moveTo>", pt((x, y)));
+                }
+                PathSegment::LineTo(x, y) => {
+                    let _ = write!(list, "<a:lnTo>{}</a:lnTo>", pt((x, y)));
+                }
+                PathSegment::CubicTo([a, b, c]) => {
+                    let _ = write!(
+                        list,
+                        "<a:cubicBezTo>{}{}{}</a:cubicBezTo>",
+                        pt(a),
+                        pt(b),
+                        pt(c)
+                    );
+                }
+                PathSegment::Close => list.push_str("<a:close/>"),
+            }
+        }
+        list.push_str("</a:path>");
+    }
+    add::kept(&format!(
+        r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst>{list}</a:pathLst></a:custGeom>"#
+    ))
+    .map_err(|_| EditError::NotFreeform)
 }
