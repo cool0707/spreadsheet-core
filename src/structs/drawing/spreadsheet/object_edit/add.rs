@@ -43,6 +43,7 @@ use crate::{
         ObjectId,
         drawing::{
             FillRectangle,
+            NoFill,
             Outline,
             PictureLocks,
             PositiveFixedPercentageType,
@@ -99,6 +100,7 @@ pub const CHART_SIZE: (f64, f64) = (480.0, 288.0);
 pub fn shape_size(kind: &str) -> (f64, f64) {
     match kind {
         "textBox" => (144.0, 36.0),
+        "verticalTextBox" => (36.0, 144.0),
         "triangle" => (111.36, 96.0),
         "rightArrow" | "leftArrow" => (102.72, 50.88),
         "upArrow" | "downArrow" => (50.88, 102.72),
@@ -250,6 +252,16 @@ pub enum NewObject {
     Picture { data: Vec<u8>, media: String },
     /// The frame of a chart whose part (`xl/charts/chart1.xml`) is `xml`.
     Chart { xml: Vec<u8> },
+    /// A freeform (`a:custGeom`), as Excel's 曲線, フリーフォーム and
+    /// フリーハンド draw one: through `points` (px from the top left of the
+    /// box they were drawn in), with straight lines or (`smooth`) a curve;
+    /// `closed`, back to the first point and filled (else a line, not
+    /// filled). The path is drawn in the object's place.
+    Freeform {
+        points: Vec<(f64, f64)>,
+        closed: bool,
+        smooth: bool,
+    },
 }
 
 /// An object put on a drawing: where, named so, and with the id `id` when no
@@ -444,8 +456,15 @@ fn new_shape(b: Bx, id: u32, name: &str, prst: &str, text: &str) -> Shape {
     sp
 }
 
-/// A text box as Excel puts it, saying `text`.
-fn new_text_box(b: Bx, id: u32, name: &str, text: &str) -> Result<Shape, AddError> {
+/// A text box as Excel puts it, saying `text`; `vertical`: its text written
+/// down the box (縦書きテキスト ボックス, `vert="eaVert"`).
+fn new_text_box(
+    b: Bx,
+    id: u32,
+    name: &str,
+    text: &str,
+    vertical: bool,
+) -> Result<Shape, AddError> {
     let mut sp = Shape::default();
     let nv = sp.non_visual_shape_properties_mut();
     nv.set_text_box(true);
@@ -466,9 +485,84 @@ fn new_text_box(b: Bx, id: u32, name: &str, text: &str) -> Result<Shape, AddErro
     body.body_properties_mut()
         .set_wrap(TextWrappingValues::Square)
         .set_anchor("t");
+    if vertical {
+        body.body_properties_mut()
+            .unknown_mut()
+            .set_attribute("vert", Some("eaVert"));
+    }
     let left = aligned(TextAlignmentTypeValues::Left);
     *body.paragraph_mut() = paragraphs(text, Some(&left), false, None);
     sp.set_text_body(body);
+    Ok(sp)
+}
+
+/// The width and height of the box of `points` from (0, 0).
+fn extent(points: &[(f64, f64)]) -> (f64, f64) {
+    points
+        .iter()
+        .fold((0.0_f64, 0.0_f64), |(w, h), &(x, y)| (w.max(x), h.max(y)))
+}
+
+/// A freeform as Excel draws one (see [`NewObject::Freeform`]): a shape of
+/// the path (`a:custGeom`, in EMU of the box the points were drawn in),
+/// with a new shape's style; a line (`a:noFill`) when it is not closed.
+fn new_freeform(
+    b: Bx,
+    id: u32,
+    name: &str,
+    points: &[(f64, f64)],
+    closed: bool,
+    smooth: bool,
+) -> Result<Shape, AddError> {
+    let mut sp = new_shape(b, id, name, "rect", "");
+    let (w, h) = extent(points);
+    let pt = |(x, y): (f64, f64)| format!(r#"<a:pt x="{}" y="{}"/>"#, emu(x), emu(y));
+    let mut path = format!(
+        r#"<a:path w="{}" h="{}"><a:moveTo>{}</a:moveTo>"#,
+        emu(w).max(1),
+        emu(h).max(1),
+        pt(points[0])
+    );
+    let n = points.len();
+    if smooth {
+        // A curve through the points (Catmull-Rom, as cubic Béziers); a
+        // closed one goes round.
+        let at = |i: isize| -> (f64, f64) {
+            if closed {
+                points[i.rem_euclid(n as isize) as usize]
+            } else {
+                points[i.clamp(0, n as isize - 1) as usize]
+            }
+        };
+        let segments = if closed { n } else { n - 1 };
+        for i in 0..segments as isize {
+            let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+            let c1 = (p1.0 + (p2.0 - p0.0) / 6.0, p1.1 + (p2.1 - p0.1) / 6.0);
+            let c2 = (p2.0 - (p3.0 - p1.0) / 6.0, p2.1 - (p3.1 - p1.1) / 6.0);
+            path.push_str(&format!(
+                "<a:cubicBezTo>{}{}{}</a:cubicBezTo>",
+                pt(c1),
+                pt(c2),
+                pt(p2)
+            ));
+        }
+    } else {
+        for &p in &points[1..] {
+            path.push_str(&format!("<a:lnTo>{}</a:lnTo>", pt(p)));
+        }
+    }
+    if closed {
+        path.push_str("<a:close/>");
+    }
+    path.push_str("</a:path>");
+    let geom = kept(&format!(
+        r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst>{path}</a:pathLst></a:custGeom>"#
+    ))?;
+    let pr = sp.shape_properties_mut();
+    pr.unknown_mut().add_child(geom);
+    if !closed {
+        pr.set_no_fill(NoFill::default());
+    }
     Ok(sp)
 }
 
@@ -889,6 +983,10 @@ impl WorksheetDrawing {
                 own
             }
             NewObject::Chart { .. } => CHART_SIZE,
+            NewObject::Freeform { points, .. } => {
+                let (w, h) = extent(points);
+                (w.max(1.0), h.max(1.0))
+            }
         };
         let place = add.place.clone().unwrap_or(ObjectPlace::At {
             col:    0,
@@ -939,13 +1037,24 @@ impl WorksheetDrawing {
                         *flip,
                     ));
                 }
-                "textBox" => {
-                    anchor.set_shape(new_text_box(b, id, &name, text)?);
+                "textBox" | "verticalTextBox" => {
+                    let vertical = kind == "verticalTextBox";
+                    anchor.set_shape(new_text_box(b, id, &name, text, vertical)?);
                 }
                 prst => {
                     anchor.set_shape(new_shape(b, id, &name, prst, text));
                 }
             },
+            NewObject::Freeform {
+                points,
+                closed,
+                smooth,
+            } => {
+                if points.len() < 2 {
+                    return Err(AddError::Xml);
+                }
+                anchor.set_shape(new_freeform(b, id, &name, points, *closed, *smooth)?);
+            }
             NewObject::Picture { data, media } => {
                 anchor.set_edit_as(EditAsValues::OneCell);
                 anchor.set_picture(new_picture(b, id, &name, data, media));

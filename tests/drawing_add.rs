@@ -236,6 +236,78 @@ fn connectors_are_put_with_their_geometry_and_arrowheads() {
 }
 
 #[test]
+fn freeforms_and_vertical_text_boxes_are_put_as_excel_draws_them() {
+    let mut book = book();
+    let d = book.sheet_mut(0).unwrap().worksheet_drawing_mut();
+    let mut add = |object: NewObject, name: &str| {
+        d.add_object(
+            &sizes(),
+            &AddObject {
+                object,
+                place: Some(at(1, 1)),
+                name: ObjectName::Given(name.into()),
+                id: None,
+            },
+        )
+        .unwrap();
+    };
+    let points = vec![(0.0, 40.0), (20.0, 0.0), (40.0, 30.0)];
+    add(
+        NewObject::Freeform {
+            points: points.clone(),
+            closed: false,
+            smooth: false,
+        },
+        "open",
+    );
+    add(
+        NewObject::Freeform {
+            points,
+            closed: true,
+            smooth: true,
+        },
+        "closed",
+    );
+    add(
+        NewObject::Shape {
+            kind: "verticalTextBox".into(),
+            text: "縦".into(),
+            flip: (false, false),
+        },
+        "vertical",
+    );
+    let file = written(&book);
+    let all = anchors(&file);
+    let of = |name: &str| {
+        all.iter()
+            .find(|a| a.contains(&format!(r#"name="{name}"/>"#)))
+            .unwrap()
+            .clone()
+    };
+    let open = of("open");
+    assert!(!open.contains("<a:prstGeom"), "{open}");
+    assert!(
+        open.contains(
+            r#"<a:pathLst><a:path w="381000" h="381000"><a:moveTo><a:pt x="0" y="381000"/></a:moveTo><a:lnTo><a:pt x="190500" y="0"/></a:lnTo><a:lnTo><a:pt x="381000" y="285750"/></a:lnTo></a:path></a:pathLst>"#
+        ),
+        "{open}"
+    );
+    assert!(open.contains("<a:noFill/>"), "{open}");
+    // 40 × 40 px from B2 (its own size).
+    assert!(open.contains("<a:ext cx=\"381000\" cy=\"381000\"/>"), "{open}");
+    let closed = of("closed");
+    assert_eq!(closed.matches("<a:cubicBezTo>").count(), 3, "{closed}");
+    assert!(closed.contains("<a:close/></a:path>"), "{closed}");
+    assert!(!closed.contains("<a:noFill/>"), "{closed}");
+    let vertical = of("vertical");
+    assert!(vertical.contains(r#"vert="eaVert""#), "{vertical}");
+    assert!(vertical.contains(r#"<xdr:cNvSpPr txBox="1"/>"#), "{vertical}");
+    // Read back as written.
+    let again = reader::xlsx::read_reader(Cursor::new(file.clone())).unwrap();
+    assert_eq!(anchors(&written(&again)), all);
+}
+
+#[test]
 fn a_picture_is_put_with_its_own_size_and_file() {
     let mut book = book();
     assert_eq!(picture_info(&png(96, 48)).unwrap().2, (96.0, 48.0));
