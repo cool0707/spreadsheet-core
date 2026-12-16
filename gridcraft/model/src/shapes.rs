@@ -7,6 +7,7 @@
 //! A host that never calls it has no shared tree, and nothing changes for it.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{Arc, Weak};
 
 use gridcraft_core::CellRef;
@@ -14,11 +15,33 @@ use gridcraft_formula::{Expr, Shift, shape};
 
 use crate::cell::Formula;
 
+/// The hasher of the map of the shapes, whose keys are hashes already (`shape::hash`): taken as
+/// they are.
+#[derive(Default)]
+struct Hashed(u64);
+
+impl Hasher for Hashed {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(*b);
+        }
+    }
+    fn write_u64(&mut self, i: u64) {
+        self.0 = i;
+    }
+}
+
+/// The trees of one hash of a shape, each with the cell it was written for.
+type Trees = Vec<(Weak<Expr>, CellRef)>;
+
 /// The trees formulas may share, each with the cell it was written for. A tree is listed while a
 /// formula holds it.
 #[derive(Default)]
 pub struct Shapes {
-    known: HashMap<u64, Vec<(Weak<Expr>, CellRef)>>,
+    known: HashMap<u64, Trees, BuildHasherDefault<Hashed>>,
     /// Entries of `known` when the ones without a tree were last dropped.
     swept: usize,
 }

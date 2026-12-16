@@ -519,6 +519,10 @@ impl CellValue {
 
     #[inline]
     pub(crate) fn guess_typed_data(value: &str) -> CellRawValue {
+        // A number first (as most are): no text below reads as one.
+        if let Some(f) = value.parse::<f64>().ok().filter(|f| f.is_finite()) {
+            return CellRawValue::Numeric(f);
+        }
         let uppercase_value = value.to_uppercase();
 
         match uppercase_value.as_str() {
@@ -528,8 +532,6 @@ impl CellValue {
             _ => {
                 if let Ok(error_type) = CellErrorType::from_str(&uppercase_value) {
                     CellRawValue::Error(error_type)
-                } else if let Some(f) = value.parse::<f64>().ok().filter(|f| f.is_finite()) {
-                    CellRawValue::Numeric(f)
                 } else {
                     CellRawValue::String(value.into())
                 }

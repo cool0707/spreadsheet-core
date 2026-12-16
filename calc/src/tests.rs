@@ -776,3 +776,51 @@ fn loops_of_a_workbook_read_are_found_without_calculating() {
     assert!(calc.find_loops(&b.view(), 1000));
     assert!(calc.circular.is_empty());
 }
+
+/// The legacy reading of a column of formulas filled down: those of one shape that stay as they
+/// were read are not analysed again, yet each formula is read as it is where it is.
+#[test]
+fn legacy_formulas_of_one_shape_are_read_each_where_it_is() {
+    let mut book = umya_spreadsheet::new_file();
+    let ws = book.sheet_mut(0).expect("Sheet1");
+    // The header row of the table a formula is in: one cell in a table of one column.
+    ws.add_table(table("Costs", ("E1", "E2"), &["Heading"]));
+    ws.add_table(table("Sales", ("F6", "G9"), &["Amount", "Heading"]));
+    for (cell, text) in [("E1", "Heading"), ("F6", "Amount"), ("G6", "Heading")] {
+        ws.cell_mut(cell).set_value_string(text);
+    }
+    for cell in ["E2", "G7", "G8", "G9"] {
+        ws.cell_mut(cell).set_formula("[#Headers]");
+    }
+    for row in 1..=6 {
+        ws.cell_mut(format!("A{row}")).set_value_number(row);
+        // A range where one value is wanted: `@` each time.
+        ws.cell_mut(format!("B{row}")).set_formula(format!("A{row}:A{}*2", row + 2));
+        // Summed: stays.
+        ws.cell_mut(format!("C{row}")).set_formula(format!("SUM(A{row}:A{})", row + 2));
+    }
+    let mut b = Book::of(book);
+    let mut shapes = gridcraft_model::Shapes::default();
+    load(&mut b.book, &mut shapes, &Supports::ENGINE, FUNCTIONS);
+    let text = |cell: &str| parsed(b.book.sheet_collection()[0].cell(cell).expect("a cell")).map(|f| f.text.clone()).expect("parsed");
+    for row in 1..=6 {
+        assert_eq!(text(&format!("B{row}")), format!("@A{row}:A{}*2", row + 2));
+        assert_eq!(text(&format!("C{row}")), format!("SUM(A{row}:A{})", row + 2));
+    }
+    // One tree for the four, but a reading for each table.
+    assert_eq!(text("E2"), "[#Headers]");
+    for cell in ["G7", "G8", "G9"] {
+        assert_eq!(text(cell), "@[#Headers]", "{cell}");
+    }
+
+    // One tree for the sheets, but a name of each sheet's own.
+    let mut book = two_sheets("Data");
+    book.set_defined_names(vec![name("Area", Some(0), "Sheet1!$A$1"), name("Area", Some(1), "Data!$A$1:$A$3")]);
+    for si in 0..2 {
+        book.sheet_mut(si).expect("a sheet").cell_mut("D1").set_formula("Area*2");
+    }
+    let mut b = Book::of(book);
+    load(&mut b.book, &mut shapes, &Supports::ENGINE, FUNCTIONS);
+    let text = |si: usize| parsed(b.book.sheet_collection()[si].cell("D1").expect("a cell")).map(|f| f.text.clone()).expect("parsed");
+    assert_eq!((text(0), text(1)), ("Area*2".to_string(), "@Area*2".to_string()));
+}
