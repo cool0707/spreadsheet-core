@@ -173,7 +173,9 @@ impl GradientFill {
                     });
                 }
                 b"a:fillToRect" => {
-                    let v = |k: &[u8]| get_attribute(e, k).and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let v = |k: &[u8]| {
+                        get_attribute(e, k).and_then(|v| v.parse().ok()).unwrap_or(0)
+                    };
                     if let Some(p) = &mut self.path {
                         p.fill_to_rect = Some([v(b"l"), v(b"t"), v(b"r"), v(b"b")]);
                     }
