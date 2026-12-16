@@ -68,6 +68,7 @@ pub use self::add::{
     AddError,
     AddObject,
     CHART_SIZE,
+    CONNECTORS,
     CopyOf,
     NewObject,
     ObjectName,
