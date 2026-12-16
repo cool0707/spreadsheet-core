@@ -51,6 +51,9 @@ pub struct Calc {
     /// xljs: the date (a serial number) the formulas with TODAY were last calculated on; they
     /// are calculated again when an edit comes on another one.
     today: Option<f64>,
+    /// xljs: before the first calculation, the formulas with TODAY that
+    /// [`Calc::learn_pending`] still has to look at (whether they hold what they give today).
+    today_check: Option<TodayCheck>,
     /// Cells whose formulas have errors from cycles.
     pub circular: Vec<Key>,
     /// How many formulas the last calculation evaluated, which the tests and the story read.
@@ -172,6 +175,24 @@ impl SpillErrors {
     }
 }
 
+/// xljs: how far [`Calc::learn_pending`] is in looking at the formulas with TODAY of a workbook
+/// read with its values.
+#[derive(Clone, Debug)]
+enum TodayCheck {
+    /// Those still to look at, on `day`.
+    Looking { day: f64, left: Vec<Key> },
+    /// One holds another value (the workbook was saved on another day): the first calculation
+    /// calculates them again.
+    Differs,
+}
+
+/// What [`Calc::evaluate_apart`] found.
+struct Apart {
+    results: HashMap<Key, Value>,
+    spills: HashSet<Key>,
+    learnt: HashMap<Key, Option<Vec<crate::eval::Area>>>,
+}
+
 impl Default for Calc {
     fn default() -> Self {
         Calc {
@@ -179,6 +200,7 @@ impl Default for Calc {
             rng: 0x9E37_79B9_7F4A_7C15,
             fixed_now: None,
             today: None,
+            today_check: None,
             circular: vec![],
             #[cfg(any(test, feature = "story"))]
             last_recalc_cells: 0,
@@ -324,6 +346,127 @@ impl Calc {
         }
     }
 
+    /// xljs: the formulas with references only known while evaluating (INDIRECT, OFFSET, ...)
+    /// whose references are not learnt yet (those of a workbook read with the values its file
+    /// saved, [`Calc::rebuild`] without a calculation), at most `most` of them, evaluated to learn
+    /// what they read; then, `most` at a time, those with TODAY, which the first calculation does
+    /// not calculate again when they all hold what they give today. The number still to look at.
+    /// No value is written: what they read is what the workbook holds, as it was saved. A host
+    /// calls it while it is idle after reading a workbook, so that its first calculation does
+    /// not evaluate them all (every calculation evaluates the formulas not learnt, and the first
+    /// one those with TODAY, as on another day).
+    pub fn learn_pending<B: BookRead>(&mut self, book: &B, most: usize) -> usize {
+        let unlearnt = self.graph.unlearnt.len();
+        if most == 0 {
+            return unlearnt + self.today_left();
+        }
+        if unlearnt > 0 {
+            let mut keys: Vec<Key> = self.graph.unlearnt.iter().copied().collect();
+            if keys.len() > most {
+                keys.select_nth_unstable(most);
+                keys.truncate(most);
+            }
+            keys.sort_unstable();
+            let learnt = self.evaluate_apart(book, &keys, true).learnt;
+            for (k, read) in learnt {
+                self.graph.learn(k, read);
+            }
+            // One that read nothing it could tell (not evaluated): calculated every time, as before.
+            for k in keys {
+                if self.graph.unlearnt.contains(&k) {
+                    self.graph.learn(k, None);
+                }
+            }
+            self.graph.settle();
+            return self.graph.unlearnt.len() + self.today_left();
+        }
+        self.check_today(book, most);
+        self.today_left()
+    }
+
+    /// The formulas with TODAY [`Calc::learn_pending`] has still to look at.
+    fn today_left(&self) -> usize {
+        if self.today.is_some() {
+            return 0;
+        }
+        match &self.today_check {
+            None => self.graph.today.len(),
+            Some(TodayCheck::Looking { left, .. }) => left.len(),
+            Some(TodayCheck::Differs) => 0,
+        }
+    }
+
+    /// xljs: `most` of the formulas with TODAY, evaluated: when all of them hold what they give
+    /// today, they are as calculated today.
+    fn check_today<B: BookRead>(&mut self, book: &B, most: usize) {
+        if self.today.is_some() || self.graph.today.is_empty() {
+            return;
+        }
+        let day = self.now().floor();
+        let (looked_on, mut left) = match self.today_check.take() {
+            Some(TodayCheck::Differs) => {
+                self.today_check = Some(TodayCheck::Differs);
+                return;
+            }
+            Some(TodayCheck::Looking { day, left }) => (day, left),
+            None => {
+                let mut all: Vec<Key> = self.graph.today.iter().copied().collect();
+                all.sort_unstable_by(|a, b| b.cmp(a));
+                (day, all)
+            }
+        };
+        // (The date changed while looking: they are calculated again.)
+        if looked_on != day {
+            self.today_check = Some(TodayCheck::Differs);
+            return;
+        }
+        let keys: Vec<Key> = left.split_off(left.len().saturating_sub(most));
+        let pass = self.evaluate_apart(book, &keys, false);
+        let same = keys.iter().all(|k| {
+            !pass.spills.contains(k)
+                && match pass.results.get(k) {
+                    Some(v) => crate::book::with_cell(book, k.0, k.1, |cell| cell.value == v).unwrap_or(false),
+                    // (No longer a formula with TODAY: nothing to look at.)
+                    None => !self.graph.today.contains(k),
+                }
+        });
+        if !same {
+            self.today_check = Some(TodayCheck::Differs);
+        } else if left.is_empty() {
+            self.today = Some(day);
+        } else {
+            self.today_check = Some(TodayCheck::Looking { day, left });
+        }
+    }
+
+    /// The formulas `keys` evaluated with what the workbook holds, their values not written
+    /// (learning what the `dynamic` ones read when `learn`).
+    fn evaluate_apart<B: BookRead>(&self, book: &B, keys: &[Key], learn: bool) -> Apart {
+        let mut exprs: HashMap<Key, std::sync::Arc<Expr>> = HashMap::with_capacity_and_hasher(keys.len(), Default::default());
+        let mut shifts: HashMap<Key, gridcraft_formula::Shift> = HashMap::default();
+        for k in keys {
+            if let Some((e, shift)) = crate::book::with_cell(book, k.0, k.1, |cell| cell.formula.and_then(|f| f.shared())).flatten() {
+                exprs.insert(*k, e);
+                if !shift.is_none() {
+                    shifts.insert(*k, shift);
+                }
+            }
+        }
+        let now = self.now();
+        // (RAND and the like draw as the next calculation would: their values are not kept.)
+        let mut rng = self.rng;
+        let none = HashSet::default();
+        let mut pass = BookPass::new(book, &exprs, &mut rng, now)
+            .with_user(self.user_functions.clone())
+            .with_shifts(shifts)
+            .with_dbcs(self.dbcs)
+            .learning(if learn { &self.graph.dynamic } else { &none });
+        for k in keys {
+            pass.calculate(*k);
+        }
+        Apart { results: pass.results, spills: pass.spills.into_keys().collect(), learnt: pass.learnt }
+    }
+
     /// The circular references of a rebuilt workbook (after undo, redo or a rollback, which put
     /// back cells without calculating them), from the formulas whose cached value is `#CIRC!`:
     /// the listed cells still on a loop, and one cell of each loop none of them is on.
@@ -413,6 +556,7 @@ impl Calc {
         }
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
         self.today = Some(self.now().floor());
+        self.today_check = None;
         self.standing = Standing { held: true, keys: held, areas };
         self.run(book, all, true);
         self.standing = Standing::default();
@@ -556,6 +700,7 @@ impl Calc {
         let day = self.now().floor();
         let new_day = self.today != Some(day);
         self.today = Some(day);
+        self.today_check = None;
         let dirty = self.dirty_closure(book, &seeds, &areas, new_day);
         self.run(book, dirty, false);
     }

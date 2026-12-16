@@ -318,7 +318,15 @@ volatile; here they are not, and a formula with a defined name, a table or a LAM
   formula is calculated at every calculation until it has been evaluated once (after it is written
   or the graph rebuilt), and from then on when it reads more than 4,096 areas. A host rebuilds the
   graph when a sheet, a name or a table changes (as for the references written in formulas).
-- TODAY (`Volatility::Today`): again when an edit comes on another date than the last one.
+- TODAY (`Volatility::Today`): again when an edit comes on another date than the last one (the
+  first calculation after a workbook is read counts as one).
+- A workbook read with the values its file saved (rebuilt, not calculated) knows none of what its
+  formulas of the first kind read, nor the date its TODAY formulas were calculated on: its first
+  calculation evaluates all of them. `Calc::learn_pending(book, most)`, which a host calls while it
+  is idle after reading one, evaluates `most` of them at a time without writing their values: it
+  learns what the first ones read, then, once they are all learnt, looks at the TODAY formulas, and
+  when every one holds what it gives today they count as calculated today (one that differs, or
+  another date by then, leaves them to the first calculation). It answers how many are left.
 - NOW, RAND, RANDBETWEEN, RANDARRAY, INFO, CELL of anything but the address, row, column,
   contents or type of a cell, and a formula too large to list its references
   (`Volatility::Always`): at every calculation, as in Excel.
@@ -326,7 +334,9 @@ volatile; here they are not, and a formula with a defined name, a table or a LAM
 `timings` (`calc/src/block_tests.rs`, `dynamic_edits`: 20,000 rows each with
 `=INDIRECT("A"&ROW())*2`, `=SUM(OFFSET(A2,0,0,1,2))` and `=TODAY()-B2`; release build, before →
 after): an edit of a cell none of them reads 160 → 0.00 ms, of a cell one row reads 155 → 0.01 ms;
-the first calculation, which learns what they read, 830 → 913 million instructions.
+the first calculation, which learns what they read, 830 → 913 million instructions. Read again with
+its values, its first edit took 189 ms; after `learn_pending` (256 at a time, 235 times, 176 ms in
+all), 0.01 ms.
 
 ## Names
 

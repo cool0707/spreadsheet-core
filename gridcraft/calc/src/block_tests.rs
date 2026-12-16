@@ -646,6 +646,27 @@ fn dynamic_edits() {
     let t = Instant::now();
     calc.recalc_all(&mut book);
     println!("20,000 rows of INDIRECT, OFFSET and TODAY: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+    // Read again with its values: what they read learnt while idle, 256 at a time, before the
+    // first edit; else that edit calculates them all.
+    for idle in [false, true] {
+        let mut read = Calc::new();
+        read.rebuild(&book);
+        let t = Instant::now();
+        let mut steps = 0;
+        while idle && read.learn_pending(&book, 256) > 0 {
+            steps += 1;
+        }
+        let learnt = t.elapsed().as_secs_f64() * 1000.0;
+        put(&mut book, "H1", "1");
+        let t = Instant::now();
+        read.cells_changed(&mut book, &[(0, a1("H1"))]);
+        let first = t.elapsed().as_secs_f64() * 1000.0;
+        if idle {
+            println!("learnt while idle in {steps} steps, {learnt:.1} ms; then the first edit: {first:.2} ms");
+        } else {
+            println!("the first edit of the workbook read again with its values: {first:.1} ms");
+        }
+    }
     for (c, name) in [("H1", "a cell none of them reads"), ("A2", "a cell one row reads")] {
         let mut ms = Vec::new();
         for i in 0..5u32 {

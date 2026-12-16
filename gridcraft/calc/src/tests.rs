@@ -4096,6 +4096,43 @@ fn today_is_calculated_again_on_another_day_only() {
 }
 
 #[test]
+fn today_of_a_workbook_read_with_its_values_is_not_calculated_again_the_day_it_was_saved() {
+    let mut t = T::new();
+    t.calc.fixed_now = Some(46000.25);
+    for r in 1..=3 {
+        t.set(&format!("B{r}"), &r.to_string());
+        t.set(&format!("A{r}"), &format!("=TODAY()-B{r}"));
+    }
+    t.set("C1", "=INDIRECT(\"B1\")");
+    // Read again the same day: the INDIRECT first, then TODAY two at a time.
+    let read = |t: &mut T, now: f64| {
+        t.calc = Calc::new();
+        t.calc.fixed_now = Some(now);
+        t.calc.rebuild(&t.book);
+    };
+    read(&mut t, 46000.5);
+    assert_eq!(t.calc.learn_pending(&t.book, 0), 4);
+    assert_eq!(t.calc.learn_pending(&t.book, 2), 3);
+    assert_eq!(t.calc.learn_pending(&t.book, 2), 1);
+    assert_eq!(t.calc.learn_pending(&t.book, 2), 0);
+    assert_eq!(t.evaluated("E1", "1"), 0);
+    // Read on another day: they hold the values of the day it was saved on, calculated again.
+    read(&mut t, 46002.5);
+    assert_eq!(t.calc.learn_pending(&t.book, 10), 3);
+    assert_eq!(t.calc.learn_pending(&t.book, 10), 0);
+    assert_eq!(t.evaluated("E1", "2"), 3);
+    assert_eq!(t.num("A1"), 46001.0);
+    // The date changes while they are looked at: likewise.
+    read(&mut t, 46002.5);
+    assert_eq!(t.calc.learn_pending(&t.book, 10), 3);
+    assert_eq!(t.calc.learn_pending(&t.book, 2), 1);
+    t.calc.fixed_now = Some(46003.5);
+    assert_eq!(t.calc.learn_pending(&t.book, 2), 0);
+    assert_eq!(t.evaluated("E1", "3"), 3);
+    assert_eq!(t.num("A1"), 46002.0);
+}
+
+#[test]
 fn cell_of_an_address_or_a_value_is_not_volatile() {
     let mut t = T::new();
     t.set("A1", "5");
@@ -4107,6 +4144,34 @@ fn cell_of_an_address_or_a_value_is_not_volatile() {
     assert_eq!(t.evaluated("E1", "1"), 1);
     assert_eq!(t.evaluated("A1", "6"), 3);
     assert_eq!(t.num("B1"), 6.0);
+}
+
+#[test]
+fn formulas_of_a_workbook_read_with_its_values_learn_what_they_read_while_idle() {
+    let mut t = T::new();
+    for r in 1..=6 {
+        t.set(&format!("A{r}"), &r.to_string());
+        t.set(&format!("B{r}"), "=INDIRECT(\"A\"&ROW())*2");
+        t.set(&format!("C{r}"), &format!("=SUM(OFFSET(A{r},0,0,1,2))"));
+    }
+    t.set("D1", "=B6+1");
+    // Read again as a file with its values (one of them not as the formulas give it): nothing
+    // is learnt, so that any edit calculates them all.
+    let _ = crate::book::BookWrite::set_value(&mut t.book, 0, c("B3"), Value::Number(99.0));
+    t.calc.rebuild(&t.book);
+    assert_eq!(t.calc.learn_pending(&t.book, 0), 12);
+    // Some at a time: their values stay as the file has them.
+    assert_eq!(t.calc.learn_pending(&t.book, 5), 7);
+    assert_eq!(t.calc.learn_pending(&t.book, 5), 2);
+    assert_eq!(t.calc.learn_pending(&t.book, 5), 0);
+    assert_eq!(t.calc.learn_pending(&t.book, 5), 0);
+    assert_eq!(t.num("B3"), 99.0);
+    // Then a cell none of them reads calculates nothing, one they read only those.
+    assert_eq!(t.evaluated("E9", "5"), 0);
+    assert_eq!(t.evaluated("A6", "10"), 3);
+    assert_eq!((t.num("B6"), t.num("C6"), t.num("D1")), (20.0, 30.0, 21.0));
+    assert_eq!(t.evaluated("A3", "4"), 2);
+    assert_eq!(t.num("B3"), 8.0);
 }
 
 #[test]
