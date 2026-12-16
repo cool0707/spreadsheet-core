@@ -292,6 +292,15 @@ What differs from the GridCraft commit above, besides the cuts.
   `timings` (`calc/src/block_tests.rs`, `edits`: 20,000 rows each with a VLOOKUP, an amount, and
   a COUNTIF and a SUMIF by its own key; release build, the median of three runs of the median of
   five edits, before → after): an edit of a price 161 → 134 ms, of a key 100 → 81 ms.
+- **The lookup of a function's name and the hashing of the indexes.** Each call looked its name
+  up with a new upper-case copy and SipHash; a name already in canonical form (upper-case letters,
+  digits, `.` and `_`, no `_xlfn.` prefix) is now looked up as it is, and the function table and
+  the indexes of a kept range (`functions/src/block.rs`: exact, typed, equal) hash with
+  `functions/src/hash.rs` (a multiply-rotate hash of eight bytes at a time, ending with the
+  length, and mixed at the end so that numbers ending in zero bits spread over the low bits).
+  Instructions counted by callgrind in the same `timings` (before → after): the edits 4.81 → 4.52
+  billion (the lookups 235 → 86 million), the recalculations of the whole book 9.78 → 9.40
+  billion.
 
 `NOW()` and `TODAY()`: a host gives the engine the local time (`Calc::fixed_now`). Iterative
 calculation: a host answers `BookInfo::calc_settings` from the workbook's `calcPr`.

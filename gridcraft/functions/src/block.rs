@@ -22,13 +22,13 @@
 //! text is the one `Criterion::matches` gives.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use gridcraft_core::parse::parse_number_text;
 use gridcraft_core::{Array, CellError, Value};
 
 use crate::criteria::Criterion;
+use crate::hash::HashMap;
 
 /// The values of a range kept for one calculation, with what the functions worked out of them.
 pub struct Block {
@@ -54,7 +54,7 @@ pub(crate) enum LineId {
 
 impl Block {
     pub fn new(array: Arc<Array>) -> Block {
-        Block { array, typed: OnceLock::new(), exact: Mutex::new(HashMap::new()), equal: OnceLock::new() }
+        Block { array, typed: OnceLock::new(), exact: Mutex::new(HashMap::default()), equal: OnceLock::new() }
     }
 
     /// The values, row by row.
@@ -445,7 +445,7 @@ pub(crate) struct Typed {
 
 impl Typed {
     fn of(values: &[Value]) -> Typed {
-        let mut t = Typed { slots: Vec::with_capacity(values.len()), texts: Vec::new(), ids: HashMap::new(), last: None };
+        let mut t = Typed { slots: Vec::with_capacity(values.len()), texts: Vec::new(), ids: HashMap::default(), last: None };
         t.extend(values);
         t
     }
@@ -558,7 +558,7 @@ pub(crate) struct Equal {
 impl Equal {
     /// `None`: a value the index does not hold (an array), or too many.
     fn of(values: &[Value]) -> Option<Equal> {
-        let mut e = Equal { at: HashMap::new(), texts: HashMap::new(), len: 0 };
+        let mut e = Equal { at: HashMap::default(), texts: HashMap::default(), len: 0 };
         e.extend(values).then_some(e)
     }
 
