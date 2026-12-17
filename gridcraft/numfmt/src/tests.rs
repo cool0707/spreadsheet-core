@@ -1332,3 +1332,16 @@ fn kanji_dates() {
     assert_eq!(f("[DBNum1]s.00", 1.25 / 86400.0), "一.二五");
     assert_eq!(f("[DBNum1][h]\"時間\"", 1.5), "三十六時間");
 }
+
+/// Save As CSV writes General numbers without an exponent and keeps the digits of a 16-digit
+/// integer, where `&` would cut them.
+#[test]
+fn general_for_csv_keeps_whole_digits() {
+    let csv = |n: f64| format_value_full(&Value::Number(n), &NumberFormat::general(), S).text;
+    assert_eq!(csv(1234567890123456.0), "1234567890123456");
+    assert_eq!(csv(1e19), "10000000000000000000");
+    assert_eq!(csv(1e21), "1000000000000000000000");
+    assert_eq!(csv(2.0 / 3.0), "0.666666666666667");
+    assert_eq!(csv(2.0 / 3.0 * 1e-4), "0.0000666666666666667");
+    assert_eq!(csv(999999999999999.0), "999999999999999");
+}
