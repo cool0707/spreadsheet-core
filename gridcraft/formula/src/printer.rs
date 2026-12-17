@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::fmt::Write;
 
-use gridcraft_core::{CellRef, number_to_text};
+use gridcraft_core::{CellRef, number_to_wide_text};
 
 use crate::ast::{Anchor, BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, UnOp};
 
@@ -205,7 +205,7 @@ fn write_struct_ref(s: &StructRef, at_shorthand: bool) -> String {
 }
 
 pub(crate) fn number(n: f64) -> String {
-    let text = number_to_text(n);
+    let text = number_to_wide_text(n);
     // 15 significant digits can round past f64::MAX, which no longer parses (only a number
     // that near it can).
     if n.abs() < 1e307 || text.parse::<f64>().is_ok_and(f64::is_finite) {

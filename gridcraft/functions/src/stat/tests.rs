@@ -1204,3 +1204,26 @@ fn frequency_and_mode_scale_with_their_inputs() {
     is_err(distinct, CellError::NA);
     assert_eq!(rows_of(&ev("MODE.MULT", vec![c(&[3.0, 0.0, 1.0, -0.0, 3.0, 1.0])])), vec![vec![nv(3.0)], vec![nv(0.0)], vec![nv(1.0)]]);
 }
+
+/// Observed in Excel 2021.
+#[test]
+fn binom_inv_takes_neither_end() {
+    for name in ["BINOM.INV", "CRITBINOM"] {
+        for (p, alpha) in [(0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0)] {
+            is_err(ev(name, vec![n(10.0), n(p), n(alpha)]), CellError::Num);
+        }
+    }
+    // At alpha = cdf(0) the answer is 1; at alpha = cdf(k) for a larger k it is k.
+    close(ev("BINOM.INV", vec![n(10.0), n(0.5), n(1.0 / 1024.0)]), 1.0);
+    close(ev("BINOM.INV", vec![n(10.0), n(0.5), n(1e-300)]), 0.0);
+    close(ev("BINOM.INV", vec![n(10.0), n(0.5), n(11.0 / 1024.0)]), 1.0);
+    close(ev("BINOM.INV", vec![n(10.0), n(0.5), n(1023.0 / 1024.0)]), 9.0);
+    close(ev("BINOM.INV", vec![n(1.0), n(0.5), n(0.5)]), 1.0);
+    close(ev("BINOM.INV", vec![n(1.0), n(0.5), n(0.49999999)]), 0.0);
+    close(ev("BINOM.INV", vec![n(0.0), n(0.5), n(0.5)]), 0.0);
+    close(ev("BINOM.INV", vec![n(125.0), n(0.4), n(0.999999999999999)]), 94.0);
+    close(ev("BINOM.INV", vec![n(125.0), n(0.4), n(0.99999999999999)]), 92.0);
+    // BINOM.DIST's limit on the trials.
+    close(ev("BINOM.INV", vec![n(2_147_483_646.5), n(0.5), n(0.5)]), 1_073_741_823.0);
+    is_err(ev("BINOM.INV", vec![n(2_147_483_647.0), n(0.5), n(0.5)]), CellError::Num);
+}

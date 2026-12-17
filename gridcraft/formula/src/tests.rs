@@ -68,7 +68,9 @@ fn roundtrips() {
         "A1<>B1",
         "A1<=B1",
         "#REF!+1",
-        "1E+20",
+        // Excel writes 1E+20 in a formula as its 21 digits, and 1E+21 with an exponent.
+        "100000000000000000000",
+        "1E+21",
         "MyName*2",
         "Sheet1!MyName",
         "SUM(A1:B2) ",
@@ -818,4 +820,14 @@ fn wrappers_stacked_across_levels_are_bounded_as_a_whole() {
     assert!(parse(&stacked(7)).is_err(), "7 x 41 wrappers on one path");
     assert!(parse(&format!("{}1{}", "(".repeat(200), ")".repeat(200))).is_ok());
     assert!(parse(&format!("={}", vec!["A1%"; 100].join("+"))).is_ok(), "siblings are not stacked");
+}
+
+/// Observed in Excel 2021: a number in a formula keeps 15 significant digits, the rest cut off
+/// (`=0.9999999999999999` is 0.999999999999999, not 1), in a file too.
+#[test]
+fn numbers_keep_fifteen_digits() -> Result<(), ParseError> {
+    assert_eq!(parse("0.9999999999999999")?, Expr::Number(0.999999999999999));
+    assert_eq!(parse("12345678901234567")?, Expr::Number(12345678901234500.0));
+    assert_eq!(rt("0.9999999999999999"), "0.999999999999999");
+    Ok(())
 }

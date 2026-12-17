@@ -627,3 +627,21 @@ fn criteria_cut_inside_a_surrogate_pair() {
     close(sumifs(format!(">={}", e.repeat(128))), 1.0 + 2.0);
     close(sumifs(format!("<={}", e.repeat(128))), 3.0);
 }
+
+/// Observed in Excel 2021: only a left-out first argument is #N/A, even before an error or an
+/// array; a later one left out is skipped.
+#[test]
+fn gcd_and_lcm_with_the_first_argument_left_out() {
+    for name in ["GCD", "LCM"] {
+        is_err(ev(name, vec![empty(), n(6.0)]), NA);
+        is_err(ev(name, vec![empty(), empty()]), NA);
+        is_err(ev(name, vec![empty(), e(CellError::Div0)]), NA);
+        is_err(ev(name, vec![empty(), av(row(&[6.0, 4.0]))]), NA);
+        close(ev(name, vec![n(6.0), empty()]), 6.0);
+        is_err(ev(name, vec![e(CellError::Div0), empty()]), Div0);
+    }
+    close(ev("LCM", vec![n(6.0), empty(), n(4.0)]), 12.0);
+    close(ev("GCD", vec![n(6.0), empty(), n(4.0)]), 2.0);
+    // An empty cell is given, not left out.
+    close(ev("LCM", vec![crate::Arg::reference(Value::Empty), n(6.0)]), 6.0);
+}

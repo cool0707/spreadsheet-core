@@ -1,4 +1,5 @@
-use super::{Arg, CellError, Ctx, R, Value, flatten, has, num, num_val, number_to_text, scalar, text, text_val};
+use super::{Arg, CellError, Ctx, R, Value, flatten, has, num, num_val, scalar, text, text_val};
+use gridcraft_core::number_to_wide_text;
 
 // ---------------------------------------------------------------------------------------------
 // Complex numbers
@@ -149,11 +150,11 @@ fn fmt_complex(z: Cx, suffix: char) -> R<Value> {
     let im = clean(z.im);
     let mut s = String::new();
     if im == 0.0 {
-        s.push_str(&number_to_text(re));
+        s.push_str(&number_to_wide_text(re));
         return text_val(s);
     }
     if re != 0.0 {
-        s.push_str(&number_to_text(re));
+        s.push_str(&number_to_wide_text(re));
         if im > 0.0 {
             s.push('+');
         }
@@ -161,7 +162,7 @@ fn fmt_complex(z: Cx, suffix: char) -> R<Value> {
     if im == -1.0 {
         s.push('-');
     } else if im != 1.0 {
-        s.push_str(&number_to_text(im));
+        s.push_str(&number_to_wide_text(im));
     }
     s.push(suffix);
     text_val(s)

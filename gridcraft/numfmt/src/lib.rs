@@ -424,12 +424,13 @@ pub fn format_value_full(v: &Value, fmt: &NumberFormat, sys: DateSystem) -> Form
 
 /// General for Save As CSV/Text: the text `&` gives (15 significant digits), but never with an
 /// exponent, because reopening the file would give the cell a scientific format that rounds it
-/// on the next save. Where `&` writes an exponent, a number of 1 or more is written as the
-/// shortest digits that read back as the same value (every integer f64 holds below 1e16 exactly,
-/// so 16-digit card numbers survive), and a smaller one as its 15 significant digits in full.
+/// on the next save. Where `&` writes an exponent or cuts an integer of 16 digits or more, a
+/// number of 1 or more is written as the shortest digits that read back as the same value (every
+/// integer f64 holds below 1e16 exactly, so 16-digit card numbers survive), and a smaller one as
+/// its 15 significant digits in full.
 fn general_full(n: f64) -> String {
     let text = gridcraft_core::number_to_text(n);
-    if !text.contains('E') {
+    if !text.contains('E') && n.abs() < 1e15 {
         text
     } else if n.abs() >= 1.0 {
         format!("{n}")

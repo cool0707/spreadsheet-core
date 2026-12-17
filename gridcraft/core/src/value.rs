@@ -470,14 +470,30 @@ pub fn sort_compare(a: &Value, b: &Value) -> Ordering {
     }
 }
 
-/// Number → text the way Excel converts in `&`, CONCAT and TEXTJOIN: at most 15 significant
-/// digits, rounded first; scientific from 1E+15, below 1E-9, and wherever the decimal would be
-/// longer than 21 characters, not counting the sign (`0.` plus 19 decimals). Excel-verified only
-/// for positive 15-digit mantissas: `0.0000692361330972509` stays decimal and
-/// `1.28233995888454E-06` does not, as Excel caches them. The limit for shorter mantissas from
-/// 1E-6 to 1E-9 (e.g. `0.0000099999999999999` decimal) and for negatives (sign excluded) are
-/// inferred.
+/// Number → text the way Excel converts in `&`, CONCAT, TEXTJOIN, ARRAYTOTEXT and VALUETOTEXT
+/// (Excel 2021 and Excel for the web agree): 15 significant digits, a 16th-digit tie cut rather
+/// than rounded up (999999999999999.5 is `999999999999999`); decimal when that is at most 20
+/// characters, not counting the sign, else scientific (`12345678901234500000` but `1E+20`,
+/// `0.000666666666666667` but `6.66666666666667E-05`, `0.00000000015`).
 pub fn number_to_text(n: f64) -> String {
+    digits_to_text(n, 20, Tie::Down)
+}
+
+/// Number → text the way Excel writes a number in formula text and in the results of the
+/// complex-number functions (COMPLEX, IMSUM, …): as [`number_to_text`], but a tie rounded up
+/// (999999999999999.5 is `1000000000000000`) and decimal up to 21 characters
+/// (`100000000000000000000`, `0.0000692361330972509`, but `1E+21`, `1.28233995888454E-06`).
+pub fn number_to_wide_text(n: f64) -> String {
+    digits_to_text(n, 21, Tie::Up)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tie {
+    Down,
+    Up,
+}
+
+fn digits_to_text(n: f64, max_decimal: usize, tie: Tie) -> String {
     if n == 0.0 || !n.is_finite() {
         return "0".into();
     }
@@ -485,32 +501,59 @@ pub fn number_to_text(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < 1e15 {
         return (n as i64).to_string();
     }
-    // Round to 15 significant digits first, then pick decimal or scientific from the rounded
-    // magnitude, so 999999999999999.5 reads `1E+15`, never a 16-digit integer.
-    let sci = format!("{:.14e}", n);
-    let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let mag: i32 = exp.parse().unwrap_or(0);
-    let sig = mant.bytes().filter(u8::is_ascii_digit).count() - mant.bytes().rev().take_while(|&b| b == b'0').count();
-    // Characters after `0.` for |n| < 1: the leading zeros, then the significant digits.
-    let decimals_below_one = -mag - 1 + sig as i32;
-    if !(-9..15).contains(&mag) || decimals_below_one > 19 {
-        return sci_text_from_parts(mant, mag);
+    let (digits, mag) = fifteen_digits_of(n.abs(), tie);
+    let digits = digits.trim_end_matches('0');
+    let sign = if n < 0.0 { "-" } else { "" };
+    let decimal = if mag < 0 {
+        format!("0.{}{digits}", "0".repeat((-mag - 1) as usize))
+    } else if digits.len() as i32 > mag + 1 {
+        let (int, frac) = digits.split_at(mag as usize + 1);
+        format!("{int}.{frac}")
+    } else {
+        format!("{digits}{}", "0".repeat((mag + 1) as usize - digits.len()))
+    };
+    if decimal.len() <= max_decimal {
+        return format!("{sign}{decimal}");
     }
-    // Check the rounded value near 1e15 without parsing the scientific string for every
-    // number literal a formula prints.
-    if n.abs() >= 9.999_999_999_999_9e14 && sci.parse::<f64>().is_ok_and(|r| r.abs() >= 1e15) {
-        return sci_text_from_parts(mant, mag);
+    let mant = match digits.split_at(1) {
+        (first, "") => first.to_owned(),
+        (first, rest) => format!("{first}.{rest}"),
+    };
+    format!("{sign}{}", sci_text_from_parts(&mant, mag))
+}
+
+/// The 15 significant digits of a positive finite number and the power of ten of the first.
+/// Rust rounds a value exactly half way to even; Excel cuts it ([`Tie::Down`]) or rounds it up.
+fn fifteen_digits_of(n: f64, tie: Tie) -> (String, i32) {
+    let split = |s: &str| -> (String, i32) {
+        let (mant, exp) = s.split_once('e').unwrap_or((s, "0"));
+        (mant.replace('.', ""), exp.parse().unwrap_or(0))
+    };
+    let (d16, mag) = split(&format!("{:.15e}", n));
+    if d16.ends_with('5') {
+        let (exact, _) = split(&format!("{:.800e}", n));
+        if exact.get(15..).is_some_and(|rest| rest.starts_with('5') && rest.bytes().skip(1).all(|b| b == b'0')) {
+            let cut = d16.get(..15).unwrap_or(&d16).to_owned();
+            return if tie == Tie::Down { (cut, mag) } else { round_up(&cut, mag) };
+        }
     }
-    // 15 significant digits, trailing zeros trimmed.
-    let decimals = (14 - mag).clamp(0, 30) as usize;
-    let mut s = format!("{:.*}", decimals, n);
-    let trimmed = trimmed_decimal(&s);
-    let trimmed_len = trimmed.len();
-    if trimmed == "0" && s.starts_with('-') {
-        s.remove(0);
+    split(&format!("{:.14e}", n))
+}
+
+/// The digits plus one in the last place, carrying into a new leading digit.
+fn round_up(digits: &str, mag: i32) -> (String, i32) {
+    let mut d: Vec<u8> = digits.bytes().collect();
+    for b in d.iter_mut().rev() {
+        if *b == b'9' {
+            *b = b'0';
+        } else {
+            *b += 1;
+            return (String::from_utf8(d).unwrap_or_default(), mag);
+        }
     }
-    s.truncate(trimmed_len);
-    s
+    d.insert(0, b'1');
+    d.pop();
+    (String::from_utf8(d).unwrap_or_default(), mag + 1)
 }
 
 /// Removes trailing zeros (and a trailing point) from a decimal string.
@@ -597,65 +640,63 @@ mod tests {
         assert!(back.is_well_formed() && number(1.0).is_well_formed() && Value::Empty.is_well_formed());
     }
 
+    /// Measured in Excel 2021 (Excel for the web gives the same text): `(x)&""` and
+    /// `COMPLEX(x,0)`, which writes numbers as formula text does.
     #[test]
-    fn number_text() {
-        assert_eq!(number_to_text(1.0), "1");
-        assert_eq!(number_to_text(-2.5), "-2.5");
-        assert_eq!(number_to_text(0.1 + 0.2), "0.3");
-        assert_eq!(number_to_text(123456789012345.0), "123456789012345");
-        assert_eq!(number_to_text(-999999999999999.0), "-999999999999999");
+    fn number_text_as_excel() {
         assert_eq!(number_to_text(-0.0), "0");
-        assert_eq!(number_to_text(-42.0), "-42");
-        assert_eq!(number_to_text(1e15), "1E+15");
-        assert_eq!(number_to_text(1234567890123456.0), "1.23456789012346E+15");
-        assert_eq!(number_to_text(0.0001), "0.0001");
-        assert_eq!(number_to_text(1e-10), "1E-10");
-        assert_eq!(number_to_text(1e15 - 0.5), "1E+15");
-        assert_eq!(number_to_text(1e15 - 0.1), "1E+15");
-        assert_eq!(number_to_text(-(1e15 - 0.5)), "-1E+15");
-        assert_eq!(number_to_text(999999999999999.0), "999999999999999");
-        assert_eq!(number_to_text(9.999999999999999e-10), "0.000000001");
-        assert_eq!(number_to_text(-9.999999999999999e-10), "-0.000000001");
-        assert_eq!(number_to_text(1.0 / 3.0), "0.333333333333333");
-    }
-
-    /// Excel switches to scientific when the 15-digit decimal would be longer than 21 characters
-    /// (`0.` plus 19 decimals). Excel-verified: IMTAN, IMSECH, IMCSCH and IMEXP results cached by
-    /// Excel for Mac in the `formulas` project's test.xlsx (ENGINEERING!S53, R47, S37, V37, V39).
-    #[test]
-    fn number_text_small_magnitudes() {
-        assert_eq!(number_to_text(6.92361330972509e-5), "0.0000692361330972509");
-        assert_eq!(number_to_text(2.41377759972715e-4), "0.000241377759972715");
-        assert_eq!(number_to_text(1.28233995888454e-6), "1.28233995888454E-06");
-        assert_eq!(number_to_text(-4.48088972789593e-6), "-4.48088972789593E-06");
-        assert_eq!(number_to_text(5.98317105631764e-7), "5.98317105631764E-07");
-        assert_eq!(number_to_text(-2.99158552811404e-7), "-2.99158552811404E-07");
-        // Just below powers of ten: the 21-character limit, and the rounded magnitude.
-        assert_eq!(number_to_text(9.99999999999999e-5), "0.0000999999999999999");
-        assert_eq!(number_to_text(9.99999999999999e-6), "9.99999999999999E-06");
-        assert_eq!(number_to_text(9.9999999999999e-6), "0.0000099999999999999");
-        assert_eq!(number_to_text(9.99999999999999e-9), "9.99999999999999E-09");
-        assert_eq!(number_to_text(-9.99999999999999e-9), "-9.99999999999999E-09");
-        assert_eq!(number_to_text(9.99999999999999e-10), "9.99999999999999E-10");
-        assert_eq!(number_to_text(9.999999999999999e-6), "0.00001");
-        assert_eq!(number_to_text(0.00001), "0.00001");
-        assert_eq!(number_to_text(0.000001), "0.000001");
-        assert_eq!(number_to_text(1.5e-9), "0.0000000015");
-        // Large side: 15 significant digits, scientific from 1E+15.
-        assert_eq!(number_to_text(99999999999999.9), "99999999999999.9");
-        assert_eq!(number_to_text(999999999999999.4), "999999999999999");
-        assert_eq!(number_to_text(9999999999999998.0), "1E+16");
-        assert_eq!(number_to_text(9.99999999999999e15), "9.99999999999999E+15");
-    }
-
-    #[test]
-    fn number_text_rounds_up_to_scientific_boundary() {
-        assert_eq!(number_to_text(999999999999999.9), "1E+15");
-        assert_eq!(number_to_text(-999999999999999.9), "-1E+15");
-        assert_eq!(number_to_text(999999999999999.0), "999999999999999");
-        assert_eq!(number_to_text(999999999999999.5), "1E+15");
-        assert_eq!(number_to_text(999999999999999.4), "999999999999999");
-        assert_eq!(number_to_text(999999999999989.9), "999999999999990");
+        for (n, text, wide) in [
+            (1.0, "1", "1"),
+            (-2.5, "-2.5", "-2.5"),
+            (0.1 + 0.2, "0.3", "0.3"),
+            (123456789012345.0, "123456789012345", "123456789012345"),
+            (-999999999999999.0, "-999999999999999", "-999999999999999"),
+            (-42.0, "-42", "-42"),
+            (1e15, "1000000000000000", "1000000000000000"),
+            (1234567890123450.0 + 6.0, "1234567890123460", "1234567890123460"),
+            (1234567890123450.0 + 5.0, "1234567890123450", "1234567890123460"),
+            (1234567890123440.0 + 5.0, "1234567890123440", "1234567890123450"),
+            (0.0001, "0.0001", "0.0001"),
+            (1e-10, "0.0000000001", "0.0000000001"),
+            (1e15 - 0.5, "999999999999999", "1000000000000000"),
+            (1e15 - 0.1, "1000000000000000", "1000000000000000"),
+            (-(1e15 - 0.5), "-999999999999999", "-1000000000000000"),
+            (999999999999998.0 + 0.5, "999999999999998", "999999999999999"),
+            (999999999999999.0, "999999999999999", "999999999999999"),
+            (1e-9 - 1e-25, "0.000000001", "0.000000001"),
+            (1.0 / 3.0, "0.333333333333333", "0.333333333333333"),
+            (2.0 / 3.0 * 1e-4, "6.66666666666667E-05", "0.0000666666666666667"),
+            (2.0 / 3.0 * 1e-3, "0.000666666666666667", "0.000666666666666667"),
+            (-2.0 / 3.0 * 1e-4, "-6.66666666666667E-05", "-0.0000666666666666667"),
+            (1.5e-10, "0.00000000015", "0.00000000015"),
+            (1.23e-15, "0.00000000000000123", "0.00000000000000123"),
+            (1.2e-18, "1.2E-18", "0.0000000000000000012"),
+            (1.5e-19, "1.5E-19", "1.5E-19"),
+            (6.92361330972509e-5, "6.92361330972509E-05", "0.0000692361330972509"),
+            (2.41377759972715e-4, "0.000241377759972715", "0.000241377759972715"),
+            (1.28233995888454e-6, "1.28233995888454E-06", "1.28233995888454E-06"),
+            (-4.48088972789593e-6, "-4.48088972789593E-06", "-4.48088972789593E-06"),
+            (9.99999999999999e-5, "9.99999999999999E-05", "0.0000999999999999999"),
+            (9.99999999999999e-6, "9.99999999999999E-06", "9.99999999999999E-06"),
+            (9.9999999999999e-6, "9.9999999999999E-06", "0.0000099999999999999"),
+            (9.99999999999999e-9, "9.99999999999999E-09", "9.99999999999999E-09"),
+            (1e-5, "0.00001", "0.00001"),
+            (1.5e-9, "0.0000000015", "0.0000000015"),
+            (99999999999999.0 + 0.9, "99999999999999.9", "99999999999999.9"),
+            (999999999999999.0 + 0.4, "999999999999999", "999999999999999"),
+            (999999999999999.0 + 0.9, "1000000000000000", "1000000000000000"),
+            (9999999999999998.0, "10000000000000000", "10000000000000000"),
+            (9.99999999999999e15, "9999999999999990", "9999999999999990"),
+            (2f64.powi(53), "9007199254740990", "9007199254740990"),
+            (1e19, "10000000000000000000", "10000000000000000000"),
+            (1e20, "1E+20", "100000000000000000000"),
+            (1e21, "1E+21", "1E+21"),
+            (123456789012345.0 * 1e5, "12345678901234500000", "12345678901234500000"),
+            (123456789012345.0 * 1e6, "1.23456789012345E+20", "123456789012345000000"),
+        ] {
+            assert_eq!(number_to_text(n), text, "{n:e}");
+            assert_eq!(number_to_wide_text(n), wide, "{n:e}");
+        }
     }
 
     #[test]

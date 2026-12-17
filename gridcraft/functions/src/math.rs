@@ -535,11 +535,18 @@ fn gcd2(mut a: u64, mut b: u64) -> u64 {
     }
     a
 }
+/// GCD and LCM with the first argument left out (`GCD(,6)`) are `#N/A`, whatever follows; a
+/// later one left out is skipped (`GCD(6,)` is 6), and so is an empty cell (Excel 2021).
+fn first_given(a: &[Arg]) -> R<()> {
+    if has(a, 0) { Ok(()) } else { Err(CellError::NA) }
+}
 fn gcd(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    first_given(a)?;
     let v = integer_args(a)?;
     num_val(v.iter().fold(0u64, |acc, &x| gcd2(acc, x)) as f64)
 }
 fn lcm(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    first_given(a)?;
     let v = integer_args(a)?;
     let mut acc = 1f64;
     for &x in &v {

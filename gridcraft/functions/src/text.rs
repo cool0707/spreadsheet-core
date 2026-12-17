@@ -776,8 +776,20 @@ fn valuetotext(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn arraytotext(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    // An error that is not in an array is the result, before the format is read: ARRAYTOTEXT(1/0)
+    // and ARRAYTOTEXT(B1) of an error cell (a one-cell range too) are that error, while 1/{0} and
+    // {#N/A} are text (Excel 2021).
+    let first = arg(a, 0)?;
+    let lone = match &first.value {
+        Value::Array(arr) if first.from_ref && arr.rows == 1 && arr.cols == 1 => arr.get(0, 0).cloned(),
+        Value::Array(_) => None,
+        v => Some(v.clone()),
+    };
+    if let Some(Value::Error(e)) = lone {
+        return Err(e);
+    }
     let strict = format_arg(a, 1)?;
-    let arr = as_array(&arg(a, 0)?.value);
+    let arr = as_array(&first.value);
     let mut out = String::new();
     if strict {
         out.push('{');
@@ -1535,6 +1547,22 @@ mod tests {
         assert_eq!(rows_of(&v), vec![vec![tv("a"), tv("b"), tv("c")]]);
         let v = ev("TEXTSPLIT", vec![t("a,b;c"), t(","), t(";"), b(false), n(0.0), t("-")]);
         assert_eq!(rows_of(&v)[1], vec![tv("c"), tv("-")]);
+    }
+
+    /// Observed in Excel 2021: an error that is not in an array is the result, before the format
+    /// is read; in an array it is text.
+    #[test]
+    fn arraytotext_of_a_lone_error() {
+        is_err(ev("ARRAYTOTEXT", vec![e(CellError::Div0)]), CellError::Div0);
+        is_err(ev("ARRAYTOTEXT", vec![e(CellError::NA), n(1.0)]), CellError::NA);
+        is_err(ev("ARRAYTOTEXT", vec![e(CellError::Div0), n(2.0)]), CellError::Div0);
+        is_err(ev("ARRAYTOTEXT", vec![crate::Arg::reference(Value::Error(CellError::Div0))]), CellError::Div0);
+        is_err(ev("ARRAYTOTEXT", vec![crate::Arg::reference(arr(vec![vec![Value::Error(CellError::Div0)]])), n(1.0)]), CellError::Div0);
+        is_text(ev("ARRAYTOTEXT", vec![crate::Arg::val(arr(vec![vec![Value::Error(CellError::NA)]])), n(1.0)]), "{#N/A}");
+        is_text(ev("ARRAYTOTEXT", vec![crate::Arg::val(arr(vec![vec![Value::Error(CellError::NA)]]))]), "#N/A");
+        let two = arr(vec![vec![Value::Error(CellError::Div0)], vec![Value::Number(1.0)]]);
+        is_text(ev("ARRAYTOTEXT", vec![crate::Arg::reference(two), n(1.0)]), "{#DIV/0!;1}");
+        is_err(ev("ARRAYTOTEXT", vec![n(1.0), n(2.0)]), CellError::Value);
     }
 
     #[test]

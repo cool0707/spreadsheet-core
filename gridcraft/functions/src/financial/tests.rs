@@ -573,3 +573,74 @@ fn accrintm_equal_dates_accrue_zero() {
         close(crate::call(crate::lookup("ACCRINTM").unwrap(), &args, &mut ctx), 0.0);
     }
 }
+
+/// ACCRINT against 2,400 random cases measured in Excel 2021 (accrint_excel.tsv). The rest of
+/// Excel's ACCRINT is not known: 31 of them still differ, by a few days' interest.
+#[test]
+fn accrint_as_excel_computes_it() {
+    let mut differ = Vec::new();
+    for line in include_str!("accrint_excel.tsv").lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split('\t').collect();
+        let num = |i: usize| f.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(f64::NAN);
+        let calc = f.get(5) == Some(&"TRUE");
+        let excel = num(6);
+        let args = vec![n(num(0)), n(num(1)), n(num(2)), n(0.1), n(1000.0), n(num(3)), n(num(4)), b(calc)];
+        let ours = ev("ACCRINT", args);
+        let same = matches!(ours, Value::Number(x) if (x - excel).abs() <= 1e-9 * excel.abs().max(1.0));
+        if !same {
+            differ.push(format!("{line} -> {ours:?}"));
+        }
+    }
+    assert!(differ.len() <= 31, "{} differ from Excel:\n{}", differ.len(), differ.join("\n"));
+}
+
+/// Observed in Excel 2021.
+#[test]
+fn accrint_examples() {
+    let accrint = |issue: Arg, first: Arg, settle: Arg, rest: &[f64], calc: Option<Arg>| {
+        let mut args = vec![issue, first, settle];
+        args.extend(rest.iter().map(|&x| n(x)));
+        args.extend(calc);
+        ev("ACCRINT", args)
+    };
+    let (iss, first, settle) = (|| d(2008, 3, 1), || d(2008, 8, 31), || d(2010, 5, 1));
+    // TRUE counts the coupon periods; FALSE does not drop the interest before first_interest.
+    close_tol(accrint(iss(), first(), settle(), &[0.1, 1000.0, 2.0, 0.0], None), 216.944444444444, 1e-9);
+    close_tol(accrint(iss(), first(), settle(), &[0.1, 1000.0, 2.0, 0.0], Some(b(false))), 216.666666666667, 1e-9);
+    close_tol(accrint(iss(), first(), settle(), &[0.1, 1000.0, 2.0, 0.0], Some(empty())), 216.944444444444, 1e-9);
+    close_tol(accrint(iss(), first(), settle(), &[0.1, 1000.0, 2.0, 2.0], None), 218.055555555556, 1e-9);
+    close_tol(accrint(iss(), first(), settle(), &[0.1, 1000.0, 4.0, 4.0], Some(b(false))), 216.394993894994, 1e-9);
+    // A first_interest periods after settlement counts back from the period before it.
+    close_tol(accrint(d(2011, 1, 31), d(2013, 4, 1), d(2011, 2, 21), &[0.1, 360.0, 1.0, 2.0], None), 1.5, 1e-9);
+    close_tol(accrint(d(2011, 1, 31), d(2013, 4, 1), d(2011, 2, 21), &[0.1, 360.0, 1.0, 2.0], Some(b(false))), -34.5, 1e-9);
+    // Actual/actual divides by the period ending at first_interest; a settlement on a coupon
+    // date counts from the one before.
+    close_tol(accrint(d(2009, 2, 28), d(2009, 6, 30), d(2009, 12, 31), &[1.0, 2.0, 2.0, 1.0], None), 1.690607734806630, 1e-12);
+    close_tol(accrint(d(2009, 2, 28), d(2009, 6, 30), d(2010, 1, 1), &[1.0, 2.0, 2.0, 1.0], None), 1.679558011049724, 1e-12);
+    // The help's examples.
+    close_tol(accrint(n(39508.0), n(39691.0), n(39569.0), &[0.1, 1000.0, 2.0, 0.0], None), 16.666666666667, 1e-9);
+    close_tol(accrint(d(2008, 4, 5), n(39691.0), n(39569.0), &[0.1, 1000.0, 2.0, 0.0], Some(b(true))), 7.222222222222, 1e-9);
+    // Errors and edges.
+    is_err(accrint(b(true), n(39691.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], None), CellError::Value);
+    is_err(accrint(n(39508.0), n(39691.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], Some(t("TRUE"))), CellError::Value);
+    is_err(accrint(n(39508.0), n(39691.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], Some(t("0"))), CellError::Value);
+    close_tol(accrint(n(39508.0), n(39691.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], Some(n(0.0))), 711.111111111111, 1e-9);
+    is_err(accrint(n(0.0), n(39691.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], None), CellError::Num);
+    close(accrint(n(1.0), n(39691.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], None), 0.0);
+    is_err(accrint(n(39508.0), n(182.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], Some(b(false))), CellError::Num);
+    close_tol(accrint(n(39508.0), n(183.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], Some(b(false))), 711.111111111111, 1e-9);
+    close_tol(accrint(n(39508.0), n(39508.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], None), 711.111111111111, 1e-9);
+    close_tol(accrint(n(400.0), n(1000.0), n(600.0), &[1.0, 1000.0, 2.0, 0.0], None), 552.777777777778, 1e-9);
+    // A first_interest long before issue; issue in a period starting before 1900 gives 0.
+    close_tol(accrint(n(39508.0), n(1.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], None), 711.111111111111, 1e-9);
+    close_tol(accrint(n(39508.0), n(1.0), n(39769.0), &[1.0, 1000.0, 2.0, 3.0], None), 715.068493150685, 1e-9);
+    close(accrint(n(100.0), n(150.0), n(39769.0), &[1.0, 1000.0, 2.0, 0.0], None), 0.0);
+    // Left out: issue, first_interest, settlement, rate and frequency are #N/A; an empty cell is 0.
+    for i in [0, 1, 2, 3, 5] {
+        let mut args = vec![n(39508.0), n(39691.0), n(39769.0), n(1.0), n(1000.0), n(2.0), n(0.0)];
+        args[i] = empty();
+        is_err(ev("ACCRINT", args), CellError::NA);
+    }
+    close_tol(ev("ACCRINT", vec![n(39508.0), n(39691.0), n(39769.0), n(1.0), n(1000.0), n(2.0), empty()]), 713.888888888889, 1e-9);
+    is_err(ev("ACCRINT", vec![Arg::reference(Value::Empty), n(39691.0), n(39769.0), n(1.0), n(1000.0), n(2.0), n(0.0)]), CellError::Num);
+}
