@@ -57,6 +57,40 @@ pub fn parse_number_text_locale(s: &str, sys: DateSystem, ja: bool) -> Option<f6
     parse_numeric(s.trim(), sys, ja).map(|(n, _)| n)
 }
 
+/// Number text cut to the 15 significant digits Excel keeps of a number it reads: typed into a
+/// cell, written in a formula (in a file too), or converted from text (`--"…"`, VALUE). Excel
+/// drops the digits after the 15th, it doesn't round them: `0.9999999999999999` reads as
+/// `0.999999999999999` and `12345678901234567` as `12345678901234500` (Excel 2021). Takes digits
+/// with an optional fraction and exponent (`1.5E+3`); other text is returned as it is.
+pub fn fifteen_digits(s: &str) -> std::borrow::Cow<'_, str> {
+    let (mantissa, exponent) = s.find(['e', 'E']).map_or((s, ""), |i| s.split_at(i));
+    let mut significant = 0;
+    let mut cut = false;
+    let mut fraction = false;
+    let mut out = String::with_capacity(s.len());
+    for c in mantissa.chars() {
+        match c {
+            '.' => fraction = true,
+            '0'..='9' if significant >= 15 => {
+                cut |= c != '0';
+                if !fraction {
+                    out.push('0');
+                }
+                continue;
+            }
+            '1'..='9' => significant += 1,
+            '0' if significant > 0 => significant += 1,
+            _ => {}
+        }
+        out.push(c);
+    }
+    if !cut {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    out.push_str(exponent);
+    std::borrow::Cow::Owned(out)
+}
+
 /// Whether typed cell input is meant as a formula: it starts with `=`, or, as Lotus 1-2-3 users
 /// type it, with `+` or `-` and isn't a number on its own (`+5+4` is `=+5+4`, `-5` the number -5,
 /// a lone `+` or `-` text). A leading space or apostrophe makes the input text. Callers parse
@@ -181,7 +215,7 @@ fn parse_plain(t: &str) -> Option<(f64, Option<&'static str>)> {
     if !b.first().is_some_and(|c| c.is_ascii_digit() || *c == b'.') {
         return None;
     }
-    let mut n: f64 = digits.parse().ok()?;
+    let mut n: f64 = fifteen_digits(&digits).parse().ok()?;
     if !n.is_finite() {
         return None;
     }
@@ -644,6 +678,23 @@ mod tests {
         assert_eq!(p("1e3").value, Value::Number(1000.0));
         assert_eq!(p("1 1/2").value, Value::Number(1.5));
         assert_eq!(p(".5").value, Value::Number(0.5));
+    }
+
+    /// Observed in Excel 2021: typed entry, a number in a formula, `--"text"`, VALUE and
+    /// NUMBERVALUE keep 15 significant digits, cutting the rest off.
+    #[test]
+    fn fifteen_significant_digits() {
+        assert_eq!(fifteen_digits("0.9999999999999999"), "0.999999999999999");
+        assert_eq!(fifteen_digits("12345678901234567"), "12345678901234500");
+        assert_eq!(fifteen_digits("1.23456789012345678E5"), "1.23456789012345E5");
+        assert_eq!(fifteen_digits("0.000000000000000012345678901234567"), "0.0000000000000000123456789012345");
+        assert_eq!(fifteen_digits("1234567890123450.5"), "1234567890123450.");
+        assert_eq!(fifteen_digits("10000000000000000000"), "10000000000000000000");
+        assert_eq!(fifteen_digits("1.5"), "1.5");
+        assert_eq!(p("0.9999999999999999").value, Value::Number(0.999999999999999));
+        assert_eq!(p("12345678901234567").value, Value::Number(12345678901234500.0));
+        assert_eq!(p("1,234,567,890,123,456").value, Value::Number(1234567890123450.0));
+        assert_eq!(parse_number_text("12345678901234567%"), Some(123456789012345.0));
     }
 
     /// Observed in Excel 365 (en-US): typed entry, VALUE and `--"text"` agree.

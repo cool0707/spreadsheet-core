@@ -1,70 +1,179 @@
 use super::day_count::{basis_arg, coup_daybs, coup_days, coup_daysnc, coupons, date, day_count, freq_arg, shift_months, year_basis, year_frac, ymd};
-use super::{Arg, CellError, Ctx, DateSystem, R, Value, days_in_month, has, num, num_val, opt_bool};
+use super::{Arg, CellError, Ctx, DateSystem, R, Value, days_in_month, has, is_leap, num, num_val};
 
 // ---------------------------------------------------------------------------------------------
 // Securities
 // ---------------------------------------------------------------------------------------------
 
+/// ACCRINT as Excel 2021 computes it, which is not the sum over the coupon periods from issue to
+/// settlement that its help describes. Fitted to 2,400 random cases measured in Excel (2,369
+/// agree; the rest differ by a few days' interest, mostly with a first interest date on the
+/// 29th or 30th of a month):
+///
+/// - The coupon dates step from first_interest one period at a time, each from the one before:
+///   a day cut short in February stays short (30 Aug, 28 Feb, 28 Aug, …), unless first_interest
+///   is a month end, when they all are.
+/// - It counts from a start date to settlement. The start is the coupon date before settlement
+///   when calc_method is TRUE and settlement is after first_interest, else the one before
+///   first_interest; a settlement before the start counts back, so a first_interest periods
+///   after settlement gives a small or negative result.
+/// - Then it walks back from the start to issue: a whole period adds 1 when calc_method is TRUE
+///   and 0 when it is FALSE, and the period holding issue adds its part.
+/// - The days to settlement are over the period ending at first_interest (actual/actual) or
+///   over 360 or 365 divided by the frequency. With 30/360 they count as `days360_accrint` does,
+///   unless the period holding settlement starts before issue.
+/// - A numeric argument given as TRUE or FALSE, and a calc_method given as text, are #VALUE!. A
+///   calc_method left out or empty is TRUE. Issue in a period that starts before the date
+///   system does gives 0.
 pub(super) fn accrint(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let sys = c.date_system();
+    for i in 0..7 {
+        if a.get(i).is_some_and(|x| matches!(x.value.scalar(), Value::Bool(_))) {
+            return Err(CellError::Value);
+        }
+    }
+    // Issue, first_interest, settlement, rate and frequency left out are #N/A.
+    if [0, 1, 2, 3, 5].iter().any(|&i| !has(a, i)) {
+        return Err(CellError::NA);
+    }
+    let calc = match a.get(7).map(|x| x.value.scalar()) {
+        None | Some(Value::Empty) => true,
+        Some(Value::Text(_)) => return Err(CellError::Value),
+        Some(v) => v.to_bool()?,
+    };
     let (issue, first, settle, rate) = (date(a, 0)?, date(a, 1)?, date(a, 2)?, num(a, 3)?);
     let par = if has(a, 4) { num(a, 4)? } else { 1000.0 };
     let freq = freq_arg(a, 5)?;
     let basis = basis_arg(a, 6)?;
-    let calc_method = opt_bool(a, 7, true)?;
-    if issue >= settle || rate <= 0.0 || par <= 0.0 {
+    if issue <= 0.0 || issue >= settle || rate <= 0.0 || par <= 0.0 || (!calc && first < 366.0 / freq) {
         return Err(CellError::Num);
     }
-    let anchor = ymd(sys, first)?;
-    let eom = anchor.2 == days_in_month(anchor.0, anchor.1);
-    let step = (12.0 / freq) as i64;
-    let cd = |j: i64| shift_months(sys, anchor, j * step, eom);
-    // Coupon index of the period containing a date: cd(j) <= date < cd(j+1).
-    let index_of = |d: f64| -> R<i64> {
-        let mut j = (((d - first) / 365.25 * freq).floor() as i64).clamp(-200_000, 200_000);
-        let mut guard = 0;
-        while cd(j)? > d {
-            j -= 1;
-            guard += 1;
-            if guard > 400_000 {
-                return Err(CellError::Num);
-            }
-        }
-        while cd(j + 1)? <= d {
-            j += 1;
-            guard += 1;
-            if guard > 400_000 {
-                return Err(CellError::Num);
-            }
-        }
-        Ok(j)
+    let Some(cd) = Schedule::new(sys, first, freq, issue, settle)? else { return num_val(0.0) };
+    let k = if calc && settle > first { cd.before(settle - 1.0) } else { -1 };
+    let start = issue.max(cd.at(k));
+    let days = if cd.at(cd.before(settle)) < issue || (1..=3).contains(&basis) {
+        accrint_days(sys, start, settle, basis)?
+    } else {
+        days360_accrint(sys, start, settle, basis != 0)?
     };
-    let start = if calc_method || settle <= first { issue } else { cd(index_of(settle)?)? };
-    let mut j = index_of(start)?;
-    let mut sum = 0.0;
-    let mut guard = 0;
-    loop {
-        let (p0, p1) = (cd(j)?, cd(j + 1)?);
-        if p0 >= settle {
-            break;
-        }
-        let from = p0.max(start);
-        let to = p1.min(settle);
-        if to > from {
-            let nl = match basis {
-                1 => p1 - p0,
-                3 => 365.0 / freq,
-                _ => 360.0 / freq,
+    let days = if start > settle { -days.abs() } else { days.abs() };
+    let per_year = |b: u32| if b == 3 { 365.0 } else { 360.0 };
+    let first_period = if basis == 1 { cd.at(0) - cd.at(-1) } else { per_year(basis) / freq };
+    let mut periods = days / first_period;
+    let mut j = k;
+    while cd.at(j) > issue {
+        let (p0, p1) = (cd.at(j - 1), cd.at(j));
+        if issue <= p0 {
+            periods += if calc { 1.0 } else { 0.0 };
+        } else if basis == 0 {
+            periods += days360_accrint(sys, issue, p1, false)? / (360.0 / freq);
+        } else {
+            let length = match basis {
+                1 | 4 => accrint_days(sys, p0, p1, basis)?,
+                b => per_year(b) / freq,
             };
-            sum += day_count(sys, from, to, basis)? / nl;
+            periods += accrint_days(sys, issue, p1, basis)? / length;
         }
-        j += 1;
-        guard += 1;
-        if guard > 100_000 {
+        j -= 1;
+    }
+    num_val(par * rate / freq * periods)
+}
+
+/// ACCRINT's coupon dates: first_interest (index 0), the ones before it back past issue, and
+/// the ones after it on past settlement, each one period from the one before.
+struct Schedule {
+    back: Vec<f64>,
+    on: Vec<f64>,
+}
+
+impl Schedule {
+    /// `None` when the period holding issue starts before the date system does. Dates before it
+    /// are left out (a first_interest of 1 has no coupon date before it).
+    fn new(sys: DateSystem, first: f64, freq: f64, issue: f64, settle: f64) -> R<Option<Schedule>> {
+        let anchor = ymd(sys, first)?;
+        let eom = anchor.2 == days_in_month(anchor.0, anchor.1);
+        let step = (12.0 / freq) as i64;
+        // Dates from first_interest until one is past `done`, the period holding it needing both
+        // ends, or until the next would be outside the date system.
+        let walk = |months: i64, done: &dyn Fn(f64) -> bool| -> Vec<f64> {
+            let mut dates = vec![first];
+            let mut at = anchor;
+            let mut last = first;
+            while (dates.len() < 2 || !done(last)) && dates.len() <= 100_000 {
+                let Ok(next) = shift_months(sys, at, months, eom) else { break };
+                let Ok(next_at) = ymd(sys, next) else { break };
+                if next <= 0.0 {
+                    break;
+                }
+                at = next_at;
+                last = next;
+                dates.push(next);
+            }
+            dates
+        };
+        let back = walk(-step, &|d| d < issue);
+        if back.last().is_none_or(|&d| d > issue) {
+            return Ok(None);
+        }
+        let on = walk(step, &|d| d > settle);
+        if on.last().is_none_or(|&d| d <= settle) {
             return Err(CellError::Num);
         }
+        Ok(Some(Schedule { back, on }))
     }
-    num_val(par * rate / freq * sum)
+
+    /// Coupon date `j`: 0 is first_interest, -1 the one before it.
+    fn at(&self, j: i64) -> f64 {
+        let list = if j < 0 { &self.back } else { &self.on };
+        let i = usize::try_from(j.unsigned_abs()).unwrap_or(usize::MAX);
+        list.get(i).or(list.last()).copied().unwrap_or(0.0)
+    }
+
+    /// Index of the last coupon date on or before `d`.
+    fn before(&self, d: f64) -> i64 {
+        let count = |list: &[f64], f: &dyn Fn(f64) -> bool| list.iter().take_while(|&&x| f(x)).count() as i64;
+        if self.at(0) <= d { count(&self.on, &|x| x <= d) - 1 } else { -count(&self.back, &|x| x > d) }
+    }
+}
+
+/// Days between two dates as ACCRINT counts them: 30/360 never negative (US for basis 0,
+/// European for 4), actual days with their sign otherwise.
+fn accrint_days(sys: DateSystem, s1: f64, s2: f64, basis: u32) -> R<f64> {
+    if basis != 0 && basis != 4 {
+        return Ok(s2 - s1);
+    }
+    let (s1, s2) = if s1 <= s2 { (s1, s2) } else { (s2, s1) };
+    let (y1, m1, mut d1) = ymd(sys, s1)?;
+    let (y2, m2, mut d2) = ymd(sys, s2)?;
+    d1 = d1.min(30);
+    if basis == 4 {
+        d2 = d2.min(30);
+    } else if d1 == 30 && d2 == 31 {
+        d2 = 30;
+    } else if m1 == 2 && d1 == days_in_month(y1, 2) {
+        d1 = 30;
+        if m2 == 2 && d2 == days_in_month(y2, 2) {
+            d2 = 30;
+        }
+    }
+    Ok((y2 - y1) as f64 * 360.0 + (m2 as f64 - m1 as f64) * 30.0 + (d2 as f64 - d1 as f64))
+}
+
+/// The 30/360 count ACCRINT uses from its start date and in the period holding issue, with its
+/// sign: a 31st is the 30th; in the European form the end of February is the 30th at the start,
+/// and the end's 31st stays unless the start is the 30th.
+fn days360_accrint(sys: DateSystem, s1: f64, s2: f64, us: bool) -> R<f64> {
+    let (y1, m1, mut d1) = ymd(sys, s1)?;
+    let (y2, m2, mut d2) = ymd(sys, s2)?;
+    if d1 == 31 {
+        d1 = 30;
+    } else if !us && m1 == 2 && (d1 == 29 || (d1 == 28 && !is_leap(y1))) {
+        d1 = 30;
+    }
+    if d2 == 31 && (us || d1 == 30) {
+        d2 = 30;
+    }
+    Ok((y2 - y1) as f64 * 360.0 + (m2 as f64 - m1 as f64) * 30.0 + (d2 as f64 - d1 as f64))
 }
 
 pub(super) fn accrintm(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {

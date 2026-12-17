@@ -268,8 +268,9 @@ fn number(src: &str, chars: &[(usize, char)], i: usize, start: usize, out: &mut 
         }
     }
     let text = src.get(start..byte_pos(src, chars, j)).unwrap_or("");
-    let value: f64 =
-        text.parse().map_err(|_| LexError { msg: format!("bad number `{text}`"), pos: start })?;
+    let value: f64 = gridcraft_core::parse::fifteen_digits(text)
+        .parse()
+        .map_err(|_| LexError { msg: format!("bad number `{text}`"), pos: start })?;
     if !value.is_finite() {
         return Err(LexError { msg: format!("number too large `{text}`"), pos: start });
     }

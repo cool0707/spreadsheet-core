@@ -640,12 +640,17 @@ pub(super) fn binom_inv(a: &[Arg], _: C) -> R<Value> {
     let n = num(a, 0)?.trunc();
     let p = num(a, 1)?;
     let alpha = num(a, 2)?;
-    if n < 0.0 || !(0.0..=1.0).contains(&p) || !(0.0..=1.0).contains(&alpha) {
+    // Excel 2021 takes neither end for the probabilities: BINOM.INV(10,0,0.5), (10,1,0.5),
+    // (10,0.5,0) and (10,0.5,1) are #NUM!, and the trials have BINOM.DIST's limit.
+    let open = |x: f64| x > 0.0 && x < 1.0;
+    if !(0.0..=MAX_BINOM_TRIALS).contains(&n) || !open(p) || !open(alpha) {
         return Err(CellError::Num);
     }
-    // Smallest k with cdf(k) ≥ alpha, by bisection on the integer k.
+    // Smallest k with cdf(k) ≥ alpha, by bisection on the integer k; but 0 only when cdf(0) is
+    // above alpha: at alpha = cdf(0) Excel answers 1 (BINOM.INV(10,0.5,1/1024)), while at
+    // alpha = cdf(k) for a larger k it answers k.
     let (mut lo, mut hi) = (0.0f64, n);
-    if binom_cdf(0.0, n, p) >= alpha {
+    if binom_cdf(0.0, n, p) > alpha {
         return num_val(0.0);
     }
     while hi - lo > 1.0 {
