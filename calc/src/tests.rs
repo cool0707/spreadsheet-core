@@ -896,3 +896,24 @@ fn formulas_filled_are_parsed_once_and_are_what_their_texts_say() {
     assert!(Arc::ptr_eq(&tree(1, "B9"), &tree(1, "D9")));
     assert!(!Arc::ptr_eq(&tree(0, "G1"), &tree(0, "G2")));
 }
+
+/// A formula with a name the workbook does not have is left to the file when the file has a
+/// value for it, and calculated when it has none (Excel gives #NAME?, ISERR of it TRUE); one
+/// calling a function the engine does not know stays the file's either way.
+#[test]
+fn a_formula_with_a_missing_name_and_no_value_is_calculated() {
+    let mut book = umya_spreadsheet::new_file();
+    let ws = book.sheet_mut(0).expect("Sheet1");
+    ws.cell_mut("A1").set_formula("ISERR(undefinedname)");
+    ws.cell_mut("A2").set_formula("undefinedname");
+    ws.cell_mut("A3").set_formula("ISERR(undefinedname)");
+    ws.cell_mut("A3").set_formula_result_default("FALSE");
+    ws.cell_mut("A4").set_formula("NOSUCHFUNCTION(1)");
+    let mut b = Book::of(book);
+    let fresh = load(&mut b.book, &mut gridcraft_model::Shapes::default(), &Supports::ENGINE, FUNCTIONS);
+    let cell = |c: &str| parsed(b.book.sheet_collection()[0].cell(c).expect("a cell")).is_some();
+    assert!(cell("A1") && cell("A2"));
+    assert!(!cell("A3"), "the file has a value for it");
+    assert!(!cell("A4"), "a function the engine does not know");
+    assert_eq!(fresh.len(), 2);
+}

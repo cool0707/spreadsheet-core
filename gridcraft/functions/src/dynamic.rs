@@ -536,6 +536,9 @@ enum Agg {
     StdevP,
     VarS,
     VarP,
+    /// PERCENTOF: the sum of the group over the sum of all (GROUPBY) or of what `relative_to`
+    /// names (PIVOTBY).
+    PercentOf,
 }
 
 fn parse_agg(v: &Value) -> R<Agg> {
@@ -572,6 +575,7 @@ fn parse_agg(v: &Value) -> R<Agg> {
                 "STDEV.P" | "STDEVP" => Agg::StdevP,
                 "VAR.S" | "VAR" => Agg::VarS,
                 "VAR.P" | "VARP" => Agg::VarP,
+                "PERCENTOF" => Agg::PercentOf,
                 _ => return Err(CellError::Value),
             })
         }
@@ -580,10 +584,77 @@ fn parse_agg(v: &Value) -> R<Agg> {
     }
 }
 
-/// The function argument of GROUPBY/PIVOTBY: a built-in aggregation, or `None` for a LAMBDA (called
-/// through the context).
-fn agg_arg(args: &[Arg], i: usize, c: &dyn Ctx) -> R<Option<Agg>> {
-    if c.has_lambda() { Ok(None) } else { parse_agg(&arg(args, i)?.value).map(Some) }
+/// What GROUPBY/PIVOTBY show for each group: the aggregations, each of one value column.
+struct Measures {
+    /// The aggregation (`None`: the LAMBDA), the value column it reads and the function's name.
+    list: Vec<(Option<Agg>, usize, Value)>,
+    /// Functions given as a column (`VSTACK(SUM,MAX)`): one line for each, below each other,
+    /// with the function's name beside the keys, instead of one column each.
+    vertical: bool,
+    /// Several functions: their names head their columns (or lines).
+    named: bool,
+}
+
+/// xljs: the function argument of GROUPBY/PIVOTBY, which may be several functions (the host
+/// gives `HSTACK(SUM,MAX)` as a row of their names, `VSTACK(SUM,MAX)` as a column), over `cols`
+/// value columns: one function reads every value column, the value columns of one function are
+/// read by every function, and as many functions as value columns are paired with them; any
+/// other count is #VALUE!.
+fn measures(args: &[Arg], i: usize, c: &dyn Ctx, cols: usize) -> R<Measures> {
+    let given = &arg(args, i)?.value;
+    let (names, vertical): (Vec<&Value>, bool) = match given {
+        Value::Array(a) if !c.has_lambda() && a.data.len() > 1 => {
+            if a.rows > 1 && a.cols > 1 {
+                return Err(CellError::Value);
+            }
+            (a.data.iter().collect(), a.cols == 1)
+        }
+        v => (vec![v], false),
+    };
+    let mut fs = Vec::with_capacity(names.len());
+    for v in &names {
+        let f = if c.has_lambda() { None } else { Some(parse_agg(v)?) };
+        let name = match v {
+            Value::Text(t) => {
+                let u = t.trim().to_ascii_uppercase();
+                Value::from(u.strip_prefix("_XLFN.").unwrap_or(&u).to_string())
+            }
+            _ => Value::Empty,
+        };
+        fs.push((f, name));
+    }
+    let list = match (fs.len(), cols) {
+        (1, _) => (0..cols.max(1)).map(|col| (fs[0].0, col, fs[0].1.clone())).collect(),
+        (_, 1) => fs.into_iter().map(|(f, n)| (f, 0, n)).collect(),
+        (m, k) if m == k => fs.into_iter().enumerate().map(|(col, (f, n))| (f, col, n)).collect(),
+        _ => return Err(CellError::Value),
+    };
+    Ok(Measures { named: names.len() > 1, vertical: vertical && names.len() > 1, list })
+}
+
+/// The lines of a result with functions given as a column ([`Measures::vertical`]): each line of
+/// `lead` keys and one value per function becomes one line per function, its name after the keys.
+/// `headers` lines at the top get a blank there, and keep their first value.
+fn stack_measures(lines: Vec<Vec<Value>>, lead: usize, headers: usize, m: &Measures) -> Vec<Vec<Value>> {
+    let mut out = Vec::with_capacity(lines.len().saturating_mul(m.list.len()));
+    for (i, line) in lines.into_iter().enumerate() {
+        let keys = line.get(..lead).unwrap_or_default();
+        let values = line.get(lead..).unwrap_or_default();
+        if i < headers {
+            let mut l = keys.to_vec();
+            l.push(Value::Empty);
+            l.extend(values.first().cloned());
+            out.push(l);
+            continue;
+        }
+        for (j, (_, _, name)) in m.list.iter().enumerate() {
+            let mut l = keys.to_vec();
+            l.push(name.clone());
+            l.push(values.get(j).cloned().unwrap_or(Value::Empty));
+            out.push(l);
+        }
+    }
+    out
 }
 
 /// Aggregates one group with `f`, or with the LAMBDA (given the group's values as a column) when `None`.
@@ -615,11 +686,11 @@ fn aggregate(f: Agg, vals: &[&Value]) -> Value {
         if n - ddof <= 0.0 {
             return Value::Error(CellError::Div0);
         }
-        let m = sum / n;
-        Value::number(xs.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n - ddof))
+        Value::number(crate::stat::devsq_of(&xs) / (n - ddof))
     };
     match f {
-        Agg::Sum => Value::number(sum),
+        // PERCENTOF's part; the callers divide it by the whole.
+        Agg::Sum | Agg::PercentOf => Value::number(sum),
         Agg::Count => Value::Number(n),
         Agg::Average => {
             if xs.is_empty() {
@@ -656,6 +727,21 @@ fn aggregate(f: Agg, vals: &[&Value]) -> Value {
         },
         Agg::CountA => Value::Number(0.0),
     }
+}
+
+/// The label of a total line: Total, or Grand Total below subtotals; 合計 and 総計 in Japanese
+/// Excel ([`gridcraft_core::locale::set_japanese`]).
+fn total_label(grand: bool) -> Value {
+    total_label_in(gridcraft_core::locale::japanese(), grand)
+}
+
+fn total_label_in(japanese: bool, grand: bool) -> Value {
+    Value::from(match (japanese, grand) {
+        (false, false) => "Total",
+        (false, true) => "Grand Total",
+        (true, false) => "合計",
+        (true, true) => "総計",
+    })
 }
 
 /// Shared input preparation for GROUPBY/PIVOTBY.
@@ -759,16 +845,21 @@ fn opt_arr(args: &[Arg], i: usize) -> R<Option<Array>> {
 fn groupby(args: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let rf = arr_arg(args, 0)?;
     let vals = arr_arg(args, 1)?;
-    let f = agg_arg(args, 2, c)?;
     let fh = opt_count(args, 3)?;
     let total = opt_count(args, 4)?.unwrap_or(1);
     let sort = opt_count(args, 5)?.unwrap_or(1);
+    let ms = measures(args, 2, c, vals.cols)?;
     let filter = opt_arr(args, 6)?;
     let relationship = opt_count(args, 7)?.unwrap_or(0);
     // A total depth of N adds subtotals for the first N - 1 key columns, so it can't exceed the
     // key columns, and a flat table (field_relationship 1) has no levels to subtotal.
     let depth = total.unsigned_abs() as usize;
-    if depth > rf.cols.max(1) || (depth > 1 && relationship == 1) {
+    if depth > rf.cols.max(1) || (depth > 1 && relationship == 1) || !(0..=1).contains(&relationship) {
+        return Err(CellError::Value);
+    }
+    // A sort order of 0, or past the key and value columns, is #VALUE! (measured in Excel).
+    let shown = if ms.vertical { 1 } else { ms.list.len() };
+    if sort == 0 || sort.unsigned_abs() as usize > rf.cols.saturating_add(shown) {
         return Err(CellError::Value);
     }
     let p = prepare(&[&rf], &vals, fh, filter.as_ref())?;
@@ -779,9 +870,14 @@ fn groupby(args: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     }
     let sort_in_keys = if sort.unsigned_abs() as usize <= rf.cols { sort } else { 0 };
     let mut ordered = distinct_keys(&keys, sort_in_keys);
+    let all = p.rows.clone();
     let mut agg_row = |rows: &[usize]| -> Vec<Value> {
-        (0..vals.cols)
-            .map(|col| {
+        ms.list
+            .iter()
+            .map(|&(f, col, _)| {
+                if f == Some(Agg::PercentOf) {
+                    return percent_of(rows, &vals, col, &all);
+                }
                 let vs: Vec<&Value> = rows.iter().filter_map(|&r| vals.get(r, col)).collect();
                 aggregate_with(f, &vs, c)
             })
@@ -806,18 +902,25 @@ fn groupby(args: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         let mut rows_of = |keys: &[Value]| groups.get(&row_key(keys)).cloned().unwrap_or_default();
         // The header and total lines count too, so the whole result is checked before it is built.
         let around = usize::from(p.show_headers) + usize::from(total != 0);
-        let width = rf.cols.saturating_add(vals.cols);
+        let width = rf.cols.saturating_add(ms.list.len());
         let fits = |n: usize| check_output_size(n.saturating_add(around), width);
         lines = with_subtotals(lines, depth, rf.cols, total < 0, &fits, &mut rows_of, &mut agg_row)?;
     }
     let mut out = Vec::new();
+    // Several functions side by side: their names above the values.
+    let names = ms.named && !ms.vertical;
+    if names {
+        let mut h = vec![Value::Empty; rf.cols];
+        h.extend(ms.list.iter().map(|(_, _, n)| n.clone()));
+        out.push(h);
+    }
     if p.show_headers {
         let mut h = p.field_headers.clone();
-        h.extend(p.value_headers.iter().cloned());
+        h.extend(ms.list.iter().map(|(_, col, _)| p.value_headers.get(*col).cloned().unwrap_or(Value::Empty)));
         out.push(h);
     }
     // With subtotals Excel calls the last line "Grand Total".
-    let mut total_line = vec![Value::from(if depth > 1 { "Grand Total" } else { "Total" })];
+    let mut total_line = vec![total_label(depth > 1)];
     total_line.resize(rf.cols, Value::Empty);
     total_line.extend(agg_row(&p.rows));
     if total < 0 {
@@ -828,6 +931,9 @@ fn groupby(args: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         if total > 0 {
             out.push(total_line);
         }
+    }
+    if ms.vertical {
+        out = stack_measures(out, rf.cols, usize::from(p.show_headers), &ms);
     }
     from_rows(out, &Value::Empty)
 }
@@ -916,111 +1022,310 @@ fn pivot_dims(header_rows: usize, body_rows: usize, col_keys: usize, value_cols:
     (header_rows.saturating_add(body_rows), col_keys.saturating_mul(value_cols).saturating_add(lead))
 }
 
+/// What sorting a PIVOTBY axis by values reads: the value of value column `j` over source rows.
+type ValueOf<'a> = &'a mut dyn FnMut(usize, &[usize]) -> Value;
+
+/// One line of a PIVOTBY axis: a key (`prefix` of the fields; all of them for a key of the data,
+/// fewer for a subtotal, none for the grand total) and the source rows it covers.
+struct AxisLine {
+    prefix: Vec<Value>,
+    rows: Vec<usize>,
+}
+
+/// The lines of one PIVOTBY axis, in the order they are shown.
+///
+/// `keys` are the field values of every source row (`rows` lists them), `total` the total depth
+/// (0 none, 1 a grand total, N also subtotals for the first N - 1 fields; negative puts them
+/// before their groups), `sort` the sort order: ±1..=fields sorts by that field, fields + j by
+/// value column j as the other axis' total gives it (`value_of`; with `None` the keys stay in
+/// ascending order). Fields above a subtotal level keep their groups
+/// together: they are sorted level by level.
+fn pivot_axis(
+    keys: &HashMap<usize, Vec<Value>>,
+    rows: &[usize],
+    fields: usize,
+    total: i64,
+    sort: i64,
+    value_of: Option<ValueOf<'_>>,
+    fits: &dyn Fn(usize) -> R<()>,
+) -> R<Vec<AxisLine>> {
+    // Every key, and the rows of every prefix of it (the subtotal groups).
+    let mut leaves: Vec<Vec<Value>> = Vec::new();
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    let depth = total.unsigned_abs() as usize;
+    let levels = depth.saturating_sub(1).min(fields.saturating_sub(1));
+    for &r in rows {
+        let Some(k) = keys.get(&r) else { continue };
+        for len in (1..=levels).chain([fields]) {
+            let g = groups.entry(row_key(k.get(..len).unwrap_or_default())).or_default();
+            if len == fields && g.is_empty() {
+                leaves.push(k.clone());
+            }
+            g.push(r);
+        }
+        fits(leaves.len().saturating_add(groups.len()))?;
+    }
+    let rows_of = |prefix: &[Value]| groups.get(&row_key(prefix)).map(Vec::as_slice).unwrap_or_default();
+    let field_sort = (sort != 0 && sort.unsigned_abs() as usize <= fields).then(|| (sort.unsigned_abs() as usize - 1, sort.signum()));
+    let value_sort = (sort.unsigned_abs() as usize > fields).then(|| (sort.unsigned_abs() as usize - fields - 1, sort.signum()));
+    match (field_sort, value_sort, value_of) {
+        (Some((i, dir)), _, _) if levels > 0 => {
+            let mut orders = vec![1i64; fields];
+            if let Some(o) = orders.get_mut(i) {
+                *o = dir;
+            }
+            leaves.sort_by(|a, b| cmp_keys(a, b, &orders));
+        }
+        (Some(_), _, _) => leaves = distinct_keys(&leaves, sort),
+        (None, Some((j, dir)), Some(value_of)) => {
+            leaves.sort_by(|a, b| cmp_keys(a, b, &vec![1; fields]));
+            // The value of every group and key, then the keys ordered by them level by level.
+            let mut values: HashMap<String, Value> = HashMap::new();
+            for k in &leaves {
+                for len in (1..=levels).chain([fields]) {
+                    let prefix = k.get(..len).unwrap_or_default();
+                    if let std::collections::hash_map::Entry::Vacant(e) = values.entry(row_key(prefix)) {
+                        e.insert(value_of(j, rows_of(prefix)));
+                    }
+                }
+            }
+            let value = |prefix: &[Value]| values.get(&row_key(prefix)).cloned().unwrap_or(Value::Empty);
+            leaves.sort_by(|a, b| {
+                for len in (1..=levels).chain([fields]) {
+                    let (pa, pb) = (a.get(..len).unwrap_or_default(), b.get(..len).unwrap_or_default());
+                    if pa == pb {
+                        continue;
+                    }
+                    let o = cmp_keys(&[value(pa)], &[value(pb)], &[dir]);
+                    if o != Ordering::Equal {
+                        return o;
+                    }
+                    return cmp_keys(pa, pb, &vec![1; len]);
+                }
+                Ordering::Equal
+            });
+        }
+        _ => leaves.sort_by(|a, b| cmp_keys(a, b, &vec![1; fields])),
+    }
+    // The keys with the subtotals of their groups.
+    let before = total < 0;
+    let mut out: Vec<AxisLine> = Vec::with_capacity(leaves.len().saturating_add(groups.len()));
+    let sub = |k: &[Value], len: usize| AxisLine { prefix: k.get(..len).unwrap_or_default().to_vec(), rows: rows_of(k.get(..len).unwrap_or_default()).to_vec() };
+    let mut prev: Option<&Vec<Value>> = None;
+    for k in &leaves {
+        // The first level at which this key leaves the groups of the one before.
+        let same = prev.map_or(0, |p| (0..levels).take_while(|&l| p.get(l) == k.get(l)).count());
+        if before {
+            for len in same + 1..=levels {
+                out.push(sub(k, len));
+            }
+        } else if let Some(p) = prev {
+            for len in (same + 1..=levels).rev() {
+                out.push(sub(p, len));
+            }
+        }
+        out.push(AxisLine { prefix: k.clone(), rows: rows_of(k).to_vec() });
+        prev = Some(k);
+    }
+    if !before && let Some(p) = prev {
+        for len in (1..=levels).rev() {
+            out.push(sub(p, len));
+        }
+    }
+    if total != 0 {
+        let grand = AxisLine { prefix: Vec::new(), rows: rows.to_vec() };
+        if before { out.insert(0, grand) } else { out.push(grand) }
+    }
+    Ok(out)
+}
+
+/// How PERCENTOF in PIVOTBY reads a part: of the column's total (0), the row's (1), the grand
+/// total (2), the total of the column's parent group (3) or the row's (4).
+fn percent_of(part: &[usize], vals: &Array, col: usize, whole: &[usize]) -> Value {
+    let sum = |rows: &[usize]| -> R<f64> {
+        let mut s = 0.0;
+        for &r in rows {
+            match vals.get(r, col) {
+                Some(Value::Number(n)) => s += n,
+                Some(Value::Error(e)) => return Err(*e),
+                _ => {}
+            }
+        }
+        Ok(s)
+    };
+    match (sum(part), sum(whole)) {
+        (Err(e), _) | (_, Err(e)) => Value::Error(e),
+        (Ok(_), Ok(0.0)) => Value::Error(CellError::Div0),
+        (Ok(p), Ok(w)) => Value::number(p / w),
+    }
+}
+
 fn pivotby(args: &[Arg], ctx: &mut dyn Ctx) -> R<Value> {
     let rf = arr_arg(args, 0)?;
     let cf = arr_arg(args, 1)?;
     let vals = arr_arg(args, 2)?;
-    let f = agg_arg(args, 3, ctx)?;
+    let ms = measures(args, 3, ctx, vals.cols)?;
     let fh = opt_count(args, 4)?;
     let row_total = opt_count(args, 5)?.unwrap_or(1);
     let row_sort = opt_count(args, 6)?.unwrap_or(1);
     let col_total = opt_count(args, 7)?.unwrap_or(1);
     let col_sort = opt_count(args, 8)?.unwrap_or(1);
     let filter = opt_arr(args, 9)?;
-    let p = prepare(&[&rf, &cf], &vals, fh, filter.as_ref())?;
-    let rkeys: Vec<Vec<Value>> = p.rows.iter().map(|&r| key_row(&rf, r)).collect();
-    let ckeys: Vec<Vec<Value>> = p.rows.iter().map(|&r| key_row(&cf, r)).collect();
-    let rk = distinct_keys(&rkeys, if row_sort.unsigned_abs() as usize <= rf.cols { row_sort } else { 0 });
-    let ck = distinct_keys(&ckeys, if col_sort.unsigned_abs() as usize <= cf.cols { col_sort } else { 0 });
-    // Source rows of every row key, column key and pair, built in one pass, so a total reads
-    // its rows instead of rescanning the whole source once per total.
-    let mut cell: HashMap<(String, String), Vec<usize>> = HashMap::new();
-    let mut by_row: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut by_col: HashMap<String, Vec<usize>> = HashMap::new();
-    for ((r, c), &i) in rkeys.iter().zip(ckeys.iter()).zip(p.rows.iter()) {
-        let (r, c) = (row_key(r), row_key(c));
-        by_row.entry(r.clone()).or_default().push(i);
-        by_col.entry(c.clone()).or_default().push(i);
-        cell.entry((r, c)).or_default().push(i);
+    let relative = opt_count(args, 10)?.unwrap_or(0);
+    // A sort order past the fields and the values is #VALUE!, as is a relative_to past 4. Each
+    // axis sorts by the functions laid along the other one: the rows by those side by side, the
+    // columns by those as lines (measured: `HSTACK(SUM,MAX)` cannot sort the columns by MAX).
+    let (across, down) = if ms.vertical { (1, ms.list.len()) } else { (ms.list.len(), 1) };
+    if row_sort.unsigned_abs() as usize > rf.cols.saturating_add(across)
+        || col_sort.unsigned_abs() as usize > cf.cols.saturating_add(down)
+        || !(0..=4).contains(&relative)
+    {
+        return Err(CellError::Value);
     }
-    let mut agg = |rows: &[usize], c: usize| -> Value {
+    let p = prepare(&[&rf, &cf], &vals, fh, filter.as_ref())?;
+    let rkeys: HashMap<usize, Vec<Value>> = p.rows.iter().map(|&r| (r, key_row(&rf, r))).collect();
+    let ckeys: HashMap<usize, Vec<Value>> = p.rows.iter().map(|&r| (r, key_row(&cf, r))).collect();
+    let lead = rf.cols;
+    // The value columns of each column line: one per function, or one for functions as lines.
+    let per_col = if ms.vertical { 1 } else { ms.list.len() };
+    let names = ms.named && !ms.vertical;
+    let value_row = vals.cols > 1 || p.show_headers;
+    let header_rows = cf.cols.saturating_add(usize::from(value_row || names)).saturating_add(usize::from(names && p.show_headers));
+    let fits_rows = |n: usize| check_output_size(n.saturating_mul(ms.list.len()).saturating_add(header_rows), lead.saturating_add(per_col).saturating_add(1));
+    let fits_cols = |n: usize| check_output_size(header_rows.saturating_add(1), n.saturating_mul(per_col).saturating_add(lead));
+    let agg = |rows: &[usize], m: usize, ctx: &mut dyn Ctx| -> Value {
+        let Some(&(f, c, _)) = ms.list.get(m) else { return Value::Empty };
         if rows.is_empty() {
             return Value::Empty;
         }
         let vs: Vec<&Value> = rows.iter().filter_map(|&r| vals.get(r, c)).collect();
         aggregate_with(f, &vs, ctx)
     };
-    let rows_for = |r: Option<&Vec<Value>>, c: Option<&Vec<Value>>| -> Vec<usize> {
-        match (r, c) {
-            (Some(r), Some(c)) => cell.get(&(row_key(r), row_key(c))).cloned().unwrap_or_default(),
-            (Some(r), None) => by_row.get(&row_key(r)).cloned().unwrap_or_default(),
-            (None, Some(c)) => by_col.get(&row_key(c)).cloned().unwrap_or_default(),
-            (None, None) => p.rows.clone(),
-        }
-    };
-    let mut cols: Vec<Option<&Vec<Value>>> = ck.iter().map(Some).collect();
-    if col_total > 0 {
-        cols.push(None);
-    } else if col_total < 0 {
-        cols.insert(0, None);
-    }
-    let lead = rf.cols;
-    let value_row = vals.cols > 1 || p.show_headers;
-    let header_rows = cf.cols.saturating_add(usize::from(value_row));
-    let body_rows = rk.len().saturating_add(usize::from(row_total != 0));
+    let percent = |m: usize| ms.list.get(m).is_some_and(|(f, _, _)| *f == Some(Agg::PercentOf));
+    let col_of = |m: usize| ms.list.get(m).map_or(0, |(_, c, _)| *c);
+    // Sorting by values reads the other axis' total; PERCENTOF sorts by its parts' sums.
+    let mut total_value = |j: usize, rows: &[usize]| -> Value { if percent(j) { percent_of(rows, &vals, col_of(j), &p.rows) } else { agg(rows, j, ctx) } };
+    let rows_axis = pivot_axis(&rkeys, &p.rows, rf.cols, row_total, row_sort, (col_total != 0).then_some(&mut total_value as ValueOf<'_>), &fits_rows)?;
+    // Excel sorts the columns by their totals even when the total row is not shown, but not the
+    // rows when the total column is not (measured).
+    let cols_axis = pivot_axis(&ckeys, &p.rows, cf.cols, col_total, col_sort, Some(&mut total_value as ValueOf<'_>), &fits_cols)?;
+    let body_rows = rows_axis.len();
     // Reject before building any header or body row: every column-field header row is as wide as the whole grid.
-    let (height, width) = pivot_dims(header_rows, body_rows, cols.len(), vals.cols, lead);
+    let (height, width) = pivot_dims(header_rows, body_rows.saturating_mul(ms.list.len() / per_col), cols_axis.len(), per_col, lead);
     if height.saturating_mul(width) > MAX_CELLS {
         return Err(CellError::Num);
     }
-    let mut out: Vec<Vec<Value>> = Vec::new();
+    let row_label = total_label(row_total.unsigned_abs() > 1);
+    let col_label = total_label(col_total.unsigned_abs() > 1);
+    let mut out: Vec<Vec<Value>> = Vec::with_capacity(height);
     // Column header rows: one per column field, plus value names when several value columns.
     for level in 0..cf.cols {
         let mut line = vec![Value::Empty; lead];
-        for c in &cols {
-            for _ in 0..vals.cols {
-                line.push(match c {
-                    Some(k) => k.get(level).cloned().unwrap_or(Value::Empty),
-                    None if level == 0 => Value::from("Total"),
-                    None => Value::Empty,
+        for c in &cols_axis {
+            let v = match c.prefix.get(level) {
+                Some(v) => v.clone(),
+                None if level == 0 && c.prefix.is_empty() => col_label.clone(),
+                None => Value::Empty,
+            };
+            line.extend(std::iter::repeat_n(v, per_col));
+        }
+        out.push(line);
+    }
+    if names {
+        let mut line = vec![Value::Empty; lead];
+        for _ in &cols_axis {
+            line.extend(ms.list.iter().map(|(_, _, n)| n.clone()));
+        }
+        out.push(line);
+    }
+    if value_row && (!names || p.show_headers) {
+        let mut line: Vec<Value> = if p.show_headers { p.field_headers.iter().take(lead).cloned().collect() } else { vec![Value::Empty; lead] };
+        line.resize(lead, Value::Empty);
+        for _ in &cols_axis {
+            line.extend(ms.list.iter().take(per_col).map(|(_, c, _)| p.value_headers.get(*c).cloned().unwrap_or(Value::Empty)));
+        }
+        out.push(line);
+    }
+    let headers = out.len();
+    // The rows of a line of each axis, to intersect them: a stamp per source row.
+    let mut stamp = vec![usize::MAX; vals.rows];
+    // PERCENTOF's wholes: the parent of a line, or the line itself for the grand total.
+    let group = |keys: &HashMap<usize, Vec<Value>>, rows: &[usize], prefix: &[Value]| -> Vec<usize> {
+        rows.iter().copied().filter(|r| keys.get(r).is_some_and(|k| k.get(..prefix.len()) == Some(prefix))).collect()
+    };
+    let parent = |line: &AxisLine, keys: &HashMap<usize, Vec<Value>>| -> Vec<usize> {
+        match line.prefix.len() {
+            0 => line.rows.clone(),
+            n => group(keys, &p.rows, line.prefix.get(..n - 1).unwrap_or_default()),
+        }
+    };
+    let any_percent = ms.list.iter().any(|(f, _, _)| *f == Some(Agg::PercentOf));
+    let col_parents: Vec<Vec<usize>> = if any_percent && relative == 3 { cols_axis.iter().map(|c| parent(c, &ckeys)).collect() } else { Vec::new() };
+    for (ri, r) in rows_axis.iter().enumerate() {
+        let mut line: Vec<Value> = if r.prefix.is_empty() { vec![row_label.clone()] } else { r.prefix.clone() };
+        line.resize(lead, Value::Empty);
+        for &i in &r.rows {
+            if let Some(s) = stamp.get_mut(i) {
+                *s = ri;
+            }
+        }
+        let row_parent = if any_percent && relative == 4 { parent(r, &rkeys) } else { Vec::new() };
+        for (ci, c) in cols_axis.iter().enumerate() {
+            let cell: Vec<usize> = c.rows.iter().copied().filter(|&i| stamp.get(i) == Some(&ri)).collect();
+            // With functions as lines, every function's value of the cell, stacked afterwards.
+            for vc in 0..ms.list.len() {
+                line.push(if cell.is_empty() {
+                    Value::Empty
+                } else if percent(vc) {
+                    let whole: Vec<usize> = match relative {
+                        0 => c.rows.clone(),
+                        1 => r.rows.clone(),
+                        2 => p.rows.clone(),
+                        3 => col_parents.get(ci).map(|g| g.iter().copied().filter(|&i| stamp.get(i) == Some(&ri)).collect()).unwrap_or_default(),
+                        _ => {
+                            let mut mark = vec![false; vals.rows];
+                            for &i in &row_parent {
+                                if let Some(m) = mark.get_mut(i) {
+                                    *m = true;
+                                }
+                            }
+                            c.rows.iter().copied().filter(|&i| mark.get(i) == Some(&true)).collect()
+                        }
+                    };
+                    percent_of(&cell, &vals, col_of(vc), &whole)
+                } else {
+                    agg(&cell, vc, ctx)
                 });
             }
         }
         out.push(line);
     }
-    if value_row {
-        let mut line: Vec<Value> = if p.show_headers { p.field_headers.iter().take(lead).cloned().collect() } else { vec![Value::Empty; lead] };
-        line.resize(lead, Value::Empty);
-        for _ in &cols {
-            line.extend(p.value_headers.iter().cloned());
-        }
-        out.push(line);
-    }
-    let mut body_line = |r: Option<&Vec<Value>>| -> Vec<Value> {
-        let mut line: Vec<Value> = match r {
-            Some(k) => k.clone(),
-            None => {
-                let mut l = vec![Value::from("Total")];
-                l.resize(lead, Value::Empty);
-                l
-            }
-        };
-        for c in &cols {
-            let rows = rows_for(r, *c);
-            for vc in 0..vals.cols {
-                line.push(agg(&rows, vc));
-            }
-        }
-        line
-    };
-    if row_total < 0 {
-        out.push(body_line(None));
-    }
-    for k in &rk {
-        out.push(body_line(Some(k)));
-    }
-    if row_total > 0 {
-        out.push(body_line(None));
+    // Functions as lines: a line for each, its name after the row keys, its value in each column.
+    if ms.vertical {
+        let m = ms.list.len();
+        out = out
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, line)| {
+                let (keys, values) = line.split_at(lead.min(line.len()));
+                if i < headers {
+                    let mut l = keys.to_vec();
+                    l.push(Value::Empty);
+                    l.extend_from_slice(values);
+                    return vec![l];
+                }
+                ms.list
+                    .iter()
+                    .enumerate()
+                    .map(|(j, (_, _, name))| {
+                        let mut l = keys.to_vec();
+                        l.push(name.clone());
+                        l.extend(values.iter().skip(j).step_by(m).cloned());
+                        l
+                    })
+                    .collect()
+            })
+            .collect();
     }
     from_rows(out, &Value::Empty)
 }
@@ -1170,9 +1475,19 @@ mod tests {
     use gridcraft_core::{CellError, Value};
 
     use crate::util::testutil::*;
+    use super::total_label_in;
 
     fn grid() -> Value {
         arr(vec![vec![tv("b"), nv(2.0), nv(20.0)], vec![tv("a"), nv(3.0), nv(10.0)], vec![tv("c"), nv(1.0), nv(30.0)]])
+    }
+
+    /// Japanese Excel calls the total lines 合計 and 総計 (ibisOffice's groupby_funcs_excel.tsv).
+    #[test]
+    fn total_labels_in_japanese() {
+        assert_eq!(total_label_in(false, false), tv("Total"));
+        assert_eq!(total_label_in(false, true), tv("Grand Total"));
+        assert_eq!(total_label_in(true, false), tv("合計"));
+        assert_eq!(total_label_in(true, true), tv("総計"));
     }
 
     #[test]
@@ -1489,6 +1804,92 @@ mod tests {
         let r = rows_of(&ev("PIVOTBY", vec![av(col(&keys)), av(col(&vec![1.0; 20_000])), av(col(&vec![2.0; 20_000])), t("SUM")]));
         assert_eq!(r.get(1), Some(&vec![nv(0.0), nv(2.0), nv(2.0)]));
         assert_eq!(r.last(), Some(&vec![tv("Total"), nv(40_000.0), nv(40_000.0)]));
+    }
+
+    /// The two-level PIVOTBY of ibisOffice's pivotby_sort_excel.tsv and
+    /// percentof_relative_excel.tsv, as Excel gave it.
+    fn two_levels(values: &[f64]) -> Vec<crate::Arg> {
+        let pairs = |a: [f64; 8], b: [f64; 8]| av(arr(a.iter().zip(b).map(|(x, y)| vec![nv(*x), nv(y)]).collect()));
+        vec![
+            pairs([1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0], [1.0, 1.0, 2.0, 2.0, 1.0, 2.0, 2.0, 3.0]),
+            pairs([1.0, 1.0, 1.0, 2.0, 1.0, 2.0, 2.0, 2.0], [1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 2.0, 2.0]),
+            av(col(values)),
+        ]
+    }
+
+    /// A grid written as Excel's results are in the tables: `|` between cells, `~` between rows.
+    fn grid_of(s: &str) -> Vec<Vec<Value>> {
+        s.split('~')
+            .map(|r| {
+                r.split('|')
+                    .map(|c| match c {
+                        "" => Value::Empty,
+                        "Total" | "Grand Total" => tv(c),
+                        c => c.parse().map(nv).unwrap_or_else(|_| tv(c)),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn pivotby_subtotals_and_sorting_as_excel() {
+        let v = [1.0, 5.0, 3.0, 4.0, 2.0, 6.0, 8.0, 7.0];
+        let pivot = |rest: Vec<crate::Arg>| {
+            let mut a = two_levels(&v);
+            a.push(t("SUM"));
+            a.extend(rest);
+            rows_of(&ev("PIVOTBY", a))
+        };
+        let e = empty;
+        assert_eq!(
+            pivot(vec![e(), n(2.0), e(), n(2.0)]),
+            grid_of("||1|1|1|2|2|2|Grand Total~||1|2||1|2||~1|1|1|5|6||||6~1|2|3||3|4||4|7~1||4|5|9|4||4|13~2|1||2|2||||2~2|2||||6|8|14|14~2|3|||||7|7|7~2||\
+                     |2|2|6|15|21|23~Grand Total||4|7|11|10|15|25|36")
+        );
+        // By the totals, descending, groups and keys.
+        assert_eq!(
+            pivot(vec![e(), n(2.0), n(-3.0), n(2.0), n(-3.0)]),
+            grid_of("||2|2|2|1|1|1|Grand Total~||2|1||2|1||~2|2|8|6|14||||14~2|3|7||7||||7~2|1||||2||2|2~2||15|6|21|2||2|23~1|2||4|4||\
+                     3|3|7~1|1||||5|1|6|6~1|||4|4|5|4|9|13~Grand Total||15|10|25|7|4|11|36")
+        );
+        // By the second field, descending, within the groups.
+        assert_eq!(
+            pivot(vec![e(), n(2.0), n(-2.0), n(2.0), n(-2.0)])[2..4].to_vec(),
+            grid_of("1|2||3|3||4|4|7~1|1|5|1|6||||6")
+        );
+        // Past the fields and the values.
+        is_err(ev("PIVOTBY", [two_levels(&v), vec![t("SUM"), e(), n(2.0), n(4.0)]].concat()), CellError::Value);
+        // The columns follow their totals even without the total row; the rows do not.
+        let one = |a: &[f64]| av(col(a));
+        let flat = |rest: Vec<crate::Arg>| {
+            let mut a = vec![one(&[1.0, 1.0, 2.0, 2.0, 1.0, 2.0, 2.0, 3.0]), one(&[1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 2.0, 2.0]), one(&v), t("SUM")];
+            a.extend(rest);
+            rows_of(&ev("PIVOTBY", a))
+        };
+        assert_eq!(flat(vec![e(), n(0.0), n(-2.0), n(0.0), n(-2.0)]), grid_of("|2|1~1|7|1~2|8|13~3|7|"));
+        assert_eq!(flat(vec![e(), n(1.0), n(2.0), n(1.0)]), grid_of("|1|2|Total~3||7|7~1|1|7|8~2|13|8|21~Total|14|22|36"));
+    }
+
+    #[test]
+    fn pivotby_percentof_relative_to() {
+        let v = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+        let pivot = |relative: f64| {
+            let mut a = two_levels(&v);
+            a.extend([t("PERCENTOF"), empty(), n(2.0), empty(), n(2.0), empty(), empty(), n(relative)]);
+            rows_of(&ev("PIVOTBY", a))
+        };
+        let row = |r: &[Vec<Value>], i: usize| -> Vec<f64> { r[i].iter().skip(2).map(|v| v.as_f64().map_or(-1.0, |x| (x * 1e4).round() / 1e4)).collect() };
+        // The subtotal row of the first group, for each relative_to.
+        assert_eq!(row(&pivot(0.0), 4), [1.0, 0.2857, 0.5455, 0.4, -1.0, 0.16, 0.2778]);
+        assert_eq!(row(&pivot(1.0), 4), [0.4, 0.2, 0.6, 0.4, -1.0, 0.4, 1.0]);
+        assert_eq!(row(&pivot(2.0), 4), [0.1111, 0.0556, 0.1667, 0.1111, -1.0, 0.1111, 0.2778]);
+        assert_eq!(row(&pivot(3.0), 4), [0.6667, 0.3333, 0.6, 1.0, -1.0, 0.4, 1.0]);
+        assert_eq!(row(&pivot(4.0), 2), [0.25, 1.0, 0.5, -1.0, -1.0, -1.0, 0.3]);
+        // GROUPBY: of the grand total.
+        let r = rows_of(&ev("GROUPBY", vec![av(col(&[1.0, 1.0, 2.0])), av(col(&[1.0, 2.0, 3.0])), t("PERCENTOF")]));
+        assert_eq!(r, grid_of("1|0.5~2|0.5~Total|1"));
+        is_err(ev("PIVOTBY", [two_levels(&v), vec![t("PERCENTOF"), empty(), empty(), empty(), empty(), empty(), empty(), n(5.0)]].concat()), CellError::Value);
     }
 
     #[test]

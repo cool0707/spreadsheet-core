@@ -328,11 +328,15 @@ fn char_fn(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     text_val(char::from_u32(cp).map(String::from).unwrap_or_default())
 }
 
-fn code(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+fn code(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let s = text(a, 0)?;
     let ch = s.chars().next().ok_or(CellError::Value)?;
     let cp = ch as u32;
-    let code = if cp < 128 || (160..256).contains(&cp) {
+    // xljs: Japanese Excel gives the code in its code page (JIS for a two-byte character).
+    let ja = if c.dbcs() && cp >= 256 { japanese::jis_code(ch) } else { None };
+    let code = if let Some(j) = ja {
+        j
+    } else if cp < 128 || (160..256).contains(&cp) {
         cp
     } else if let Some(i) = CP1252.iter().position(|&x| x == cp) {
         128 + i as u32

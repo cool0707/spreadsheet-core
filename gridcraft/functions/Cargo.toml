@@ -12,4 +12,6 @@ doctest = false
 
 [dependencies]
 gridcraft-core = { path = "../core" }
+# xljs: the Japanese code page (CP932) for the byte functions and CODE of Japanese Excel.
+encoding_rs = "0.8"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }

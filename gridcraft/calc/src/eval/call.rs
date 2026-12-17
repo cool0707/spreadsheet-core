@@ -2,6 +2,7 @@ use super::array::{Acc, Agg, zip2, zip3};
 use super::format::same_kind;
 use super::special::{ev_shape, resized_sum_range, resizes_sum_range};
 use super::{Area, Arg, Array, CellError, Ev, Evaluator, Expr, FnCtx, Lambda, Pipe, Value, compare, err};
+use gridcraft_core::{CellRef, RangeRef};
 use std::sync::Arc;
 
 impl<'h> Evaluator<'h> {
@@ -131,12 +132,23 @@ impl<'h> Evaluator<'h> {
             "MAP" | "REDUCE" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" => self.higher_order(name, args),
             "GROUPBY" | "PIVOTBY" => {
                 // The aggregation may be a function given by name (`SUM`): pass it as its name.
+                // xljs: several, side by side or below each other (`HSTACK(SUM,MAX)`), as a row or
+                // a column of their names.
                 let i = if name == "GROUPBY" { 2 } else { 3 };
-                match args.get(i).and_then(|a| self.function_by_name(a)) {
+                let named = match args.get(i) {
+                    Some(Expr::Call(stack, items)) if matches!(stack.as_str(), "HSTACK" | "VSTACK") && !items.is_empty() => items
+                        .iter()
+                        .map(|e| self.function_by_name(e).map(|f| Expr::Text(f.into())))
+                        .collect::<Option<Vec<Expr>>>()
+                        .map(|names| if stack == "HSTACK" { Expr::Array(vec![names]) } else { Expr::Array(names.into_iter().map(|n| vec![n]).collect()) }),
+                    Some(a) => self.function_by_name(a).map(|f| Expr::Text(f.into())),
+                    None => None,
+                };
+                match named {
                     Some(f) => {
                         let mut args = args.to_vec();
                         if let Some(a) = args.get_mut(i) {
-                            *a = Expr::Text(f.into());
+                            *a = f;
                         }
                         self.builtin(name, &args)
                     }
@@ -329,8 +341,17 @@ impl<'h> Evaluator<'h> {
             "PIVOTBY" => Some(3),
             _ => None,
         };
+        // xljs: TAKE and DROP of a reference give a reference (`ISREF(TAKE(A1:C3,2))` is TRUE).
+        let mut taken = None;
         for (i, a) in args.iter().enumerate() {
             let mut ev = self.eval(a);
+            if i == 0
+                && matches!(name, "TAKE" | "DROP")
+                && let Ev::R(areas) = &ev
+                && let [area] = areas.as_slice()
+            {
+                taken = Some(*area);
+            }
             if lambda_at == Some(i)
                 && let Ev::L(l) = &ev
             {
@@ -398,6 +419,14 @@ impl<'h> Evaluator<'h> {
         let values = evaluated.iter().fold(0u64, |n, a| n.saturating_add(a.dims().map_or(1, |(r, c)| (r * c) as u64)));
         if !self.spend(values) {
             return err(CellError::Calc);
+        }
+        if let Some(area) = taken
+            && let Some(r) = take_drop_area(name == "TAKE", area.range, &evaluated)
+        {
+            return match r {
+                Ok(range) => Ev::R(vec![Area { sheet: area.sheet, range }]),
+                Err(e) => err(e),
+            };
         }
         let database = criteria.is_some();
         let mut ctx = FnCtx { ev: self, criteria, lambda };
@@ -535,4 +564,45 @@ impl<'h> Evaluator<'h> {
             None => err(CellError::Name),
         }
     }
+}
+
+/// xljs: the part of `range` that TAKE (`take`) or DROP keeps, when its counts are single numbers
+/// or left out; `None` for anything else, which the function works out from the values. Nothing
+/// left is #CALC!, as the function gives.
+fn take_drop_area(take: bool, range: RangeRef, args: &[Arg]) -> Option<Result<RangeRef, CellError>> {
+    let count = |i: usize| -> Option<Option<i64>> {
+        match args.get(i).map(|a| (&a.value, a.blank_value)) {
+            None | Some((Value::Empty, false)) => Some(None),
+            Some((Value::Empty, true)) => Some(Some(0)),
+            Some((Value::Number(n), _)) if n.is_finite() => Some(Some(n.trunc().clamp(-(i64::MAX as f64), i64::MAX as f64) as i64)),
+            _ => None,
+        }
+    };
+    let (rows, cols) = (count(1)?, count(2)?);
+    // One axis: the first and last index kept, of `start..=end`.
+    let part = |start: u32, end: u32, n: Option<i64>| -> Result<(u32, u32), CellError> {
+        let len = i64::from(end) - i64::from(start) + 1;
+        let Some(n) = n else { return Ok((start, end)) };
+        let (lo, hi) = if take {
+            match n {
+                0 => return Err(CellError::Calc),
+                n if n > 0 => (0, n.min(len) - 1),
+                n => ((len + n).max(0), len - 1),
+            }
+        } else {
+            match n {
+                n if n >= 0 => (n, len - 1),
+                n => (0, len - 1 + n),
+            }
+        };
+        if lo > hi {
+            return Err(CellError::Calc);
+        }
+        Ok((start + lo as u32, start + hi as u32))
+    };
+    Some((|| {
+        let (r0, r1) = part(range.start.row, range.end.row, rows)?;
+        let (c0, c1) = part(range.start.col, range.end.col, cols)?;
+        Ok(RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)))
+    })())
 }

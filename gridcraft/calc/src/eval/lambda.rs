@@ -1,7 +1,8 @@
 use super::MAX_LAMBDA_CALLS;
 use super::array::{broadcast_len, single};
 use super::special::is_special;
-use super::{Array, BinOp, CellError, Ev, Evaluator, Expr, Lambda, MAX_CELLS, MAX_TAIL_CALLS, Tail, Value, err};
+use super::{Area, Array, BinOp, CellError, Ev, Evaluator, Expr, Lambda, MAX_CELLS, MAX_TAIL_CALLS, Tail, Value, err};
+use gridcraft_core::{CellRef, RangeRef};
 use std::sync::Arc;
 
 impl<'h> Evaluator<'h> {
@@ -168,7 +169,33 @@ impl<'h> Evaluator<'h> {
         }
     }
 
+    /// xljs: the value of an argument of a LAMBDA helper, and the area it refers to when it is a
+    /// reference to one area that is as large as the value: the helper gives the LAMBDA the cells
+    /// of it as references, as Excel does (`MAP(A1:A3,LAMBDA(x,ROW(x)))` is 1, 2, 3).
+    fn helper_arg(&mut self, e: &Expr) -> (Value, Option<Area>) {
+        let ev = self.eval(e);
+        let area = match &ev {
+            Ev::R(areas) => match areas.as_slice() {
+                [a] => Some(*a),
+                _ => None,
+            },
+            _ => None,
+        };
+        let v = self.deref(ev);
+        let (rows, cols) = match &v {
+            Value::Array(a) => (a.rows, a.cols),
+            _ => (1, 1),
+        };
+        let fits = |a: &Area| (a.range.end.row - a.range.start.row) as usize + 1 == rows && (a.range.end.col - a.range.start.col) as usize + 1 == cols;
+        (v, area.filter(fits))
+    }
+
     pub(super) fn higher_order(&mut self, name: &str, args: &[Expr]) -> Ev {
+        // The part of `area` at rows `r0..=r1`, columns `c0..=c1` of it, as a reference.
+        let part = |area: &Area, r0: usize, c0: usize, r1: usize, c1: usize| -> Ev {
+            let at = |r: usize, c: usize| CellRef::new(area.range.start.row + r as u32, area.range.start.col + c as u32);
+            Ev::R(vec![Area { sheet: area.sheet, range: RangeRef::new(at(r0, c0), at(r1, c1)) }])
+        };
         let as_array = |v: Value| -> Arc<Array> {
             match v {
                 Value::Array(a) => a,
@@ -181,7 +208,9 @@ impl<'h> Evaluator<'h> {
                     return err(CellError::Value);
                 }
                 let Some(l) = self.lambda_arg(args.last(), args.len() - 1) else { return err(CellError::Value) };
-                let arrays: Vec<Arc<Array>> = args[..args.len() - 1].iter().map(|a| as_array(self.value(a))).collect();
+                let given: Vec<(Value, Option<Area>)> = args[..args.len() - 1].iter().map(|a| self.helper_arg(a)).collect();
+                let areas: Vec<Option<Area>> = given.iter().map(|(_, a)| *a).collect();
+                let arrays: Vec<Arc<Array>> = given.into_iter().map(|(v, _)| as_array(v)).collect();
                 let rows = arrays.iter().map(|a| a.rows).max().unwrap_or(1);
                 let cols = arrays.iter().map(|a| a.cols).max().unwrap_or(1);
                 let Some(n) = broadcast_len(rows, cols) else { return err(CellError::Num) };
@@ -192,7 +221,19 @@ impl<'h> Evaluator<'h> {
                 let mut out = Vec::with_capacity(n);
                 for r in 0..rows {
                     for c in 0..cols {
-                        let bound = l.params.iter().zip(arrays.iter()).map(|(p, a)| (p.clone(), Ev::V(a.get_broadcast(r, c)))).collect();
+                        let bound = l
+                            .params
+                            .iter()
+                            .zip(arrays.iter().zip(&areas))
+                            .map(|(p, (a, area))| {
+                                let (ar, ac) = (if a.rows == 1 { 0 } else { r }, if a.cols == 1 { 0 } else { c });
+                                let v = match area {
+                                    Some(area) if ar < a.rows && ac < a.cols => part(area, ar, ac, ar, ac),
+                                    _ => Ev::V(a.get_broadcast(r, c)),
+                                };
+                                (p.clone(), v)
+                            })
+                            .collect();
                         let v = self.call_lambda_values(&l, bound);
                         let Some(one) = single(self.deref(v)) else { return err(CellError::Calc) };
                         out.push(one);
@@ -204,15 +245,24 @@ impl<'h> Evaluator<'h> {
                 if args.len() != 3 {
                     return err(CellError::Value);
                 }
-                let mut acc = self.value(&args[0]);
-                let arr = as_array(self.value(&args[1]));
+                let (first, first_area) = self.helper_arg(&args[0]);
+                // The first value is the reference given, when it is one (SCAN(A1,...)).
+                let mut acc_ref = first_area.as_ref().map(|a| part(a, 0, 0, a.range.end.row as usize - a.range.start.row as usize, a.range.end.col as usize - a.range.start.col as usize));
+                let mut acc = first;
+                let (arr, area) = self.helper_arg(&args[1]);
+                let arr = as_array(arr);
                 let Some(l) = self.lambda_arg(args.get(2), 2) else { return err(CellError::Value) };
                 if l.params.len() != 2 {
                     return err(CellError::Value);
                 }
                 let mut scan = Vec::with_capacity(arr.data.len());
-                for v in arr.data.iter() {
-                    let bound = vec![(l.params[0].clone(), Ev::V(acc.clone())), (l.params[1].clone(), Ev::V(v.clone()))];
+                for (i, v) in arr.data.iter().enumerate() {
+                    let x = match &area {
+                        Some(area) if arr.cols > 0 => part(area, i / arr.cols, i % arr.cols, i / arr.cols, i % arr.cols),
+                        _ => Ev::V(v.clone()),
+                    };
+                    let a = acc_ref.take().unwrap_or_else(|| Ev::V(acc.clone()));
+                    let bound = vec![(l.params[0].clone(), a), (l.params[1].clone(), x)];
                     let r = self.call_lambda_values(&l, bound);
                     acc = self.deref(r);
                     if name == "SCAN" {
@@ -230,7 +280,8 @@ impl<'h> Evaluator<'h> {
                 if args.len() != 2 {
                     return err(CellError::Value);
                 }
-                let arr = as_array(self.value(&args[0]));
+                let (arr, area) = self.helper_arg(&args[0]);
+                let arr = as_array(arr);
                 let Some(l) = self.lambda_arg(args.get(1), 1) else { return err(CellError::Value) };
                 let Some(p) = l.params.first().cloned() else { return err(CellError::Value) };
                 if l.params.len() != 1 {
@@ -246,7 +297,12 @@ impl<'h> Evaluator<'h> {
                         (0..arr.rows).map(|r| arr.get(r, i).cloned().unwrap_or_default()).collect()
                     };
                     let a = if by_row { Array::row(slice) } else { Array::column(slice) };
-                    let r = self.call_lambda_values(&l, vec![(p.clone(), Ev::V(a.into()))]);
+                    let given = match &area {
+                        Some(area) if by_row => part(area, i, 0, i, arr.cols.saturating_sub(1)),
+                        Some(area) => part(area, 0, i, arr.rows.saturating_sub(1), i),
+                        None => Ev::V(a.into()),
+                    };
+                    let r = self.call_lambda_values(&l, vec![(p.clone(), given)]);
                     let Some(one) = single(self.deref(r)) else { return err(CellError::Calc) };
                     out.push(one);
                 }

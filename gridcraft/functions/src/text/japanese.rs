@@ -14,9 +14,48 @@ use super::{check_len, chars, count_arg, find, left, len, mid, replace, right, s
 use crate::util::{R, num, num_val, opt_num, round_half_away, text, text_val};
 use crate::{Arg, Ctx};
 
-/// Bytes of a character in the Japanese code page: ASCII and half-width katakana take one.
+/// The character in the Japanese code page (CP932), as Windows converts it: `None` when it has
+/// no code there. The combining (semi-)voiced sound marks become the spacing ones (゛ ゜), as
+/// Windows' best fit makes them.
+fn sjis(c: char) -> Option<Vec<u8>> {
+    let c = match c {
+        '\u{3099}' => '\u{309B}',
+        '\u{309A}' => '\u{309C}',
+        c => c,
+    };
+    let mut buf = [0u8; 4];
+    let (bytes, _, unmappable) = encoding_rs::SHIFT_JIS.encode(c.encode_utf8(&mut buf));
+    (!unmappable).then(|| bytes.into_owned())
+}
+
+/// Bytes of a character in the Japanese code page: ASCII and half-width katakana take one, the
+/// other characters there two. A character with no code there becomes `?` (one byte), one for
+/// each UTF-16 unit, so an emoji outside the BMP takes two, as in Japanese Excel.
 fn width(c: char) -> usize {
-    if c.is_ascii() || ('\u{FF61}'..='\u{FF9F}').contains(&c) { 1 } else { 2 }
+    if c.is_ascii() || ('\u{FF61}'..='\u{FF9F}').contains(&c) {
+        return 1;
+    }
+    sjis(c).map_or(c.len_utf16(), |b| b.len())
+}
+
+/// CODE in Japanese Excel for a character outside Latin-1: the JIS X 0208 code of a two-byte
+/// character (か is 9259), the byte of a one-byte one, `None` when the code page has none.
+pub(super) fn jis_code(c: char) -> Option<u32> {
+    match sjis(c)?[..] {
+        [b] => Some(u32::from(b)),
+        [s1, s2] => {
+            let (s1, s2) = (u32::from(s1), u32::from(s2));
+            let mut j1 = (if s1 <= 0x9F { s1.checked_sub(0x70)? } else { s1.checked_sub(0xB0)? }) * 2;
+            let j2 = if s2 >= 0x9F {
+                s2 - 0x7E
+            } else {
+                j1 = j1.checked_sub(1)?;
+                s2.checked_sub(if s2 >= 0x80 { 0x20 } else { 0x1F })?
+            };
+            Some(j1 << 8 | j2)
+        }
+        _ => None,
+    }
 }
 
 /// The bytes `from..to` (0-based, `to` exclusive) of `s`. Half of a two-byte character is a space.
@@ -309,6 +348,32 @@ mod tests {
     fn evb(dbcs: bool, name: &str, args: Vec<Arg>) -> Value {
         let spec = crate::lookup(name).unwrap_or_else(|| panic!("function {name} not registered"));
         crate::call(spec, &args, &mut TestCtx { dbcs, ..TestCtx::default() })
+    }
+
+    /// What Japanese Excel gave for text with IVS, emoji, combining marks (ibisOffice K0121).
+    #[test]
+    fn byte_functions_and_code_as_japanese_excel() {
+        let ev = |name: &str, args: Vec<Arg>| evb(true, name, args);
+        let s = |cps: &[u32]| t(&cps.iter().filter_map(|&c| char::from_u32(c)).collect::<String>());
+        for (cps, lenb, code) in [
+            (&[0x845B, 0xE0100][..], 4.0, 13163.0),
+            (&[0x8FBB, 0xE0101, 0x8FBB][..], 6.0, 17492.0),
+            (&[0x2764, 0xFE0F][..], 2.0, 63.0),
+            (&[0x1F44D, 0x1F3FD][..], 4.0, 63.0),
+            (&[0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 0x200D, 0x1F466][..], 11.0, 63.0),
+            (&[0x1F1EF, 0x1F1F5, 0x1F1FA, 0x1F1F8][..], 8.0, 63.0),
+            (&[0x31, 0xFE0F, 0x20E3][..], 3.0, 49.0),
+            (&[0x65, 0x301][..], 2.0, 101.0),
+            (&[0x304B, 0x3099][..], 4.0, 9259.0),
+            (&[0x100000][..], 2.0, 63.0),
+            (&[0xFF71][..], 1.0, 177.0),
+        ] {
+            close(ev("LENB", vec![s(cps)]), lenb);
+            close(ev("CODE", vec![s(cps)]), code);
+        }
+        // An Excel that is not a double-byte one keeps Windows-1252.
+        close(evb(false, "CODE", vec![t("か")]), 63.0);
+        close(ev("CODE", vec![t("é")]), 233.0);
     }
 
     #[test]

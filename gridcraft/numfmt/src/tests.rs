@@ -285,6 +285,10 @@ fn dates_and_times() {
     assert_eq!(f("e", 46302.0), "8");
     assert_eq!(f("ggge\"年\"m\"月\"d\"日\"", 46302.0), "令和8年10月7日");
     assert_eq!(f("[$-411]ge.m.d", 46302.0), "R8.10.7");
+    // `e-` after the era is the year and a hyphen, not an exponent.
+    assert_eq!(f("ge-m/d", 48485.0), "R14-9/28");
+    assert_eq!(f("ge+m", 48485.0), "R14+9");
+    assert_eq!(f("0.0E-0", 1234.0), "1.2E3");
     assert_eq!(f("gg ee", 43586.0), "令 01");
     assert_eq!(f("[$-ja-JP-x-gannen]ggge\"年\"", 43586.0), "令和元年");
     assert_eq!(f("ggge", 43585.0), "平成31");

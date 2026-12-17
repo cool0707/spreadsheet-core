@@ -157,6 +157,21 @@ impl Supports<'_> {
 /// have, or refers to another workbook. Such a formula is left to the file, with its saved
 /// value.
 pub fn unsupported(book: Info<'_>, sheet: usize, e: &Expr, supports: &Supports<'_>) -> bool {
+    left_why(book, sheet, e, supports).is_some()
+}
+
+/// Why a formula is left to the file ([`unsupported`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Left {
+    /// It uses a name the workbook does not have (and nothing else the engine leaves): Excel
+    /// gives #NAME? for it, as the engine does.
+    MissingName,
+    /// Anything else: a function the host does not support, a table the workbook does not have,
+    /// another workbook.
+    Other,
+}
+
+fn left_why(book: Info<'_>, sheet: usize, e: &Expr, supports: &Supports<'_>) -> Option<Left> {
     let mut locals: Vec<&str> = Vec::new();
     e.walk(&mut |x| {
         if let Expr::Call(name, args) = x
@@ -175,33 +190,34 @@ pub fn unsupported(book: Info<'_>, sheet: usize, e: &Expr, supports: &Supports<'
     });
     let local = |n: &str| locals.iter().any(|l| gridcraft_formula::same_name(l, n));
     let external = |s: &str| s.contains('[');
-    let check = |x: &Expr| -> bool {
+    let check = |x: &Expr| -> Option<Left> {
+        let other = |b: bool| b.then_some(Left::Other);
         match x {
-            Expr::Call(name, _) => !((supports.function)(name) || local(name) || book.name(name, sheet).is_some()),
-            Expr::Ref(r) => match &r.sheet {
+            Expr::Call(name, _) => other(!((supports.function)(name) || local(name) || book.name(name, sheet).is_some())),
+            Expr::Ref(r) => other(match &r.sheet {
                 SheetSel::Named(s) => external(s),
                 SheetSel::Span(a, z) => external(a) || external(z),
                 SheetSel::Current => false,
-            },
+            }),
             Expr::Name(n) => {
                 if book.name(n, sheet).is_some_and(|d| (supports.name_outside)(&d.formula)) {
-                    return true;
+                    return Some(Left::Other);
                 }
                 let (scope, bare) = match n.rsplit_once('!') {
-                    Some((s, _)) if external(s) => return true,
+                    Some((s, _)) if external(s) => return Some(Left::Other),
                     Some((s, bare)) => (book.sheet_index(&gridcraft_core::unquote_sheet(s)).unwrap_or(sheet), bare),
                     None => (sheet, n.as_str()),
                 };
-                !(local(bare) || book.name(bare, scope).is_some() || book.table(bare).is_some())
+                (!(local(bare) || book.name(bare, scope).is_some() || book.table(bare).is_some())).then_some(Left::MissingName)
             }
-            Expr::Struct(st) => !st.table.is_empty() && book.table(&st.table).is_none(),
-            _ => false,
+            Expr::Struct(st) => other(!st.table.is_empty() && book.table(&st.table).is_none()),
+            _ => None,
         }
     };
-    let mut found = false;
+    let mut found = None;
     e.walk(&mut |x| {
-        if !found {
-            found = check(x);
+        if found != Some(Left::Other) {
+            found = check(x).or(found);
         }
     });
     found
@@ -274,16 +290,21 @@ pub fn load(book: &mut Workbook, shapes: &mut Shapes, supports: &Supports<'_>, f
     }
     // The formulas left to the file. (What `unsupported` asks of a formula does not depend on
     // where it is on its sheet: the formulas of a sheet that share a tree are asked once, of the
-    // tree as it is.)
+    // tree as it is.) xljs: one that only uses a name the workbook does not have is calculated
+    // when the file has no value for it (Excel gives #NAME?), not left empty.
     let left: Vec<bool> = {
         let info = Info(book);
         let cell = |si: usize, at: CellRef| info.0.sheet_collection().get(si)?.cell(coord(at));
-        let mut asked: HashMap<(usize, *const Expr), bool> = HashMap::new();
+        let mut asked: HashMap<(usize, *const Expr), Option<Left>> = HashMap::new();
         formulas
             .iter()
             .map(|(si, at, _)| {
                 let Some((tree, _)) = cell(*si, *at).and_then(parsed).and_then(Formula::shared) else { return true };
-                *asked.entry((*si, Arc::as_ptr(&tree))).or_insert_with(|| unsupported(info, *si, &tree, supports))
+                match *asked.entry((*si, Arc::as_ptr(&tree))).or_insert_with(|| left_why(info, *si, &tree, supports)) {
+                    None => false,
+                    Some(Left::MissingName) => cell(*si, *at).is_some_and(|c| !value_of(c).is_empty()),
+                    Some(Left::Other) => true,
+                }
             })
             .collect()
     };
