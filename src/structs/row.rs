@@ -26,8 +26,7 @@ use super::{
 use crate::{
     helper::formula::SharedMaster,
     reader::driver::{
-        get_attribute,
-        set_string_from_xml,
+        get_attribute_value,
         xml_read_loop,
     },
     writer::driver::write_start_tag,
@@ -251,27 +250,81 @@ impl Row {
         empty_flag: bool,
         previous_row: &mut u32,
     ) {
+        // (The attributes read in one pass, the first of each name: a sheet
+        // has as many of these elements as rows.)
+        const NAMES: [&[u8]; 12] = [
+            b"r",
+            b"ht",
+            b"thickTop",
+            b"thickBot",
+            b"customHeight",
+            b"hidden",
+            b"outlineLevel",
+            b"collapsed",
+            b"ph",
+            b"customFormat",
+            b"x14ac:dyDescent",
+            b"s",
+        ];
+        let mut found: [Option<String>; 12] = Default::default();
+        // `dyDescent` of another prefix, when there is no `x14ac:dyDescent`.
+        let mut descent = None;
+        for attr in e.attributes().with_checks(false).flatten() {
+            let key = attr.key.into_inner();
+            if let Some(i) = NAMES.iter().position(|name| *name == key) {
+                if found[i].is_none() {
+                    found[i] = Some(get_attribute_value(&attr).unwrap());
+                }
+            } else if descent.is_none()
+                && key.rsplit(|&b| b == b':').next() == Some(b"dyDescent".as_slice())
+            {
+                descent = Some(get_attribute_value(&attr).unwrap());
+            }
+        }
+        let [r, ht, thick_top, thick_bot, custom_height, hidden, outline_level, collapsed, ph, custom_format, dy_descent, s] =
+            found;
+
         // (A row without `r` is the one after the row before it.)
         self.row_num.set_value(*previous_row + 1);
-        set_string_from_xml!(self, e, row_num, "r");
+        if let Some(v) = r {
+            self.row_num.set_value_string(v);
+        }
         *previous_row = self.row_num.value();
-        set_string_from_xml!(self, e, height, "ht");
-        set_string_from_xml!(self, e, thick_top, "thickTop");
-        set_string_from_xml!(self, e, thick_bot, "thickBot");
-        set_string_from_xml!(self, e, custom_height, "customHeight");
-        set_string_from_xml!(self, e, hidden, "hidden");
-        set_string_from_xml!(self, e, outline_level, "outlineLevel");
-        set_string_from_xml!(self, e, collapsed, "collapsed");
-        set_string_from_xml!(self, e, phonetic, "ph");
-        set_string_from_xml!(self, e, custom_format, "customFormat");
+        if let Some(v) = ht {
+            self.height.set_value_string(v);
+        }
+        if let Some(v) = thick_top {
+            self.thick_top.set_value_string(v);
+        }
+        if let Some(v) = thick_bot {
+            self.thick_bot.set_value_string(v);
+        }
+        if let Some(v) = custom_height {
+            self.custom_height.set_value_string(v);
+        }
+        if let Some(v) = hidden {
+            self.hidden.set_value_string(v);
+        }
+        if let Some(v) = outline_level {
+            self.outline_level.set_value_string(v);
+        }
+        if let Some(v) = collapsed {
+            self.collapsed.set_value_string(v);
+        }
+        if let Some(v) = ph {
+            self.phonetic.set_value_string(v);
+        }
+        if let Some(v) = custom_format {
+            self.custom_format.set_value_string(v);
+        }
 
-        if let Some(v) = get_attribute(e, b"x14ac:dyDescent") {
+        if let Some(v) = dy_descent.or(descent) {
             if !v.is_empty() {
                 self.descent.set_value_string(v);
             }
         }
 
-        if let Some(v) = get_attribute(e, b"s") {
+        if let Some(v) = s {
             let style = stylesheet.style(v.parse::<usize>().unwrap());
             self.set_style(style);
         }
@@ -282,6 +335,7 @@ impl Row {
 
         let row = self.row_num.value();
         let mut previous_col = 0;
+        let mut bufs = Default::default();
         xml_read_loop!(
             reader,
             Event::Empty(ref e) => {
@@ -295,7 +349,8 @@ impl Row {
                         stylesheet,
                         true,
                         formula_shared_list,
-                        &mut at
+                        &mut at,
+                        &mut bufs
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = at.0;
@@ -313,7 +368,8 @@ impl Row {
                         stylesheet,
                         false,
                         formula_shared_list,
-                        &mut at
+                        &mut at,
+                        &mut bufs
                     );
                     obj.read_empty = obj.cell_value().is_empty() && obj.style().is_empty();
                     previous_col = at.0;

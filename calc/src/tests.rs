@@ -824,3 +824,75 @@ fn legacy_formulas_of_one_shape_are_read_each_where_it_is() {
     let text = |si: usize| parsed(b.book.sheet_collection()[si].cell("D1").expect("a cell")).map(|f| f.text.clone()).expect("parsed");
     assert_eq!((text(0), text(1)), ("Area*2".to_string(), "@Area*2".to_string()));
 }
+
+/// A column filled down is parsed once: the other rows are given the tree of the first, and
+/// each is the formula that parsing its own text gives.
+#[test]
+fn formulas_filled_are_parsed_once_and_are_what_their_texts_say() {
+    let mut book = two_sheets("Data");
+    book.set_defined_names(vec![name("Rate", None, "Data!$A$1")]);
+    let ws = book.sheet_mut(0).expect("Sheet1");
+    let columns: [(&str, fn(u32) -> String); 9] = [
+        ("B", |r| format!("A{r}*2")),
+        ("C", |r| format!("SUM(A$1:A{r})")),
+        // Not as the printer writes it: each is printed.
+        ("D", |r| format!("IF( A{r} > 3 , B{r}, \"A1\" )")),
+        ("E", |r| format!("_xlfn.XLOOKUP(A{r},Data!$A:$A,Data!$B:$B)")),
+        ("F", |r| format!("A{}+$B{r}+Rate", r + 1)),
+        // Not filled: another text in each row.
+        ("G", |r| format!("A{r}+{r}")),
+        // Read as written, a tree for each (no key): rows, a table, a `LET`.
+        ("H", |r| format!("SUM({}:{})", r + 20, r + 20)),
+        ("I", |r| format!("SUM(Costs[Heading])+A{r}")),
+        ("J", |r| format!("_xlfn.LET(_xlpm.x,A{r},_xlpm.x*2)")),
+    ];
+    ws.add_table(table("Costs", ("L1", "L2"), &["Heading"]));
+    for row in 1..=8u32 {
+        ws.cell_mut(format!("A{row}")).set_value_number(row);
+        for (col, text) in columns {
+            ws.cell_mut(format!("{col}{row}")).set_formula(text(row));
+        }
+    }
+    // The same texts on another sheet, and one filled across.
+    let data = book.sheet_mut(1).expect("Data");
+    for row in 3..=6u32 {
+        data.cell_mut(format!("C{row}")).set_formula(format!("B{row}*2"));
+    }
+    for col in ["B", "C", "D"] {
+        data.cell_mut(format!("{col}9")).set_formula(format!("SUM({col}3:{col}6)"));
+    }
+
+    // What reading each cell alone gives.
+    let alone = |book: &Workbook| -> Vec<Option<Formula>> {
+        let mut read = Vec::new();
+        for ws in book.sheet_collection() {
+            for (col, row, c) in ws.cells() {
+                let at = CellRef::new(row - 1, col - 1);
+                read.push(crate::read_formula(c, at).map(|(f, _)| f));
+            }
+        }
+        read
+    };
+    let before = alone(&book);
+    let mut b = Book::of(book);
+    let mut shapes = gridcraft_model::Shapes::default();
+    load(&mut b.book, &mut shapes, &Supports::ENGINE, FUNCTIONS);
+    let after: Vec<Option<Formula>> = b.book.sheet_collection().iter().flat_map(|ws| ws.cells()).map(|(_, _, c)| parsed(c).cloned()).collect();
+    assert_eq!(before.len(), after.len());
+    assert!(before.iter().flatten().count() >= 8 * 9 + 7);
+    for (alone, loaded) in before.iter().zip(&after) {
+        assert_eq!(alone, loaded);
+        assert_eq!(alone.as_ref().map(|f| &f.text), loaded.as_ref().map(|f| &f.text));
+    }
+
+    // One tree for a column filled, on both sheets.
+    let tree = |si: usize, cell: &str| parsed(b.book.sheet_collection()[si].cell(cell).expect("a cell")).and_then(Formula::shared).expect("a tree").0;
+    for col in ["B", "C", "D", "E", "F"] {
+        for row in 2..=8 {
+            assert!(Arc::ptr_eq(&tree(0, &format!("{col}1")), &tree(0, &format!("{col}{row}"))), "{col}{row}");
+        }
+    }
+    assert!(Arc::ptr_eq(&tree(0, "B3"), &tree(1, "C3")));
+    assert!(Arc::ptr_eq(&tree(1, "B9"), &tree(1, "D9")));
+    assert!(!Arc::ptr_eq(&tree(0, "G1"), &tree(0, "G2")));
+}

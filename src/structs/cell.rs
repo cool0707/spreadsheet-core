@@ -1,4 +1,5 @@
 use std::{
+    sync::Arc,
     borrow::Cow,
     collections::HashMap,
     io::Cursor,
@@ -40,10 +41,12 @@ use crate::{
     },
 };
 
-#[derive(Clone, Default, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, PartialEq, PartialOrd)]
 pub struct Cell {
     pub(crate) cell_value: CellValue,
-    style:                 Box<Style>,
+    /// Shared with the other cells of its format as read (a sheet has as
+    /// many cells as it has, of few styles): changed, it is its own.
+    style:                 Arc<Style>,
     cell_meta_index:       UInt32Value,
     value_meta_index:      UInt32Value,
     /// Whether its furigana are shown (`ph`).
@@ -52,6 +55,23 @@ pub struct Cell {
     /// Excel counts it in the used range of the sheet.
     pub(crate) read_empty: bool,
 }
+impl Default for Cell {
+    fn default() -> Self {
+        thread_local! {
+            /// The style of a cell without one, shared.
+            static PLAIN: Arc<Style> = Arc::default();
+        }
+        Cell {
+            cell_value:       CellValue::default(),
+            style:            PLAIN.with(Arc::clone),
+            cell_meta_index:  UInt32Value::default(),
+            value_meta_index: UInt32Value::default(),
+            show_phonetic:    crate::BooleanValue::default(),
+            read_empty:       false,
+        }
+    }
+}
+
 impl Cell {
     #[inline]
     #[must_use]
@@ -78,12 +98,12 @@ impl Cell {
 
     #[inline]
     pub fn style_mut(&mut self) -> &mut Style {
-        &mut self.style
+        Arc::make_mut(&mut self.style)
     }
 
     #[inline]
     pub fn set_style(&mut self, value: Style) -> &mut Self {
-        *self.style = value;
+        self.style = Arc::new(value);
         self
     }
 
@@ -431,6 +451,8 @@ impl Cell {
         empty_flag: bool,
         formula_shared_list: &mut HashMap<u32, SharedMaster>,
         at: &mut (u32, u32),
+        // Buffers for reading, kept from cell to cell.
+        [buf, text_buf]: &mut [Vec<u8>; 2],
     ) {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
@@ -464,8 +486,7 @@ impl Cell {
                 }
                 b"s" => {
                     if let Ok(id) = v.parse::<usize>() {
-                        let style = stylesheet.style(id);
-                        self.set_style(style);
+                        self.style = stylesheet.shared_style(id);
                     }
                 }
                 b"t" => type_value = v,
@@ -491,9 +512,9 @@ impl Cell {
             return;
         }
 
-        let mut buf = Vec::new();
+        buf.clear();
         loop {
-            match reader.read_event_into(&mut buf) {
+            match reader.read_event_into(buf) {
                 Ok(Event::Start(ref e)) => match e.name().into_inner() {
                     b"f" => {
                         let mut obj = CellFormula::default();
@@ -521,15 +542,15 @@ impl Cell {
                                 reader.config_mut().trim_text(false);
                             }
                         }
-                        let mut buf = Vec::new();
-                        let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap()));
+                        text_buf.clear();
+                        let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), text_buf).unwrap()));
                         self.set_result_string(text);
                         reader.config_mut().trim_text(true);
 
                     }
                     b"v" => {
-                        let mut buf = Vec::new();
-                        let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), &mut buf).unwrap()));
+                        text_buf.clear();
+                        let text = crate::helper::utils::unescape_ooxml_string(crate::helper::utils::unescape_xml_text(&reader.read_text_into(e.name(), text_buf).unwrap()));
                         match type_value.as_str() {
                             "str" => {
                                 self.set_result_string(text);
@@ -744,6 +765,7 @@ mod tests {
             false,
             &mut formula_shared_list,
             &mut (1, 1),
+            &mut Default::default(),
         );
 
         assert_eq!(cell.value(), "0050");
@@ -768,6 +790,7 @@ mod tests {
             false,
             &mut formula_shared_list,
             &mut (1, 1),
+            &mut Default::default(),
         );
         cell
     }
@@ -813,6 +836,7 @@ mod tests {
             false,
             &mut formula_shared_list,
             &mut (1, 1),
+            &mut Default::default(),
         );
 
         assert_eq!(cell.formula(), "IF(TRUE,\"\",\"x\")");

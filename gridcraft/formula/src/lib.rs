@@ -6,6 +6,8 @@
 pub mod adjust;
 pub mod ast;
 pub mod file;
+// The shape of a formula told from its text, for a reader that parses one formula of each.
+pub mod filled;
 pub mod lexer;
 pub mod parser;
 pub mod printer;
