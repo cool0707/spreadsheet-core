@@ -212,7 +212,7 @@ impl<'h> Evaluator<'h> {
     }
 
     fn if_error_reference(&mut self, value: Ev, args: &[Expr], catches: impl Fn(CellError) -> bool + Copy) -> Ev {
-        match self.deref(value.clone()) {
+        match self.deref(value) {
             Value::Error(error) if catches(error) => self.eval(&args[1]),
             Value::Array(ref array) if array.data.iter().any(|item| item.as_error().is_some_and(catches)) => {
                 let alternate = self.arg_val(args, 1).unwrap_or_default();
@@ -220,7 +220,9 @@ impl<'h> Evaluator<'h> {
                     array.data.iter().map(|item| if item.as_error().is_some_and(catches) { alternate.scalar() } else { item.clone() }).collect();
                 Ev::V(Array::new(array.rows, array.cols, data).map(Value::from).unwrap_or(Value::Error(CellError::Value)))
             }
-            _ => value,
+            // xljs: IFERROR returns the values, not the reference (Excel: `ISREF(IFERROR(A1:A3,0))`
+            // is FALSE).
+            v => Ev::V(v),
         }
     }
 

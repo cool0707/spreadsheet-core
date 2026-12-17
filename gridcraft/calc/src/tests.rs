@@ -662,6 +662,8 @@ fn take_and_drop_of_a_reference_are_references() {
         ("=ROWS(DROP(A1:A3,3))", Value::Error(CellError::Calc)),
         ("=SUM(TAKE(A1:A3,-2))", Value::Number(50.0)),
         ("=ISREF(TAKE({1;2},1))", Value::Bool(false)),
+        ("=ISREF(IFERROR(A1:A3,0))", Value::Bool(false)),
+        ("=SUM(IFERROR(A1:A3,0))", Value::Number(60.0)),
     ] {
         t.set("E1", f);
         assert_eq!(t.get("E1"), want, "{f}");
