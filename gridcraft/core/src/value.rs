@@ -481,6 +481,10 @@ pub fn number_to_text(n: f64) -> String {
     if n == 0.0 || !n.is_finite() {
         return "0".into();
     }
+    // A whole number of at most 15 digits is its digits: no rounding to do.
+    if n.fract() == 0.0 && n.abs() < 1e15 {
+        return (n as i64).to_string();
+    }
     // Round to 15 significant digits first, then pick decimal or scientific from the rounded
     // magnitude, so 999999999999999.5 reads `1E+15`, never a 16-digit integer.
     let sci = format!("{:.14e}", n);
@@ -599,6 +603,9 @@ mod tests {
         assert_eq!(number_to_text(-2.5), "-2.5");
         assert_eq!(number_to_text(0.1 + 0.2), "0.3");
         assert_eq!(number_to_text(123456789012345.0), "123456789012345");
+        assert_eq!(number_to_text(-999999999999999.0), "-999999999999999");
+        assert_eq!(number_to_text(-0.0), "0");
+        assert_eq!(number_to_text(-42.0), "-42");
         assert_eq!(number_to_text(1e15), "1E+15");
         assert_eq!(number_to_text(1234567890123456.0), "1.23456789012346E+15");
         assert_eq!(number_to_text(0.0001), "0.0001");

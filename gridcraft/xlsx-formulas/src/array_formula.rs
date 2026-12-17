@@ -150,17 +150,31 @@ pub(crate) fn apply_legacy<B: gridcraft_calc::BookWrite>(book: &mut B, cells: Ve
         if si >= book.sheet_count() {
             continue;
         }
+        // The trees shared by formulas of one shape (`gridcraft_formula::shape`) whose analysis
+        // found the formula stays as it was read: where it is on the sheet does not change that
+        // (an analysis that asked where the formula is, a structured reference without a table
+        // name, is not kept), so the others of that shape are not analysed again. Of one sheet:
+        // a name may be the sheet's own. (Held, so that no other tree takes the address of one.)
+        let mut kept: HashMap<*const Expr, Arc<Expr>> = HashMap::new();
         let mut changed = Vec::new();
         for at in positions {
-            let Some((array, expr)) = gridcraft_calc::with_cell(&*book, si, at, |cell| cell.formula.map(|f| (f.array(), f.expr()))).flatten() else {
+            let Some((array, shared)) = gridcraft_calc::with_cell(&*book, si, at, |cell| cell.formula.map(|f| (f.array(), f.shared()))).flatten() else {
                 continue;
             };
             if array.is_some() {
                 continue;
             }
-            let Some(expr) = expr else { continue };
-            if let Some(f) = legacy_expr(&*book, si, at, expr, functions, &mut names) {
-                changed.push((at, f));
+            let Some((tree, shift)) = shared else { continue };
+            if kept.contains_key(&Arc::as_ptr(&tree)) {
+                continue;
+            }
+            let expr = if shift.is_none() { Arc::clone(&tree) } else { Arc::new(gridcraft_formula::shape::moved(&tree, shift)) };
+            match reading(&*book, si, at, expr, functions, &mut names) {
+                Reading::Changed(f) => changed.push((at, f)),
+                Reading::Same { anywhere: true } => {
+                    kept.insert(Arc::as_ptr(&tree), tree);
+                }
+                Reading::Same { anywhere: false } => {}
             }
         }
         for (at, f) in changed {
@@ -181,15 +195,32 @@ pub(crate) fn legacy(book: &dyn BookInfo, sheet: usize, at: CellRef, formula: &F
 /// xljs: [`legacy`] of a parsed formula that is not a legacy array formula (split off, so that
 /// `apply_legacy` needs no `Formula` of the model).
 fn legacy_expr(book: &dyn BookInfo, sheet: usize, at: CellRef, expr: Arc<Expr>, functions: FunctionInfo, names: &mut NameCache) -> Option<Formula> {
+    match reading(book, sheet, at, expr, functions, names) {
+        Reading::Changed(f) => Some(f),
+        Reading::Same { .. } => None,
+    }
+}
+
+/// What [`legacy_expr`] makes of a formula.
+enum Reading {
+    /// The dynamic-array reading, which differs.
+    Changed(Formula),
+    /// The formula stays as it was read; `anywhere`: it would wherever it were (with its
+    /// relative references moved along), as the analysis never asked where it is.
+    Same { anywhere: bool },
+}
+
+fn reading(book: &dyn BookInfo, sheet: usize, at: CellRef, expr: Arc<Expr>, functions: FunctionInfo, names: &mut NameCache) -> Reading {
     let mut legacy = Legacy::new(book, at, functions, names);
     let out = legacy.formula(expr.as_ref().clone(), sheet);
+    let anywhere = !legacy.position_dependent;
     if legacy.certain && legacy.complete {
         if legacy.inserted == 0 {
-            return None;
+            return Reading::Same { anywhere };
         }
         // Text round trip: the stored expression is exactly what the text parses to.
         if let Some(out) = reads_back(out) {
-            return Some(Formula::new(&gridcraft_formula::print(&out)));
+            return Reading::Changed(Formula::new(&gridcraft_formula::print(&out)));
         }
         // The reading's `@` take it past the parser's nesting limit: handled as unfinished.
     }
@@ -200,7 +231,14 @@ fn legacy_expr(book: &dyn BookInfo, sheet: usize, at: CellRef, expr: Arc<Expr>, 
     // it was read.
     let whole = matches!(expr.as_ref(), Expr::Unary(UnOp::At, _));
     let multi = legacy.top != Kind::Scalar || (legacy.certain && legacy.complete);
-    (multi && !whole).then(|| self::at(expr.as_ref().clone())).and_then(reads_back).map(|e| Formula::new(&gridcraft_formula::print(&e)))
+    if !multi || whole {
+        return Reading::Same { anywhere };
+    }
+    match reads_back(self::at(expr.as_ref().clone())) {
+        Some(e) => Reading::Changed(Formula::new(&gridcraft_formula::print(&e))),
+        // Whether the text reads back is a matter of the text, which moves with the formula.
+        None => Reading::Same { anywhere: false },
+    }
 }
 
 /// `e` when its text (the printer writes only the parentheses the expression has) reads back as

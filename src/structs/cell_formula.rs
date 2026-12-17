@@ -14,10 +14,7 @@ use crate::{
         ParsedFormula,
         SharedMaster,
     },
-    reader::driver::{
-        get_attribute,
-        set_string_from_xml,
-    },
+    reader::driver::get_attribute_value,
     structs::{
         BooleanValue,
         CellFormulaValues,
@@ -364,18 +361,70 @@ impl CellFormula {
         cell_reference_str: &str,
         formula_shared_list: &mut HashMap<u32, SharedMaster>,
     ) {
-        set_string_from_xml!(self, e, always_calculate_array, "aca");
-        set_string_from_xml!(self, e, bx, "bx");
-        set_string_from_xml!(self, e, calculate_cell, "ca");
-        set_string_from_xml!(self, e, data_table_2d, "dt2D");
-        set_string_from_xml!(self, e, data_table_row, "dtr");
-        set_string_from_xml!(self, e, formula_type, "t");
-        set_string_from_xml!(self, e, input_1deleted, "del1");
-        set_string_from_xml!(self, e, input_2deleted, "del2");
-        set_string_from_xml!(self, e, r1, "r1");
-        set_string_from_xml!(self, e, r2, "r2");
-        set_string_from_xml!(self, e, reference, "ref");
-        set_string_from_xml!(self, e, shared_index, "si");
+        // (The attributes read in one pass, the first of each name: a sheet has
+        // as many of these elements as formulas.)
+        let mut seen = [false; 12];
+        for attr in e.attributes().with_checks(false).flatten() {
+            let i = match attr.key.into_inner() {
+                b"aca" => 0,
+                b"bx" => 1,
+                b"ca" => 2,
+                b"dt2D" => 3,
+                b"dtr" => 4,
+                b"t" => 5,
+                b"del1" => 6,
+                b"del2" => 7,
+                b"r1" => 8,
+                b"r2" => 9,
+                b"ref" => 10,
+                b"si" => 11,
+                _ => continue,
+            };
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            let Ok(v) = get_attribute_value(&attr) else {
+                continue;
+            };
+            match i {
+                0 => {
+                    self.always_calculate_array.set_value_string(v);
+                }
+                1 => {
+                    self.bx.set_value_string(v);
+                }
+                2 => {
+                    self.calculate_cell.set_value_string(v);
+                }
+                3 => {
+                    self.data_table_2d.set_value_string(v);
+                }
+                4 => {
+                    self.data_table_row.set_value_string(v);
+                }
+                5 => {
+                    self.formula_type.set_value_string(v);
+                }
+                6 => {
+                    self.input_1deleted.set_value_string(v);
+                }
+                7 => {
+                    self.input_2deleted.set_value_string(v);
+                }
+                8 => {
+                    self.r1.set_value_string(v);
+                }
+                9 => {
+                    self.r2.set_value_string(v);
+                }
+                10 => {
+                    self.reference.set_value_string(v);
+                }
+                _ => {
+                    self.shared_index.set_value_string(v);
+                }
+            }
+        }
 
         if !is_empty {
             let mut buf = Vec::new();

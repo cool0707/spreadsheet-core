@@ -1,5 +1,8 @@
 // styleSheet
-use std::io::Cursor;
+use std::{
+    io::Cursor,
+    sync::Arc,
+};
 
 use quick_xml::{
     Reader,
@@ -48,7 +51,7 @@ pub(crate) struct Stylesheet {
     cell_styles:          CellStyles,
     differential_formats: DifferentialFormats,
     colors:               Colors,
-    maked_style_list:     Vec<Style>,
+    maked_style_list:     Vec<Arc<Style>>,
     /// The places in `maked_style_list` of the styles of a hash.
     style_index:          std::collections::HashMap<u64, Vec<u32>>,
     /// `tableStyles` (the table and pivot styles of the workbook's own, with
@@ -170,6 +173,11 @@ impl Stylesheet {
 
     #[inline]
     pub(crate) fn style(&self, id: usize) -> Style {
+        self.maked_style_list.get(id).map(|s| Style::clone(s)).unwrap_or_default()
+    }
+
+    /// [`Self::style`], shared: as the cells read have it.
+    pub(crate) fn shared_style(&self, id: usize) -> Arc<Style> {
         self.maked_style_list.get(id).cloned().unwrap_or_default()
     }
 
@@ -316,7 +324,7 @@ impl Stylesheet {
             .entry(Self::style_hash(&style))
             .or_default()
             .push(index);
-        self.maked_style_list.push(style);
+        self.maked_style_list.push(Arc::new(style));
     }
 
     fn style_hash(style: &Style) -> u64 {
@@ -339,7 +347,7 @@ impl Stylesheet {
         if let Some(found) = self.style_index.get(&hash).and_then(|places| {
             places
                 .iter()
-                .find(|&&i| self.maked_style_list[i as usize] == *style)
+                .find(|&&i| *self.maked_style_list[i as usize] == *style)
         }) {
             return *found;
         }

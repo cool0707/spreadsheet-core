@@ -73,6 +73,11 @@ pub(crate) fn unescape_ooxml_string(s: String) -> String {
 
 pub(crate) fn unescape_xml_text(e: &quick_xml::events::BytesText<'_>) -> String {
     let decoded = e.decode().unwrap();
+    // Most text (a number, a shared string's index) has nothing to read
+    // differently: as it is.
+    if !decoded.bytes().any(|b| matches!(b, b'&' | b'<' | b'\r')) {
+        return decoded.into_owned();
+    }
     // Line ends as XML reads them (and Excel does): a CR LF or a CR in the
     // file is a LF. A CR written as `&#13;` or `_x000D_` stays.
     let decoded = if decoded.contains('\r') {

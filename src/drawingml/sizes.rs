@@ -148,9 +148,29 @@ impl Sizes {
             let at = out.entry(row).or_insert(normal);
             *at = at.max(pt);
         };
+        // (The font of the cell before, with its line: most cells have the font
+        // of the one before, and finding a font's sizes by its name was most of
+        // what this took.)
+        let mut last: Option<(&str, &str, f64, f64)> = None;
         for (_, row, cell) in ws.cells() {
             let style = cell.style();
-            let line = style.font().map_or(normal, |f| fonts.of(f).row_height);
+            let line = match style.font() {
+                None => normal,
+                Some(f) => match last {
+                    Some((name, scheme, size, line))
+                        if name == f.name()
+                            && scheme == f.scheme()
+                            && size.to_bits() == f.size().to_bits() =>
+                    {
+                        line
+                    }
+                    _ => {
+                        let line = fonts.of(f).row_height;
+                        last = Some((f.name(), f.scheme(), f.size(), line));
+                        line
+                    }
+                },
+            };
             let lines = if style
                 .alignment()
                 .is_some_and(crate::structs::Alignment::wrap_text)

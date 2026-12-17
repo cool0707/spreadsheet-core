@@ -45,15 +45,7 @@ pub(super) struct WorksheetNamespaceReader<R> {
 pub(super) fn names_are_plain(source: &[u8]) -> bool {
     const SPACE: [u8; 4] = *b" \t\r\n";
     let main = SHEET_MAIN_NS.as_bytes();
-    let count = |needle: &[u8]| {
-        let mut n = 0;
-        let mut at = 0;
-        while let Some(i) = find(&source[at..], needle) {
-            n += 1;
-            at += i + needle.len();
-        }
-        n
-    };
+    let count = |needle: &[u8]| memchr::memmem::find_iter(source, needle).count();
     let skip = |mut rest: &[u8]| -> usize {
         let mut n = 0;
         while let [b, tail @ ..] = rest {
@@ -68,10 +60,8 @@ pub(super) fn names_are_plain(source: &[u8]) -> bool {
     // The default namespaces declared (`xmlns`, then `=`).
     let mut defaults = 0;
     let mut default_is_main = false;
-    let mut at = 0;
-    while let Some(i) = find(&source[at..], b"xmlns") {
-        at += i + 5;
-        let mut rest = &source[at..];
+    for i in memchr::memmem::find_iter(source, b"xmlns") {
+        let mut rest = &source[i + 5..];
         rest = &rest[skip(rest)..];
         let [b'=', tail @ ..] = rest else {
             continue;
@@ -90,20 +80,6 @@ pub(super) fn names_are_plain(source: &[u8]) -> bool {
         1 => default_is_main && count(main) == 1,
         _ => false,
     }
-}
-
-/// Where `needle` is in `haystack` first.
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    let (&first, rest) = needle.split_first()?;
-    let mut from = 0;
-    while let Some(i) = haystack[from..].iter().position(|&b| b == first) {
-        let at = from + i;
-        if haystack[at + 1..].starts_with(rest) {
-            return Some(at);
-        }
-        from = at + 1;
-    }
-    None
 }
 
 impl<R: BufRead> WorksheetNamespaceReader<R> {

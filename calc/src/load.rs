@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gridcraft_calc::Key;
 use gridcraft_core::{CellRef, RangeRef, Value};
-use gridcraft_formula::{Expr, SheetSel};
+use gridcraft_formula::{Expr, SheetSel, Shift, shape};
 use gridcraft_model::{Formula, Shapes};
 use gridcraft_xlsx_formulas::{FunctionInfo, Names, SaveAs, apply_legacy, fmla, save_as};
 use umya_spreadsheet::{Cell, CellFormula, CellFormulaValues, Style, Workbook, Worksheet};
@@ -32,14 +32,24 @@ pub enum Kind {
 /// saved. `None`: the cell has no formula, or one the engine cannot read (a data table, a text
 /// it does not parse).
 pub fn read_formula(c: &Cell, at: CellRef) -> Option<(Formula, Kind)> {
+    read_with(c, at, parsed_text)
+}
+
+/// The formula of a text of a file (without its `=`), parsed.
+fn parsed_text(body: &str) -> Option<Formula> {
+    // (Parsed once: as `Formula::new(&fmla::from_file(body))` gives it.)
+    Some(Formula::from_expr(fmla::expr_from_file(body)?))
+}
+
+/// [`read_formula`], the text made a formula by `formula`.
+fn read_with(c: &Cell, at: CellRef, formula: impl FnOnce(&str) -> Option<Formula>) -> Option<(Formula, Kind)> {
     let f = c.formula_obj()?;
     let text = f.text().trim();
     if *f.formula_type() == CellFormulaValues::DataTable || text.is_empty() {
         return None;
     }
     let body = text.strip_prefix('=').unwrap_or(text);
-    // (Parsed once: as `Formula::new(&fmla::from_file(body))` gives it.)
-    let mut formula = Formula::from_expr(fmla::expr_from_file(body)?);
+    let mut formula = formula(body)?;
     let dynamic = f.dynamic_array();
     let kind = if *f.formula_type() == CellFormulaValues::Array {
         let area = RangeRef::parse(f.reference()).filter(|r| r.start == at).unwrap_or(RangeRef::cell(at));
@@ -56,6 +66,73 @@ pub fn read_formula(c: &Cell, at: CellRef) -> Option<(Formula, Kind)> {
     };
     formula.dynamic = dynamic;
     Some((formula, kind))
+}
+
+/// The trees of the formulas read so far, by the shapes of their texts
+/// (`gridcraft_formula::filled`): a column filled down is parsed once, and the other rows are
+/// given the tree of the first with their shifts.
+#[derive(Default)]
+struct Texts {
+    trees: HashMap<Vec<u8>, Filled, std::hash::BuildHasherDefault<KeyHasher>>,
+    /// The key of the text being read.
+    key: Vec<u8>,
+}
+
+/// The formula of the first text of a key.
+struct Filled {
+    tree: Arc<Expr>,
+    /// The cell `tree` was written for.
+    base: CellRef,
+    /// The text is as the printer writes the formula: so are the others of the key.
+    printed: bool,
+}
+
+/// FNV-1a: the keys are short, and one is looked up for each formula read.
+struct KeyHasher(u64);
+
+impl Default for KeyHasher {
+    fn default() -> Self {
+        KeyHasher(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::hash::Hasher for KeyHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+impl Texts {
+    /// The formula of the text `body` of the cell `at`, sharing the tree of the formulas of its
+    /// shape (`shapes`).
+    fn formula(&mut self, body: &str, at: CellRef, shapes: &mut Shapes) -> Option<Formula> {
+        let keyed = gridcraft_formula::filled::key(body, at, &mut self.key);
+        if keyed && let Some(first) = self.trees.get(self.key.as_slice()) {
+            let shift = Shift::between(first.base, at);
+            let text = if first.printed { body.to_string() } else { gridcraft_formula::print(&shape::moved(&first.tree, shift)) };
+            let formula = Formula { text, expr: Some(first.tree.clone()), shift, array: None, dynamic: false };
+            // (The same formula as parsing gives: checked in the tests of everything that reads
+            // a workbook.)
+            debug_assert_eq!(Some(&formula), parsed_text(body).as_ref(), "{body}");
+            return Some(formula);
+        }
+        let mut formula = parsed_text(body)?;
+        shapes.share(&mut formula, at);
+        if keyed
+            && let Some(tree) = &formula.expr
+            && let (Some(row), Some(col)) = (at.row.checked_add_signed(-formula.shift.rows), at.col.checked_add_signed(-formula.shift.cols))
+        {
+            let first = Filled { tree: tree.clone(), base: CellRef::new(row, col), printed: formula.text == body };
+            self.trees.insert(std::mem::take(&mut self.key), first);
+        }
+        Some(formula)
+    }
 }
 
 /// What the host says of the formulas the engine is given ([`unsupported`]).
@@ -161,6 +238,7 @@ pub fn take(ws: &mut Worksheet, at: CellRef) -> Option<(Value, Option<Arc<Formul
 /// (`Calc::cells_changed`, after `Calc::rebuild`).
 pub fn load(book: &mut Workbook, shapes: &mut Shapes, supports: &Supports<'_>, functions: FunctionInfo) -> Vec<Key> {
     let mut formulas: Vec<(usize, CellRef, Kind)> = Vec::new();
+    let mut texts = Texts::default();
     let mut filled: Vec<(usize, CellRef, CellRef)> = Vec::new();
     for (si, ws) in book.sheet_collection_mut().iter_mut().enumerate() {
         // cell -> first cell of the array formula that fills it
@@ -185,23 +263,28 @@ pub fn load(book: &mut Workbook, shapes: &mut Shapes, supports: &Supports<'_>, f
                 }
                 continue;
             }
-            if let Some((mut formula, kind)) = read_formula(c, at)
+            // A column filled down is one tree, not one for each row, and is parsed once.
+            if let Some((formula, kind)) = read_with(c, at, |body| texts.formula(body, at, shapes))
                 && let Some(f) = c.cell_value_mut().formula_obj_mut()
             {
-                // A column filled down is one tree, not one for each row.
-                shapes.share(&mut formula, at);
                 f.set_parsed(Some(kept(Arc::new(formula))));
                 formulas.push((si, at, kind));
             }
         }
     }
-    // The formulas left to the file.
+    // The formulas left to the file. (What `unsupported` asks of a formula does not depend on
+    // where it is on its sheet: the formulas of a sheet that share a tree are asked once, of the
+    // tree as it is.)
     let left: Vec<bool> = {
         let info = Info(book);
         let cell = |si: usize, at: CellRef| info.0.sheet_collection().get(si)?.cell(coord(at));
+        let mut asked: HashMap<(usize, *const Expr), bool> = HashMap::new();
         formulas
             .iter()
-            .map(|(si, at, _)| cell(*si, *at).and_then(parsed).and_then(|f| f.expr_arc()).is_none_or(|e| unsupported(info, *si, &e, supports)))
+            .map(|(si, at, _)| {
+                let Some((tree, _)) = cell(*si, *at).and_then(parsed).and_then(Formula::shared) else { return true };
+                *asked.entry((*si, Arc::as_ptr(&tree))).or_insert_with(|| unsupported(info, *si, &tree, supports))
+            })
             .collect()
     };
     let mut legacy: Vec<Vec<CellRef>> = vec![Vec::new(); book.sheet_count()];
