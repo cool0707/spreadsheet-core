@@ -9,6 +9,8 @@ pub mod color;
 pub mod date;
 // xljs: numbers in kanji, for the `[DBNum1]` formats and NUMBERSTRING.
 pub mod kanji;
+// xljs: which Excel the host is (Japanese or not).
+pub mod locale;
 pub mod parse;
 pub mod value;
 

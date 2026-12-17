@@ -614,6 +614,91 @@ fn lambda_helpers_check_shapes_and_parameters() {
     assert_eq!(t.num("B7"), 2.0);
 }
 
+/// xljs: the LAMBDA helpers give the LAMBDA the cells of a reference as references
+/// (ibisOffice's lambda_refs_excel.tsv, measured in Excel).
+#[test]
+fn lambda_helpers_pass_references() {
+    let mut t = T::new();
+    for (at, v) in [("A1", "10"), ("A2", "20"), ("A3", "30"), ("B1", "1"), ("C1", "1")] {
+        t.set(at, v);
+    }
+    let b = Value::Bool;
+    t.set("E1", "=MAP(A1:A3,LAMBDA(x,ROW(x)))");
+    assert_eq!([t.num("E1"), t.num("E2"), t.num("E3")], [1.0, 2.0, 3.0]);
+    t.set("F1", "=MAP(A1:A3,{1;2;3},LAMBDA(x,y,ISREF(x)&ISREF(y)))");
+    assert_eq!(t.get("F2"), Value::text("TRUEFALSE"));
+    t.set("G1", "=MAP(A1:A3,LAMBDA(x,SUM(x:C1)))");
+    assert_eq!([t.num("G1"), t.num("G2"), t.num("G3")], [12.0, 32.0, 62.0]);
+    t.set("H1", "=BYROW(A1:C3,LAMBDA(r,CELL(\"address\",r)))");
+    assert_eq!(t.get("H3"), Value::text("$A$3"));
+    t.set("I1", "=BYCOL(A1:C3,LAMBDA(r,ROW(r)))");
+    assert_eq!(t.get("I1"), Value::Error(CellError::Calc));
+    t.set("J1", "=REDUCE(0,A1:A3,LAMBDA(a,x,a+ROW(x)))");
+    assert_eq!(t.num("J1"), 6.0);
+    t.set("K1", "=SCAN(A1,A1:A3,LAMBDA(a,x,ISREF(a)))");
+    assert_eq!([t.get("K1"), t.get("K2")], [b(true), b(false)]);
+    // Values stay values.
+    t.set("L1", "=MAP({1,2},LAMBDA(x,ISREF(x)))");
+    assert_eq!(t.get("L1"), b(false));
+}
+
+/// xljs: TAKE and DROP of a reference give a reference, as in Excel (ibisOffice's
+/// lambda_refs_excel.tsv).
+#[test]
+fn take_and_drop_of_a_reference_are_references() {
+    let mut t = T::new();
+    for (at, v) in [("A1", "10"), ("A2", "20"), ("A3", "30")] {
+        t.set(at, v);
+    }
+    let text = |s: &str| Value::text(s);
+    for (f, want) in [
+        ("=CELL(\"address\",TAKE(A1:C3,-1))", text("$A$3")),
+        ("=CELL(\"address\",TAKE(A1:C3,2,-2))", text("$B$1")),
+        ("=CELL(\"address\",DROP(A1:C3,1,1))", text("$B$2")),
+        ("=CELL(\"address\",TAKE(A:A,2))", text("$A$1")),
+        ("=ISREF(TAKE(A1:C3,10))", Value::Bool(true)),
+        ("=ISREF(DROP(A1:A3,-1))", Value::Bool(true)),
+        ("=CELL(\"address\",TAKE(A1:C3,0))", Value::Error(CellError::Calc)),
+        ("=ROWS(DROP(A1:A3,3))", Value::Error(CellError::Calc)),
+        ("=SUM(TAKE(A1:A3,-2))", Value::Number(50.0)),
+        ("=ISREF(TAKE({1;2},1))", Value::Bool(false)),
+        ("=ISREF(IFERROR(A1:A3,0))", Value::Bool(false)),
+        ("=SUM(IFERROR(A1:A3,0))", Value::Number(60.0)),
+    ] {
+        t.set("E1", f);
+        assert_eq!(t.get("E1"), want, "{f}");
+    }
+    // A reference that is taken spills the values.
+    t.set("F1", "=TAKE(A1:A3,-2)");
+    assert_eq!((t.num("F1"), t.num("F2")), (20.0, 30.0));
+}
+
+#[test]
+fn groupby_takes_several_functions_stacked() {
+    let mut t = T::new();
+    let n = Value::Number;
+    let text = |s: &str| Value::text(s);
+    // Side by side: one column each, headed by the function's name.
+    t.set("A1", "=GROUPBY({1;1},{1;2},HSTACK(SUM,MAX))");
+    let got: Vec<Value> = ["A1", "B1", "C1", "A2", "B2", "C2", "A3", "B3", "C3"].iter().map(|c| t.get(c)).collect();
+    assert_eq!(got, [Value::Empty, text("SUM"), text("MAX"), n(1.0), n(3.0), n(2.0), text("Total"), n(3.0), n(2.0)]);
+    // Below each other: one line for each, the name beside the key.
+    t.set("A1", "=GROUPBY({1;1},{1;2},VSTACK(SUM,MAX),0,0)");
+    let got: Vec<Value> = ["A1", "B1", "C1", "A2", "B2", "C2"].iter().map(|c| t.get(c)).collect();
+    assert_eq!(got, [n(1.0), text("SUM"), n(3.0), n(1.0), text("MAX"), n(2.0)]);
+    // The columns sort by the functions as lines, not by those side by side (measured).
+    let v = Value::Error(CellError::Value);
+    for (f, want) in [
+        ("=ROWS(PIVOTBY({1;2},{1;2},{1;2},VSTACK(SUM,MAX),,0,,0,3))", n(5.0)),
+        ("=ROWS(PIVOTBY({1;2},{1;2},{1;2},HSTACK(SUM,MAX),,0,,0,3))", v.clone()),
+        ("=ROWS(PIVOTBY({1;2},{1;2},{1;2},HSTACK(SUM,MAX),,0,3,0))", n(4.0)),
+        ("=ROWS(GROUPBY({1;2},{1;2},SUM,0,0,,,2))", v),
+    ] {
+        t.set("E1", f);
+        assert_eq!(t.get("E1"), want, "{f}");
+    }
+}
+
 #[test]
 fn lambda_calls_spend_one_work_budget_per_cell() {
     // #2382: lambda nesting multiplies invocations, and the budget meters every one of them.

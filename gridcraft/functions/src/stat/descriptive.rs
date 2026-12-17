@@ -11,12 +11,17 @@ pub(super) fn mean(x: &[f64]) -> R<f64> {
     Ok(x.iter().sum::<f64>() / x.len() as f64)
 }
 
-pub(super) fn devsq(x: &[f64]) -> f64 {
+pub(crate) fn devsq(x: &[f64]) -> f64 {
     if x.is_empty() {
         return 0.0;
     }
-    let m = x.iter().sum::<f64>() / x.len() as f64;
-    x.iter().map(|v| (v - m) * (v - m)).sum()
+    // Corrected two-pass: the mean as computed can be off by an ulp (three 1E+30 sum to a value
+    // whose third is not 1E+30), and Excel gives 0 for equal values; subtracting the squared sum
+    // of the deviations over n cancels that error (Chan, Golub and LeVeque).
+    let n = x.len() as f64;
+    let m = x.iter().sum::<f64>() / n;
+    let (sq, d) = x.iter().fold((0.0, 0.0), |(sq, d), v| (sq + (v - m) * (v - m), d + (v - m)));
+    (sq - d * d / n).max(0.0)
 }
 
 pub(super) fn var_s(x: &[f64]) -> R<f64> {

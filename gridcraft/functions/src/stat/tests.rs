@@ -142,6 +142,11 @@ fn spread() {
     close(ev("VARP", vec![c(&d)]), 678.84);
     is_err(ev("STDEV.S", vec![n(1.0)]), CellError::Div0);
     close(ev("STDEV.P", vec![n(1.0)]), 0.0);
+    // Equal large values: the mean is an ulp off 1E+30, which Excel's result does not show.
+    let big = [1e30, 1e30, 1e30];
+    for f in ["STDEV.P", "STDEV", "VAR.S", "VAR.P", "DEVSQ"] {
+        close(ev(f, vec![c(&big)]), 0.0);
+    }
     let mixed = arr(vec![vec![nv(2.0), Value::Bool(true), tv("x")]]);
     close(ev("VARA", vec![rf(mixed.clone())]), 1.0);
     close(ev("VARPA", vec![rf(mixed.clone())]), 2.0 / 3.0);

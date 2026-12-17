@@ -423,7 +423,9 @@ fn tokenize(src: &str) -> Raw {
                 }
                 continue;
             }
-            'e' | 'E' if matches!(cs.get(i + 1), Some('+' | '-')) => {
+            // xljs: after a date part (`ge-m/d`, the era and its year) `e-` is the year in the
+            // era followed by a literal, not an exponent: Japanese Excel shows R14-9/28.
+            'e' | 'E' if matches!(cs.get(i + 1), Some('+' | '-')) && !matches!(toks.last(), Some(Tok::Date(_))) => {
                 toks.push(Tok::Exp { upper: c == 'E', plus: cs.get(i + 1) == Some(&'+') });
                 i += 2;
                 continue;

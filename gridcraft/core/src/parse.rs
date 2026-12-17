@@ -2,9 +2,11 @@
 //!
 //! Recognises numbers with thousands separators, percentages, currency, scientific notation,
 //! fractions (`1 1/2`), dates (`3/4/2026`, `2026-03-04`, `4-Mar-2026`, `Mar 4, 2026`), times
-//! (`10:30`, `10:30:15 PM`) and date-times. Locale: en-US.
+//! (`10:30`, `10:30:15 PM`) and date-times. Locale: en-US, or ja-JP once the host calls
+//! [`crate::locale::set_japanese`] (xljs).
 
 use crate::date::{DateSystem, MONTHS, serial_from_ymd, time_fraction};
+use crate::locale::japanese;
 use crate::value::{CellError, Value};
 
 /// A parsed entry: its value and the number format Excel would apply automatically.
@@ -33,7 +35,7 @@ pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
     if let Some(e) = CellError::parse(t) {
         return Parsed { value: Value::Error(e), format: None };
     }
-    if let Some((n, f)) = parse_numeric(t, sys) {
+    if let Some((n, f)) = parse_numeric(t, sys, japanese()) {
         return Parsed { value: Value::number(n), format: f };
     }
     Parsed { value: Value::text(s), format: None }
@@ -46,7 +48,13 @@ pub fn parse_number_text(s: &str) -> Option<f64> {
 
 /// Like [`parse_number_text`], with date text read in the given workbook date system.
 pub fn parse_number_text_in(s: &str, sys: DateSystem) -> Option<f64> {
-    parse_numeric(s.trim(), sys).map(|(n, _)| n)
+    parse_number_text_locale(s, sys, japanese())
+}
+
+/// Like [`parse_number_text_in`], read as Japanese Excel does when `ja` is set, whatever
+/// [`crate::locale::set_japanese`] says.
+pub fn parse_number_text_locale(s: &str, sys: DateSystem, ja: bool) -> Option<f64> {
+    parse_numeric(s.trim(), sys, ja).map(|(n, _)| n)
 }
 
 /// Whether typed cell input is meant as a formula: it starts with `=`, or, as Lotus 1-2-3 users
@@ -75,7 +83,7 @@ pub fn number_stored_as_text(s: &str) -> Option<f64> {
     }
 }
 
-fn parse_numeric(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
+fn parse_numeric(t: &str, sys: DateSystem, ja: bool) -> Option<(f64, Option<&'static str>)> {
     // Parenthesised negatives: (100) = -100, and the accounting forms `$(100)` and `(5)%`.
     if let Some(inner) = parenthesized(t) {
         // Excel reads no sign and no nested parentheses inside: `(-5)`, `($-5)`, `((5))`.
@@ -85,10 +93,10 @@ fn parse_numeric(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)
         let r = parse_plain(&inner).or_else(|| parse_fraction(&inner).map(|n| (n, Some("# ?/?"))));
         return r.map(|(n, f)| (-n, f));
     }
-    parse_unparenthesised(t, sys)
+    parse_unparenthesised(t, sys, ja)
 }
 
-fn parse_unparenthesised(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
+fn parse_unparenthesised(t: &str, sys: DateSystem, ja: bool) -> Option<(f64, Option<&'static str>)> {
     if t.is_empty() {
         return None;
     }
@@ -98,7 +106,7 @@ fn parse_unparenthesised(t: &str, sys: DateSystem) -> Option<(f64, Option<&'stat
     if let Some(r) = parse_fraction(t) {
         return Some((r, Some("# ?/?")));
     }
-    if let Some(r) = parse_datetime(t, sys) {
+    if let Some(r) = parse_datetime(t, sys, ja) {
         return Some(r);
     }
     None
@@ -240,8 +248,13 @@ fn month_from_name(s: &str) -> Option<u32> {
 }
 
 /// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM.
-fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
+fn parse_time(t: &str, ja: bool) -> Option<(f64, bool, bool)> {
     let t = t.trim();
+    // Japanese Excel reads a trailing colon as nothing more (`20:` is 20:00, `20:3:1:` 20:03:01).
+    let (t, colon) = match t.strip_suffix(':') {
+        Some(b) if ja && !b.ends_with(':') && b.starts_with(|c: char| c.is_ascii_digit()) => (b, true),
+        _ => (t, false),
+    };
     let lower = t.to_ascii_lowercase();
     // AM/PM only after a space, as Excel reads it (`7 a` is 7:00 AM, `7a` and `7:00am` text).
     let spaced = |b: &str| b.ends_with(char::is_whitespace).then(|| b.trim().to_string());
@@ -253,7 +266,7 @@ fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
         (lower.clone(), None)
     };
     let parts: Vec<&str> = body.split(':').collect();
-    if parts.len() == 1 && ampm.is_none() {
+    if parts.len() == 1 && ampm.is_none() && !colon {
         return None;
     }
     if parts.len() > 3 || parts.iter().any(|p| p.is_empty() || p.starts_with('+')) {
@@ -281,8 +294,11 @@ fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     Some((time_fraction(h, m, s), parts.len() == 3, ampm.is_some()))
 }
 
-fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
+fn parse_date(t: &str, sys: DateSystem, ja: bool) -> Option<(f64, &'static str)> {
     let t = t.trim().trim_end_matches(',');
+    if ja && let Some(r) = parse_date_ja(t, sys) {
+        return Some(r);
+    }
     let num = |s: &str| {
         let s = s.trim();
         if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
@@ -349,6 +365,120 @@ fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
     None
 }
 
+/// The Japanese eras: start (year, month, day), letter and name.
+const ERAS: [(i64, i64, i64, char, &str); 5] =
+    [(1868, 9, 8, 'M', "明治"), (1912, 7, 30, 'T', "大正"), (1926, 12, 25, 'S', "昭和"), (1989, 1, 8, 'H', "平成"), (2019, 5, 1, 'R', "令和")];
+
+/// A two-digit year as Excel reads it: 00–29 are 2000–2029, 30–99 1930–1999.
+fn expand_year(text: &str, y: i64) -> i64 {
+    if text.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y }
+}
+
+/// Dates as Japanese Excel reads them where en-US Excel reads them otherwise or not at all
+/// ([`crate::locale::set_japanese`]): `2032年9月28日`, `32年9月`, `9月28日`, `令和14年9月28日`, `R14/9/28`,
+/// `32/9/28`, `28/9`, `32/9`, `2032/9` and `Sep-28`. `None` leaves the text to the en-US rules.
+fn parse_date_ja(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
+    let num = |s: &str| {
+        let s = s.trim();
+        if s.is_empty() || s.len() > 9 || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse::<i64>().ok()
+    };
+    // The era first: its name or letter and the year in it (元 is 1).
+    let mut era = None;
+    let mut rest = t;
+    for (y0, _, _, letter, name) in ERAS {
+        if let Some(r) = t.strip_prefix(name) {
+            era = Some(y0);
+            rest = r;
+            break;
+        }
+        if let Some(r) = t.strip_prefix(letter).or_else(|| t.strip_prefix(letter.to_ascii_lowercase()))
+            && r.starts_with(|c: char| c.is_ascii_digit() || c == '元')
+        {
+            era = Some(y0);
+            rest = r;
+            break;
+        }
+    }
+    let era_year = |text: &str| -> Option<i64> {
+        let y0 = era?;
+        let n = if text.trim() == "元" { 1 } else { num(text)? };
+        (n >= 1).then_some(y0 + n - 1)
+    };
+    // 年月日
+    if rest.contains(['年', '月']) {
+        let (year, md) = match rest.split_once('年') {
+            Some((y, md)) => (Some(y), md),
+            None => (None, rest),
+        };
+        let (m, d) = match md.split_once('月') {
+            Some((m, d)) => (m, d.trim()),
+            None => return None,
+        };
+        let d = match d {
+            "" => None,
+            d => Some(d.strip_suffix('日')?),
+        };
+        let m = num(m)?;
+        let y = match (year, era) {
+            (Some(y), Some(_)) => era_year(y)?,
+            (Some(y), None) => expand_year(y.trim(), num(y)?),
+            (None, None) => current_year(),
+            (None, Some(_)) => return None,
+        };
+        return match d {
+            Some(d) => {
+                let f = if era.is_some() { "ggge\"年\"m\"月\"d\"日\"" } else if year.is_some() { "yyyy\"年\"m\"月\"d\"日\"" } else { "m\"月\"d\"日\"" };
+                valid_ymd(sys, y, m, num(d)?).map(|s| (s, f))
+            }
+            None if year.is_some() => valid_ymd(sys, y, m, 1).map(|s| (s, if era.is_some() { "ggge\"年\"m\"月\"" } else { "yyyy\"年\"m\"月\"" })),
+            None => None,
+        };
+    }
+    let parts: Vec<&str> = rest.split(['/', '-', '.']).collect();
+    if era.is_some() {
+        if let [y, m, d] = parts[..] {
+            return valid_ymd(sys, era_year(y)?, num(m)?, num(d)?).map(|s| (s, "ge.m.d"));
+        }
+        return None;
+    }
+    match parts[..] {
+        // Year first when it can be one: 32/9/28 is 1932-09-28.
+        [a, b, c] => {
+            let (y, m, d) = (num(a)?, num(b)?, num(c)?);
+            if a.trim().len() == 4 {
+                return None;
+            }
+            valid_ymd(sys, expand_year(a.trim(), y), m, d).map(|s| (s, "yyyy/m/d"))
+        }
+        [a, b] => {
+            if let (Some(x), Some(y)) = (num(a), num(b)) {
+                // Month and day, else day and month, else year and month.
+                if (1..=12).contains(&x) && (1..=31).contains(&y) {
+                    return None;
+                }
+                if (1..=12).contains(&y) && (1..=31).contains(&x) && let Some(s) = valid_ymd(sys, current_year(), y, x) {
+                    return Some((s, "m\"月\"d\"日\""));
+                }
+                if (1..=12).contains(&y) && a.trim().len() != 3 {
+                    return valid_ymd(sys, expand_year(a.trim(), x), y, 1).map(|s| (s, "yyyy/m"));
+                }
+                return None;
+            }
+            // Sep-28: the 28th of September this year (en-US Excel reads 2028).
+            let (m, d) = (month_from_name(a.trim())?, num(b)?);
+            let max = crate::date::days_in_month_in(sys, current_year() as i32, m) as i64;
+            if (1..=max).contains(&d) {
+                return valid_ymd(sys, current_year(), m as i64, d).map(|s| (s, "d-mmm"));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 fn valid_ymd(sys: DateSystem, y: i64, m: i64, d: i64) -> Option<f64> {
     // Dates before 1900 stay text (`DATE()` would add 1900 to such a year).
     if !(1..=12).contains(&m) || d < 1 || y < 1900 {
@@ -371,8 +501,8 @@ pub fn current_year() -> i64 {
     2026
 }
 
-fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
-    if let Some((tf, secs, ampm)) = parse_time(t) {
+fn parse_datetime(t: &str, sys: DateSystem, ja: bool) -> Option<(f64, Option<&'static str>)> {
+    if let Some((tf, secs, ampm)) = parse_time(t, ja) {
         let f = match (secs, ampm) {
             // 24 hours or more: elapsed hours, so 25:00 shows as 25:00:00, not 1:00.
             _ if tf >= 1.0 => "[h]:mm:ss",
@@ -383,7 +513,7 @@ fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>
         };
         return Some((tf, Some(f)));
     }
-    if let Some((d, f)) = parse_date(t, sys) {
+    if let Some((d, f)) = parse_date(t, sys, ja) {
         return Some((d, Some(f)));
     }
     // date + time: split at the last space(s) before a time-looking tail. Only splits where the
@@ -395,7 +525,7 @@ fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>
         if b.len() > 36 || !bytes.first().is_some_and(u8::is_ascii_digit) || !b.contains(':') {
             continue;
         }
-        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys)), parse_time(b)) {
+        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys, ja)), parse_time(b, ja)) {
             return Some((d + tf, Some("m/d/yyyy h:mm")));
         }
     }
@@ -448,6 +578,46 @@ mod tests {
             assert_eq!(p(s).value, Value::text(s), "{s}");
         }
         assert_eq!(p("3/4/2026").value, Value::Number(46085.0));
+    }
+
+    /// GitHub issue 294 of ibisOffice: what Japanese Excel (ja-JP) gave for `--text`.
+    #[test]
+    fn japanese_dates() {
+        let ja = |s: &str| parse_number_text_locale(s, DateSystem::D1900, true);
+        let this_year = |m, d| serial_from_ymd(DateSystem::D1900, current_year(), m, d);
+        for s in ["2032年9月28日", "2032年09月28日", "令和14年9月28日", "R14/9/28", "R14-09.28", "r14.9.28", "2032/9/28", "2032-9-28"] {
+            assert_eq!(ja(s), Some(48485.0), "{s}");
+        }
+        for s in ["32/9/28", "32-09-28", "32年9月28日"] {
+            assert_eq!(ja(s), Some(11960.0), "{s}");
+        }
+        for s in ["32/9", "32-09", "32年9月"] {
+            assert_eq!(ja(s), Some(11933.0), "{s}");
+        }
+        for s in ["2032/9", "2032-09", "2032年9月"] {
+            assert_eq!(ja(s), Some(48458.0), "{s}");
+        }
+        for s in ["9月28日", "09月28日", "28/9", "28-09", "Sep/28", "Sep-28", "September-28", "9/28"] {
+            assert_eq!(ja(s), this_year(9, 28), "{s}");
+        }
+        assert_eq!(ja("平成元年1月8日"), Some(32516.0));
+        assert_eq!(ja("H1/1/8"), Some(32516.0));
+        assert_eq!(ja("20:"), Some(20.0 / 24.0));
+        assert_eq!(ja("44:"), Some(44.0 / 24.0));
+        assert_eq!(ja("20:3:"), Some(time_fraction(20.0, 3.0, 0.0)));
+        assert_eq!(ja("20:03:01:"), Some(time_fraction(20.0, 3.0, 1.0)));
+        assert_eq!(ja("2032年9月28日 20:03"), Some(48485.0 + time_fraction(20.0, 3.0, 0.0)));
+        // en-US readings that Japanese Excel shares.
+        assert_eq!(ja("3/4/2026"), Some(46085.0));
+        assert_eq!(ja("4-Mar-2026"), Some(46085.0));
+        for s in ["2032年13月1日", "R14/2/30", "年月日", "20::", "Sep-45x", "X14/9/28"] {
+            assert_eq!(ja(s), None, "{s}");
+        }
+        // en-US reads none of these, and Sep-28 as September 2028.
+        for s in ["2032年9月28日", "R14/9/28", "32/9/28", "28/9", "20:"] {
+            assert_eq!(parse_number_text_locale(s, DateSystem::D1900, false), None, "{s}");
+        }
+        assert_eq!(parse_number_text_locale("Sep-28", DateSystem::D1900, false), Some(46997.0));
     }
 
     #[test]

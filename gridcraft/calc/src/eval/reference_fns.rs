@@ -387,6 +387,8 @@ impl<'h> Evaluator<'h> {
         let area = match args.get(1).map(|a| self.eval(a)) {
             Some(Ev::R(a)) => a.first().copied(),
             None => Some(Area { sheet: self.sheet, range: RangeRef::cell(self.at) }),
+            // An error given for the reference is the answer (`CELL("address",TAKE(A1:C3,0))` is #CALC!).
+            Some(Ev::V(Value::Error(e))) => return err(e),
             _ => return err(CellError::Value),
         };
         let Some(a) = area else { return err(CellError::Ref) };
