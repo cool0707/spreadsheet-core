@@ -562,3 +562,97 @@ fn filters_go_above_the_table() {
             .to_vec()
     );
 }
+
+#[test]
+fn refreshed_on_opening_and_when_the_source_changes() {
+    // (ピボットテーブル オプション > データ:
+    // ファイルを開くときにデータを更新する, and 自動更新.)
+    let mut book = sales();
+    new_table(&mut book);
+    let id = book.pivot_caches()[0].id();
+    let cache = book.pivot_cache(id).unwrap();
+    assert!(!cache.refresh_on_load());
+    assert!(cache.enable_refresh());
+    assert_eq!(cache.auto_refresh(), None);
+    let cache = book
+        .pivot_caches_mut()
+        .iter_mut()
+        .find(|c| c.id() == id)
+        .unwrap();
+    cache.set_refresh_on_load(true);
+    cache.set_auto_refresh(true);
+    let file = write(&book);
+    let xml = part(&file, "xl/pivotCache/pivotCacheDefinition1.xml");
+    assert!(xml.contains(r#"refreshOnLoad="1""#), "{xml}");
+    // (The extLst last, as the schema has it.)
+    assert!(
+        xml.find("<cacheFields").unwrap() < xml.find("<extLst").unwrap(),
+        "{xml}"
+    );
+    assert!(xml.ends_with("</extLst></pivotCacheDefinition>"), "{xml}");
+    assert!(
+        xml.contains(&format!(
+            r#"<ext uri="{}" xmlns:xlpar="{}"><xlpar:autoRefresh>1</xlpar:autoRefresh></ext>"#,
+            umya_spreadsheet::structs::pivot::AUTO_REFRESH_EXT_URI,
+            umya_spreadsheet::structs::pivot::AUTO_REFRESH_NS
+        )),
+        "{xml}"
+    );
+    // Read back, and turned off: the element is given the value, not added
+    // again.
+    let mut again = reader::xlsx::read_reader(Cursor::new(&file)).unwrap();
+    let cache = again
+        .pivot_caches_mut()
+        .iter_mut()
+        .find(|c| c.id() == id)
+        .unwrap();
+    assert!(cache.refresh_on_load());
+    assert_eq!(cache.auto_refresh(), Some(true));
+    cache.set_refresh_on_load(false);
+    cache.set_auto_refresh(false);
+    let xml = part(&write(&again), "xl/pivotCache/pivotCacheDefinition1.xml");
+    assert!(!xml.contains("refreshOnLoad"), "{xml}");
+    assert_eq!(xml.matches("autoRefresh>0<").count(), 1, "{xml}");
+    // An element Excel wrote (in an ext of another uri, its namespace declared
+    // on the root) is read wherever it is.
+    let xml = xml
+        .replace(umya_spreadsheet::structs::pivot::AUTO_REFRESH_EXT_URI, "{00000000-0000-0000-0000-000000000000}")
+        .replace(r#" xmlns:xlpar="http://schemas.microsoft.com/office/spreadsheetml/2024/pivotAutoRefresh""#, "")
+        .replace("xlpar:autoRefresh>0<", "xlpar:autoRefresh>1<")
+        .replace(
+            "<pivotCacheDefinition ",
+            r#"<pivotCacheDefinition xmlns:xlpar="http://schemas.microsoft.com/office/spreadsheetml/2024/pivotAutoRefresh" "#,
+        );
+    let file = replace_part(
+        &write(&again),
+        "xl/pivotCache/pivotCacheDefinition1.xml",
+        &xml,
+    );
+    let read = reader::xlsx::read_reader(Cursor::new(&file)).unwrap();
+    assert_eq!(read.pivot_cache(id).unwrap().auto_refresh(), Some(true));
+    // The cells of its source, the names of the fields first.
+    let (si, area) = book.pivot_source_area(id).unwrap();
+    assert_eq!(book.sheet_collection()[si].name(), "データ");
+    assert_eq!(area, [1, 1, 3, 7]);
+}
+
+/// The file with the part `name` given `text` instead.
+fn replace_part(file: &[u8], name: &str, text: &str) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).unwrap();
+        let entry = f.name().to_string();
+        let mut bytes = Vec::new();
+        f.read_to_end(&mut bytes).unwrap();
+        out.start_file(&*entry, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        let data = if entry == name {
+            text.as_bytes().to_vec()
+        } else {
+            bytes
+        };
+        std::io::Write::write_all(&mut out, &data).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}

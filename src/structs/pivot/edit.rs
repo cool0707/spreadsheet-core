@@ -785,6 +785,17 @@ impl Workbook {
         Some((t, self.pivot_cache(t.cache_id)?))
     }
 
+    /// The cells of the source of the cache `id` in the workbook: the sheet
+    /// (its place) and `[first column, first row, last column, last row]`
+    /// (from 1), the row of the names of the fields first. None for a source
+    /// that is not cells of the workbook, or that is not there.
+    #[must_use]
+    pub fn pivot_source_area(&self, id: u32) -> Option<(usize, [u32; 4])> {
+        let cache = self.pivot_cache(id)?;
+        let (si, ((c1, r1), (c2, r2))) = self.source_cells(&cache.source).ok()?;
+        Some((si, [c1, r1, c2, r2]))
+    }
+
     /// The name of the pivot table of the sheet at `sheet` that has the cell
     /// (column, row) among its cells or its filters.
     #[must_use]

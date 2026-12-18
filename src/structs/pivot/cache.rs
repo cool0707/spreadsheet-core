@@ -1,7 +1,33 @@
 //! The cache of pivot tables: the fields of the source, their values, and
 //! the rows of the source.
 
-use crate::tree::Unknown;
+use crate::tree::{
+    Node,
+    Tree,
+    Unknown,
+};
+
+/// The namespace of the element that says whether a pivot cache is
+/// refreshed when its source changes (MS-XLSX 2.4.106 `autoRefresh`).
+pub const AUTO_REFRESH_NS: &str =
+    "http://schemas.microsoft.com/office/spreadsheetml/2024/pivotAutoRefresh";
+
+/// The `uri` of the `ext` the model puts that element in, when the cache
+/// has none ([`PivotCache::set_auto_refresh`]).
+pub const AUTO_REFRESH_EXT_URI: &str = "{B8D0F3C1-6E2A-4C55-9A57-3F1E2D7C4A90}";
+
+/// The `autoRefresh` element of [`AUTO_REFRESH_NS`] in an `ext` of the
+/// `extLst` kept, whatever the `uri` of the `ext`.
+fn auto_refresh_node(ext_list: &Tree) -> Option<Node> {
+    let list = ext_list.document_element()?;
+    ext_list
+        .child_elements(list)
+        .flat_map(|ext| ext_list.child_elements(ext).collect::<Vec<_>>())
+        .find(|&n| {
+            ext_list.local_name(n) == Some("autoRefresh")
+                && ext_list.node_namespace(n) == Some(AUTO_REFRESH_NS)
+        })
+}
 
 /// A value of a field of a pivot cache: an item of the field
 /// (`sharedItems`) or a value of a record.
@@ -336,6 +362,82 @@ impl PivotCache {
     #[must_use]
     pub fn records(&self) -> Option<&[Vec<RecordValue>]> {
         self.records.as_deref()
+    }
+
+    /// Whether the cache is refreshed when the workbook is opened
+    /// (`refreshOnLoad`: ピボットテーブル オプションの「ファイルを開くときに
+    /// データを更新する」, `PivotCache.RefreshOnFileOpen`).
+    #[must_use]
+    pub fn refresh_on_load(&self) -> bool {
+        self.unknown
+            .attribute("refreshOnLoad")
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    }
+
+    pub fn set_refresh_on_load(&mut self, on: bool) {
+        self.unknown
+            .set_attribute("refreshOnLoad", on.then_some("1"));
+    }
+
+    /// Whether the cache can be refreshed at all (`enableRefresh`, on unless
+    /// the file says otherwise): Excel refreshes it on opening only then.
+    #[must_use]
+    pub fn enable_refresh(&self) -> bool {
+        self.unknown
+            .attribute("enableRefresh")
+            .is_none_or(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    }
+
+    /// Whether the cache is refreshed when its source changes (Excel's
+    /// 自動更新, Auto Refresh): the `autoRefresh` element of
+    /// [`AUTO_REFRESH_NS`] in an `ext` of the definition's `extLst`, as read
+    /// (None: the file says nothing of it, and the cache is refreshed only
+    /// when it is told to).
+    #[must_use]
+    pub fn auto_refresh(&self) -> Option<bool> {
+        let ext_list = self.unknown.child("extLst")?;
+        let node = auto_refresh_node(ext_list)?;
+        let text = ext_list.text(node);
+        let text = text.trim();
+        Some(text == "1" || text.eq_ignore_ascii_case("true"))
+    }
+
+    /// Sets whether the cache is refreshed when its source changes: the
+    /// element read is given the value, or an `ext` that has it is added
+    /// to the `extLst` (made when there is none). (MS-XLSX gives the
+    /// element and its namespace but not the `uri` of the `ext` Excel puts
+    /// it in: the one added has [`AUTO_REFRESH_EXT_URI`], which an
+    /// application that does not know it passes over.)
+    pub fn set_auto_refresh(&mut self, on: bool) {
+        let value = if on { "1" } else { "0" };
+        if self.unknown.child("extLst").is_none() {
+            let mut tree = Tree::new();
+            let root = tree.root();
+            let list = tree.new_element("extLst");
+            tree.append(root, list);
+            self.unknown.add_child(tree);
+        }
+        let Some(ext_list) = self
+            .unknown
+            .children_mut()
+            .find(|t| t.document_element().is_some_and(|e| t.is(e, "extLst")))
+        else {
+            return;
+        };
+        if let Some(node) = auto_refresh_node(ext_list) {
+            ext_list.set_text(node, value);
+            return;
+        }
+        let Some(list) = ext_list.document_element() else {
+            return;
+        };
+        let ext = ext_list.new_element("ext");
+        ext_list.set_attribute(ext, "uri", AUTO_REFRESH_EXT_URI);
+        ext_list.set_attribute(ext, "xmlns:xlpar", AUTO_REFRESH_NS);
+        let element = ext_list.new_element("xlpar:autoRefresh");
+        ext_list.append(ext, element);
+        ext_list.set_text(element, value);
+        ext_list.append(list, ext);
     }
 
     /// The place of the field named `name` (case ignored).
