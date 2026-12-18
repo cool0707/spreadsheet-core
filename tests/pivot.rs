@@ -565,7 +565,8 @@ fn filters_go_above_the_table() {
 
 #[test]
 fn refreshed_on_opening_and_when_the_source_changes() {
-    // (ピボットテーブル オプション > データ: ファイルを開くときにデータを更新する, and 自動更新.)
+    // (ピボットテーブル オプション > データ:
+    // ファイルを開くときにデータを更新する, and 自動更新.)
     let mut book = sales();
     new_table(&mut book);
     let id = book.pivot_caches()[0].id();
@@ -597,7 +598,8 @@ fn refreshed_on_opening_and_when_the_source_changes() {
         )),
         "{xml}"
     );
-    // Read back, and turned off: the element is given the value, not added again.
+    // Read back, and turned off: the element is given the value, not added
+    // again.
     let mut again = reader::xlsx::read_reader(Cursor::new(&file)).unwrap();
     let cache = again
         .pivot_caches_mut()
@@ -611,8 +613,8 @@ fn refreshed_on_opening_and_when_the_source_changes() {
     let xml = part(&write(&again), "xl/pivotCache/pivotCacheDefinition1.xml");
     assert!(!xml.contains("refreshOnLoad"), "{xml}");
     assert_eq!(xml.matches("autoRefresh>0<").count(), 1, "{xml}");
-    // An element Excel wrote (in an ext of another uri, its namespace declared on the root)
-    // is read wherever it is.
+    // An element Excel wrote (in an ext of another uri, its namespace declared
+    // on the root) is read wherever it is.
     let xml = xml
         .replace(umya_spreadsheet::structs::pivot::AUTO_REFRESH_EXT_URI, "{00000000-0000-0000-0000-000000000000}")
         .replace(r#" xmlns:xlpar="http://schemas.microsoft.com/office/spreadsheetml/2024/pivotAutoRefresh""#, "")
