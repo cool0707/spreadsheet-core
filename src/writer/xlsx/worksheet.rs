@@ -65,6 +65,7 @@ pub(crate) struct SheetParts {
     /// embedded and its part.
     pub(crate) ole_objects:       Vec<Option<(&'static str, String)>>,
     pub(crate) tables:            Vec<String>,
+    pub(crate) pivot_tables:      Vec<String>,
 }
 
 /// Writes a worksheet to the XLSX file format.
@@ -142,6 +143,9 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         if let Some(target) = target {
             rels.add(rel_type, target);
         }
+    }
+    for target in &parts.pivot_tables {
+        rels.add(crate::helper::const_str::PIVOT_TABLE_NS, target);
     }
 
     let target = format!("{PKG_SHEET}{sheet_no}.xml");
@@ -871,6 +875,7 @@ mod tests {
                 shared_string_table: &mut shared_string_table,
                 has_macros:          false,
                 font:                crate::metrics::FontMetrics::CALIBRI_11,
+                pivot_caches:        &[],
             },
             &mut stylesheet,
             &mut CellMetadata::default(),

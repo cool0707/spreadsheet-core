@@ -35,7 +35,7 @@ pub struct Workbook {
     jsa_macros_code:       Option<Vec<u8>>,
     code_name:             StringValue,
     theme:                 Theme,
-    stylesheet:            Stylesheet,
+    pub(crate) stylesheet: Stylesheet,
     workbook_view:         WorkbookView,
     /// The type the workbook part was read with.
     content_type_read:     Option<Box<str>>,
@@ -68,6 +68,9 @@ pub struct Workbook {
     file_version:          Option<crate::structs::FileVersion>,
     /// The password to modify and read-only recommended (`fileSharing`).
     file_sharing:          Option<crate::structs::FileSharing>,
+    /// The pivot caches of the workbook (`pivotCaches`), the sources of its
+    /// pivot tables.
+    pub(crate) pivot_caches: Vec<crate::structs::pivot::PivotCache>,
 }
 
 impl Workbook {
@@ -94,6 +97,9 @@ impl Workbook {
         }
         if let Some(p) = parts.persons.as_mut() {
             swap(&mut self.persons, p);
+        }
+        if let Some(p) = parts.pivot_caches.as_mut() {
+            swap(&mut self.pivot_caches, p);
         }
     }
 
@@ -635,6 +641,8 @@ impl Workbook {
             at != index
         });
         self.rewrite_formulas(&mut crate::helper::formula::sheet_removed(removed.name(), &order));
+        // The caches of its pivot tables go when no other table has them.
+        self.drop_unused_caches(None);
         Ok(())
     }
 
@@ -738,6 +746,7 @@ impl Workbook {
             }
         }
         self.work_sheet_collection[index].shift_lines(edit);
+        self.shift_pivot_sources(&title, edit);
         Ok(())
     }
 
@@ -834,6 +843,7 @@ impl Workbook {
         for sheet in &mut self.work_sheet_collection {
             sheet.kept_content_mut().rewrite_xml(&mut sources);
         }
+        self.rename_pivot_sources(&old, &new);
         Ok(())
     }
 

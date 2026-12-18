@@ -85,11 +85,13 @@ pub enum SheetPart {
     /// What the sheet keeps as read (the pictures of its header and footer,
     /// sparklines, what the model has nothing for).
     Kept,
+    /// The pivot tables (their cells are cells of the sheet).
+    Pivots,
 }
 
 impl SheetPart {
     /// Every part.
-    pub const ALL: [SheetPart; 13] = [
+    pub const ALL: [SheetPart; 14] = [
         SheetPart::Drawing,
         SheetPart::Comments,
         SheetPart::Conditional,
@@ -103,10 +105,11 @@ impl SheetPart {
         SheetPart::Protection,
         SheetPart::Look,
         SheetPart::Kept,
+        SheetPart::Pivots,
     ];
     /// The parts that hold formulas or references to cells (what removing a
     /// sheet or rows of it rewrites).
-    pub const REFERRING: [SheetPart; 7] = [
+    pub const REFERRING: [SheetPart; 8] = [
         SheetPart::Drawing,
         SheetPart::Conditional,
         SheetPart::Validations,
@@ -114,6 +117,7 @@ impl SheetPart {
         SheetPart::Tables,
         SheetPart::Filter,
         SheetPart::Kept,
+        SheetPart::Pivots,
     ];
 }
 
@@ -171,6 +175,7 @@ pub struct SheetParts {
     pub(crate) protection:  Option<Option<SheetProtection>>,
     pub(crate) look:        Option<Box<LookParts>>,
     pub(crate) kept:        Option<KeptContent>,
+    pub(crate) pivots:      Option<Vec<crate::structs::pivot::PivotTable>>,
 }
 
 impl SheetParts {
@@ -191,6 +196,7 @@ impl SheetParts {
             SheetPart::Protection => self.protection.is_some(),
             SheetPart::Look => self.look.is_some(),
             SheetPart::Kept => self.kept.is_some(),
+            SheetPart::Pivots => self.pivots.is_some(),
         }
     }
 }
@@ -205,24 +211,27 @@ pub enum BookPart {
     /// The window of the workbook (the active sheet, the first tab shown).
     Views,
     /// What the workbook keeps as read: the links to other workbooks, the
-    /// pivot caches, the parts the model has nothing for.
+    /// parts the model has nothing for.
     Kept,
     /// The VBA project (and its signatures) and the code name.
     Macros,
     /// The persons of the threaded comments.
     Persons,
+    /// The pivot caches.
+    PivotCaches,
 }
 
 /// Parts of the workbook, as they were taken ([`Workbook::book_parts_now`]).
 #[allow(clippy::option_option)]
 #[derive(Clone, Debug, Default)]
 pub struct BookParts {
-    pub(crate) names:      Option<Vec<DefinedName>>,
-    pub(crate) protection: Option<Option<Box<WorkbookProtection>>>,
-    pub(crate) views:      Option<WorkbookView>,
-    pub(crate) kept:       Option<KeptContent>,
-    pub(crate) macros:     Option<Box<MacroParts>>,
-    pub(crate) persons:    Option<Vec<Person>>,
+    pub(crate) names:        Option<Vec<DefinedName>>,
+    pub(crate) protection:   Option<Option<Box<WorkbookProtection>>>,
+    pub(crate) views:        Option<WorkbookView>,
+    pub(crate) kept:         Option<KeptContent>,
+    pub(crate) macros:       Option<Box<MacroParts>>,
+    pub(crate) persons:      Option<Vec<Person>>,
+    pub(crate) pivot_caches: Option<Vec<crate::structs::pivot::PivotCache>>,
 }
 
 /// The VBA project of a workbook.
@@ -311,6 +320,7 @@ impl Command {
                     BookPart::Kept => p.kept.is_some(),
                     BookPart::Macros => p.macros.is_some(),
                     BookPart::Persons => p.persons.is_some(),
+                    BookPart::PivotCaches => p.pivot_caches.is_some(),
                 };
             }
         });
@@ -492,7 +502,12 @@ impl Workbook {
             sheet: Box::new(self.sheet(index)?.clone()),
             names: None,
         }];
-        back.push(self.book_parts_now(&[BookPart::Names, BookPart::Views, BookPart::Kept]));
+        back.push(self.book_parts_now(&[
+            BookPart::Names,
+            BookPart::Views,
+            BookPart::Kept,
+            BookPart::PivotCaches,
+        ]));
         for (i, ws) in self.sheet_collection().iter().enumerate() {
             if i == index {
                 continue;
@@ -528,6 +543,7 @@ impl Workbook {
                 BookPart::Kept => out.kept = Some(self.kept_content().clone()),
                 BookPart::Macros => out.macros = Some(Box::new(self.macro_parts())),
                 BookPart::Persons => out.persons = Some(self.persons().to_vec()),
+                BookPart::PivotCaches => out.pivot_caches = Some(self.pivot_caches.clone()),
             }
         }
         out

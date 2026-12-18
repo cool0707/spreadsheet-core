@@ -22,6 +22,7 @@ use crate::{
         MC_IGNORABLE_WB,
         MC_NS,
         PERSION_NS,
+        PIVOT_CACHE_NS,
         PKG_WORKBOOK,
         PKG_WORKBOOK_RELS,
         REL_OFC_NS,
@@ -62,6 +63,7 @@ pub(crate) struct WorkbookParts {
 pub(crate) fn write<W: io::Seek + io::Write>(
     wb: &Workbook,
     parts: WorkbookParts,
+    pivot_caches: &[(u32, String)],
     writer_mng: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
     // The relationships read that what is written as it was read refers to
@@ -200,8 +202,27 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     write_kept(wb, &mut writer, "oleSize");
     write_kept(wb, &mut writer, "customWorkbookViews");
 
-    // pivotCaches (kept as read, with the pivot tables)
-    write_kept(wb, &mut writer, "pivotCaches");
+    // pivotCaches (kept as read with the pivot tables when the model could
+    // not read them)
+    if wb.kept_content().has("pivotCaches") {
+        write_kept(wb, &mut writer, "pivotCaches");
+    } else if !pivot_caches.is_empty() {
+        write_start_tag(&mut writer, "pivotCaches", Vec::new(), false);
+        for (id, path) in pivot_caches {
+            let r_id = rels.add(PIVOT_CACHE_NS, path.trim_start_matches("xl/"));
+            let id = id.to_string();
+            write_start_tag(
+                &mut writer,
+                "pivotCache",
+                vec![
+                    ("cacheId", id.as_str()).into(),
+                    ("r:id", r_id.as_str()).into(),
+                ],
+                true,
+            );
+        }
+        write_end_tag(&mut writer, "pivotCaches");
+    }
 
     // smartTagPr ... webPublishObjects (kept as read)
     for name in [

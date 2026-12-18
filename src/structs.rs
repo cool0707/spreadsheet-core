@@ -16,6 +16,7 @@ pub mod drawing;
 pub mod office;
 pub mod office2010;
 pub mod office2019;
+pub mod pivot;
 pub mod vml;
 
 pub(crate) mod activex_stream;
