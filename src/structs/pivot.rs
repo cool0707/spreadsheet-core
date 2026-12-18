@@ -24,6 +24,8 @@ mod table;
 pub(crate) mod xml;
 
 pub use cache::{
+    AUTO_REFRESH_EXT_URI,
+    AUTO_REFRESH_NS,
     CacheField,
     CacheItem,
     CacheSource,
