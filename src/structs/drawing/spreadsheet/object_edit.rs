@@ -356,8 +356,7 @@ pub enum EditError {
     Dash,
     /// A macro cannot be assigned to it (a group).
     NoMacro,
-    /// In a group: its placement, printing, locking and order are the
-    /// group's.
+    /// In a group: its placement, printing and locking are the group's.
     InGroup,
     /// Another object of the drawing has the new name (whatever its case).
     NameTaken,
@@ -392,9 +391,7 @@ impl fmt::Display for EditError {
                  lgDashDotDot)"
             }
             Self::NoMacro => "a macro cannot be assigned to it",
-            Self::InGroup => {
-                "in a group: its placement, printing, locking and order are the group's"
-            }
+            Self::InGroup => "in a group: its placement, printing and locking are the group's",
             Self::NameTaken => "another object has the name",
         })
     }
@@ -2033,18 +2030,7 @@ impl WorksheetDrawing {
 
     /// The object at `at` put elsewhere among the others.
     fn reorder(&mut self, at: usize, order: Order) {
-        let n = self.items().len();
-        let to = match order {
-            Order::Front => n - 1,
-            Order::Forward => (at + 1).min(n - 1),
-            Order::Backward => at.saturating_sub(1),
-            Order::Back => 0,
-        };
-        if to == at {
-            return;
-        }
-        let item = self.items_mut().remove(at);
-        self.items_mut().insert(to, item);
+        reorder_items(self.items_mut(), at, order);
     }
 
     /// The object `id` of a group changed (see [`Self::edit_object`]).
@@ -2062,11 +2048,7 @@ impl WorksheetDrawing {
         else {
             return Err(EditError::NotFound);
         };
-        if edit.placement.is_some()
-            || edit.print.is_some()
-            || edit.locked.is_some()
-            || edit.order.is_some()
-        {
+        if edit.placement.is_some() || edit.print.is_some() || edit.locked.is_some() {
             return Err(EditError::InGroup);
         }
         // (In each of its anchors that has it; changed in a copy.)
@@ -2088,7 +2070,14 @@ impl WorksheetDrawing {
                 }
                 Ok(())
             } else {
-                edit_member(anchor, &path, sizes, edit)
+                edit_member(anchor, &path, sizes, edit)?;
+                // Put elsewhere among the objects of its group (as the
+                // selection pane of Excel moves it).
+                if let (Some(order), Some(Obj::Group(top))) = (edit.order, anchor.obj()) {
+                    let (groups, member) = path.split_at(path.len() - 1);
+                    reorder_items(group_at(top, groups).items_mut(), member[0], order);
+                }
+                Ok(())
             }
         })?;
         if emptied {
@@ -2097,6 +2086,25 @@ impl WorksheetDrawing {
             self.items_mut()[at] = item;
         }
         Ok(())
+    }
+}
+
+/// The item at `at` of `items` (in drawing order: the last one on top) put
+/// elsewhere among them.
+fn reorder_items<T>(items: &mut Vec<T>, at: usize, order: Order) {
+    let n = items.len();
+    if at >= n {
+        return;
+    }
+    let to = match order {
+        Order::Front => n - 1,
+        Order::Forward => (at + 1).min(n - 1),
+        Order::Backward => at.saturating_sub(1),
+        Order::Back => 0,
+    };
+    if to != at {
+        let item = items.remove(at);
+        items.insert(to, item);
     }
 }
 

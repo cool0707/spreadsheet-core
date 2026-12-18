@@ -635,7 +635,8 @@ fn an_object_of_a_group_is_moved_and_its_groups_grow() {
     assert!(a.contains(r#"<a:srgbClr val="0000FF"/>"#), "{a}");
     assert!(a.contains("<a:t>in</a:t>"), "{a}");
 
-    // A line has no fill; a group's objects have no order of their own.
+    // A line has no fill; a group's objects are ordered among themselves,
+    // their placement is the group's.
     let e = ObjectEdit {
         fill: Some(None),
         ..Default::default()
@@ -645,13 +646,37 @@ fn an_object_of_a_group_is_moved_and_its_groups_grow() {
         Err(EditError::Line)
     );
     let e = ObjectEdit {
-        order: Some(Order::Front),
+        placement: Some(EditAsValues::Absolute),
         ..Default::default()
     };
     assert_eq!(
         edit(&mut book, Which::Id(ObjectId(5)), &e),
         Err(EditError::InGroup)
     );
+}
+
+#[test]
+fn an_object_of_a_group_is_ordered_among_the_group_s() {
+    let mut book = book();
+    let order = |o| ObjectEdit {
+        order: Some(o),
+        ..Default::default()
+    };
+    let at = |book: &Workbook, name: &str| anchor_of(book, "Group 5").find(name).unwrap();
+    assert!(at(&book, "Ellipse 3") < at(&book, "Line 4"));
+    // The ellipse over the line, in the group (the group where it was).
+    let before = anchors(&book).iter().position(|a| a.contains("Group 5"));
+    edit(&mut book, Which::Id(ObjectId(4)), &order(Order::Forward)).unwrap();
+    assert!(at(&book, "Line 4") < at(&book, "Ellipse 3"));
+    assert_eq!(
+        anchors(&book).iter().position(|a| a.contains("Group 5")),
+        before
+    );
+    // Already on top: as it was.
+    edit(&mut book, Which::Id(ObjectId(4)), &order(Order::Front)).unwrap();
+    assert!(at(&book, "Line 4") < at(&book, "Ellipse 3"));
+    edit(&mut book, Which::Id(ObjectId(4)), &order(Order::Back)).unwrap();
+    assert!(at(&book, "Ellipse 3") < at(&book, "Line 4"));
 }
 
 #[test]
@@ -758,17 +783,18 @@ fn the_text_of_objects_of_a_group_anchored_to_the_sheet_is_changed() {
     // (Row 3 at 60 px: 571500 EMU; down to 571500 + 476250.)
     assert!(a.contains(r#"<a:off x="0" y="571500"/>"#), "{a}");
     assert!(a.contains(r#"<xdr:ext cx="952500" cy="1047750"/>"#), "{a}");
-    assert_eq!(
-        edit(
-            &mut book,
-            Which::Id(ObjectId(21)),
-            &ObjectEdit {
-                order: Some(Order::Front),
-                ..Default::default()
-            }
-        ),
-        Err(EditError::InGroup)
-    );
+    // Its order among the group's objects.
+    edit(
+        &mut book,
+        Which::Id(ObjectId(21)),
+        &ObjectEdit {
+            order: Some(Order::Front),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let a = anchor_of(&book, "Kept group");
+    assert!(a.find("Line in group") < a.find("改名"), "{a}");
     // Deleted: the group with its last object, the anchor with it.
     let delete = ObjectEdit {
         delete: true,
