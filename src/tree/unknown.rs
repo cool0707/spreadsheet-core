@@ -535,7 +535,16 @@ impl Unknown {
             }
             let data = self.0.get_or_insert_default();
             let prefix = tree.prefix(name);
-            if !prefix.is_empty() && prefix != "xml" {
+            // (`mc:Ignorable` lists prefixes, which must be declared too.)
+            let listed: Vec<&str> = if key.ends_with(":Ignorable") {
+                value.split_whitespace().collect()
+            } else {
+                Vec::new()
+            };
+            for prefix in std::iter::once(prefix).chain(listed) {
+                if prefix.is_empty() || prefix == "xml" {
+                    continue;
+                }
                 let declaration = format!("xmlns:{prefix}");
                 if !data.namespaces.iter().any(|(d, _)| **d == declaration) {
                     let uri = namespaces_at(tree, node)

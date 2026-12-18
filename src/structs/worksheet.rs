@@ -112,6 +112,8 @@ pub struct Worksheet {
     column_breaks:                     ColumnBreaks,
     row_breaks:                        RowBreaks,
     tables:                            Vec<Table>,
+    /// The pivot tables of the sheet.
+    pivot_tables:                      Vec<crate::structs::pivot::PivotTable>,
     data_validations:                  Option<DataValidations>,
     data_validations_2010:             Option<DataValidations2010>,
     sheet_format_properties:           SheetFormatProperties,
@@ -173,6 +175,7 @@ impl Worksheet {
                     }));
                 }
                 SheetPart::Kept => out.kept = Some(self.kept_content.clone()),
+                SheetPart::Pivots => out.pivots = Some(self.pivot_tables.clone()),
             }
         }
         out
@@ -239,6 +242,9 @@ impl Worksheet {
         }
         if let Some(k) = parts.kept.as_mut() {
             swap(&mut self.kept_content, k);
+        }
+        if let Some(p) = parts.pivots.as_mut() {
+            swap(&mut self.pivot_tables, p);
         }
     }
 }
@@ -1665,6 +1671,20 @@ impl Worksheet {
         &mut self.tables
     }
 
+    /// The pivot tables of the sheet.
+    #[inline]
+    #[must_use]
+    pub fn pivot_tables(&self) -> &[crate::structs::pivot::PivotTable] {
+        &self.pivot_tables
+    }
+
+    /// The pivot tables of the sheet, to change. Their cells are not laid
+    /// out again: see [`crate::Workbook::edit_pivot_table`].
+    #[inline]
+    pub fn pivot_tables_mut(&mut self) -> &mut Vec<crate::structs::pivot::PivotTable> {
+        &mut self.pivot_tables
+    }
+
     #[inline]
     #[must_use]
     pub fn data_validations(&self) -> Option<&DataValidations> {
@@ -2044,6 +2064,7 @@ impl Worksheet {
         let mut rw = crate::helper::rewrite::AreaXml { sheet: &title, edit, own: true };
         self.kept_content.rewrite_xml(&mut rw);
         self.kept_content.shift_elements(edit);
+        self.shift_pivot_tables(edit);
         self.shift_ignored_errors(edit);
     }
 
@@ -2191,6 +2212,8 @@ impl Worksheet {
         for (col, row, name) in headers {
             self.cell_mut((col, row)).set_value_string(name);
         }
+        // So do pivot tables.
+        self.shift_pivot_tables(edit);
         let title = self.title.to_string();
         let mut rw = crate::helper::rewrite::AreaXml { sheet: &title, edit, own: true };
         self.kept_content.rewrite_xml(&mut rw);
@@ -2250,7 +2273,9 @@ impl Worksheet {
     /// read from the file.
     #[must_use]
     pub fn pivot_table_areas(&self) -> Vec<String> {
-        self.kept_content.pivot_locations()
+        let mut out: Vec<String> = self.pivot_tables.iter().map(|t| t.location.area.to_string()).collect();
+        out.extend(self.kept_content.pivot_locations());
+        out
     }
 
     /// The relationships to parts the model has nothing for, kept with those

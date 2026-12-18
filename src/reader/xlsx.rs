@@ -12,6 +12,7 @@ use crate::{
         COMMENTS_NS,
         DRAWINGS_NS,
         PERSION_NS,
+        PIVOT_TABLE_NS,
         PKG_WORKBOOK,
         SHEET_METADATA_NS,
         TABLE_NS,
@@ -38,6 +39,7 @@ mod doc_props_core;
 mod doc_props_custom;
 pub(crate) mod drawing;
 mod jsa_project_bin;
+mod pivot;
 mod shared_strings;
 mod styles;
 pub(crate) mod table;
@@ -114,9 +116,17 @@ fn read_package<R: io::Read + io::Seek>(reader: R, cells: bool) -> Result<Workbo
     // What the `vm` of the cells refers to (pictures placed in cells).
     book.set_rich_data(RichData::read(&workbook_rels));
 
+    // The pivot caches (but when one cannot be read: then they are kept as
+    // read, with the pivot tables).
+    let mut caches_read = Vec::new();
+    let pivots = pivot::read_caches(store, &mut book, &mut caches_read);
+
     // The parts the model has nothing for, kept as they were read.
     for rel in workbook_rels.iter() {
-        if !rel.external && crate::structs::KeptContent::is_kept_type(&rel.rel_type) {
+        if !rel.external
+            && crate::structs::KeptContent::is_kept_type(&rel.rel_type)
+            && !caches_read.contains(&rel.id)
+        {
             book.kept_content_mut()
                 .add(store, &rel.id, &rel.rel_type, &workbook_rels.path(rel));
         }
@@ -153,6 +163,7 @@ fn read_package<R: io::Read + io::Seek>(reader: R, cells: bool) -> Result<Workbo
             &stylesheet,
             &cell_metadata,
             cells,
+            pivots,
         )?;
     }
 
@@ -177,6 +188,7 @@ pub fn read<P: AsRef<Path>>(path: P) -> Result<Workbook, XlsxError> {
 
 /// The sheet at `path` and the parts it refers to: its drawing, comments,
 /// tables, controls, and the parts kept as they were read.
+#[allow(clippy::too_many_arguments)]
 fn read_sheet(
     worksheet: &mut Worksheet,
     store: &PartStore<'_>,
@@ -185,6 +197,7 @@ fn read_sheet(
     stylesheet: &Stylesheet,
     cell_metadata: &CellMetadata,
     cells: bool,
+    pivots: bool,
 ) -> Result<(), XlsxError> {
     let relationships = store.relationships(path);
     {
@@ -234,6 +247,15 @@ fn read_sheet(
                     for (id, rel_type, target) in kept {
                         table.kept_content_mut().add(store, &id, &rel_type, &target);
                     }
+                }
+            }
+            // A pivot table (in the model when the caches are).
+            PIVOT_TABLE_NS if pivots => {
+                if let Some(t) = store
+                    .xml(&target)
+                    .and_then(|data| crate::structs::pivot::xml::read_table(&data))
+                {
+                    worksheet.pivot_tables_mut().push(t);
                 }
             }
             // The part of a control of the sheet's `controls`.

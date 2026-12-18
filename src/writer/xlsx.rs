@@ -28,6 +28,7 @@ pub(crate) mod jsa_project_bin;
 pub(crate) mod media;
 pub(crate) mod metadata;
 pub(crate) mod person;
+pub(crate) mod pivot;
 pub(crate) mod printer_settings;
 pub(crate) mod rels;
 pub(crate) mod shared_strings;
@@ -67,6 +68,8 @@ fn write_package<W: io::Write + io::Seek>(
     // The cell metadata the written cells refer to.
     let mut cell_metadata = wb.cell_metadata().for_writing();
     let font = wb.font_metrics();
+    // The pivot caches, which the pivot tables of the sheets refer to.
+    let pivot_caches = pivot::write_caches(wb, &mut writer_manager)?;
     for (index, worksheet) in wb.sheet_collection().iter().enumerate() {
         write_sheet(
             index + 1,
@@ -75,6 +78,7 @@ fn write_package<W: io::Write + io::Seek>(
                 shared_string_table: &mut shared_string_table,
                 has_macros: wb.has_macros(),
                 font,
+                pivot_caches: &pivot_caches,
             },
             &mut stylesheet,
             &mut cell_metadata,
@@ -103,7 +107,7 @@ fn write_package<W: io::Write + io::Seek>(
         )?;
         parts.calc_chain = true;
     }
-    workbook::write(wb, parts, &mut writer_manager)?;
+    workbook::write(wb, parts, &pivot_caches, &mut writer_manager)?;
     content_types::write(wb, &mut writer_manager)?;
 
     writer_manager.finish()?;
@@ -118,6 +122,8 @@ pub(crate) struct SheetWriting<'a> {
     /// ([`Workbook::font_metrics`](crate::structs::Workbook::font_metrics)):
     /// for the default height of the rows and width of the columns.
     pub(crate) font:                crate::metrics::FontMetrics,
+    /// The pivot caches written ([`pivot::write_caches`]).
+    pub(crate) pivot_caches:        &'a [(u32, String)],
 }
 
 /// Writes the sheet `worksheet` (its number `worksheet_no`, from 1): the
@@ -132,7 +138,7 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
     cell_metadata: &mut crate::structs::CellMetadata,
     writer_manager: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
-    let parts = write_sheet_objects(worksheet, writer_manager)?;
+    let parts = write_sheet_objects(worksheet, writing.pivot_caches, writer_manager)?;
     worksheet::write(
         worksheet_no.try_into().unwrap(),
         worksheet,
@@ -148,6 +154,7 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
 /// names relative to the sheet.
 fn write_sheet_objects<W: io::Write + io::Seek>(
     worksheet: &Worksheet,
+    pivot_caches: &[(u32, String)],
     writer_manager: &mut WriterManager<W>,
 ) -> Result<worksheet::SheetParts, XlsxError> {
     let some = |no: String, path: &dyn Fn(&str) -> String| (!no.is_empty()).then(|| path(&no));
@@ -174,6 +181,7 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
         .into_iter()
         .map(|no| format!("../tables/table{no}.xml"))
         .collect();
+    let pivot_tables = pivot::write_tables(worksheet, pivot_caches, writer_manager)?;
     Ok(worksheet::SheetParts {
         drawing,
         vml_drawing,
@@ -182,6 +190,7 @@ fn write_sheet_objects<W: io::Write + io::Seek>(
         printer_settings,
         ole_objects,
         tables,
+        pivot_tables,
     })
 }
 

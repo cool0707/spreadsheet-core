@@ -54,6 +54,11 @@ pub(crate) struct Stylesheet {
     maked_style_list:     Vec<Arc<Style>>,
     /// The places in `maked_style_list` of the styles of a hash.
     style_index:          std::collections::HashMap<u64, Vec<u32>>,
+    /// Styles made that write as a cell format there was (one read: its
+    /// style has the font, fill and borders of the format), with its place.
+    style_aliases:        std::collections::HashMap<u64, Vec<(Arc<Style>, u32)>>,
+    /// The cell formats by what they write, once a style looked for them.
+    format_places:        Option<std::collections::HashMap<Vec<u8>, u32>>,
     /// `tableStyles` (the table and pivot styles of the workbook's own, with
     /// the defaults) as read: their elements refer to the dxfs read, which
     /// keep their places.
@@ -172,6 +177,30 @@ impl Stylesheet {
     }
 
     #[inline]
+    /// The format of numbers numbered `id` (built in, or of the file).
+    pub(crate) fn numbering_format_of(&self, id: u32) -> Option<super::NumberingFormat> {
+        if let Some(f) = self.numbering_formats.numbering_format().get(&id) {
+            return Some(f.clone());
+        }
+        let mut f = super::NumberingFormat::default();
+        if super::numbering_format::FILL_BUILT_IN_FORMAT_CODES.get(&id).is_some() {
+            f.set_number_format_id(id);
+            return Some(f);
+        }
+        (id < 164).then(|| {
+            f.set_number_format_id_as_read(id).set_format_code_as_read("");
+            f
+        })
+    }
+
+    /// The number of the format of numbers `code`: a built-in one's, the
+    /// file's, or a new one's added.
+    pub(crate) fn numbering_format_id(&mut self, code: &str) -> u32 {
+        let mut style = Style::default();
+        style.number_format_mut().set_format_code(code);
+        self.numbering_formats.set_style(&style)
+    }
+
     pub(crate) fn style(&self, id: usize) -> Style {
         self.maked_style_list.get(id).map(|s| Style::clone(s)).unwrap_or_default()
     }
@@ -351,6 +380,13 @@ impl Stylesheet {
         }) {
             return *found;
         }
+        if let Some((_, found)) = self
+            .style_aliases
+            .get(&hash)
+            .and_then(|list| list.iter().find(|(s, _)| **s == *style))
+        {
+            return *found;
+        }
         let index = u32::try_from(self.maked_style_list.len()).unwrap_or(u32::MAX);
         let mut cell_format = CellFormat::default();
 
@@ -399,9 +435,39 @@ impl Stylesheet {
             cell_format.set_apply_protection(true);
         }
 
+        // The same format as one there was (read, or made of another style
+        // that writes the same): that one.
+        let written = Self::written(&cell_format);
+        if self.format_places.is_none() {
+            let places = self
+                .cell_formats
+                .cell_format()
+                .iter()
+                .enumerate()
+                .map(|(i, f)| (Self::written(f), u32::try_from(i).unwrap_or(u32::MAX)))
+                .rev()
+                .collect();
+            self.format_places = Some(places);
+        }
+        if let Some(&found) = self.format_places.as_ref().and_then(|p| p.get(&written)) {
+            if (found as usize) < self.maked_style_list.len() {
+                self.style_aliases.entry(hash).or_default().push((Arc::new(style.clone()), found));
+                return found;
+            }
+        }
+        if let Some(places) = self.format_places.as_mut() {
+            places.entry(written).or_insert(index);
+        }
         self.push_style(style.clone());
         self.cell_formats.set_cell_format(cell_format);
         index
+    }
+
+    /// What a cell format writes.
+    fn written(format: &CellFormat) -> Vec<u8> {
+        let mut writer = Writer::new(Cursor::new(Vec::new()));
+        format.write_to(&mut writer, true);
+        writer.into_inner().into_inner()
     }
 
     pub(crate) fn set_defalut_value(&mut self) -> &mut Self {
@@ -454,6 +520,7 @@ impl Stylesheet {
                     }
                     b"cellXfs" => {
                         self.cell_formats.set_attributes(reader, e);
+                        self.format_places = None;
                     }
                     b"cellStyles" => {
                         self.cell_styles.set_attributes(reader, e);
