@@ -165,7 +165,14 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     for (index, worksheet) in (1..).zip(wb.sheet_collection()) {
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         let id = index.to_string();
-        let r_id = rels.add(WORKSHEET_NS, &format!("worksheets/sheet{index}.xml"));
+        let r_id = if worksheet.is_chart_sheet() {
+            rels.add(
+                crate::helper::const_str::CHART_SHEET_NS,
+                &format!("chartsheets/sheet{index}.xml"),
+            )
+        } else {
+            rels.add(WORKSHEET_NS, &format!("worksheets/sheet{index}.xml"))
+        };
         attributes.push(("name", worksheet.name()).into());
         attributes.push(("sheetId", &id).into());
         attributes.push(("r:id", &r_id).into());

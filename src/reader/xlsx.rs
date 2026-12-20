@@ -149,12 +149,11 @@ fn read_package<R: io::Read + io::Seek>(reader: R, cells: bool) -> Result<Workbo
     let stylesheet = book.stylesheet().clone();
     let cell_metadata = book.cell_metadata().clone();
     for sheet in book.sheet_collection_mut() {
-        let Some(path) = workbook_rels
-            .find(sheet.r_id())
-            .map(|rel| workbook_rels.path(rel))
-        else {
+        let Some(rel) = workbook_rels.find(sheet.r_id()) else {
             continue;
         };
+        let path = workbook_rels.path(rel);
+        sheet.set_chart_sheet(rel.rel_type == crate::helper::const_str::CHART_SHEET_NS);
         read_sheet(
             sheet,
             store,

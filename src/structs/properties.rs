@@ -606,45 +606,39 @@ impl Properties {
         write_text_node(writer, "false");
         write_end_tag(writer, "ScaleCrop");
 
-        // HeadingPairs
+        // HeadingPairs: the worksheets, then the chart sheets (as Excel lists
+        // them), each kind with how many there are.
+        let (charts, sheets): (Vec<&Worksheet>, Vec<&Worksheet>) =
+            work_sheet_collection.iter().partition(|w| w.is_chart_sheet());
+        let kinds: Vec<(&str, usize)> = [("Worksheets", sheets.len()), ("Charts", charts.len())]
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .collect();
         write_start_tag(writer, "HeadingPairs", vec![], false);
-
-        // vt:vector
+        let pairs = (kinds.len() * 2).to_string();
         write_start_tag(
             writer,
             "vt:vector",
-            vec![("size", "2").into(), ("baseType", "variant").into()],
+            vec![("size", &pairs).into(), ("baseType", "variant").into()],
             false,
         );
-
-        // vt:variant
-        write_start_tag(writer, "vt:variant", vec![], false);
-
-        // vt:i4
-        write_start_tag(writer, "vt:lpstr", vec![], false);
-        write_text_node(writer, "Worksheets");
-        write_end_tag(writer, "vt:lpstr");
-
-        write_end_tag(writer, "vt:variant");
-
-        // vt:variant
-        write_start_tag(writer, "vt:variant", vec![], false);
-
-        // vt:i4
-        write_start_tag(writer, "vt:i4", vec![], false);
-        write_text_node(writer, &sheet_count_str);
-        write_end_tag(writer, "vt:i4");
-
-        write_end_tag(writer, "vt:variant");
-
+        for (kind, count) in &kinds {
+            write_start_tag(writer, "vt:variant", vec![], false);
+            write_start_tag(writer, "vt:lpstr", vec![], false);
+            write_text_node(writer, *kind);
+            write_end_tag(writer, "vt:lpstr");
+            write_end_tag(writer, "vt:variant");
+            write_start_tag(writer, "vt:variant", vec![], false);
+            write_start_tag(writer, "vt:i4", vec![], false);
+            write_text_node(writer, count.to_string());
+            write_end_tag(writer, "vt:i4");
+            write_end_tag(writer, "vt:variant");
+        }
         write_end_tag(writer, "vt:vector");
-
         write_end_tag(writer, "HeadingPairs");
 
         // TitlesOfParts
         write_start_tag(writer, "TitlesOfParts", vec![], false);
-
-        // vt:vector
         write_start_tag(
             writer,
             "vt:vector",
@@ -654,16 +648,12 @@ impl Properties {
             ],
             false,
         );
-
-        for workseet in work_sheet_collection {
-            // vt:lpstr
+        for workseet in sheets.iter().chain(&charts) {
             write_start_tag(writer, "vt:lpstr", vec![], false);
             write_text_node(writer, workseet.name());
             write_end_tag(writer, "vt:lpstr");
         }
-
         write_end_tag(writer, "vt:vector");
-
         write_end_tag(writer, "TitlesOfParts");
 
         // Manager

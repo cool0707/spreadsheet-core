@@ -118,6 +118,9 @@ pub struct Worksheet {
     data_validations_2010:             Option<DataValidations2010>,
     sheet_format_properties:           SheetFormatProperties,
     sheet_protection:                  Option<SheetProtection>,
+    /// A chart sheet (`xl/chartsheets/`): a sheet of nothing but its drawing
+    /// (a chart, or an Excel canvas), written as one.
+    chart_sheet:                       bool,
 }
 
 impl Worksheet {
@@ -1469,6 +1472,22 @@ impl Worksheet {
     #[inline]
     pub(crate) fn has_state(&self) -> bool {
         self.state.has_value()
+    }
+
+    /// Whether the sheet is a chart sheet (`xl/chartsheets/`): a sheet of
+    /// nothing but its drawing (a chart, or an Excel canvas), read from one
+    /// and written as one.
+    #[inline]
+    #[must_use]
+    pub fn is_chart_sheet(&self) -> bool {
+        self.chart_sheet
+    }
+
+    /// Makes the sheet a chart sheet, or a worksheet ([`Self::is_chart_sheet`]).
+    #[inline]
+    pub fn set_chart_sheet(&mut self, value: bool) -> &mut Self {
+        self.chart_sheet = value;
+        self
     }
 
     #[inline]
