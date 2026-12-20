@@ -541,6 +541,7 @@ RAS の `patch` のコントロールの作成（`ras book edit` の `control` /
   リンクするセル・項目の範囲（`x:FmlaLink`・`x:FmlaRange` など）はシートの名前の変更と数式の書き換えで変わる。シートの `controls` の位置（`from`・`to`）も動く。
   OLE オブジェクトの図形とは、シートの `oleObjects` の `shapeId` で見分ける（以前はシートに OLE オブジェクトとコントロールがあると、順番で取り違えた）
 - SmartArt（`xl/diagrams`）
+- グラフシート（`xl/chartsheets`。グラフや Excel のキャンバスだけのシート）。以前はワークシートとして書き、Excel では空のワークシートの上のグラフになった。2026-12-20 から、読んだグラフシートはグラフシートとして書く（`Worksheet::is_chart_sheet`）。タブの色・表示（`zoomToFit` など）・保護（`content`・`objects`）・余白・ページ設定・ヘッダーとフッター・描画を、グラフシートのスキーマの属性と順序で書き、`docProps/app.xml` にはワークシートとグラフを分けて数える
 - VBA プロジェクトの署名（`vbaProjectSignature*.bin`）
 - 色のパレット（`styles.xml` の `colors`）、ブックのテーブルスタイル
 - 外部データの接続（`xl/connections.xml`）とクエリ（`xl/queryTables`。テーブルとシートから）、データモデル（Power Pivot）

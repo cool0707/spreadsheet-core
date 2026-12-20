@@ -17,6 +17,7 @@ use crate::{
     },
 };
 
+pub(crate) mod chartsheet;
 pub(crate) mod comment;
 pub(crate) mod content_types;
 pub(crate) mod doc_props_app;
@@ -139,6 +140,15 @@ pub(crate) fn write_sheet<W: io::Write + io::Seek>(
     writer_manager: &mut WriterManager<W>,
 ) -> Result<(), XlsxError> {
     let parts = write_sheet_objects(worksheet, writing.pivot_caches, writer_manager)?;
+    if worksheet.is_chart_sheet() {
+        return chartsheet::write(
+            worksheet_no,
+            worksheet,
+            writing.has_macros,
+            &parts,
+            writer_manager,
+        );
+    }
     worksheet::write(
         worksheet_no.try_into().unwrap(),
         worksheet,

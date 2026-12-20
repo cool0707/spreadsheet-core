@@ -325,6 +325,8 @@ impl SheetProtection {
         set_string_from_xml!(self, e, spin_count, "spinCount");
         set_string_from_xml!(self, e, password, "password");
         set_string_from_xml!(self, e, sheet, "sheet");
+        // (A chart sheet's: its content protected.)
+        set_string_from_xml!(self, e, sheet, "content");
         set_string_from_xml!(self, e, objects, "objects");
         set_string_from_xml!(self, e, delete_rows, "deleteRows");
         set_string_from_xml!(self, e, insert_columns, "insertColumns");
